@@ -1,0 +1,8 @@
+.superpowers/
+.playwright-mcp/
+build/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+.DS_Store
+__pycache__/
