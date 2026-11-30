@@ -1,0 +1,2 @@
+import CatKit
+print("catsnap")
