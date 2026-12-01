@@ -196,3 +196,76 @@ func newYearFacts(month: Int?, day: Int = 1, time: Double = 43200, at: TimeInter
         #expect(!all.contains(.glanceUpLeft) && !all.contains(.glanceUpRight))
     }
 }
+
+@Suite struct MidnightTests {
+    @MainActor @Test func countdownLightsZeroThenOne() {
+        #expect(Countdown().state(newYearFacts(month: 12, day: 31, time: 86390), at: 0) == -10.0)
+        #expect(Countdown().state(newYearFacts(month: 1, day: 1, time: 0), at: 0) == nil)
+        #expect(Countdown().state(newYearFacts(month: 12, day: 31, time: 86380), at: 0) == nil)
+        let d = CountdownDrawing()
+        d.retheme(.ink)
+        func lit(_ s: Double) -> [KeyCode] {
+            d.apply(PropPose(id: .countdown, fill: s, shown: 1, drop: 0))
+            return d.lighting.map { Array($0.keys.keys) } ?? []
+        }
+        #expect(lit(-10) == [.zero])
+        #expect(lit(-9.5) == [.zero])
+        #expect(lit(-9) == [.nine])
+        #expect(lit(-1) == [.one])
+        #expect(lit(-0.01) == [.one])
+    }
+
+    /// A cat whose clock reads `before` seconds to midnight on Dec 31 at brain time 0.
+    private func night(before: Double = 100, sleepDelay: Double = 30, configure: (TestCat) -> Void = { _ in }) -> TestCat {
+        var c = BrainConfig()
+        c.sleepDelay = sleepDelay
+        let cat = TestCat(config: c, fps: 5)
+        cat.send(LocalTime(month: 12, day: 31, secondsIntoDay: 86400 - before, southern: false), at: 0)
+        configure(cat)
+        cat.run(until: before + 70)
+        return cat
+    }
+    private func mode(_ cat: TestCat, atMidnightPlus s: Double, before: Double = 100) -> Mode {
+        cat.frames.min { abs($0.t - (before + s)) < abs($1.t - (before + s)) }!.output.mode
+    }
+    private func sparklerStart(_ cat: TestCat) -> TimeInterval? {
+        cat.frames.first { $0.output.startedActivity == .holdSparkler }?.t
+    }
+
+    @Test func sleepingCatWakesForMidnight() {   // Review Focus 1
+        let cat = night()
+        #expect(mode(cat, atMidnightPlus: -40) == .asleep)
+        #expect(mode(cat, atMidnightPlus: -28) == .newYearsEve)
+        let start = sparklerStart(cat) ?? -1
+        #expect(start >= 100 && start < 101)
+        #expect(mode(cat, atMidnightPlus: 62) != .newYearsEve)
+    }
+
+    @Test func napNowSleepsThroughIt() {
+        let cat = night { $0.nap(at: 5) }
+        #expect(mode(cat, atMidnightPlus: -28) == .asleep)
+        #expect(mode(cat, atMidnightPlus: 5) == .asleep)
+        #expect(sparklerStart(cat) == nil)
+    }
+
+    @Test func typingOutranksTheMood() {   // Review Focus 2
+        let cat = night { $0.type(String(repeating: "auld lang syne ", count: 30), from: 60, every: 0.2) }   // s −40 … +50ish
+        let typingEnds = 60 + Double(30 * 15) * 0.2 - 100   // seconds from midnight
+        #expect(mode(cat, atMidnightPlus: -20) == .typing)
+        #expect(mode(cat, atMidnightPlus: 5) == .typing)
+        let start = sparklerStart(cat).map { $0 - 100 }
+        if typingEnds < 50 {
+            #expect((start ?? -1) >= typingEnds)
+        } else {
+            #expect(start == nil)
+        }
+    }
+
+    @Test func fireworksAndCountdownShowWhileTyping() {   // scenery always plays
+        let cat = night { $0.type(String(repeating: "x", count: 200), from: 80, every: 0.2) }
+        let f = cat.frames.min { abs($0.t - 95) < abs($1.t - 95) }!
+        #expect(f.output.mode == .typing)
+        #expect(f.output.props.contains { $0.id == .countdown })
+        #expect(f.output.props.contains { $0.id == .fireworks })
+    }
+}

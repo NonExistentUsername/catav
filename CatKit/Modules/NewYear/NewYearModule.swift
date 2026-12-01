@@ -65,5 +65,9 @@ public struct NewYearModule: BehaviorModule {
         catalog.add(prop: Fireworks())
         catalog.add(projection: NewYearProjection())
         catalog.add(reaction: GlanceUpRule())
+        catalog.add(.newYearsEve)
+        catalog.add(.holdSparkler)
+        catalog.add(prop: Countdown())
+        catalog.add(prop: Sparkler())
     }
 }

@@ -14,10 +14,14 @@ import Testing
 
     @Test func standardTableOrder() {
         let table = BehaviorCatalog.standard.modes.transitions
-        #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .typing, .watchingVideo, .asleep, .drowsy, .idle])
+        let targets: [Mode] = [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .typing, .newYearsEve,
+                               .watchingVideo, .asleep, .drowsy, .idle]
+        #expect(table.map(\.to) == targets)
         #expect(table[1].from == [.asleep])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || t.from == [.cat] })
-        #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work, .rest + 20, .rest, .ambient, .fallback])
+        let priorities: [Priority] = [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work,
+                                      .rest + 80, .rest + 20, .rest, .ambient, .fallback]
+        #expect(table.map(\.priority) == priorities)
     }
 
     @Test func napBeatsABreakNudge() {
