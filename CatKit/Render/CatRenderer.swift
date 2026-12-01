@@ -899,12 +899,12 @@ public final class CatRenderer {
             let drawing: any PropDrawing
             if let d = propDrawings[p.id] {
                 drawing = d
-            } else if let prop = catalog.props.first(where: { $0.id == p.id }) {
-                drawing = prop.makeDrawing(layout)
+            } else if let order = catalog.props.firstIndex(where: { $0.id == p.id }) {
+                drawing = catalog.props[order].makeDrawing(layout)
                 drawing.retheme(theme)
                 for part in drawing.parts {
                     LayerKit.setContentsScale(part.layer, contentsScale)
-                    container(part.anchor).addSublayer(part.layer)
+                    insert(part.layer, into: container(part.anchor), order: order)
                 }
                 propDrawings[p.id] = drawing
             } else {
@@ -915,6 +915,19 @@ public final class CatRenderer {
         }
         for (id, d) in propDrawings where !props.contains(where: { $0.id == id }) {
             for part in d.parts { part.layer.isHidden = true }
+        }
+    }
+
+    private static let propOrderKey = "catavPropOrder"
+
+    /// Adds a prop's part so the parts in a container stack in catalog order (a later prop on top),
+    /// whichever appeared first: the Santa hat stays over headphones put on after it.
+    private func insert(_ layer: CALayer, into box: CALayer, order: Int) {
+        layer.setValue(order, forKey: Self.propOrderKey)
+        if let above = box.sublayers?.firstIndex(where: { ($0.value(forKey: Self.propOrderKey) as? Int ?? -1) > order }) {
+            box.insertSublayer(layer, at: UInt32(above))
+        } else {
+            box.addSublayer(layer)
         }
     }
 

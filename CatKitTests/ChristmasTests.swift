@@ -74,6 +74,19 @@ import Testing
         let order = container.sublayers!
         #expect(order.firstIndex { $0 === hat }! > order.firstIndex { $0 === phones }!)
     }
+
+    @MainActor @Test func hatStaysOverHeadphonesPutOnLater() {   // the common order: hat first, AirPods later
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink)
+        var pose = Pose()
+        pose.props = [PropPose(id: .santaHat, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        pose.props = [PropPose(id: .headphones, fill: 1, shown: 1, drop: 0), PropPose(id: .santaHat, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        let phones = r.propDrawing(.headphones)!.parts[0].layer, hat = r.propDrawing(.santaHat)!.parts[0].layer
+        let order = hat.superlayer!.sublayers!
+        let hatIndex = order.firstIndex { $0 === hat }!, phonesIndex = order.firstIndex { $0 === phones }!
+        #expect(hatIndex > phonesIndex)
+    }
 }
 
 @Suite struct ChristmasMotionTests {
