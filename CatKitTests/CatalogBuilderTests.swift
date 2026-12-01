@@ -180,7 +180,8 @@ private func nookModule(reversed: Bool) -> TestModule {
             "eatPopcorn", "refillPopcorn",
         ])
         #expect(std.projections.map { "\(type(of: $0))" } == [
-            "KeyboardProjection", "PointerProjection", "SystemProjection", "RequestsProjection", "PopcornProjection",
+            "KeyboardProjection", "PointerProjection", "SystemProjection", "RequestsProjection", "CalendarProjection",
+            "PopcornProjection",
             "HeadphonesProjection",
         ])
         #expect(std.reactions.map { "\(type(of: $0))" } == ["LandingRule", "EnterTapRule", "DeleteSpreeRule", "PutOnHeadphonesRule"])

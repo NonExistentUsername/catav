@@ -152,6 +152,7 @@ final class AppModel {
         activity.poll()
         let cat = window?.catView
         cat?.receive(ActivityReport(sinceAnyInput: activity.secondsSinceAnyInput, sinceKeyboard: activity.secondsSinceKeyboard))
+        cat?.receive(Self.localTime(Date()))
         if secureInputOn != activity.secureInputOn {
             secureInputOn = activity.secureInputOn
             cat?.receive(SecureInputChanged(on: secureInputOn))
@@ -192,6 +193,14 @@ final class AppModel {
             stats.recordWPM(wpm, at: Date())
         }
         refreshStats()
+    }
+
+    /// The local date and time as numbers, for seasonal touches.
+    private static func localTime(_ date: Date) -> LocalTime {
+        let c = Foundation.Calendar.current.dateComponents([.month, .day, .hour, .minute, .second, .nanosecond], from: date)
+        let seconds = Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0)) + Double(c.nanosecond ?? 0) / 1e9
+        return LocalTime(month: c.month ?? 0, day: c.day ?? 0, secondsIntoDay: seconds,
+                         southern: Hemisphere.isSouthern(region: Locale.current.region?.identifier))
     }
 
     private static func modifiers(_ f: CGEventFlags) -> ModifierSet {

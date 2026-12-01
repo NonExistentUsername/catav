@@ -23,6 +23,7 @@ public struct CoreModule: BehaviorModule {
         catalog.add(.wave)
         for layer in LayerSpec.standard { catalog.add(layer: layer) }
         for projection in BehaviorCatalog.standardProjections { catalog.add(projection: projection) }
+        catalog.add(projection: CalendarProjection())
         catalog.add(reaction: LandingRule())
     }
 }
