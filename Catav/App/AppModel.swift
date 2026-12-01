@@ -141,8 +141,10 @@ final class AppModel {
         activity.poll()
         let cat = window?.catView
         cat?.receive(ActivityReport(sinceAnyInput: activity.secondsSinceAnyInput, sinceKeyboard: activity.secondsSinceKeyboard))
-        cat?.receive(SecureInputChanged(on: activity.secureInputOn))
-        if secureInputOn != activity.secureInputOn { secureInputOn = activity.secureInputOn }
+        if secureInputOn != activity.secureInputOn {
+            secureInputOn = activity.secureInputOn
+            cat?.receive(SecureInputChanged(on: secureInputOn))
+        }
         if secureInputApp != activity.secureInputAppName { secureInputApp = activity.secureInputAppName }
         if let mode = cat?.mode, mode != catMode { catMode = mode }
         // Lost modifier key-ups (screen lock, ⌘-Tab into a password field): trust the system state.

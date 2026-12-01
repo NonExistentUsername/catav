@@ -45,8 +45,4 @@ public struct KeyEvent: Sendable, Equatable {
         if (0xF700...0xF8FF).contains(v) { return false }  // AppKit function-key range (arrows, F-keys)
         return true
     }
-
-    public var isDelete: Bool {
-        kind == .down && (code == .delete || code == .forwardDelete)
-    }
 }

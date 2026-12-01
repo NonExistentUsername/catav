@@ -140,12 +140,9 @@ struct GlanceOnSwitch: ReactionRule {
         let glanceClip = ClipSpec(ClipID("glance")) { _ in
             Clip(id: ClipID("glance"), duration: 0.5, keys: [ClipKey(0), ClipKey(0.25, [.earL: -0.3]), ClipKey(0.5)], loops: false)
         }
-        let base = BehaviorCatalog.standard
-        // A reaction's clip must exist when the catalog is built, so the clip joins through the full init.
-        let catalog = BehaviorCatalog(modes: tree, activities: base.activities, clips: Array(base.clips.values) + [glanceClip],
-                                      layers: base.layers, projections: base.projections, reactions: base.reactions)
+        let catalog = BehaviorCatalog.standard.with(modes: tree)
             .adding(projection: FrontAppProjection())
-            .adding(reaction: GlanceOnSwitch())
+            .adding(reaction: GlanceOnSwitch(), clips: [glanceClip])
         let cat = TestCat(catalog: catalog)
         cat.run(until: 1)
         #expect(cat.mode == .idle)

@@ -42,7 +42,7 @@ public final class CatView: NSView {
     }
     public var showPopups = true
     public var reduceMotion = false { didSet { cat.reduceMotion = reduceMotion } }
-    public var bedtime = false { didSet { receive(BedtimeChanged(on: bedtime)) } }
+    public var bedtime = false { didSet { if bedtime != oldValue { receive(BedtimeChanged(on: bedtime)) } } }
     /// While paused (hidden, covered, screen asleep) keys only count as activity: nothing is
     /// queued and no characters are kept, so nothing typed meanwhile is replayed later.
     public var isPaused = false {
@@ -119,7 +119,9 @@ public final class CatView: NSView {
 
     // MARK: - Inputs
 
-    /// Sends what the cat senses to its brain, at the view's current time.
+    /// Sends what the cat senses to its brain, at the view's current time. Unlike `handle(_:)`, it
+    /// doesn't apply the paused-view rule (nothing typed while paused is queued), so keys go
+    /// through `handle(_:)`, not here as `KeyInput`.
     public func receive(_ stimulus: any Stimulus) { cat.receive(stimulus, at: now) }
 
     /// The keyboard entry point: the characters stay here, for the key pop-up; the brain gets a

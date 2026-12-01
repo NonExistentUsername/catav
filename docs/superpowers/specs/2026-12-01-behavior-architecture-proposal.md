@@ -288,7 +288,7 @@ Phases 1 to 4 are refactors with no visible change. Phases 5 and 6 are the first
 
 ## 11. Decisions (all four accepted as recommended)
 
-- **D1. Pure conditions.** Making `BreakDue` pure means the break timer keeps running while the cat is carried or petted; today it pauses. **Recommend:** allow it (more correct), with one deliberate golden re-record in phase 3.
+- **D1. Pure conditions.** Making `BreakDue` pure means the break timer runs every tick in every mode (asleep, covering eyes, carried, petted, …); today it runs only when the transition table reaches its check, so it pauses whenever an earlier transition wins. **Recommend:** allow it (more correct), with one deliberate golden re-record in phase 3.
 - **D2. Random streams per layer.** Separate streams change *which* idle blink or sigh comes when, not how anything behaves. **Recommend:** yes, after phase 2, with one deliberate re-record.
 - **D3. Names.** Rename `CatMood` → `Mode`, `StateSpec` → `ModeSpec`, `Reaction` → `Gesture` to match the vocabulary. **Recommend:** yes, in phase 1, while it's cheap.
 - **D4. Pilot situation.** **Recommend:** AppAwareness. Other permission-free candidates: time of day, battery, screen lock. Calendar needs a permission, and camera-in-use probably does. "Music playing" has no reliable public macOS API: now-playing information is behind a private framework.
@@ -377,11 +377,11 @@ Same rule: **keep it simple.** These are Claude's calls within the approved desi
 - **Projections** keep facts up to date: one per sense, each a small value type, listed in the catalog.
   - A projection's `receive` reads stimuli. Its `tick` does the time-only upkeep: nap expiry, and the break timer.
   - The core four are keyboard, pointer, system (idle times, Secure Input, bedtime) and requests (nap, drag, a requested activity).
-  - Projections, reaction rules and engines see the facts as they were **before** a stimulus, then the projections update them. This is how "a drag that ends makes a landing" can check that a drag was in progress.
+  - Reaction rules and engines see the facts as they were **before** a stimulus, then the projections update them in catalog order (each sees what earlier ones wrote). This is how "a drag that ends makes a landing" can check that a drag was in progress.
 - **Conditions are pure.**
   - `TransitionGuard` becomes `Condition`, with `holds(_ facts: BrainFacts, at:) -> Bool` (no `inout`).
   - Nap expiry and the break timer move into projection upkeep that runs every tick, before the mode is chosen.
-  - **D1:** the break timer now keeps running while the cat is carried or petted. No golden scenario combines a break reminder with dragging or petting, so the recordings should not change. Any change is investigated, not re-recorded blindly.
+  - **D1:** the break timer now runs every tick in every mode (asleep, covering eyes, carried, petted, …), not only when the transition table reaches its check. No golden scenario combines a break reminder with those modes, so the recordings should not change. Any change is investigated, not re-recorded blindly.
 - **Reaction rules are listed in the catalog.**
   - A rule answers "which gesture, if any, for this stimulus?" and "…this tick?". Both default to none.
   - The core rules are Return nod, delete-spree ears and landing.

@@ -51,13 +51,13 @@ public struct ActivityReport: Stimulus, Equatable {
     }
 }
 
-/// Secure Input (a password field) turned on or off.
+/// Secure Input (a password field) turned on or off. Sent only on a change; the brain starts with it off.
 public struct SecureInputChanged: Stimulus, Equatable {
     public var on: Bool
     public init(on: Bool) { self.on = on }
 }
 
-/// Bedtime started or ended.
+/// Bedtime started or ended. Sent only on a change; the brain starts outside bedtime.
 public struct BedtimeChanged: Stimulus, Equatable {
     public var on: Bool
     public init(on: Bool) { self.on = on }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Key presses: the last key and input times, the break session and typing metrics; each tick,
-/// the break timer.
+/// the break timer and whether a delete spree began.
 public struct KeyboardProjection: Projection {
     public init() {}
 
@@ -21,5 +21,7 @@ public struct KeyboardProjection: Projection {
 
     public func tick(_ facts: inout BrainFacts, at t: TimeInterval) {
         _ = facts.breaks.update(at: t, lastKeyAt: facts.lastKeyAt, limit: facts.config.breakReminder)
+        // With reactions off the spree latch isn't consulted at all.
+        facts.deleteSpreeBegan = facts.config.reactionsEnabled && facts.metrics.deleteSpree(at: t)
     }
 }

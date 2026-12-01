@@ -24,7 +24,7 @@ public struct ResolvedMode: Sendable {
     public subscript<T: Trait>(_ type: T.Type) -> T { traits[type] }
 }
 
-/// "From any of these modes (or their descendants), go to `to` when the guard holds."
+/// "From any of these modes (or their descendants), go to `to` when the condition holds."
 public struct Transition: Sendable {
     public var from: Set<Mode>
     public var to: Mode
@@ -40,7 +40,7 @@ public struct Transition: Sendable {
 
 /// The cat's modes as a tree, and the ordered table of transitions between them.
 /// Each tick the brain takes the first transition that applies to the current mode and whose
-/// guard holds. The animator, view and menu read the current mode's resolved traits.
+/// condition holds. The animator, view and menu read the current mode's resolved traits.
 public struct ModeTree: Sendable {
     public let specs: [ModeSpec]
     public let transitions: [Transition]
@@ -82,9 +82,8 @@ public struct ModeTree: Sendable {
         resolvedModes[state]?.path.contains(ancestor) ?? (ancestor == root)
     }
 
-    /// The mode to be in now: the first applicable transition whose guard holds, else `current`.
-    /// Conditions are pure.
-    public func select(current: Mode, facts: inout BrainFacts, at t: TimeInterval) -> Mode {
+    /// The mode to be in now: the first applicable transition whose condition holds, else `current`.
+    public func select(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Mode {
         for i in applicable[current] ?? applicable[root]! where transitions[i].when.holds(facts, at: t) {
             return transitions[i].to
         }

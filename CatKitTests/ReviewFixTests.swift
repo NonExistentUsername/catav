@@ -16,6 +16,12 @@ import Testing
         #expect(b.tick(at: 30).pawCommands.count <= KeyMirror.maxPendingCommands)
     }
 
+    @Test func pendingGesturesAreCapped() {
+        let b = brain()
+        for i in 0..<20_000 { b.receive(KeyInput(kind: .down, code: .return), at: Double(i) * 0.001) }
+        #expect(b.tick(at: 30).gestures.count == CatBrain.maxPendingGestures)
+    }
+
     // I2: a modifier whose key-up was lost is released by the next event's real modifier state.
     @Test func lostModifierKeyUpIsReconciledOnNextKey() {
         let b = brain()

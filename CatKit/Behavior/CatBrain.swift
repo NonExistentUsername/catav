@@ -43,6 +43,8 @@ public final class CatBrain {
     public static let breakEndPause: TimeInterval = 60
     public static let breakNudgeLength: TimeInterval = 30
     public static let pettingLinger: TimeInterval = 1.2
+    /// Backstop, like the key mirror's: a brain that isn't being ticked keeps only the newest gestures.
+    static let maxPendingGestures = KeyMirror.maxPendingCommands
 
     public var config: BrainConfig {
         get { facts.config }
@@ -102,7 +104,7 @@ public final class CatBrain {
     /// against the facts as they were (a landing needs a drag in progress; Secure Input releases holds
     /// only as it turns on); then each projection updates the facts, in catalog order.
     public func receive(_ stimulus: any Stimulus, at t: TimeInterval) {
-        for rule in reactions { if let g = rule.react(to: stimulus, facts, at: t) { pendingGestures.append(g) } }
+        for rule in reactions { if let g = rule.react(to: stimulus, facts, at: t) { queue(g) } }
         keyMirror.receive(stimulus, &facts)
         activityEngine.receive(stimulus)
         for i in projections.indices { projections[i].receive(stimulus, &facts, at: t) }
@@ -113,7 +115,7 @@ public final class CatBrain {
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
         for i in projections.indices { projections[i].tick(&facts, at: t) }
-        var next = catalog.modes.select(current: mode, facts: &facts, at: t)
+        var next = catalog.modes.select(current: mode, facts: facts, at: t)
         if next != mode {
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
             state = Strategies(catalog.modes.resolved(next))
@@ -126,12 +128,19 @@ public final class CatBrain {
 
         mode = next
         let inZone = config.reactionsEnabled && facts.metrics.inZone(at: t)
-        for rule in reactions { if let g = rule.tick(&facts, at: t) { pendingGestures.append(g) } }
+        for rule in reactions { if let g = rule.tick(facts, at: t) { queue(g) } }
 
         defer { pendingGestures.removeAll() }
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
                            inZone: inZone && state.showsFocus, purring: state.purrs)
+    }
+
+    private func queue(_ g: Gesture) {
+        pendingGestures.append(g)
+        if pendingGestures.count > Self.maxPendingGestures {
+            pendingGestures.removeFirst(pendingGestures.count - Self.maxPendingGestures)
+        }
     }
 
     private func perform(_ effects: [BrainEffect], at t: TimeInterval) {

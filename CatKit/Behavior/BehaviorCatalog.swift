@@ -56,9 +56,10 @@ public struct BehaviorCatalog: Sendable {
                         projections: projections + [projection], reactions: reactions)
     }
 
-    /// This catalog with one more reaction rule (asked after the existing ones).
-    public func adding(reaction: some ReactionRule) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values), layers: layers,
+    /// This catalog with one more reaction rule (asked after the existing ones) and the clips of
+    /// any new gestures it plays.
+    public func adding(reaction: some ReactionRule, clips: [ClipSpec] = []) -> BehaviorCatalog {
+        BehaviorCatalog(modes: modes, activities: activities, clips: Array(self.clips.values) + clips, layers: layers,
                         projections: projections, reactions: reactions + [reaction])
     }
 

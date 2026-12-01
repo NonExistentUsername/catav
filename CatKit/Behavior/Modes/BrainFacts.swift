@@ -72,6 +72,8 @@ public struct BrainFacts: Sendable {
     public var breaks = BreakReminder()
     /// Typing speed and moods (in the zone, delete spree); timestamps only.
     public var metrics = TypingMetrics()
+    /// True on the tick a delete spree begins (noticed only while reactions are on).
+    public var deleteSpreeBegan = false
     private var modules: [ObjectIdentifier: any Fact] = [:]
 
     /// A module's own fact; `F.initial` until it is set.

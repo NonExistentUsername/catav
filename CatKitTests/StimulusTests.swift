@@ -80,4 +80,11 @@ struct RecordingProjection: Projection {
         b.receive(PointerMoved(point: CGPoint(x: 10, y: 10), overCat: false), at: 1.1)
         #expect(b.facts[SeenStimuli.self].names == ["KeyInput", "PointerMoved"])
     }
+
+    @MainActor @Test func theViewSendsBedtimeChangedOnlyOnAChange() {
+        let v = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig(), clock: .manual,
+                        catalog: .standard.adding(projection: RecordingProjection()))
+        for on in [false, false, true, true] { v.bedtime = on }
+        #expect(v.brain.facts[SeenStimuli.self].names.filter { $0 == "BedtimeChanged" }.count == 1)
+    }
 }

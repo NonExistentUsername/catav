@@ -36,18 +36,18 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
 
     @Test func selectTakesFirstMatchingTransition() {
         let t = tree([Transition(from: [.typing], to: .idle, when: TestAlways()), Transition(to: .typing, when: TestAlways())])
-        var f = facts()
-        #expect(t.select(current: .typing, facts: &f, at: 1) == .idle)
-        #expect(t.select(current: .idle, facts: &f, at: 1) == .typing)
+        let f = facts()
+        #expect(t.select(current: .typing, facts: f, at: 1) == .idle)
+        #expect(t.select(current: .idle, facts: f, at: 1) == .typing)
     }
 
     @Test func selectSkipsTransitionsWhoseFromExcludesCurrentOrAncestors() {
         let t = tree([Transition(from: [.typing], to: .typing, when: TestAlways()),
                       Transition(from: [.awake], to: .idle, when: TestAlways())])
-        var f = facts()
-        #expect(t.select(current: .idle, facts: &f, at: 1) == .idle)
+        let f = facts()
+        #expect(t.select(current: .idle, facts: f, at: 1) == .idle)
         let none = tree([Transition(from: [.typing], to: .typing, when: TestAlways())])
-        #expect(none.select(current: .idle, facts: &f, at: 1) == .idle) // nothing applies: stay
+        #expect(none.select(current: .idle, facts: f, at: 1) == .idle) // nothing applies: stay
     }
 
     @Test func unknownModeResolvesToRootDefaults() {   // Review Focus 4
@@ -69,10 +69,10 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
         let base = tree()
         let extended = base.adding(ModeSpec(id: Mode("corner"), parent: .awake, traits: [StatusText("corner")]))
             .inserting(Transition(to: Mode("corner"), when: TestAlways()), at: 0)
-        var f = facts()
-        #expect(extended.select(current: .idle, facts: &f, at: 1) == Mode("corner"))
+        let f = facts()
+        #expect(extended.select(current: .idle, facts: f, at: 1) == Mode("corner"))
         #expect(extended.resolved(Mode("corner"))[StatusText.self].text == "corner")
-        #expect(base.select(current: .idle, facts: &f, at: 1) == .idle)
+        #expect(base.select(current: .idle, facts: f, at: 1) == .idle)
         #expect(base.resolved(Mode("corner")).path == [.cat])
     }
 }
