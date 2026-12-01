@@ -5,13 +5,17 @@ import CoreGraphics
 /// result. Pixel coordinates returned by the measuring functions are y-down (row 0 is the top).
 @MainActor
 public enum SVGRasterizer {
-    public static func image(svg: String, pixelSize: CGSize) -> CGImage? {
+    public static func image(svg: String, pixelSize: CGSize, flipped: Bool = false) -> CGImage? {
         let w = Int(pixelSize.width.rounded(.up)), h = Int(pixelSize.height.rounded(.up))
         guard w > 0, h > 0, let data = svg.data(using: .utf8), let source = NSImage(data: data),
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
+        if flipped {
+            ctx.translateBy(x: 0, y: CGFloat(h))
+            ctx.scaleBy(x: 1, y: -1)
+        }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
         source.draw(in: NSRect(x: 0, y: 0, width: w, height: h), from: .zero, operation: .copy, fraction: 1)

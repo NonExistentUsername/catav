@@ -57,6 +57,8 @@ public final class CatRenderer {
     private var contentsScale: CGFloat = 2
     private var displayScale: CGFloat = 0.9
     private weak var lastBubble: CALayer?
+    /// The illustrator's cat, when an art bundle is present; the code-drawn cat otherwise.
+    public private(set) var illustrated: IllustratedCat?
 
     private struct EyeParts {
         let center: CGPoint
@@ -98,7 +100,7 @@ public final class CatRenderer {
         return p
     }()
 
-    public init(geometry: KeyboardGeometry, theme: CatTheme, layout: CatLayout = .standard) {
+    public init(geometry: KeyboardGeometry, theme: CatTheme, layout: CatLayout = .standard, art: ArtLibrary? = nil) {
         self.layout = layout
         self.geometry = geometry
         self.theme = theme
@@ -351,6 +353,15 @@ public final class CatRenderer {
 
         layoutShadows()
         applyPalette()
+        if let art {
+            // Swap the code-drawn cat for the illustrated one; keyboard, shadows, bubbles and z's stay.
+            for l in [rimGradient, tailFill, bodyGroup, headGroup, armsGroup] as [CALayer] { l.removeFromSuperlayer() }
+            let ill = IllustratedCat(library: art, layout: layout)
+            ill.setTheme(theme)
+            canvas.insertSublayer(ill.container, above: shadowGroup)
+            canvas.insertSublayer(ill.pawContainer, above: keyboard.container)
+            illustrated = ill
+        }
         apply(Pose(layout: layout))
     }
 
@@ -368,6 +379,7 @@ public final class CatRenderer {
         canvas.transform = CATransform3DMakeScale(k, -k, 1)
         contentsScale = scale * k
         LayerKit.setContentsScale(canvas, contentsScale)
+        illustrated?.setPixelsPerUnit(contentsScale)
         shadowGroup.rasterizationScale = contentsScale
         // Key labels are specks at Small; keep them quiet at Medium so the pop-up carries the letter.
         keyboard.setLabelOpacity(bounds.width < 160 ? 0 : (bounds.width < 220 ? 0.55 : 1))
@@ -378,6 +390,7 @@ public final class CatRenderer {
         theme = t
         palette = t.palette
         applyPalette()
+        illustrated?.setTheme(t)
     }
 
     public func setGeometry(_ g: KeyboardGeometry) {
@@ -469,6 +482,11 @@ public final class CatRenderer {
     }
 
     public func apply(_ pose: Pose) {
+        if let illustrated {
+            illustrated.apply(pose)
+            updateZzz(pose)
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -653,13 +671,16 @@ public final class CatRenderer {
             parts.toes.path = toes
         }
 
-        // Sleepy z's.
-        if pose.zzz {
-            let now = CACurrentMediaTime()
-            if now - lastZ > 1.35 {
-                lastZ = now
-                spawnZ(at: CGPoint(x: 126 + pose.headOffset.dx, y: 42 + pose.headOffset.dy * 0.6))
-            }
+        updateZzz(pose)
+    }
+
+    /// Sleepy z's drift up from beside the head.
+    private func updateZzz(_ pose: Pose) {
+        guard pose.zzz else { return }
+        let now = CACurrentMediaTime()
+        if now - lastZ > 1.35 {
+            lastZ = now
+            spawnZ(at: CGPoint(x: 126 + pose.headOffset.dx, y: 42 + pose.headOffset.dy * 0.6))
         }
     }
 

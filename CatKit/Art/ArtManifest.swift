@@ -43,5 +43,10 @@ extension CatLayout {
             ("pivot-head", \.headPivot), ("pivot-body", \.bodyBase), ("pivot-tail-1", \.tailBase),
         ]
         for (key, path) in map { if let p = m.pivots[key] { self[keyPath: path] = p } }
+        if let s = m.pivots["pivot-shoulder-L"], let e = m.pivots["pivot-elbow-L"], let w = m.pivots["pivot-wrist-L"] {
+            foreleg.upper = s.distance(to: e)
+            foreleg.forearm = e.distance(to: w)
+            if let paw = m.part("paw-flat-L")?.frame { foreleg.wristToPaw = w.distance(to: CGPoint(x: paw.midX, y: paw.midY)) }
+        }
     }
 }

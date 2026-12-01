@@ -28,7 +28,7 @@ public enum PlaceholderArt {
         }
 
         func content(_ id: String) -> String {
-            let side = id.hasSuffix("-L") ? "L" : "R"
+            let side = id.hasSuffix("-L") || id.hasPrefix("eye-L") ? "L" : "R"
             let sx: CGFloat = side == "L" ? -1 : 1
             switch id {
             case _ where id.hasPrefix("tail-"):

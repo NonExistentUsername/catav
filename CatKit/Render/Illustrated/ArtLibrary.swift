@@ -14,6 +14,7 @@ public final class ArtLibrary {
         let fur: FurColor
         let eyes: EyeColor
         let pixelsPerUnit: CGFloat
+        let flipped: Bool
     }
 
     public convenience init(directory: URL) throws {
@@ -39,14 +40,16 @@ public final class ArtLibrary {
 
     public var cacheCount: Int { cache.count }
 
-    public func image(part: String, theme: CatTheme, pixelsPerUnit: CGFloat) -> CGImage? {
+    /// `flipped` renders the image upside down, for layers inside the y-down canvas (which flips
+    /// its contents).
+    public func image(part: String, theme: CatTheme, pixelsPerUnit: CGFloat, flipped: Bool = false) -> CGImage? {
         guard let p = manifest.part(part), let svg = partSVGs[part] else { return nil }
         let ppu = max((pixelsPerUnit * 4).rounded() / 4, 0.25)
-        let key = Key(part: part, fur: theme.fur, eyes: theme.eyes, pixelsPerUnit: ppu)
+        let key = Key(part: part, fur: theme.fur, eyes: theme.eyes, pixelsPerUnit: ppu, flipped: flipped)
         if let hit = cache[key] { return hit }
         let colored = ArtPalette.recolor(svg, to: ArtPalette.values(coat: theme.fur, eyes: theme.eyes))
         let size = CGSize(width: (p.frame.width * ppu).rounded(.up), height: (p.frame.height * ppu).rounded(.up))
-        guard let img = SVGRasterizer.image(svg: colored, pixelSize: size) else { return nil }
+        guard let img = SVGRasterizer.image(svg: colored, pixelSize: size, flipped: flipped) else { return nil }
         cache[key] = img
         return img
     }
