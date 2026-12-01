@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean
+.PHONY: gen build test run stop install snap sign-setup clean catart art-template
 
 gen:
 	@xcodegen generate --quiet
@@ -47,6 +47,14 @@ snap: gen
 	@mkdir -p build $(SNAPOUT)
 	@$(XCB) -scheme catsnap -configuration Debug build > build/snap-build.log 2>&1 || (grep -E "error:" build/snap-build.log | head -30; exit 1)
 	@$(PRODUCTS)/catsnap --scenario $(SCENARIO) --out $(SNAPOUT) $(SNAPARGS)
+
+catart: gen
+	@mkdir -p build
+	@$(XCB) -scheme catart -configuration Debug build > build/catart-build.log 2>&1 || (grep -E "error:" build/catart-build.log | head -30; exit 1)
+
+# The illustrator's template, generated from the app's layout (commit the result).
+art-template: catart
+	@$(DERIVED)/Build/Products/Debug/catart template --out docs/art/catav-template.svg
 
 sign-setup:
 	@scripts/setup-signing.sh

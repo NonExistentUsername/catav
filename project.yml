@@ -75,6 +75,15 @@ targets:
     settings:
       base:
         PRODUCT_NAME: catsnap
+  catart:
+    type: tool
+    platform: macOS
+    sources: [catart]
+    dependencies:
+      - target: CatKit
+    settings:
+      base:
+        PRODUCT_NAME: catart
 schemes:
   Catav:
     build:
@@ -89,5 +98,11 @@ schemes:
     build:
       targets:
         catsnap: all
+    run:
+      config: Debug
+  catart:
+    build:
+      targets:
+        catart: all
     run:
       config: Debug
