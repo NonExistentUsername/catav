@@ -17,7 +17,7 @@ public extension ClipID {
 
 public extension ClipSpec {
     /// Paw into the bucket, a piece up to the mouth, chews. The kernel in the paw is drawn by the
-    /// bucket (see `PopcornMotionLayer.heldWindow`).
+    /// bucket (between the clip's "grab" and "eat" markers; see `PopcornMotionLayer`).
     static let eatPopcorn = ClipSpec(.eatPopcorn) { a in
         let id = ClipID.eatPopcorn
         let look: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -1.6, .headTilt: -0.05, .gazeX: -0.7, .gazeY: 0.45]
@@ -33,7 +33,7 @@ public extension ClipSpec {
             ClipKey(1.28, [.mouthOpen: 0, .eyeSmile: 0.35, .whiskers: 0.15]),
             ClipKey(1.4, [.mouthOpen: 0.2, .eyeSmile: 0.3]),
             ClipKey(1.6),
-        ], loops: false)
+        ], loops: false, markers: [ClipMarker(name: "grab", at: 0.44), ClipMarker(name: "eat", at: 0.92)])
     }
 
     /// A quick peek down into the bucket as it drops for a refill and pops back up full.
@@ -47,6 +47,6 @@ public extension ClipSpec {
             ClipKey(0.6, peek),
             ClipKey(0.78, [.headY: -0.8, .eyeOpen: 0.12, .earL: -0.25, .earR: -0.25]),
             ClipKey(1.0),
-        ], loops: false)
+        ], loops: false, markers: [ClipMarker(name: "bottom", at: 0.45)])
     }
 }

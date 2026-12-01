@@ -142,4 +142,19 @@ import Testing
         #expect((drops.min() ?? 0) < -1)   // the small bounce above rest as it pops back up
         #expect(abs(drops.last ?? 99) < 0.5)
     }
+
+    @Test func aBiteCutShortShowsNoKernel() {
+        let probe = TestCat(fps: 30)
+        probe.send(VideoPlayingChanged(on: true), at: 0)
+        probe.run(until: 33)
+        let snack = probe.frames.first { $0.output.startedActivity == .eatPopcorn }!.t
+
+        let cat = TestCat(fps: 30)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        cat.press(0, at: snack + 0.6)
+        cat.run(until: snack + 2)
+        let after = cat.frames.filter { $0.t > snack + 0.6 }
+        #expect(!after.isEmpty)
+        #expect(after.allSatisfy { f in f.pose.props.first { $0.id == .popcornBucket }?.held == nil })
+    }
 }

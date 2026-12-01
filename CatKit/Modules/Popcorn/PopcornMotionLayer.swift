@@ -4,40 +4,41 @@ import Foundation
 /// The bucket's own motion: during a refill it drops behind the keyboard and pops back up full;
 /// during a bite a kernel rides in the left paw from the bucket to the mouth.
 struct PopcornMotionLayer: AnimationLayer {
-    /// When, as fractions of the bite, the kernel is in the paw (taken from the heap … eaten).
-    static let heldWindow: ClosedRange<Double> = 0.3...0.6
     /// How far the refill drops the bucket (out of sight behind the keyboard).
     static let refillDrop: CGFloat = 42
     /// The kernel sits on top of the paw.
     static let heldOffset = CGVector(dx: -0.5, dy: -4)
 
-    private var eatStart: TimeInterval = -.infinity
     private var refillStart: TimeInterval = -.infinity
+    /// A bite is under way and the paw has not yet taken its piece from the heap.
+    private var pieceOnHeap = false
+    /// The kernel is in the paw (from the clip's "grab" to its "eat").
+    private var holding = false
+    /// The refill's bucket is still out of sight with the empty heap (until its "bottom").
+    private var emptyHeap = false
 
-    mutating func enter(_ mode: ResolvedMode, from previous: ResolvedMode, _ ctx: inout AnimationContext) {
-        eatStart = -.infinity   // an interrupted bite drops its kernel (a refill still finishes)
-    }
-
-    mutating func receive(_ output: BrainOutput, _ ctx: inout AnimationContext) {
-        if output.startedActivity == .eatPopcorn { eatStart = ctx.now }
-        if output.startedActivity == .refillPopcorn { refillStart = ctx.now }
+    mutating func clipEvent(_ event: ClipEvent, _ ctx: inout AnimationContext) {
+        switch event {
+        case .started(.eatPopcorn): pieceOnHeap = true
+        case .marker(.eatPopcorn, "grab"): pieceOnHeap = false; holding = true
+        case .marker(.eatPopcorn, "eat"): holding = false
+        case .ended(.eatPopcorn, _): pieceOnHeap = false; holding = false
+        case .started(.refillPopcorn): refillStart = ctx.now; emptyHeap = true
+        case .marker(.refillPopcorn, "bottom"), .ended(.refillPopcorn, _): emptyHeap = false
+        default: break
+        }
     }
 
     mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext) {
         guard let i = frame.pose.props.firstIndex(where: { $0.id == .popcornBucket }) else { return }
         var p = frame.pose.props[i]
         let r = (ctx.now - refillStart) / Activity.refillPopcorn.duration
-        if r >= 0, r < 1 {
-            p.drop += Self.refillDrop * Self.refillCurve(CGFloat(r), bounce: !ctx.reduceMotion)
-            if r < 0.45 { p.fill = 0 }   // it goes down empty and comes back full
-        }
-        let e = (ctx.now - eatStart) / Activity.eatPopcorn.duration
-        if e >= 0, e < 1 {
-            if e < Self.heldWindow.lowerBound { p.fill = min(1, p.fill + 1 / Double(Popcorn.capacity)) }
-            if Self.heldWindow.contains(e) {
-                let paw = frame.pose.pawL.target
-                p.held = CGPoint(x: paw.x + Self.heldOffset.dx, y: paw.y + Self.heldOffset.dy)
-            }
+        if r >= 0, r < 1 { p.drop += Self.refillDrop * Self.refillCurve(CGFloat(r), bounce: !ctx.reduceMotion) }
+        if emptyHeap { p.fill = 0 }   // it goes down empty and comes back full
+        if pieceOnHeap { p.fill = min(1, p.fill + 1 / Double(Popcorn.capacity)) }
+        if holding {
+            let paw = frame.pose.pawL.target
+            p.held = CGPoint(x: paw.x + Self.heldOffset.dx, y: paw.y + Self.heldOffset.dy)
         }
         frame.pose.props[i] = p
     }

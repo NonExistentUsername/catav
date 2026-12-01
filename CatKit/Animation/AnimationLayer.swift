@@ -4,11 +4,12 @@ import Foundation
 /// One part of the cat's motion (breathing, blinks, the tail, the paws, …). The animator calls
 /// every layer of its catalog in order: `enter` when the mode changes (read the mode's traits
 /// here, never per frame), `receive` with the brain's output, `pawLanded` for each paw landing,
-/// then `apply` to add the layer's motion to the frame.
+/// `clipEvent` for each clip start, marker and end, then `apply` to add the layer's motion to the frame.
 public protocol AnimationLayer: Sendable {
     mutating func enter(_ mode: ResolvedMode, from previous: ResolvedMode, _ ctx: inout AnimationContext)
     mutating func receive(_ output: BrainOutput, _ ctx: inout AnimationContext)
     mutating func pawLanded(_ landing: PawLanding, _ ctx: inout AnimationContext)
+    mutating func clipEvent(_ event: ClipEvent, _ ctx: inout AnimationContext)
     mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext)
 }
 
@@ -16,7 +17,16 @@ public extension AnimationLayer {
     mutating func enter(_ mode: ResolvedMode, from previous: ResolvedMode, _ ctx: inout AnimationContext) {}
     mutating func receive(_ output: BrainOutput, _ ctx: inout AnimationContext) {}
     mutating func pawLanded(_ landing: PawLanding, _ ctx: inout AnimationContext) {}
+    mutating func clipEvent(_ event: ClipEvent, _ ctx: inout AnimationContext) {}
     mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext) {}
+}
+
+/// Something that happened to a playing clip. A clip cut short (cleared by a mode, or restarted)
+/// ends with `cut: true`.
+public enum ClipEvent: Sendable, Equatable {
+    case started(ClipID)
+    case marker(ClipID, String)
+    case ended(ClipID, cut: Bool)
 }
 
 /// A paw came down on a key.
@@ -45,6 +55,8 @@ public struct AnimationContext: Sendable {
     public var modeSince: TimeInterval = 0
     /// Appended by the paws layer; the animator passes them to every layer's `pawLanded`.
     public var landings: [PawLanding] = []
+    /// Appended by the clip layer; the animator passes them to every layer's `clipEvent`.
+    public var clipEvents: [ClipEvent] = []
 
     public var motion: CGFloat { reduceMotion ? 0.5 : 1 }
 

@@ -36,14 +36,24 @@ public struct ClipSample: Sendable {
     public var pawR: CGPoint?
 }
 
+/// A named moment in a clip, in seconds from its start. Layers hear it as a `ClipEvent.marker`.
+public struct ClipMarker: Sendable, Equatable {
+    public let name: String
+    public let at: Double
+    public init(name: String, at: Double) { self.name = name; self.at = at }
+}
+
 /// Keyframed motion with smooth (ease-in-out) interpolation between keys.
 public struct Clip: Sendable {
     public let id: ClipID
     public let duration: Double
     public let keys: [ClipKey]
     public let loops: Bool
+    /// Named moments; they fire as events on non-looping clips only.
+    public let markers: [ClipMarker]
 
-    public init(id: ClipID, duration: Double, keys: [ClipKey], loops: Bool) {
+    public init(id: ClipID, duration: Double, keys: [ClipKey], loops: Bool, markers: [ClipMarker] = []) {
+        self.markers = markers
         self.id = id
         self.duration = duration
         self.keys = keys

@@ -17,6 +17,8 @@ struct ClipLayer: AnimationLayer {
         var mirror: Bool
         /// Started by an activity: cleared when a busier mode begins.
         var fromActivity: Bool
+        /// Elapsed time at the last frame, to see which markers playback passed since.
+        var lastElapsed: Double = 0
     }
 
     private let specs: [ClipID: ClipSpec]
@@ -32,9 +34,9 @@ struct ClipLayer: AnimationLayer {
         let lifecycle = mode[AnimationLifecycle.self]
         kneading = mode[Kneading.self]
         if lifecycle.clearsActivityClipsOnEnter {
-            clips.removeAll { $0.fromActivity || $0.clip.id == .knead }
+            cut(&ctx) { $0.fromActivity || $0.clip.id == .knead }
         }
-        for id in previous[AnimationLifecycle.self].clipsClearedOnExit { clips.removeAll { $0.clip.id == id } }
+        for id in previous[AnimationLifecycle.self].clipsClearedOnExit { cut(&ctx) { $0.clip.id == id } }
         if let clip = lifecycle.clipOnEnter { start(clip, &ctx) }
     }
 
@@ -46,6 +48,12 @@ struct ClipLayer: AnimationLayer {
 
     mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext) {
         let t = ctx.now
+        for i in clips.indices where !clips[i].clip.loops {
+            let from = clips[i].lastElapsed, to = min(t - clips[i].start, clips[i].clip.duration)
+            for m in clips[i].clip.markers where m.at > from && m.at <= to { ctx.clipEvents.append(.marker(clips[i].clip.id, m.name)) }
+            clips[i].lastElapsed = to
+        }
+        for c in clips where !c.clip.loops && t - c.start > c.clip.duration { ctx.clipEvents.append(.ended(c.clip.id, cut: false)) }
         clips.removeAll { !$0.clip.loops && t - $0.start > $0.clip.duration }
         for c in clips {
             let s = c.clip.sample(at: t - c.start)
@@ -55,10 +63,17 @@ struct ClipLayer: AnimationLayer {
 
     /// Starts (or restarts) a clip from the catalog. A clip the catalog doesn't know is ignored.
     private mutating func start(_ id: ClipID, fromActivity: Bool = false, _ ctx: inout AnimationContext) {
-        clips.removeAll { $0.clip.id == id }
+        cut(&ctx) { $0.clip.id == id }
         guard let spec = specs[id] else { return }
         let mirror = spec.mirrorsRandomly ? Bool.random(using: &rng) : false
         clips.append(ActiveClip(clip: spec.clip(for: ctx.layout), start: ctx.now, mirror: mirror, fromActivity: fromActivity))
+        ctx.clipEvents.append(.started(id))
+    }
+
+    /// Removes the clips matching `isCut` before they finish, reporting each as cut.
+    private mutating func cut(_ ctx: inout AnimationContext, where isCut: (ActiveClip) -> Bool) {
+        for c in clips where isCut(c) { ctx.clipEvents.append(.ended(c.clip.id, cut: true)) }
+        clips.removeAll(where: isCut)
     }
 
     private func apply(sample s: ClipSample, mirror: Bool, to p: inout Pose,

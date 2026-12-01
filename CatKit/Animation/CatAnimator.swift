@@ -55,14 +55,25 @@ public struct CatAnimator {
 
         for i in layers.indices { layers[i].receive(out, &ctx) }
         deliverLandings()
+        deliverClipEvents()
         var frame = AnimationFrame(pose: Pose(layout: layout))
         for i in layers.indices { layers[i].apply(&frame, &ctx) }
         deliverLandings()
+        deliverClipEvents()
 
         pose = frame.pose
         pressedKeys = frame.pressedKeys
         landedKeys = frame.landedKeys
         return pose
+    }
+
+    /// Tells every layer about the clip starts, markers and ends since the last delivery.
+    private mutating func deliverClipEvents() {
+        let events = ctx.clipEvents
+        ctx.clipEvents = []
+        for event in events {
+            for i in layers.indices { layers[i].clipEvent(event, &ctx) }
+        }
     }
 
     /// Tells every layer about the paw landings since the last delivery.
