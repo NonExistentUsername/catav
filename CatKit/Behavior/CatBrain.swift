@@ -48,6 +48,9 @@ public final class CatBrain {
     public static let breakEndPause: TimeInterval = 60
     public static let breakNudgeLength: TimeInterval = 30
     public static let pettingLinger: TimeInterval = 1.2
+    /// The gestures this brain can emit; the catalog must have their clips. (Reaction rules will
+    /// register their own gestures once they exist.)
+    public static let emittedGestures: [Gesture] = [.startle, .gentleWake, .enterTap, .earsFlat, .landing]
     /// Backstop so a brain that isn't being ticked can't grow without bound.
     public static let maxPendingCommands = 64
 

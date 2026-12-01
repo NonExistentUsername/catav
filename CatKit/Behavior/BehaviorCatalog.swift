@@ -34,7 +34,11 @@ public struct BehaviorCatalog: Sendable {
         var names = Set<String>()
         for a in activities where !names.insert(a.name).inserted { out.append("duplicate activity \(a.name)") }
         if activities.isEmpty { out.append("no activities") }
+        if !activities.contains(where: { $0.weight > 0 }) { out.append("no activity can be picked while awake (all weights 0)") }
+        if !activities.contains(where: { $0.sleepyWeight > 0 }) { out.append("no activity can be picked when sleepy (all sleepy weights 0)") }
         for a in activities where !ids.contains(a.clip) { out.append("activity \(a.name): unknown clip \(a.clip)") }
+        for g in CatBrain.emittedGestures where !ids.contains(g.clip) { out.append("gesture \(g.name): unknown clip \(g.clip)") }
+        for c in clips where c.clip().id != c.id { out.append("clip \(c.id) builds a clip named \(c.clip().id)") }
         for m in modes.states {
             let used = (m.animation.map { [$0.clipOnEnter].compactMap { $0 } + $0.clipsClearedOnExit } ?? [])
                 + (m.life?.kneadAfter != nil ? [ClipID.knead] : [])

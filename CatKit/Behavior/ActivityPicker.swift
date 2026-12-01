@@ -29,7 +29,9 @@ public struct ActivityPicker: Sendable {
 
     /// `sleepy` is true when drowsy or at bedtime (more yawns).
     public mutating func next(sleepy: Bool) -> Activity {
-        let candidates = activities.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
+        var candidates = activities.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
+        // Only one thing to do: doing it again beats doing nothing (or crashing).
+        if candidates.isEmpty { candidates = activities.filter { weight($0, sleepy: sleepy) > 0 } }
         let total = candidates.reduce(0) { $0 + weight($1, sleepy: sleepy) }
         var pick = Double.random(in: 0..<total, using: &rng)
         for a in candidates {

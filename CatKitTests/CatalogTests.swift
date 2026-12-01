@@ -94,4 +94,30 @@ import Testing
             last = p
         }
     }
+
+    // MARK: Review fixes
+
+    @Test func catalogProblemsDetectNothingToPick() {
+        let clips = Array(std.clips.values)
+        #expect(!BehaviorCatalog.problems(modes: .standard, activities: [.wave], clips: clips).isEmpty)
+        let awakeOnly = Activity(name: "a", duration: 1, weight: 1, sleepyWeight: 0, clip: .groom)
+        #expect(!BehaviorCatalog.problems(modes: .standard, activities: [awakeOnly], clips: clips).isEmpty)
+    }
+
+    @Test func catalogProblemsDetectMissingGestureClips() {
+        let withoutStartle = std.clips.values.filter { $0.id != .startle }
+        #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: Array(withoutStartle)).isEmpty)
+    }
+
+    @Test func catalogProblemsDetectClipIdMismatch() {
+        let mislabelled = ClipSpec(ClipID("a")) { _ in Clip(id: ClipID("b"), duration: 1, keys: [ClipKey(0), ClipKey(1)], loops: false) }
+        #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities,
+                                          clips: Array(std.clips.values) + [mislabelled]).isEmpty)
+    }
+
+    @Test func pickerRepeatsTheOnlyPickableActivity() {
+        let chirp = Activity(name: "chirp", duration: 1, weight: 1, sleepyWeight: 1, clip: .groom)
+        var picker = ActivityPicker(seed: 5, activities: [chirp, .wave])
+        for sleepy in [false, true, false] { #expect(picker.next(sleepy: sleepy) == chirp) }
+    }
 }

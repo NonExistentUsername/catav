@@ -46,13 +46,13 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 
 ### Adding a behavior
 
-Each kind of behavior is one new file plus one line in a list. Run `make test` afterwards: the golden traces show whether everything that already existed still behaves exactly as before.
+Each kind of behavior is one new file plus a few list entries. Run `make test` afterwards: `BehaviorCatalog` rejects broken references when it is built, and the golden traces show whether anything that already existed behaves differently.
 
 - **A mode** (a state the cat is in):
   1. Add a file under `CatKit/Behavior/Modes/`: `extension Mode { static let watching = Mode("watching") }`, plus a `ModeSpec` with a parent in the tree and only what differs from the parent (a `PoseStrategy`, a `LifeProfile`, a gaze, a status text, …).
   2. Write its condition as a `TransitionGuard` in `Guards.swift`.
   3. In `StandardTree.swift`, add the spec to `states` and a `Transition` at the right priority (earlier entries win).
-- **An activity** (something the cat does by itself): add a file under `CatKit/Behavior/Activities/` with an `Activity` (name, duration, weights, clip) and its `ClipSpec`, then list both in `StandardCatalog.swift`. The list's order affects which one a random draw picks.
+- **An activity** (something the cat does by itself): add a file under `CatKit/Behavior/Activities/` with an `Activity` (name, duration, weights, clip) and its `ClipSpec`, then add the activity to `activities` and the clip to `clips` in `StandardCatalog.swift`. Any activity that can be picked at random changes which activity every later random draw picks, so the golden traces will change: check the new behavior, then re-record them on purpose with `make golden-record` and say so in the commit.
 - **A gesture** (a short one-off reaction): add a file under `CatKit/Behavior/Gestures/` with a `Gesture` and its `ClipSpec`, and list the clip in `StandardCatalog.swift`. Until reaction rules arrive, the brain decides when a gesture plays.
 
 Behavior tests read best with `TestCat` (`CatKitTests/Support/`): say what happens and when (`press`, `type`, `stroke`, `pointer`, `nap`, `play`), `run(until:)`, then check `mode`, `gestures`, `startedActivities` or `pose`.
