@@ -16,7 +16,16 @@ The cat celebrates the season with the person, tied to real dates and back every
 **Winter tea** (an option on the Popcorn feature)
 - While a video plays in winter, the cat has a steaming mug instead of the popcorn bucket.
 - Same viewing session and pace as popcorn: sips instead of bites, and a refill when the mug is empty.
-- The mug, steam, sip and refill motion are drafted and signed off with the user before building. **[call]** Mug position, motion and art.
+- **Art, signed off by the user ("looks great"):**
+  - a cream ceramic mug with a deep red band and a white snowflake; the band follows the cylinder's curve, after the user's note;
+  - amber tea, which sinks as it runs low;
+  - three soft steam wisps;
+  - it stands where the popcorn bucket stands (x ≈ 45), clear of the cat, after the user's note.
+
+  The draft is `CatKit/Render/TeaSpike.swift` (uncommitted), with renders in `build/tea/`.
+- **Motion [call]:**
+  - **Sip:** the left paw lifts the mug to the mouth, a sip with eyes closed, a steam puff, then the mug goes back down.
+  - **Refill:** the mug dips behind the keyboard and pops back up full, like the bucket.
 
 **Christmas** (a feature module)
 - The cat wears a Santa hat, and gentle snow falls around it.
