@@ -9,7 +9,9 @@ public extension StateSpec {
         purrs: true,
         pose: PettingPose(),
         life: LifeProfile(breathScale: 1.3, purrTremble: true, kneadAfter: 2.5),
-        animation: AnimationLifecycle(clipsClearedOnExit: [.knead]))
+        animation: AnimationLifecycle(clipsClearedOnExit: [.knead]),
+        frameRate: .active,
+        statusText: String(localized: "Purring"))
 }
 
 /// Eyes squeezed into happy crescents, head tilted into the hand.

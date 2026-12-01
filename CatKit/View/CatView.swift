@@ -61,9 +61,12 @@ public final class CatView: NSView {
     public var tracksPointer = true
     public var onPurrChanged: ((Bool) -> Void)?
     public var mood: CatMood { brain.mood }
+    /// The frame rate for `frameRateMood`, looked up when the mood changes.
+    private var frameRateMood: CatMood?
+    private var frameRange = CAFrameRateRange.default
 
     public init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, clock: CatClock,
-                layout: CatLayout = .standard) {
+                layout: CatLayout = .standard, tree: CatBehaviorTree = .standard) {
         self.geometry = geometry
         self.theme = theme
         self.clock = clock
@@ -71,14 +74,14 @@ public final class CatView: NSView {
         renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout)
         let start = clock == .live ? CACurrentMediaTime() : 0
         manualTime = start
-        brain = CatBrain(geometry: geometry, config: config, seed: UInt64.random(in: 1...UInt64.max), start: start)
-        animator = CatAnimator(layout: layout, geometry: geometry)
+        brain = CatBrain(geometry: geometry, config: config, seed: UInt64.random(in: 1...UInt64.max), start: start, tree: tree)
+        animator = CatAnimator(layout: layout, geometry: geometry, tree: tree)
         super.init(frame: CGRect(origin: .zero, size: layout.canvas))
         wantsLayer = true
         layer = CALayer()
         layer?.addSublayer(renderer.rootLayer)
         layer?.actions = LayerKit.noActions
-        if clock == .manual { brain = CatBrain(geometry: geometry, config: config, seed: 42, start: 0) }
+        if clock == .manual { brain = CatBrain(geometry: geometry, config: config, seed: 42, start: 0, tree: tree) }
     }
 
     @available(*, unavailable)
@@ -221,12 +224,12 @@ public final class CatView: NSView {
 
     private func adjustFrameRate(for mood: CatMood) {
         guard let link else { return }
-        let range: CAFrameRateRange = switch mood {
-        case .asleep: CAFrameRateRange(minimum: 8, maximum: 12, preferred: 10)
-        case .typing, .petting, .dragged, .coveringEyes: CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-        default: CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
+        if mood != frameRateMood {
+            frameRateMood = mood
+            let r = brain.tree.resolved(mood).frameRate
+            frameRange = CAFrameRateRange(minimum: r.minimum, maximum: r.maximum, preferred: r.preferred)
         }
-        if link.preferredFrameRateRange != range { link.preferredFrameRateRange = range }
+        if link.preferredFrameRateRange != frameRange { link.preferredFrameRateRange = frameRange }
     }
 
     private func pollPointer(at t: TimeInterval) {

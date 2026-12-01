@@ -10,7 +10,9 @@ public extension StateSpec {
         life: LifeProfile(breathScale: 1.25, breathPeriod: 4.3, sleepDetails: true, blinks: false,
                           eyeHalfLife: 0.25, bodyHalfLife: 0.35, freePawHalfLife: 0.25, tailSway: 0.04,
                           zzzAfter: 1.2, anticipatesGrab: false),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .settleToSleep))
+        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .settleToSleep),
+        frameRate: .sleeping,
+        statusText: String(localized: "Napping"))
 }
 
 /// Falling asleep lets go of every key and ends the current action; waking shows a startle (if a

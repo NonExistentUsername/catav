@@ -9,7 +9,9 @@ public extension StateSpec {
         gaze: LookNowhere(),
         pose: CoveringEyesPose(),
         life: LifeProfile(blinks: false),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true))
+        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),
+        frameRate: .active,
+        statusText: String(localized: "Not looking"))
 }
 
 /// Head ducked, ears back, both paws over the eyes, with a small shy fidget.

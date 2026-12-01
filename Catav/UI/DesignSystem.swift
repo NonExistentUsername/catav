@@ -62,17 +62,6 @@ enum Format {
 }
 
 extension CatMood {
-    var statusText: String {
-        switch self {
-        case .typing: String(localized: "Typing with you")
-        case .idle: String(localized: "Keeping you company")
-        case .drowsy: String(localized: "Getting sleepy")
-        case .asleep: String(localized: "Napping")
-        case .petting: String(localized: "Purring")
-        case .coveringEyes: String(localized: "Not looking")
-        case .breakNudge: String(localized: "Time for a stretch")
-        case .dragged: String(localized: "Being carried")
-        default: String(localized: "Keeping you company")
-        }
-    }
+    /// The menu's status line for this mood.
+    var statusText: String { CatBehaviorTree.standard.resolved(self).statusText }
 }

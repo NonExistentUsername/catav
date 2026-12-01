@@ -6,7 +6,8 @@ public extension StateSpec {
     static let drowsy = StateSpec(
         id: .drowsy, parent: .resting,
         idleActions: SpontaneousIdleActions(alwaysSleepy: true),
-        pose: DrowsyPose())
+        pose: DrowsyPose(),
+        statusText: String(localized: "Getting sleepy"))
 }
 
 /// Heavy lids, head sinking, ears relaxed.

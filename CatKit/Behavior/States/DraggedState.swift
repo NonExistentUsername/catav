@@ -8,7 +8,9 @@ public extension StateSpec {
         idleActions: HoldOffIdleActions(cancelsCurrent: true),
         pose: DraggedPose(),
         life: LifeProfile(anticipatesGrab: false),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true))
+        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),
+        frameRate: .active,
+        statusText: String(localized: "Being carried"))
 }
 
 /// Held up: eyes wide, ears out, legs dangling, tail hanging.

@@ -248,4 +248,30 @@ import Testing
         #expect(tree.resolved(.petting).animation == AnimationLifecycle(clipsClearedOnExit: [.knead]))
         for leaf in [CatMood.idle, .drowsy] { #expect(tree.resolved(leaf).animation == AnimationLifecycle(), "\(leaf)") }
     }
+
+    // MARK: View and menu
+
+    @Test func frameRatesMatchToday() {
+        let tree = CatBehaviorTree.standard
+        let expected: [CatMood: FrameRatePreference] = [
+            .asleep: FrameRatePreference(minimum: 8, maximum: 12, preferred: 10),
+            .typing: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
+            .petting: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
+            .dragged: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
+            .coveringEyes: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
+            .idle: FrameRatePreference(minimum: 20, maximum: 60, preferred: 30),
+            .drowsy: FrameRatePreference(minimum: 20, maximum: 60, preferred: 30),
+            .breakNudge: FrameRatePreference(minimum: 20, maximum: 60, preferred: 30),
+        ]
+        for (leaf, rate) in expected { #expect(tree.resolved(leaf).frameRate == rate, "\(leaf)") }
+    }
+
+    @Test func statusTextsMatchToday() {
+        let tree = CatBehaviorTree.standard
+        let expected: [CatMood: String] = [
+            .typing: "Typing with you", .idle: "Keeping you company", .drowsy: "Getting sleepy", .asleep: "Napping",
+            .petting: "Purring", .coveringEyes: "Not looking", .breakNudge: "Time for a stretch", .dragged: "Being carried",
+        ]
+        for (leaf, text) in expected { #expect(tree.resolved(leaf).statusText == text, "\(leaf)") }
+    }
 }

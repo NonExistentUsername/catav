@@ -6,7 +6,8 @@ public extension StateSpec {
     static let breakNudge = StateSpec(
         id: .breakNudge, parent: .attending,
         pose: BreakNudgePose(),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch))
+        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch),
+        statusText: String(localized: "Time for a stretch"))
 }
 
 /// Wide-eyed and alert, looking at the person.

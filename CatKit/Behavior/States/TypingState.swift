@@ -9,7 +9,9 @@ public extension StateSpec {
         gaze: LookAtLastKey(),
         showsFocus: true,
         pose: TypingPose(),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true))
+        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),
+        frameRate: .active,
+        statusText: String(localized: "Typing with you"))
 }
 
 /// Attentive, ears slightly forward; in the zone: ears back, pupils narrow, eyes a little lidded.
