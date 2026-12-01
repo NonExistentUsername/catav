@@ -63,5 +63,5 @@ enum Format {
 
 extension Mode {
     /// The menu's status line for this mode.
-    var statusText: String { ModeTree.standard.resolved(self)[StatusText.self].text }
+    var statusText: String { BehaviorCatalog.standard.modes.resolved(self)[StatusText.self].text }
 }

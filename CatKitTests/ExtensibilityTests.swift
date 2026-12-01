@@ -86,7 +86,7 @@ struct GlanceOnSwitch: ReactionRule {
     /// A new mode: one spec and one transition, no other code changed.
     @Test func aNewModePlugsIn() {
         let watching = Mode("watchingCorner")
-        let custom = ModeTree.standard
+        let custom = BehaviorCatalog.standard.modes
             .adding(ModeSpec(id: watching, parent: .awake, traits: [UsesPose(EarsBackPose()), FrameRatePreference.active, StatusText("Watching")]))
             .adding(transition: Transition(to: watching, when: PointerInRightEdge(), priority: .ambient - 50))   // below drowsy, above idle
         let cat = TestCat(catalog: .standard.with(modes: custom))
@@ -99,7 +99,7 @@ struct GlanceOnSwitch: ReactionRule {
         #expect(custom.resolved(cat.mode)[StatusText.self].text == "Watching")
         #expect(custom.resolved(cat.mode)[FrameRatePreference.self] == .active)
         #expect(custom.resolved(cat.mode)[UsesGaze.self].strategy is LookNowhere)          // inherited from the root
-        #expect(ModeTree.standard.transitions.count == 10)              // the standard tree is untouched
+        #expect(BehaviorCatalog.standard.modes.transitions.count == 11)              // the standard tree is untouched
     }
 
     /// A new activity: one value and its clip, no other code changed.
@@ -117,7 +117,7 @@ struct GlanceOnSwitch: ReactionRule {
     /// A new kind of motion and its own trait: one layer and one trait, no other code changed.
     @Test func aNewLayerAndTraitPlugIn() {
         let watching = Mode("watchingCorner")
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
             .adding(ModeSpec(id: watching, parent: .awake, traits: [HeadDip(amount: 2)]))
             .adding(transition: Transition(to: watching, when: PointerInRightEdge(), priority: .ambient - 50))
         let without = BehaviorCatalog.standard.with(modes: tree)
@@ -135,7 +135,7 @@ struct GlanceOnSwitch: ReactionRule {
     /// A new sense: a stimulus, its fact, a condition, a reaction and a mode, each added with one definition.
     @Test func aNewSensePlugsIn() {
         let codeFocus = Mode("codeFocus")
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
             .adding(ModeSpec(id: codeFocus, parent: .awake, traits: []))
             .adding(transition: Transition(to: codeFocus, when: InCodeEditor(), priority: .ambient - 50))
         let catalog = BehaviorCatalog.standard.with(modes: tree)

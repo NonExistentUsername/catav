@@ -15,18 +15,18 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
     }
 
     @Test func standardCatalogIsValid() {
-        #expect(BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: Array(std.clips.values)) == [])
+        #expect(BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: std.activities, clips: Array(std.clips.values)) == [])
     }
 
     @Test func activitiesCarryTodaysData() {
         let expected: [(String, TimeInterval, Double, Double, Bool)] = [
-            ("lookAround", 2.6, 3, 3, true), ("earTwitch", 0.5, 3, 3, true), ("groom", 4.6, 2, 2, true),
+            ("wave", 2.2, 0, 0, false), ("lookAround", 2.6, 3, 3, true), ("earTwitch", 0.5, 3, 3, true), ("groom", 4.6, 2, 2, true),
             ("stretch", 2.8, 1, 1, true), ("yawn", 2.5, 1, 3, true), ("tailCurl", 2.4, 2, 2, true),
-            ("sitShift", 1.6, 2, 2, true), ("slowBlink", 1.8, 2, 2, true), ("wave", 2.2, 0, 0, false),
+            ("sitShift", 1.6, 2, 2, true), ("slowBlink", 1.8, 2, 2, true),
         ]
-        let core = CatalogBuilder.build([CoreModule()])   // the cat before feature modules
-        #expect(core.activities.count == expected.count)
-        for (a, e) in zip(core.activities, expected) {
+        let today = std.activities.filter { $0.name != "eatPopcorn" && $0.name != "refillPopcorn" }   // before popcorn
+        #expect(today.count == expected.count)
+        for (a, e) in zip(today, expected) {
             #expect(a.name == e.0 && a.duration == e.1 && a.weight == e.2 && a.sleepyWeight == e.3 && a.wakes == e.4)
             #expect(a.clip == ClipID(e.0))
         }
@@ -46,7 +46,7 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
             var summary: String { "Test-only." }
             func register(into catalog: inout CatalogBuilder) { catalog.add(activity) }
         }
-        let catalog = CatalogBuilder.build([CoreModule(), Chirper(activity: chirp)])
+        let catalog = CatalogBuilder.build(BehaviorCatalog.standardModules + [Chirper(activity: chirp)])
         #expect(catalog.activities.contains(chirp))
         #expect(catalog.clips[ClipID("chirp")] != nil)
     }
@@ -60,20 +60,20 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
 
     @Test func onlyTodaysClipsMirror() {
         #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [ClipID("lookAround"), ClipID("earTwitch"), ClipID("sitShift")])
-        #expect(CatalogBuilder.build([CoreModule()]).clips.count == 17)
+        #expect(std.clips.count == 19)
     }
 
     @Test func catalogProblemsDetectBrokenReferences() {
         let clips = Array(std.clips.values)
         let acts = std.activities
         let orphan = Activity(name: "orphan", weight: 1, sleepyWeight: 1, clip: stubClip("nowhere"))
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts + [acts[0]], clips: clips).isEmpty)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts + [orphan], clips: clips).isEmpty)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts, clips: clips + [Activity.groom.clipSpec]).isEmpty)
-        let ghostMode = ModeTree.standard.adding(ModeSpec(id: Mode("m"), parent: .awake,
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: acts + [acts[0]], clips: clips).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: acts + [orphan], clips: clips).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: acts, clips: clips + [Activity.groom.clipSpec]).isEmpty)
+        let ghostMode = BehaviorCatalog.standard.modes.adding(ModeSpec(id: Mode("m"), parent: .awake,
                                                           traits: [AnimationLifecycle(clipOnEnter: ClipID("ghost"))]))
         #expect(!BehaviorCatalog.problems(modes: ghostMode, activities: acts, clips: clips).isEmpty)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: [], clips: clips).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: [], clips: clips).isEmpty)
     }
 
     @Test func unknownClipIsIgnored() {
@@ -123,14 +123,14 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
 
     @Test func catalogProblemsDetectNothingToPick() {
         let clips = Array(std.clips.values)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: [.wave], clips: clips).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: [.wave], clips: clips).isEmpty)
         let awakeOnly = Activity(name: "a", weight: 1, sleepyWeight: 0, clip: Activity.groom.clipSpec)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: [awakeOnly], clips: clips).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: [awakeOnly], clips: clips).isEmpty)
     }
 
     @Test func catalogProblemsDetectMissingGestureClips() {
         let withoutStartle = std.clips.values.filter { $0.id != ClipID("startle") }
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: Array(withoutStartle)).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: std.activities, clips: Array(withoutStartle)).isEmpty)
     }
 
     @Test func pickerRepeatsTheOnlyPickableActivity() {

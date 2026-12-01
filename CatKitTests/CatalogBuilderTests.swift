@@ -52,8 +52,8 @@ private func nookModule(reversed: Bool) -> TestModule {
 
 @Suite struct CatalogBuilderTests {
     @Test func partsInAnyOrderBuildTheSameCatalog() {
-        let natural = CatalogBuilder.build([CoreModule(), nookModule(reversed: false)])
-        let reversed = CatalogBuilder.build([CoreModule(), nookModule(reversed: true)])
+        let natural = CatalogBuilder.build(BehaviorCatalog.standardModules + [nookModule(reversed: false)])
+        let reversed = CatalogBuilder.build(BehaviorCatalog.standardModules + [nookModule(reversed: true)])
         #expect(reversed.activities.map(\.name) == natural.activities.map(\.name))
         #expect(reversed.layers.map(\.name) == natural.layers.map(\.name))
         #expect(reversed.modes.transitions.map(\.to) == natural.modes.transitions.map(\.to))
@@ -61,26 +61,26 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(reversed.owner(of: nook) == ModuleID("nook"))
         #expect(reversed.owner(of: chirp) == ModuleID("nook"))
         #expect(reversed.modes.transitions.first { $0.to == nook }?.owner == ModuleID("nook"))
-        #expect(reversed.owners.props == [ModuleID("nook")])
+        #expect(reversed.owners.props == [.popcorn, ModuleID("nook")])
     }
 
     @Test func allProblemsAreReportedTogether() {
         let broken = TestModule("broken") { catalog in
             catalog.add(layer: layer("stray"), after: "nowhere")
-            catalog.add(.groom)   // core has it already
+            catalog.add(.groom)   // idle life has it already
         }
-        let problems = CatalogBuilder.problems([CoreModule(), broken])
+        let problems = CatalogBuilder.problems(BehaviorCatalog.standardModules + [broken])
         #expect(problems.contains { $0.contains("stray") && $0.contains("nowhere") })
         #expect(problems.contains("duplicate activity groom"))
     }
 
     @Test func duplicateModuleIDsAreRejected() {
-        #expect(CatalogBuilder.problems([CoreModule(), TestModule("core")]) == ["duplicate module core"])
+        #expect(CatalogBuilder.problems(BehaviorCatalog.standardModules + [TestModule("core")]) == ["duplicate module core"])
     }
 
     @Test func aTransitionToAModeNoModuleRegistersIsRejected() {
         let stray = TestModule("stray") { $0.add(Transition(to: nook, when: PointerInRightEdge(), priority: .ambient - 50)) }
-        let problems = CatalogBuilder.problems([CoreModule(), stray])
+        let problems = CatalogBuilder.problems(BehaviorCatalog.standardModules + [stray])
         #expect(problems.count == 1)
         #expect(problems.first?.contains("nook") == true)
     }
@@ -89,20 +89,34 @@ private func nookModule(reversed: Bool) -> TestModule {
     @Test func layerAnchoredToALaterModulesLayerResolves() {
         let a = TestModule("a") { $0.add(layer: layer("a"), after: "b") }
         let b = TestModule("b") { $0.add(layer: layer("b")) }
-        let catalog = CatalogBuilder.build([CoreModule(), a, b])
-        #expect(catalog.layers.map(\.name) == LayerSpec.standard.map(\.name) + ["b", "a"])
+        let catalog = CatalogBuilder.build(BehaviorCatalog.standardModules + [a, b])
+        #expect(catalog.layers.map(\.name) == BehaviorCatalog.standard.layers.map(\.name) + ["b", "a"])
     }
 
-    @Test func standardIsCorePlusPopcorn() {
+    @Test func standardIsSevenFeatureModules() {
         let std = BehaviorCatalog.standard
-        #expect(std.modules.map(\.id) == [.core, .popcorn])
+        #expect(std.modules.map(\.id) == [.core, .sleep, .idleLife, .petting, .reactions, .breakReminders, .popcorn])
+        #expect(std.owner(of: Mode.asleep) == .sleep)
+        #expect(std.owner(of: Mode.petting) == .petting)
+        #expect(std.owner(of: Mode.breakNudge) == .breakReminders)
         #expect(std.owner(of: Mode.watchingVideo) == .popcorn)
         #expect(std.owner(of: Mode.typing) == .core)
-        #expect(std.owner(of: Activity.groom) == .core)
+        #expect(std.owner(of: Activity.groom) == .idleLife)
+        #expect(std.owner(of: Activity.wave) == .core)
         #expect(std.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(std.modes.transitions.filter { $0.owner == .popcorn }.map(\.to) == [.watchingVideo])
-        #expect(std.owners.reactions == [.core, .core, .core])
+        #expect(std.owners.reactions == [.core, .reactions, .reactions])
         #expect(std.owners.props == [.popcorn])
+        let idle = ["lookAround", "earTwitch", "groom", "stretch", "yawn", "tailCurl", "sitShift", "slowBlink"]
+        let names = std.activities.map(\.name)
+        #expect(names.filter { idle.contains($0) } == idle)
+        #expect(["wave", "eatPopcorn", "refillPopcorn"].allSatisfy(names.contains))
+        #expect(names.count == 11)
+    }
+
+    /// Popcorn's menu status used to fall back to the root's text.
+    @Test func watchingVideoHasItsOwnStatusText() {
+        #expect(BehaviorCatalog.standard.modes.resolved(.watchingVideo)[StatusText.self].text == "Watching with you")
     }
 
     /// A mode's entries become transitions owned by the module that registered the mode.
@@ -110,7 +124,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         let cave = Mode("cave")
         let entry = Entry(when: When("Never") { _, _ in false }, priority: .ambient - 50)
         let module = TestModule("cave") { $0.add(ModeSpec(id: cave, parent: .awake, entries: [entry])) }
-        let catalog = CatalogBuilder.build([CoreModule(), module])
+        let catalog = CatalogBuilder.build(BehaviorCatalog.standardModules + [module])
         #expect(catalog.modes.transitions.first { $0.to == cave }?.owner == ModuleID("cave"))
         #expect(catalog.modes.transitions.first { $0.to == .typing }?.owner == .core)
     }
@@ -120,11 +134,11 @@ private func nookModule(reversed: Bool) -> TestModule {
         let added = BehaviorCatalog.standard.adding(reaction: NudgeEveryTick())
             .adding(prop: NookBox())
             .adding(chirp)
-        #expect(added.modules.map(\.id) == [.core, .popcorn])
+        #expect(added.modules.map(\.id) == BehaviorCatalog.standard.modules.map(\.id))
         #expect(added.owner(of: Mode.watchingVideo) == .popcorn)
         #expect(added.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(added.owner(of: chirp) == .core)
-        #expect(added.owners.reactions == [.core, .core, .core, .core])
+        #expect(added.owners.reactions == [.core, .reactions, .reactions, .core])
         #expect(added.owners.props == [.popcorn, .core])
     }
 
@@ -132,16 +146,15 @@ private func nookModule(reversed: Bool) -> TestModule {
     @Test func standardKeepsTodaysOrders() {
         let std = BehaviorCatalog.standard
         #expect(std.activities.map(\.name) == [
-            "lookAround", "earTwitch", "groom", "stretch", "yawn", "tailCurl", "sitShift", "slowBlink", "wave",
+            "wave", "lookAround", "earTwitch", "groom", "stretch", "yawn", "tailCurl", "sitShift", "slowBlink",
             "eatPopcorn", "refillPopcorn",
         ])
         #expect(std.projections.map { "\(type(of: $0))" } == [
             "KeyboardProjection", "PointerProjection", "SystemProjection", "RequestsProjection", "PopcornProjection",
         ])
-        #expect(std.reactions.map { "\(type(of: $0))" } == ["EnterTapRule", "DeleteSpreeRule", "LandingRule"])
+        #expect(std.reactions.map { "\(type(of: $0))" } == ["LandingRule", "EnterTapRule", "DeleteSpreeRule"])
         #expect(std.clips.count == 19)
         #expect(std.props.map(\.id.name) == ["popcornBucket"])
-        #expect(std.modes.specs.map(\.id) == ModeTree.standard.specs.map(\.id) + [.watchingVideo])
-        #expect(std.modes.transitions.map(\.priority) == (ModeTree.standard.transitions.map(\.priority) + [.rest + 20]).sorted(by: >))
+        #expect(std.modes.transitions.map(\.priority) == std.modes.transitions.map(\.priority).sorted(by: >))
     }
 }

@@ -58,7 +58,7 @@ import Testing
     }
 
     @Test func animationTraitsMatchToday() {
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
         var asleep = Animation()
         asleep.breathing = Breathing(scale: 1.25, period: 4.3, sighs: true)
         asleep.earFlicks = EarFlicks(true)

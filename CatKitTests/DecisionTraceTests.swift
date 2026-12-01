@@ -28,7 +28,7 @@ import Testing
 
     @Test func oneLineConditionsNameTheTrace() {
         let nook = Mode("nook")
-        let tree = ModeTree.standard.adding(ModeSpec(
+        let tree = BehaviorCatalog.standard.modes.adding(ModeSpec(
             id: nook, parent: .awake,
             entries: [Entry(when: When("Always") { _, _ in true }, priority: .ambient - 50)]))
         let cat = TestCat(catalog: BehaviorCatalog.standard.with(modes: tree), tracing: true)

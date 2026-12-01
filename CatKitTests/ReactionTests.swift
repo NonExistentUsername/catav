@@ -60,12 +60,12 @@ struct GhostLifecycle: ModeLifecycle {
 
     @Test func catalogChecksRuleAndLifecycleClips() {
         let clips = Array(std.clips.values)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: clips,
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: std.activities, clips: clips,
                                           reactions: std.reactions + [GhostRule()]).isEmpty)
-        let ghostMode = ModeTree.standard.adding(ModeSpec(id: Mode("m"), parent: .awake,
+        let ghostMode = BehaviorCatalog.standard.modes.adding(ModeSpec(id: Mode("m"), parent: .awake,
                                                           traits: [UsesLifecycle(GhostLifecycle())]))
         #expect(!BehaviorCatalog.problems(modes: ghostMode, activities: std.activities, clips: clips).isEmpty)
-        #expect(BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: clips,
+        #expect(BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: std.activities, clips: clips,
                                          reactions: std.reactions).isEmpty)
     }
 }

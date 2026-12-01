@@ -179,8 +179,8 @@ import Testing
     @Test func duplicateLayerNamesAreAProblem() {
         let std = BehaviorCatalog.standard
         let clips = Array(std.clips.values)
-        #expect(BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: clips, layers: LayerSpec.standard).isEmpty)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: clips,
+        #expect(BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: std.activities, clips: clips, layers: LayerSpec.standard).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: std.activities, clips: clips,
                                           layers: LayerSpec.standard + [LayerSpec.standard[0]]).isEmpty)
     }
 }

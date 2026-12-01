@@ -13,11 +13,11 @@ import Testing
     // MARK: Transitions
 
     @Test func standardTableOrder() {
-        let table = ModeTree.standard.transitions
-        #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .typing, .asleep, .drowsy, .idle])
+        let table = BehaviorCatalog.standard.modes.transitions
+        #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .typing, .watchingVideo, .asleep, .drowsy, .idle])
         #expect(table[1].from == [.asleep])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || t.from == [.cat] })
-        #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work, .rest, .ambient, .fallback])
+        #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work, .rest + 20, .rest, .ambient, .fallback])
     }
 
     @Test func napBeatsABreakNudge() {
@@ -43,7 +43,7 @@ import Testing
 
     @Test func conditionsArePure() {
         let f = facts { $0.napAt = 1; $0.dragged = true; $0.lastKeyAt = 0.5 }
-        for t in ModeTree.standard.transitions {
+        for t in BehaviorCatalog.standard.modes.transitions {
             #expect(t.when.holds(f, at: 3) == t.when.holds(f, at: 3))
         }
     }
@@ -158,7 +158,7 @@ import Testing
     }
 
     @Test func resolvedBrainStrategiesMatchToday() {
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
         let expected: [(Mode, gaze: any GazeStrategy.Type, idle: String, purrs: Bool, focus: Bool, lifecycle: any ModeLifecycle.Type)] = [
             (.typing, LookAtLastKey.self, "holdOff+cancel", false, true, NoLifecycle.self),
             (.idle, FollowPointer.self, "spontaneous", false, false, NoLifecycle.self),
@@ -247,18 +247,18 @@ import Testing
         for zone in [false, true] {
             for leaf in Self.leaves {
                 let ctx = PoseContext(layout: .standard, now: 1.25, inZone: zone)
-                let got = ModeTree.standard.resolved(leaf)[UsesPose.self].strategy.basePose(ctx)
+                let got = BehaviorCatalog.standard.modes.resolved(leaf)[UsesPose.self].strategy.basePose(ctx)
                 let want = Self.expectedPose(leaf, inZone: zone)
                 #expect(got.pose == want.0, "\(leaf) pose (inZone \(zone))")
                 #expect(got.paws == want.1, "\(leaf) paws")
             }
         }
-        let zone = ModeTree.standard.resolved(.typing)[UsesPose.self].strategy.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
+        let zone = BehaviorCatalog.standard.modes.resolved(.typing)[UsesPose.self].strategy.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
         #expect(zone.pupil == 0.18 && zone.eyeOpen == 0.9)
     }
 
     @Test func animationLifecyclesMatchToday() {
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
         for leaf in [Mode.typing, .coveringEyes, .dragged] {
             #expect(tree.resolved(leaf)[AnimationLifecycle.self] == AnimationLifecycle(clearsActivityClipsOnEnter: true), "\(leaf)")
         }
@@ -271,7 +271,7 @@ import Testing
     // MARK: View and menu
 
     @Test func frameRatesMatchToday() {
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
         let expected: [Mode: FrameRatePreference] = [
             .asleep: FrameRatePreference(minimum: 8, maximum: 12, preferred: 10),
             .typing: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
@@ -286,7 +286,7 @@ import Testing
     }
 
     @Test func statusTextsMatchToday() {
-        let tree = ModeTree.standard
+        let tree = BehaviorCatalog.standard.modes
         let expected: [Mode: String] = [
             .typing: "Typing with you", .idle: "Keeping you company", .drowsy: "Getting sleepy", .asleep: "Napping",
             .petting: "Purring", .coveringEyes: "Not looking", .breakNudge: "Time for a stretch", .dragged: "Being carried",
