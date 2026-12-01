@@ -79,9 +79,20 @@ Add the module to `BehaviorCatalog.standardModules` (`StandardCatalog.swift`). P
 - **An activity** (something the cat does by itself) or **a gesture** (a one-off reaction): `Activity(name:weight:sleepyWeight:wakes:clip:)` owns its clip, `ClipSpec("name") { a in Clip(duration:keys:loops:markers:) }`. Weighted activities are picked at random while resting, so a new one changes every later draw and the golden traces: check, then `make golden-record`, and say so in the commit. Activities with weight 0 only play when a mode's strategy or a request picks them.
 - **A sense**: a `Stimulus`, a `Fact` (with an `initial` value, read as `facts[MyFact.self]`) and a `Projection` that keeps it. A module keeps its own state this way, and projections also hear `ActivityStarted`, the cat's own actions. The app sends a stimulus with `catView.receive(…)`.
 - **A reaction rule**: `catalog.add(reaction:)`; it reads facts and returns a gesture.
-- **A prop** (an object beside the cat): a `Prop` whose `state(facts, at:)` returns how full it is, or nil while it's hidden, and a `PropDrawing` of `parts`, each on a `PropAnchor` (`.scene`, `.head`, `.leftPaw`, `.rightPaw`). Add it with `add(prop:)`.
+- **A prop** (anything the scene shows because of the facts: an object, weather, light): a `Prop` whose `state(facts, at:)` returns how full it is, or nil while it's hidden, and whose `variant(facts, at:)` picks a look (a color set, a light mode; 0 by default). Its `PropDrawing` is made from a `PropScene` (the layout, the keyboard's outline and each key's rect; made again when the keyboard layout changes) and has `parts`, each on a `PropAnchor`:
+  - `.backdrop`: behind the whole cat.
+  - `.scene`: beside it, under the keyboard.
+  - `.onKeyboard`: on the keyboard, under the paws.
+  - `.head`, `.leftEar`, `.rightEar`: following the head and ears.
+  - `.neck`: in place of the theme's scarf or bow tie.
+  - `.leftPaw`, `.rightPaw`.
+  - `.foreground`: over everything.
+
+  A drawing animates from `PropPose.clock`, and may light the keyboard by returning `lighting` (a backlight level and keys lit in a color). Add it with `add(prop:)`.
+- **Waking the cat**: a module that needs a sleeping cat (a routine, a countdown) adds its id to `facts.wakeCalls` from its projection, while it's on, and lets its own mode (ranked above `.rest`) take over. Nap Now outranks every call.
+- **Hiding**: the pose channel `duck` (0…1; also a clip channel) lowers the cat behind the keyboard, cutting it off at the keyboard's top edge.
 - **A layer** (a new kind of motion): an `AnimationLayer`, added with `add(layer:before:)` or `add(layer:after:)`, naming the layer it goes beside. A layer hears clip starts, markers and ends in `clipEvent(_:_:)`; a clip lists `ClipMarker`s (named moments) for it.
-- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day). It appears in Settings › Behavior under the module's switch with no UI code, and is stored under `catav.<module>.<key>` (the switch under `catav.<module>.on`; only values the person changed are stored). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`; the example's strategy pauses between zooms unless `fast` is on, and `aModuleReadsItsOption` sets it with `config.modules[ZoomiesModule.fast] = true`.
+- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day), shown always, only while a toggle is on (`shownWhen:`), or only for one choice (`shownWhen:equals:`). It appears in Settings › Behavior under the module's switch with no UI code, and is stored under `catav.<module>.<key>` (the switch under `catav.<module>.on`; only values the person changed are stored). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`; the example's strategy pauses between zooms unless `fast` is on, and `aModuleReadsItsOption` sets it with `config.modules[ZoomiesModule.fast] = true`.
 
 Switches are filters. A module's switch (`BrainConfig.modules`, on by default unless `enabledByDefault` is false) hides its modes' entries, activities, rules and props while it is off, and the cat goes on without it; its facts stay as they were, so turning it back on resumes. Only `CoreModule` can't be switched off.
 
