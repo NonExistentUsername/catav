@@ -14,12 +14,13 @@ import Testing
 
     @Test func standardTableOrder() {
         let table = BehaviorCatalog.standard.modes.transitions
-        let targets: [Mode] = [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .typing, .newYearsEve,
+        let targets: [Mode] = [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .dozingAtKeys, .typing, .newYearsEve,
                                .watchingVideo, .asleep, .drowsy, .idle]
         #expect(table.map(\.to) == targets)
         #expect(table[1].from == [.asleep])
-        #expect(table.enumerated().allSatisfy { i, t in i == 1 || t.from == [.cat] })
-        let priorities: [Priority] = [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work,
+        #expect(table[6].from == [.typing, .dozingAtKeys])
+        #expect(table.enumerated().allSatisfy { i, t in i == 1 || i == 6 || t.from == [.cat] })
+        let priorities: [Priority] = [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work + 10, .work,
                                       .rest + 80, .rest + 20, .rest, .ambient, .fallback]
         #expect(table.map(\.priority) == priorities)
     }

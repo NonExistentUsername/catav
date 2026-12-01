@@ -115,7 +115,7 @@ private func nookModule(reversed: Bool) -> TestModule {
 
     @Test func standardIsTheFeatureModules() {
         let std = BehaviorCatalog.standard
-        #expect(std.modules.map(\.id) == [.core, .sleep, .idleLife, .petting, .reactions, .breakReminders, .popcorn, .headphones, .christmas, .newYear])
+        #expect(std.modules.map(\.id) == [.core, .sleep, .idleLife, .petting, .reactions, .breakReminders, .popcorn, .headphones, .christmas, .newYear, .dozing])
         #expect(std.owner(of: Mode.asleep) == .sleep)
         #expect(std.owner(of: Mode.petting) == .petting)
         #expect(std.owner(of: Mode.breakNudge) == .breakReminders)
@@ -182,10 +182,10 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(std.projections.map { "\(type(of: $0))" } == [
             "KeyboardProjection", "PointerProjection", "SystemProjection", "RequestsProjection", "CalendarProjection",
             "PopcornProjection",
-            "HeadphonesProjection", "ChristmasProjection", "NewYearProjection",
+            "HeadphonesProjection", "ChristmasProjection", "NewYearProjection", "DozeProjection",
         ])
         #expect(std.reactions.map { "\(type(of: $0))" } == ["LandingRule", "EnterTapRule", "DeleteSpreeRule", "PutOnHeadphonesRule", "GlanceUpRule"])
-        #expect(std.clips.count == 25)
+        #expect(std.clips.count == 26)
         #expect(std.props.map(\.id.name) == ["popcornBucket", "teaMug", "headphones", "santaHat", "fallingSnow", "settledSnow", "garland", "holidayScarf", "fireworks", "countdown", "sparkler"])
         #expect(std.modes.transitions.map(\.priority) == std.modes.transitions.map(\.priority).sorted(by: >))
     }
