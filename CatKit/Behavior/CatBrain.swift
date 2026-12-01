@@ -62,6 +62,8 @@ public final class CatBrain {
     public private(set) var mood: CatMood = .idle
     /// The states and transitions this brain runs.
     public let tree: CatBehaviorTree
+    /// `mood`'s strategies, looked up when the mood changes.
+    private var state: ResolvedState
 
     private var facts: BrainFacts
     private var planner: PawPlanner
@@ -77,6 +79,7 @@ public final class CatBrain {
     public init(geometry: KeyboardGeometry, config: BrainConfig, seed: UInt64, start: TimeInterval,
                 tree: CatBehaviorTree = .standard) {
         self.tree = tree
+        state = tree.resolved(.idle)
         facts = BrainFacts(config: config, start: start)
         planner = PawPlanner(geometry: geometry)
         scheduler = IdleScheduler(seed: seed)
@@ -170,39 +173,28 @@ public final class CatBrain {
 
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
-        let previous = mood
         var next = tree.select(current: mood, facts: &facts, at: t)
-
-        if previous == .asleep, next != .asleep {
-            let since = facts.asleepSince ?? t
-            pendingReactions.insert(facts.lastKeyAt > since || facts.lastKeyboardAt > since ? .startle : .gentleWake, at: 0)
-            facts.asleepSince = nil
-            facts.idle.nextActionAt = t + scheduler.interval(bedtime: facts.bedtime)
+        if next != mood {
+            perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
+            state = tree.resolved(next)
+            perform(state.lifecycle.didEnter(from: mood, &facts, at: t), at: t)
         }
-        if next == .asleep, previous != .asleep {
-            facts.asleepSince = t
-            facts.idle.actionUntil = -.infinity
-            releaseAllHolds()
-        }
-        if next == .typing || next == .coveringEyes || next == .dragged { facts.idle.actionUntil = -.infinity }
+        if state.idleActions.cancelsCurrentAction { facts.idle.actionUntil = -.infinity }
 
         var started: IdleAction?
         if let f = forced {
             forced = nil
-            if next == .asleep && f != .wave { next = .idle; facts.asleepSince = nil }
+            if let redirected = state.lifecycle.redirect(forced: f, &facts) {
+                next = redirected
+                state = tree.resolved(next)
+            }
             started = f
             facts.idle.actionUntil = t + f.duration
             facts.idle.nextActionAt = facts.idle.actionUntil + scheduler.interval(bedtime: facts.bedtime)
-        } else if next == .idle || next == .drowsy {
-            if t >= facts.idle.actionUntil, t >= facts.idle.nextActionAt {
-                let a = scheduler.next(sleepy: next == .drowsy || facts.bedtime)
-                started = a
-                facts.idle.actionUntil = t + a.duration
-                facts.idle.nextActionAt = facts.idle.actionUntil + scheduler.interval(bedtime: facts.bedtime)
-            }
-        } else if next != .petting {
-            // Not idle: push the next idle action out so we don't fire a backlog later.
-            facts.idle.nextActionAt = max(facts.idle.nextActionAt, t + 4)
+        } else {
+            var clock = facts.idle
+            started = state.idleActions.tick(&clock, scheduler: &scheduler, facts: facts, at: t)
+            facts.idle = clock
         }
 
         mood = next
@@ -214,13 +206,24 @@ public final class CatBrain {
             startedAction: started,
             reactions: pendingReactions,
             pawCommands: pendingCommands,
-            gaze: gaze(for: next),
-            inZone: inZone && next == .typing,
-            purring: next == .petting
+            gaze: state.gaze.gaze(facts),
+            inZone: inZone && state.showsFocus,
+            purring: state.purrs
         )
         pendingReactions.removeAll()
         pendingCommands.removeAll()
         return out
+    }
+
+    private func perform(_ effects: [BrainEffect], at t: TimeInterval) {
+        for effect in effects {
+            switch effect {
+            case .reactFirst(let r): pendingReactions.insert(r, at: 0)
+            case .cancelCurrentAction: facts.idle.actionUntil = -.infinity
+            case .releaseAllHolds: releaseAllHolds()
+            case .rescheduleIdleActions: facts.idle.nextActionAt = t + scheduler.interval(bedtime: facts.bedtime)
+            }
+        }
     }
 
     // MARK: Internals
@@ -284,15 +287,5 @@ public final class CatBrain {
         guard let paw = heldPaw ?? pressedBy[canonical] else { return }
         pressedBy[canonical] = nil
         enqueue(.release(paw, code: canonical))
-    }
-
-    private func gaze(for mood: CatMood) -> Gaze {
-        switch mood {
-        case .typing: facts.lastGazeTarget.map(Gaze.keyboard) ?? .none
-        case .petting, .breakNudge: .user
-        case .idle, .drowsy: facts.lastPointer.map(Gaze.pointer) ?? .none
-        case .asleep, .coveringEyes, .dragged: .none
-        default: facts.lastPointer.map(Gaze.pointer) ?? .none
-        }
     }
 }
