@@ -11,6 +11,7 @@ final class CatWindowController {
     private var hoverTimer: Timer?
     private var fullScreenTimer: Timer?
     private var autoHidden = false
+    private var visibilityGeneration = 0
     private var observers: [NSObjectProtocol] = []
 
     init(model: AppModel) {
@@ -40,8 +41,9 @@ final class CatWindowController {
     // MARK: Visibility
 
     func show(animated: Bool) {
+        visibilityGeneration += 1
         guard !panel.isVisible || panel.alphaValue < 1 else { return }
-        let target = currentTargetFrame()
+        guard let target = currentTargetFrame() else { return }
         catView.isPaused = false
         if animated {
             panel.setFrame(target.offsetBy(dx: 0, dy: -12), display: false)
@@ -61,6 +63,8 @@ final class CatWindowController {
     }
 
     func hide(animated: Bool) {
+        visibilityGeneration += 1
+        let generation = visibilityGeneration
         guard panel.isVisible else { return }
         if animated {
             let frame = panel.frame
@@ -71,6 +75,8 @@ final class CatWindowController {
                 panel.animator().alphaValue = 0
             }, completionHandler: {
                 MainActor.assumeIsolated {
+                    // A show() that started meanwhile wins.
+                    guard self.visibilityGeneration == generation else { return }
                     self.panel.orderOut(nil)
                     self.panel.setFrame(frame, display: false)
                     self.catView.isPaused = true
@@ -103,9 +109,9 @@ final class CatWindowController {
         let old = panel.frame
         // Keep the corner the cat is anchored to fixed while resizing.
         var frame = CGRect(origin: old.origin, size: size)
-        if let screen = panel.screen ?? NSScreen.main {
+        if let screen = panel.screen ?? NSScreen.screens.first {
             let a = Placement.anchor(for: old, on: screen.visibleFrame, displayID: screen.displayID)
-            frame = Placement.frame(for: a, size: size, visibleFrames: Self.visibleFrames(), mainID: NSScreen.main?.displayID ?? 0)
+            frame = Placement.frame(for: a, size: size, visibleFrames: Self.visibleFrames(), mainID: Self.primaryDisplayID ?? screen.displayID)
         }
         panel.setFrame(frame, display: true)
     }
@@ -118,24 +124,25 @@ final class CatWindowController {
 
     // MARK: Placement
 
-    private func currentTargetFrame() -> CGRect {
-        let size = model.settings.size.canvasSize
-        let mainID = NSScreen.main?.displayID ?? 0
-        if let a = model.settings.anchor {
-            return Placement.frame(for: a, size: size, visibleFrames: Self.visibleFrames(), mainID: mainID)
-        }
-        let screen = NSScreen.screens.first { $0.displayID == model.settings.displayID } ?? NSScreen.main ?? NSScreen.screens[0]
-        return Placement.defaultFrame(size: size, mainVisible: screen.visibleFrame)
+    /// `nil` while no displays are attached (e.g. a desktop Mac with its monitor unplugged).
+    private func currentTargetFrame() -> CGRect? {
+        Placement.targetFrame(anchor: model.settings.anchor, size: model.settings.size.canvasSize,
+                              visibleFrames: Self.visibleFrames(), mainID: Self.primaryDisplayID,
+                              preferredID: model.settings.displayID)
     }
 
     func restorePosition() {
-        panel.setFrame(currentTargetFrame(), display: true)
+        guard let frame = currentTargetFrame() else { return }
+        panel.setFrame(frame, display: true)
     }
+
+    /// The display with the menu bar (not `NSScreen.main`, which follows the key window).
+    static var primaryDisplayID: UInt32? { NSScreen.screens.first?.displayID }
 
     private func dragEnded() {
         let frame = panel.frame
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) })
-            ?? panel.screen ?? NSScreen.main else { return }
+            ?? panel.screen ?? NSScreen.screens.first else { return }
         let clamped = Placement.clamp(frame, into: screen.visibleFrame)
         if clamped != frame {
             NSAnimationContext.runAnimationGroup { ctx in
@@ -217,7 +224,7 @@ final class CatWindowController {
 
     private func frontAppIsFullScreen() -> Bool {
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              let screen = panel.screen ?? NSScreen.main,
+              let screen = panel.screen ?? NSScreen.screens.first,
               let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return false }
         let bounds: [CGRect] = info.compactMap { w in

@@ -9,6 +9,8 @@ public final class CatRenderer {
     public var keyLayerCount: Int { keyboard.keyCount }
     /// Keys currently drawn pressed.
     public var downKeys: Set<KeyCode> { keyboard.down }
+    /// Key pop-up bubbles currently on screen.
+    public var activePopupCount: Int { fx.sublayers?.filter { $0.name == "pop" }.count ?? 0 }
 
     let layout: CatLayout
     private(set) var geometry: KeyboardGeometry
@@ -293,6 +295,7 @@ public final class CatRenderer {
         let font = NSFont.systemFont(ofSize: 6.4, weight: .bold)
         let width = max(9.5, (text as NSString).size(withAttributes: [.font: font]).width + 4.5)
         let bubble = CALayer()
+        bubble.name = "pop"
         bubble.actions = LayerKit.noActions
         bubble.frame = CGRect(x: rect.midX - width / 2, y: rect.minY - 12.5, width: width, height: 9.6)
         bubble.backgroundColor = palette.popupFill.cgColor

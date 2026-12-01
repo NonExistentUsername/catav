@@ -20,7 +20,9 @@ public final class CatView: NSView {
     private var link: CADisplayLink?
     private var manualTime: TimeInterval = 0
     private var lastFrame: TimeInterval?
-    private var popupText: [KeyCode: String] = [:]
+    /// Character to show when a paw lands on a key, kept for at most `popupTTL` seconds.
+    private var popupText: [KeyCode: (text: String, at: TimeInterval)] = [:]
+    private static let popupTTL: TimeInterval = 0.3
     private var lastPurring = false
     private var demoQueue: [(at: TimeInterval, event: KeyEvent)] = []
     private var nextDemoLoop: TimeInterval = 0
@@ -42,7 +44,17 @@ public final class CatView: NSView {
     public var showPopups = true
     public var reduceMotion = false { didSet { animator.reduceMotion = reduceMotion } }
     public var bedtime = false { didSet { brain.setBedtime(bedtime) } }
-    public var isPaused = false { didSet { link?.isPaused = isPaused } }
+    /// While paused (hidden, covered, screen asleep) keys only count as activity: nothing is
+    /// queued and no characters are kept, so nothing typed meanwhile is replayed later.
+    public var isPaused = false {
+        didSet {
+            link?.isPaused = isPaused
+            if isPaused, !oldValue {
+                popupText.removeAll()
+                brain.resetTransientInput()
+            }
+        }
+    }
     /// When set, the cat types this text on a loop (settings preview, onboarding).
     public var demoText: String? { didSet { demoQueue.removeAll(); nextDemoLoop = now + 0.8 } }
     /// When false the cat ignores the real mouse pointer (previews).
@@ -109,19 +121,26 @@ public final class CatView: NSView {
     public func handle(_ event: KeyEvent) {
         var e = event
         e.time = now
-        if e.kind == .down || e.kind == .flagsChanged(isDown: true) {
+        if isPaused {
+            brain.activity(secondsSinceAnyInput: 0, secondsSinceKeyboard: 0, at: now)
+            return
+        }
+        if !brain.config.mirroringPaused, e.kind == .down || e.kind == .flagsChanged(isDown: true) {
             let canonical = geometry.cap(for: e.code)?.code ?? e.code
-            if let text = popupLabel(for: e) { popupText[canonical] = text }
+            if let text = popupLabel(for: e) { popupText[canonical] = (text, now) } else { popupText[canonical] = nil }
         }
         brain.key(e)
     }
+
+    /// Releases held modifiers the system reports as up (lost key-ups).
+    public func reconcile(modifiers: ModifierSet) { brain.reconcile(modifiers: modifiers) }
 
     public func activity(anyInput: TimeInterval, keyboard: TimeInterval) {
         brain.activity(secondsSinceAnyInput: anyInput, secondsSinceKeyboard: keyboard, at: now)
     }
 
     public func secureInput(_ on: Bool) { brain.secureInput(on) }
-    public func nap() { brain.napNow() }
+    public func nap() { brain.napNow(at: now) }
     public func dragBegan() { brain.dragBegan() }
     public func dragEnded() { brain.dragEnded() }
     public func play(_ action: IdleAction) { brain.force(action) }
@@ -172,9 +191,10 @@ public final class CatView: NSView {
         for code in renderer.downKeys.subtracting(pressed) { renderer.setKey(code, down: false) }
         for code in pressed.subtracting(renderer.downKeys) { renderer.setKey(code, down: true) }
         for code in animator.landedKeys {
-            if showPopups, let text = popupText[code] { renderer.pop(text, over: code) }
+            if showPopups, let entry = popupText[code], t - entry.at <= Self.popupTTL { renderer.pop(entry.text, over: code) }
             popupText[code] = nil
         }
+        popupText = popupText.filter { t - $0.value.at <= Self.popupTTL }
         if out.purring != lastPurring {
             lastPurring = out.purring
             onPurrChanged?(out.purring)

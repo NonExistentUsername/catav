@@ -57,6 +57,17 @@ public enum Placement {
         return r
     }
 
+    /// Where the cat should be: its saved anchor, else the default corner of the preferred display
+    /// (falling back to the main one). `nil` when no displays are attached.
+    public static func targetFrame(anchor: CornerAnchor?, size: CGSize, visibleFrames: [UInt32: CGRect],
+                                   mainID: UInt32?, preferredID: UInt32?) -> CGRect? {
+        guard !visibleFrames.isEmpty else { return nil }
+        let main = mainID.flatMap { visibleFrames[$0] != nil ? $0 : nil } ?? visibleFrames.keys.sorted()[0]
+        if let anchor { return frame(for: anchor, size: size, visibleFrames: visibleFrames, mainID: main) }
+        let visible = preferredID.flatMap { visibleFrames[$0] } ?? visibleFrames[main]!
+        return defaultFrame(size: size, mainVisible: visible)
+    }
+
     /// Bottom-right of the main display's visible frame (above the Dock), with a 16 pt margin.
     public static func defaultFrame(size: CGSize, mainVisible: CGRect) -> CGRect {
         CGRect(x: mainVisible.maxX - margin - size.width, y: mainVisible.minY + margin, width: size.width, height: size.height)

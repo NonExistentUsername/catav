@@ -1,5 +1,6 @@
 import AppKit
 import CatKit
+import CoreGraphics
 import KeyboardShortcuts
 import Observation
 import QuartzCore
@@ -39,11 +40,12 @@ final class AppModel {
         window = w
         keyboard.onEvent = { [weak self] e in self?.handle(e) }
         permission.onGranted = { [weak self] in self?.keyboard.start() ?? false }
-        if permission.state == .granted, !keyboard.start() {
-            permission.startPolling()
-        } else if permission.state != .granted {
-            permission.startPolling()
+        permission.onRevoked = { [weak self] in
+            self?.keyboard.stop()
+            self?.window?.catView.reconcile(modifiers: [])
         }
+        if permission.state == .granted, !keyboard.start() { permission.markNeedsRelaunch() }
+        permission.startPolling(interval: permission.state == .granted ? 3 : 1)
         layout.onChange = { [weak self] in
             guard let self, let cat = self.window?.catView else { return }
             if cat.geometry.layout != self.layout.geometry.layout { cat.geometry = self.layout.geometry }
@@ -65,6 +67,7 @@ final class AppModel {
         startTimers()
         startDemoIfRequested()
         observeSettings()
+        observeAccessibility()
         applyEnvironment()
     }
 
@@ -144,6 +147,8 @@ final class AppModel {
         if secureInputOn != activity.secureInputOn { secureInputOn = activity.secureInputOn }
         if secureInputApp != activity.secureInputAppName { secureInputApp = activity.secureInputAppName }
         if let mood = cat?.mood, mood != catMood { catMood = mood }
+        // Lost modifier key-ups (screen lock, ⌘-Tab into a password field): trust the system state.
+        cat?.reconcile(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState)))
     }
 
     private var lastWPMSample: TimeInterval = 0
@@ -157,6 +162,16 @@ final class AppModel {
             stats.recordWPM(wpm, at: Date())
         }
         refreshStats()
+    }
+
+    private static func modifiers(_ f: CGEventFlags) -> ModifierSet {
+        var m: ModifierSet = []
+        if f.contains(.maskShift) { m.insert(.shift) }
+        if f.contains(.maskControl) { m.insert(.control) }
+        if f.contains(.maskAlternate) { m.insert(.option) }
+        if f.contains(.maskCommand) { m.insert(.command) }
+        if f.contains(.maskSecondaryFn) { m.insert(.function) }
+        return m
     }
 
     func refreshStats() {
@@ -190,10 +205,14 @@ final class AppModel {
                     guard let self else { return }
                     self.window?.applySettings()
                     self.applyEnvironment()
+                    if !self.settings.purrEnabled { self.purr.stop() }
                     self.observeSettings()
                 }
             }
         }
+    }
+
+    private func observeAccessibility() {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.applyEnvironment() } }

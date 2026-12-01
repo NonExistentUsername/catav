@@ -56,6 +56,8 @@ public final class CatBrain {
     public static let breakEndPause: TimeInterval = 60
     public static let breakNudgeLength: TimeInterval = 30
     public static let pettingLinger: TimeInterval = 1.2
+    /// Backstop so a brain that isn't being ticked can't grow without bound.
+    public static let maxPendingCommands = 64
 
     public var config: BrainConfig
     public private(set) var mood: CatMood = .idle
@@ -75,6 +77,7 @@ public final class CatBrain {
     private var bedtime = false
     private var dragged = false
     private var pettingUntil: TimeInterval = -.infinity
+    private var lastStrokeAt: TimeInterval = -.infinity
     private var lastPointer: CGPoint?
     private var lastGazeTarget: CGPoint?
 
@@ -109,6 +112,7 @@ public final class CatBrain {
 
     public func key(_ e: KeyEvent) {
         let t = e.time
+        reconcile(modifiers: e.modifiers, except: e.code)
         switch e.kind {
         case .down:
             noteKey(at: t, event: e)
@@ -135,6 +139,7 @@ public final class CatBrain {
         lastPointer = p
         if stroke.add(point: p, overCat: overCat, at: t) {
             pettingUntil = t + Self.pettingLinger
+            lastStrokeAt = t
             lastInputAt = max(lastInputAt, t)
         }
     }
@@ -144,12 +149,28 @@ public final class CatBrain {
         lastKeyboardAt = max(lastKeyboardAt, t - secondsSinceKeyboard)
     }
 
-    public func secureInput(_ on: Bool) { secureOn = on }
+    public func secureInput(_ on: Bool) {
+        if on, !secureOn { releaseAllHolds() }
+        secureOn = on
+    }
     public func setBedtime(_ on: Bool) { bedtime = on }
 
-    public func napNow() {
-        napAt = now
+    public func napNow() { napNow(at: now) }
+
+    /// Sleep now and stay asleep until a key press or a stroke — mouse movement doesn't wake
+    /// a cat that was asked to nap (the click that asked would otherwise wake it at once).
+    public func napNow(at t: TimeInterval) {
+        napAt = max(t, now)
         actionUntil = -.infinity
+    }
+
+    /// Releases held modifiers that the system says are no longer down (lost key-ups).
+    public func reconcile(modifiers: ModifierSet) { reconcile(modifiers: modifiers, except: nil) }
+
+    /// Drops queued paw commands and releases every hold (used when the view pauses or hides).
+    public func resetTransientInput() {
+        pendingCommands.removeAll()
+        releaseAllHolds()
     }
 
     public func dragBegan() { dragged = true; lastInputAt = max(lastInputAt, now) }
@@ -182,6 +203,7 @@ public final class CatBrain {
         if next == .asleep, previous != .asleep {
             asleepSince = t
             actionUntil = -.infinity
+            releaseAllHolds()
         }
         if next == .typing || next == .coveringEyes || next == .dragged { actionUntil = -.infinity }
 
@@ -230,7 +252,7 @@ public final class CatBrain {
         let sleepAt = config.sleepDelay * delayScale
         let drowsyAt = min(60, config.sleepDelay / 2) * delayScale
         let idleFor = t - lastInputAt
-        let napping = napAt.map { lastInputAt <= $0 } ?? false
+        let napping = napAt.map { lastKeyAt <= $0 && lastStrokeAt <= $0 && lastKeyboardAt <= $0 } ?? false
         if !napping { napAt = nil }
         let asleep = napping || idleFor >= sleepAt
 
@@ -282,7 +304,41 @@ public final class CatBrain {
         guard !config.mirroringPaused, let a = planner.keyDown(code) else { return }
         pressedBy[a.code] = a.paw
         lastGazeTarget = a.target
-        pendingCommands.append(.press(a.paw, target: a.target, hold: a.hold, isReturn: a.isReturn, code: a.code))
+        enqueue(.press(a.paw, target: a.target, hold: a.hold, isReturn: a.isReturn, code: a.code))
+    }
+
+    private func enqueue(_ c: PawCommand) {
+        pendingCommands.append(c)
+        if pendingCommands.count > Self.maxPendingCommands {
+            pendingCommands.removeFirst(pendingCommands.count - Self.maxPendingCommands)
+        }
+    }
+
+    private func releaseAllHolds() {
+        for (paw, code) in planner.held {
+            enqueue(.release(paw, code: code))
+            pressedBy[code] = nil
+        }
+        planner.releaseAll()
+    }
+
+    private func reconcile(modifiers: ModifierSet, except code: KeyCode?) {
+        for (paw, held) in planner.held where held != code {
+            guard let cap = planner.geometry.cap(for: held), case .modifier(let kind, _) = cap.role else { continue }
+            let flag: ModifierSet? = switch kind {
+            case .shift: .shift
+            case .control: .control
+            case .option: .option
+            case .command: .command
+            case .function: .function
+            case .capsLock: nil
+            }
+            if let flag, !modifiers.contains(flag) {
+                _ = planner.keyUp(held)
+                pressedBy[held] = nil
+                enqueue(.release(paw, code: held))
+            }
+        }
     }
 
     private func release(_ code: KeyCode) {
@@ -290,7 +346,7 @@ public final class CatBrain {
         let heldPaw = planner.keyUp(code)
         guard let paw = heldPaw ?? pressedBy[canonical] else { return }
         pressedBy[canonical] = nil
-        pendingCommands.append(.release(paw, code: canonical))
+        enqueue(.release(paw, code: canonical))
     }
 
     private func gaze(for mood: CatMood) -> Gaze {

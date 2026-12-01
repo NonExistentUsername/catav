@@ -54,6 +54,6 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 ## Privacy, precisely
 
 - Catav uses a **listen-only** event tap for key down, key up and modifier changes. It can't change or block your typing.
-- A keystroke's character is held in memory for one animation frame, to show the little key pop-up, and is then dropped.
+- A keystroke's character is held in memory for at most 0.3 s, and only while the cat is visible and mirroring, to show the little key pop-up. It is then dropped. Keys typed while the cat is hidden or paused are never queued or replayed.
 - The only file written is `~/Library/Application Support/Catav/stats.json`. It holds per-day key counts, active typing seconds and words-per-minute averages. Settings → Privacy can reset it.
 - macOS hides keys typed into password fields (Secure Input), so the cat never sees them. A few password prompts aren't protected this way, such as some command-line ones. Use **Pause Key Mirroring** if you want the cat to keep still.

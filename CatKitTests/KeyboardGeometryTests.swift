@@ -88,6 +88,8 @@ import Testing
         #expect(ansi.cap(for: KeyCode.forwardDelete)?.code == KeyCode.delete)
         #expect(ansi.cap(for: KeyCode.keypad5)?.code == KeyCode.five)
         #expect(ansi.cap(for: KeyCode.rightControl)?.code == KeyCode.control)
+        #expect(ansi.cap(for: 0x45)?.code == KeyCode.equal) // keypad +
+        #expect(ansi.cap(for: 0x4B)?.code == KeyCode.slash) // keypad /
     }
 
     @Test func everyCapCodeIsUniqueAndLookupRoundTrips() {

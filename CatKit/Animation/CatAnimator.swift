@@ -221,8 +221,11 @@ public struct CatAnimator {
             lastTypingAt = now
             leanTarget = clamp((goal.x - 100) * 0.2, -13, 13)
             reachTarget = clamp((goal.y - 124) * 0.35, 0, 7)
-            if arm.currentCode == code, !arm.moving, let kv = keys[code], kv.releaseAt == nil || hold {
-                // Key repeat: the paw stays on the key and trembles.
+            if arm.currentCode == code, !arm.moving, var kv = keys[code], kv.releaseAt == nil || hold {
+                // Key repeat: the paw stays on the key and trembles; the key stays lit.
+                kv.downAt = now
+                kv.releaseAt = nil
+                keys[code] = kv
                 arm.tremble = 1
                 arm.typingUntil = now + 0.35
                 arms[paw] = arm

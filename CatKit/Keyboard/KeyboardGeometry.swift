@@ -157,6 +157,7 @@ public struct KeyboardGeometry: Sendable {
         .keypad0: .zero, .keypad1: .one, .keypad2: .two, .keypad3: .three, .keypad4: .four,
         .keypad5: .five, .keypad6: .six, .keypad7: .seven, .keypad8: .eight, .keypad9: .nine,
         .keypadEnter: .return, .keypadDecimal: .period, .keypadMinus: .minus, .keypadEquals: .equal,
+        0x43: .eight, 0x45: .equal, 0x4B: .slash, // keypad * + /
         .jisKeypadComma: .comma, .isoSection: .grave, .grave: .isoSection,
         .jisYen: .backslash, .jisUnderscore: .slash, .jisEisu: .command, .jisKana: .rightCommand,
         .function: .control,
