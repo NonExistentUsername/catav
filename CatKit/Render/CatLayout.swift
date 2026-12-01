@@ -12,18 +12,20 @@ public struct CatLayout: Sendable, Equatable {
     public var perspective: CGFloat = 0.62
     public var keyboardPadding: CGFloat = 5
 
-    public var shoulderL = CGPoint(x: 86, y: 100)
-    public var shoulderR = CGPoint(x: 114, y: 100)
-    public var restPawL = CGPoint(x: 82, y: 120.5)
-    public var restPawR = CGPoint(x: 118, y: 120.5)
-    public var upperArm: CGFloat = 10
-    public var lowerArm: CGFloat = 11
-    public var maxStretch: CGFloat = 3.2
+    public var shoulderL = CGPoint(x: 84, y: 102)
+    public var shoulderR = CGPoint(x: 116, y: 102)
+    /// Paws rest on the keyboard's top bezel ("peeking over the laptop"), keys stay readable.
+    public var restPawL = CGPoint(x: 89, y: 110.5)
+    public var restPawR = CGPoint(x: 111, y: 110.5)
+    /// Forelegs are drawn shoulder → paw (receding into depth); the visible length is capped.
+    public var maxReach: CGFloat = 46
+    public var upperArmWidth: CGFloat = 13
+    public var pawEndWidth: CGFloat = 10
 
     public var headCenter = CGPoint(x: 100, y: 62)
     public var headPivot = CGPoint(x: 100, y: 86)
-    public var eyeL = CGPoint(x: 88, y: 62)
-    public var eyeR = CGPoint(x: 112, y: 62)
+    public var eyeL = CGPoint(x: 87, y: 63)
+    public var eyeR = CGPoint(x: 113, y: 63)
     public var mouth = CGPoint(x: 100, y: 73)
     public var earPivotL = CGPoint(x: 82, y: 42)
     public var earPivotR = CGPoint(x: 118, y: 42)
@@ -65,4 +67,7 @@ public struct CatLayout: Sendable, Equatable {
     public func shoulder(_ paw: Paw) -> CGPoint { paw == .left ? shoulderL : shoulderR }
     public func restPaw(_ paw: Paw) -> CGPoint { paw == .left ? restPawL : restPawR }
     public func eye(_ paw: Paw) -> CGPoint { paw == .left ? eyeL : eyeR }
+
+    /// Paws grow slightly as they reach toward the viewer (lower on the keyboard).
+    public func depth(atY y: CGFloat) -> CGFloat { 1 + 0.2 * min(max((y - 110) / 38, 0), 1) }
 }

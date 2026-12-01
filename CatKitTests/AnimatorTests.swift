@@ -146,7 +146,7 @@ import Testing
         var t = 0.0
         var pose = a.step(output(.typing, commands: [.press(.left, target: CGPoint(x: fn.rect.midX, y: fn.rect.midY), hold: false, isReturn: false, code: .function)]), dt: dt, now: t)
         for _ in 0..<30 { t += dt; pose = a.step(output(.typing), dt: dt, now: t) }
-        let reach = (layout.upperArm + layout.lowerArm) * layout.maxStretch
+        let reach = layout.maxReach
         #expect(!pose.pawL.target.x.isNaN)
         #expect(pose.pawL.target.distance(to: pose.pawL.shoulder) <= reach + 0.01)
     }

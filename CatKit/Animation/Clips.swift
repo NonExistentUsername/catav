@@ -6,7 +6,7 @@ import Foundation
 public enum PoseChannel: Hashable, Sendable {
     case bodyLean, bodyLift, bodySquash, headX, headY, headTilt, earL, earR
     case eyeOpen, pupil, gazeX, gazeY, mouthOpen, tongue, whiskers, shoulderLift
-    case tailBase, tailCurl, pawLWeight, pawRWeight
+    case tailBase, tailCurl, pawLWeight, pawRWeight, lidTilt, eyeSmile, pawScale
 }
 
 public struct ClipKey: Sendable {
@@ -133,26 +133,42 @@ public struct Clip: Sendable {
             ], loops: false)
         case .knead:
             Clip(id: id, duration: 0.9, keys: [
-                ClipKey(0, [.pawLWeight: 1, .pawRWeight: 1], pawL: CGPoint(x: 84, y: 121), pawR: CGPoint(x: 116, y: 116)),
-                ClipKey(0.45, [.pawLWeight: 1, .pawRWeight: 1], pawL: CGPoint(x: 84, y: 116), pawR: CGPoint(x: 116, y: 121)),
-                ClipKey(0.9, [.pawLWeight: 1, .pawRWeight: 1], pawL: CGPoint(x: 84, y: 121), pawR: CGPoint(x: 116, y: 116)),
+                ClipKey(0, [.pawLWeight: 1, .pawRWeight: 1], pawL: CGPoint(x: 89, y: 113.5), pawR: CGPoint(x: 111, y: 108.5)),
+                ClipKey(0.45, [.pawLWeight: 1, .pawRWeight: 1], pawL: CGPoint(x: 89, y: 108.5), pawR: CGPoint(x: 111, y: 113.5)),
+                ClipKey(0.9, [.pawLWeight: 1, .pawRWeight: 1], pawL: CGPoint(x: 89, y: 113.5), pawR: CGPoint(x: 111, y: 108.5)),
             ], loops: true)
         case .bigStretch:
-            stretchClip(id: id, duration: 2.4)
+            stretchClip(id: id, duration: 2.6, thenSlowBlink: true)
         }
     }
 
-    private static func stretchClip(id: ClipID, duration d: Double) -> Clip {
-        Clip(id: id, duration: d, keys: [
+    private static func stretchClip(id: ClipID, duration d: Double, thenSlowBlink: Bool = false) -> Clip {
+        // Front paws reach toward the viewer, body sinks, eyes squeeze, a tremble at the peak,
+        // then a small shake-off rebound.
+        let reach: [PoseChannel: CGFloat] = [.pawLWeight: 1, .pawRWeight: 1, .pawScale: 0.15, .bodySquash: 0.28, .bodyLift: 6,
+                                             .headY: 7, .mouthOpen: 0.7, .eyeSmile: 0.5, .eyeOpen: -0.6, .earL: 0.4, .earR: 0.4]
+        func peak(_ t: Double, _ dx: CGFloat) -> ClipKey {
+            ClipKey(t, reach, pawL: CGPoint(x: 78 + dx, y: 128), pawR: CGPoint(x: 122 - dx, y: 128))
+        }
+        var keys: [ClipKey] = [
             ClipKey(0),
-            ClipKey(d * 0.25, [.pawLWeight: 1, .pawRWeight: 1, .headY: 5, .bodySquash: 0.16, .earL: 0.3, .earR: 0.3, .eyeOpen: -0.85],
-                    pawL: CGPoint(x: 74, y: 140), pawR: CGPoint(x: 126, y: 140)),
-            ClipKey(d * 0.5, [.pawLWeight: 1, .pawRWeight: 1, .headY: 6, .bodySquash: 0.2, .earL: 0.35, .earR: 0.35, .eyeOpen: -0.95, .mouthOpen: 0.7],
-                    pawL: CGPoint(x: 72, y: 142), pawR: CGPoint(x: 128, y: 142)),
-            ClipKey(d * 0.72, [.pawLWeight: 1, .pawRWeight: 1, .headY: 3, .bodySquash: 0.1, .earL: 0.1, .earR: 0.1, .eyeOpen: -0.4],
-                    pawL: CGPoint(x: 76, y: 132), pawR: CGPoint(x: 124, y: 132)),
+            ClipKey(d * 0.12, [.headY: -1, .earL: -0.1, .earR: -0.1]),
+            ClipKey(d * 0.38, [.pawLWeight: 1, .pawRWeight: 1, .pawScale: 0.1, .bodySquash: 0.2, .bodyLift: 4, .headY: 5,
+                               .mouthOpen: 0.3, .eyeSmile: 0.35, .eyeOpen: -0.4, .earL: 0.3, .earR: 0.3],
+                    pawL: CGPoint(x: 80, y: 124), pawR: CGPoint(x: 120, y: 124)),
+            peak(d * 0.48, 0),
+            peak(d * 0.52, 0.5), peak(d * 0.55, -0.5), peak(d * 0.58, 0.5), peak(d * 0.61, -0.5), peak(d * 0.64, 0),
+            ClipKey(d * 0.8, [.bodyLift: -2, .headY: -1.5, .earL: -0.1, .earR: -0.1]),
             ClipKey(d),
-        ], loops: false)
+        ]
+        var duration = d
+        if thenSlowBlink {
+            keys[keys.count - 1] = ClipKey(d, [.eyeOpen: 0.12])
+            keys += [ClipKey(d + 1.2, [.eyeOpen: 0.12]), ClipKey(d + 1.7, [.eyeOpen: -0.94, .eyeSmile: 0.3]),
+                     ClipKey(d + 2.1, [.eyeOpen: -0.94, .eyeSmile: 0.3]), ClipKey(d + 2.8)]
+            duration = d + 2.8
+        }
+        return Clip(id: id, duration: duration, keys: keys, loops: false)
     }
 
     private static func idleClip(_ a: IdleAction) -> Clip {
@@ -176,40 +192,46 @@ public struct Clip: Sendable {
                 ClipKey(0.5),
             ], loops: false)
         case .groom:
-            let mouthPaw = CGPoint(x: 106, y: 82)
-            return Clip(id: id, duration: 4.2, keys: [
+            let mouthPaw = CGPoint(x: 104, y: 85), lick = CGPoint(x: 104, y: 83.5)
+            let lap: [PoseChannel: CGFloat] = [.pawRWeight: 1, .headTilt: 0.14, .headY: 4, .eyeOpen: -0.9, .tongue: 1]
+            let rest: [PoseChannel: CGFloat] = [.pawRWeight: 1, .headTilt: 0.1, .headY: 2.5, .eyeOpen: -0.9]
+            let wash: [PoseChannel: CGFloat] = [.pawRWeight: 1, .headTilt: 0.26, .headY: 5, .earR: 0.45, .eyeOpen: -0.9]
+            return Clip(id: id, duration: 4.6, keys: [
                 ClipKey(0),
-                ClipKey(0.55, [.pawRWeight: 1, .headTilt: 0.12, .headY: 3, .eyeOpen: -0.85], pawR: mouthPaw),
-                ClipKey(0.9, [.pawRWeight: 1, .headTilt: 0.14, .headY: 4, .eyeOpen: -0.9, .tongue: 1], pawR: mouthPaw),
-                ClipKey(1.15, [.pawRWeight: 1, .headTilt: 0.1, .headY: 2.5, .eyeOpen: -0.9], pawR: mouthPaw),
-                ClipKey(1.45, [.pawRWeight: 1, .headTilt: 0.14, .headY: 4, .eyeOpen: -0.9, .tongue: 1], pawR: mouthPaw),
-                ClipKey(1.7, [.pawRWeight: 1, .headTilt: 0.1, .headY: 2.5, .eyeOpen: -0.9], pawR: mouthPaw),
-                ClipKey(2.0, [.pawRWeight: 1, .headTilt: 0.14, .headY: 4, .eyeOpen: -0.9, .tongue: 1], pawR: mouthPaw),
-                ClipKey(2.3, [.pawRWeight: 1, .headTilt: 0.12, .headY: 3, .eyeOpen: -0.9], pawR: mouthPaw),
-                ClipKey(2.75, [.pawRWeight: 1, .headTilt: 0.2, .headY: 4, .eyeOpen: -0.9, .earR: 0.3],
-                        pawR: CGPoint(x: 121, y: 55)),
-                ClipKey(3.15, [.pawRWeight: 1, .headTilt: 0.2, .headY: 4, .eyeOpen: -0.9, .earR: 0.5],
-                        pawR: CGPoint(x: 116, y: 44)),
-                ClipKey(3.55, [.pawRWeight: 1, .headTilt: 0.08, .headY: 2, .eyeOpen: -0.5], pawR: CGPoint(x: 112, y: 86)),
-                ClipKey(4.2),
+                ClipKey(0.2, [.headY: -1]),
+                ClipKey(0.65, [.pawRWeight: 1, .headTilt: 0.12, .headY: 3, .eyeOpen: -0.85], pawR: mouthPaw),
+                ClipKey(0.95, lap, pawR: lick), ClipKey(1.2, rest, pawR: mouthPaw),
+                ClipKey(1.5, lap, pawR: lick), ClipKey(1.75, rest, pawR: mouthPaw),
+                ClipKey(2.05, lap, pawR: lick), ClipKey(2.35, rest, pawR: mouthPaw),
+                ClipKey(2.75, wash, pawR: CGPoint(x: 113, y: 79)),
+                ClipKey(3.05, wash, pawR: CGPoint(x: 119, y: 70)),
+                ClipKey(3.35, wash, pawR: CGPoint(x: 121, y: 63)),
+                ClipKey(3.75, [.pawRWeight: 1, .headTilt: 0.1, .headY: 2, .eyeOpen: -0.5], pawR: CGPoint(x: 112, y: 86)),
+                ClipKey(4.6),
             ], loops: false)
         case .stretch:
             return stretchClip(id: id, duration: 2.8)
         case .yawn:
-            return Clip(id: id, duration: 2.3, keys: [
+            let wide: [PoseChannel: CGFloat] = [.mouthOpen: 1, .eyeOpen: -0.95, .eyeSmile: 0.4, .headY: -4, .earL: 0.45, .earR: 0.45, .whiskers: 0.45]
+            return Clip(id: id, duration: 2.5, keys: [
                 ClipKey(0),
-                ClipKey(0.6, [.mouthOpen: 0.6, .eyeOpen: -0.8, .headY: -2, .earL: 0.2, .earR: 0.2, .whiskers: 0.2]),
-                ClipKey(0.95, [.mouthOpen: 1, .eyeOpen: -0.95, .headY: -3, .earL: 0.3, .earR: 0.3, .whiskers: 0.35]),
-                ClipKey(1.45, [.mouthOpen: 1, .eyeOpen: -0.95, .headY: -3, .earL: 0.3, .earR: 0.3, .whiskers: 0.35]),
-                ClipKey(1.9, [.mouthOpen: 0.1, .eyeOpen: -0.4, .headY: -0.5]),
-                ClipKey(2.3),
+                ClipKey(0.7, [.mouthOpen: 0.6, .eyeOpen: -0.8, .eyeSmile: 0.25, .headY: -2.5, .earL: 0.3, .earR: 0.3, .whiskers: 0.3]),
+                ClipKey(1.0, wide),
+                ClipKey(1.6, wide),
+                ClipKey(1.85, [.mouthOpen: 0, .eyeOpen: -0.5, .headY: -1]),
+                ClipKey(1.95, [.tongue: 1, .eyeOpen: -0.4]),
+                ClipKey(2.25, [.tongue: 0, .eyeOpen: -0.2]),
+                ClipKey(2.35, [.headX: 0.8]),
+                ClipKey(2.42, [.headX: -0.8]),
+                ClipKey(2.5),
             ], loops: false)
         case .tailCurl:
-            return Clip(id: id, duration: 2.2, keys: [
+            return Clip(id: id, duration: 2.4, keys: [
                 ClipKey(0),
-                ClipKey(0.8, [.tailBase: 0.45, .tailCurl: 1.3]),
-                ClipKey(1.3, [.tailBase: 0.4, .tailCurl: 1.2]),
-                ClipKey(2.2),
+                ClipKey(0.7, [.tailBase: -0.45, .tailCurl: -0.9]),
+                ClipKey(1.4, [.tailBase: -0.45, .tailCurl: -0.9]),
+                ClipKey(1.9, [.tailBase: 0.08, .tailCurl: 0.25]),
+                ClipKey(2.4),
             ], loops: false)
         case .sitShift:
             return Clip(id: id, duration: 1.6, keys: [
@@ -221,8 +243,8 @@ public struct Clip: Sendable {
         case .slowBlink:
             return Clip(id: id, duration: 1.8, keys: [
                 ClipKey(0),
-                ClipKey(0.6, [.eyeOpen: -0.94, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
-                ClipKey(1.0, [.eyeOpen: -0.94, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
+                ClipKey(0.6, [.eyeOpen: -0.94, .eyeSmile: 0.3, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
+                ClipKey(1.0, [.eyeOpen: -0.94, .eyeSmile: 0.3, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
                 ClipKey(1.8),
             ], loops: false)
         case .wave:

@@ -56,7 +56,14 @@ public struct CatAnimator {
     private var smooth: [Spring]
     private var gazeSpring = SpringPoint(value: .zero, halfLife: 0.06)
     private var gazeTarget: CGPoint = .zero
-    private var lean = Spring(value: 0, halfLife: 0.09)
+    private var lean = Spring(value: 0, halfLife: 0.14)
+    private var emaX: CGFloat = 100
+    private var headGaze = SpringPoint(value: .zero, halfLife: 0.25)
+    private var landBump: [Paw: Spring] = [.left: Spring(value: 0, halfLife: 0.07), .right: Spring(value: 0, halfLife: 0.07)]
+    private var nextSleepFlick: TimeInterval = 10
+    private var sleepFlickStart: TimeInterval = -.infinity
+    private var nextSigh: TimeInterval = 20
+    private var sighStart: TimeInterval = -.infinity
     private var leanTarget: CGFloat = 0
     private var reach = Spring(value: 0, halfLife: 0.1)
     private var reachTarget: CGFloat = 0
@@ -123,19 +130,45 @@ public struct CatAnimator {
 
         // 3. Procedural life.
         let motion: CGFloat = reduceMotion ? 0.5 : 1
-        let breathAmp: CGFloat = (asleep ? 1.25 : 1) * motion
+        var breathAmp: CGFloat = (asleep ? 1.25 : 1) * motion * (mood == .petting ? 1.3 : 1)
+        // Asleep: an occasional sigh (one deeper breath) and an ear flick.
+        if asleep {
+            if t >= nextSigh { sighStart = t; nextSigh = t + Double.random(in: 18...26, using: &rng) }
+            if t >= nextSleepFlick { sleepFlickStart = t; nextSleepFlick = t + Double.random(in: 8...15, using: &rng) }
+            let sighU = (t - sighStart) / 4.3
+            if sighU >= 0, sighU < 1 { breathAmp *= 1 + 0.8 * CGFloat(sin(.pi * sighU)) }
+            let flickU = (t - sleepFlickStart) / 0.25
+            if flickU >= 0, flickU < 1 { p.earR += 0.3 * CGFloat(sin(.pi * flickU)) }
+        }
         p.breath = breathAmp * sin(2 * .pi * CGFloat(t) / (asleep ? 4.3 : 3.0))
-        p.purr = mood == .petting ? (reduceMotion ? 0.12 : 0.3) * sin(2 * .pi * 24 * CGFloat(t)) : 0
+        // Purr is carried by sound and a whisker tremble, never by shaking the whole body
+        // (a 24 Hz jitter beats against the display refresh).
+        p.purr = 0
+        if mood == .petting { p.whiskers += (reduceMotion ? 0.15 : 0.35) * sin(2 * .pi * 18 * CGFloat(t)) }
 
+        // Eyes dart quickly; the head follows them slowly.
         gazeSpring.target = gazeTarget
         gazeSpring.step(dtf)
+        headGaze.target = gazeTarget
+        headGaze.step(dtf)
         p.gaze.dx = clamp(p.gaze.dx + gazeSpring.value.x, -1, 1)
         p.gaze.dy = clamp(p.gaze.dy + gazeSpring.value.y, -1, 1)
-        p.headTilt += gazeSpring.value.x * 0.06
-        p.headOffset.dx += gazeSpring.value.x * 1.2
-        p.headOffset.dy += gazeSpring.value.y * 0.8
+        p.headTilt += headGaze.value.x * 0.03
+        p.headOffset.dx += headGaze.value.x * 0.6
+        p.headOffset.dy += headGaze.value.y * 0.8
+        var bumpTotal: CGFloat = 0
+        for paw in Paw.allCases {
+            var b = landBump[paw]!
+            b.target = 0
+            b.step(dtf)
+            landBump[paw] = b
+            bumpTotal += b.value
+        }
+        p.headOffset.dy += 0.35 * min(bumpTotal, 1) * motion
 
         p.eyeOpen = clamp(p.eyeOpen, 0, 1.3) * blinkFactor(eyes: p.eyeOpen)
+        p.eyeSmile = clamp(p.eyeSmile, 0, 1)
+        p.pawScale = max(p.pawScale, 0.5)
         p.pupil = clamp(p.pupil, 0, 1)
         p.mouthOpen = clamp(p.mouthOpen, 0, 1)
         p.tongue = clamp(p.tongue, 0, 1)
@@ -164,8 +197,8 @@ public struct CatAnimator {
         // 4. Paws.
         for paw in Paw.allCases {
             let shoulder = layout.shoulder(paw) + CGPoint(
-                x: p.bodyLean * 0.85,
-                y: p.bodyLift + p.shoulderLift + p.bodySquash * 8 - p.breath * 0.4)
+                x: p.bodyLean,
+                y: p.bodyLift + p.shoulderLift + p.bodySquash * 8 - p.breath * 0.4 + 0.8 * landBump[paw]!.value * motion)
             var arm = arms[paw]!
             let typing = arm.moving || arm.holding != nil || t < arm.typingUntil
             if arm.moving {
@@ -192,10 +225,8 @@ public struct CatAnimator {
             }
             arm.press.target = 0
             arm.press.step(dtf)
-            let sol = TwoBoneIK.solve(shoulder: shoulder, target: arm.pos, upper: layout.upperArm,
-                                      lower: layout.lowerArm, bendOutward: paw == .left ? .left : .right,
-                                      maxStretch: layout.maxStretch)
-            let pp = PawPose(target: sol.paw, shoulder: shoulder, elbow: sol.elbow, press: arm.press.value)
+            let (pawAt, control) = Self.foreleg(from: shoulder, to: arm.pos, side: paw, maxReach: layout.maxReach)
+            let pp = PawPose(target: pawAt, shoulder: shoulder, elbow: control, press: arm.press.value)
             if paw == .left { p.pawL = pp } else { p.pawR = pp }
             arms[paw] = arm
         }
@@ -219,8 +250,14 @@ public struct CatAnimator {
             let goal = layout.canvasPoint(keyboardPoint: target, geometry: geometry)
             var arm = arms[paw]!
             lastTypingAt = now
-            leanTarget = clamp((goal.x - 100) * 0.2, -13, 13)
-            reachTarget = clamp((goal.y - 124) * 0.35, 0, 7)
+            // The body does the reaching: lean toward where typing is happening, and further
+            // when a key is beyond comfortable reach; lean forward for lower rows.
+            emaX += 0.3 * (goal.x - emaX)
+            let unleaned = layout.shoulder(paw)
+            let l0 = unleaned.distance(to: goal)
+            let extra = (goal.x < unleaned.x ? -1 : 1) * clamp(l0 - 38, 0, 16)
+            leanTarget = clamp(clamp(0.22 * (emaX - 100), -8, 8) + extra, -22, 22)
+            reachTarget = clamp((goal.y - 112) * 0.3, 0, 9)
             if arm.currentCode == code, !arm.moving, var kv = keys[code], kv.releaseAt == nil || hold {
                 // Key repeat: the paw stays on the key and trembles; the key stays lit.
                 kv.downAt = now
@@ -266,6 +303,9 @@ public struct CatAnimator {
         keys[code] = KeyVisual(downAt: now, releaseAt: released ? now + 0.05 : nil, holding: arm.holding == code && !released)
         landedKeys.append(code)
         arm.press.value = 1
+        if let paw = arms.first(where: { $0.value.pendingCode == code || $0.value.currentCode == code })?.key {
+            landBump[paw]?.value = 1
+        }
         tailFlick.kick(reduceMotion ? 0.8 : 2.2)
     }
 
@@ -291,20 +331,24 @@ public struct CatAnimator {
         switch mood {
         case .typing:
             b.earL = -0.08; b.earR = -0.08; b.pupil = 0.4; b.headOffset.dy = 1
-            if inZone { b.earL = -0.2; b.earR = -0.2; b.pupil = 0.18; b.whiskers = -0.1 }
+            if inZone { b.earL = -0.2; b.earR = -0.2; b.pupil = 0.18; b.whiskers = -0.1; b.lidTilt = -0.08; b.eyeOpen = 0.9 }
         case .idle:
             break
         case .drowsy:
-            b.eyeOpen = 0.5; b.headOffset.dy = 2.5; b.earL = 0.15; b.earR = 0.15; b.pupil = 0.55
+            b.eyeOpen = 0.55; b.lidTilt = 0.18; b.headOffset.dy = 2.5; b.earL = 0.15; b.earR = 0.15; b.pupil = 0.55
         case .asleep:
-            b.eyeOpen = 0; b.headOffset.dy = 15; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
-            b.earL = 0.32; b.earR = 0.28; b.tailBase = 0.2; b.tailCurl = -1.3; b.pupil = 0.6
-            paws = [.left: CGPoint(x: 91, y: 116), .right: CGPoint(x: 109, y: 116)]
+            b.eyeOpen = 0; b.headOffset.dy = 13; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
+            b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6
+            paws = [.left: CGPoint(x: 95, y: 109.5), .right: CGPoint(x: 105, y: 110.5)]
         case .petting:
-            b.eyeOpen = 0.28; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
+            b.eyeOpen = 0.55; b.eyeSmile = 0.6; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
         case .coveringEyes:
-            b.eyeOpen = 0; b.headOffset.dy = 5; b.shoulderLift = -6; b.coverEyes = 1; b.earL = 0.2; b.earR = 0.2
-            paws = [.left: layout.eyeL + CGPoint(x: 0, y: 6), .right: layout.eyeR + CGPoint(x: 0, y: 6)]
+            b.eyeOpen = 0; b.headOffset.dy = 5; b.shoulderLift = -8; b.coverEyes = 1; b.earL = 0.38; b.earR = 0.38
+            b.whiskers = 0.2; b.pawScale = 1.25
+            // A small shy fidget so the pose isn't frozen.
+            b.headTilt = 0.03 * CGFloat(sin(2 * .pi * now / 5))
+            let headDrop = CGPoint(x: 0, y: 5.5)
+            paws = [.left: layout.eyeL + headDrop, .right: layout.eyeR + headDrop]
         case .breakNudge:
             b.eyeOpen = 1.12; b.pupil = 0.85; b.earL = -0.15; b.earR = -0.15
         case .dragged:
@@ -313,6 +357,20 @@ public struct CatAnimator {
             paws = [.left: layout.shoulderL + CGPoint(x: -3, y: 24), .right: layout.shoulderR + CGPoint(x: 3, y: 24)]
         }
         return (b, paws)
+    }
+
+    /// Forelegs recede into depth: drawn from shoulder to paw with a gentle outward bow,
+    /// never folded at a visible elbow, with the visible length capped.
+    static func foreleg(from s: CGPoint, to target: CGPoint, side: Paw, maxReach: CGFloat) -> (paw: CGPoint, control: CGPoint) {
+        var d = target - s
+        let len = d.length
+        if len > maxReach, len > 0 { d = d * (maxReach / len) }
+        let paw = s + d
+        let l = d.length
+        var n = CGPoint(x: -d.y, y: d.x).normalized
+        if (side == .left && n.x > 0) || (side == .right && n.x < 0) { n = n * -1 }
+        let bow = clamp(0.1 * l, 1, 3.5)
+        return (paw, CGPoint.lerp(s, paw, 0.5) + n * bow)
     }
 
     private mutating func updateGazeTarget(_ g: Gaze) {
@@ -386,6 +444,9 @@ public struct CatAnimator {
             case .shoulderLift: p.shoulderLift += v
             case .tailBase: p.tailBase += v
             case .tailCurl: p.tailCurl += v
+            case .lidTilt: p.lidTilt += v
+            case .eyeSmile: p.eyeSmile += v
+            case .pawScale: p.pawScale += v
             case .pawLWeight, .pawRWeight: break
             }
         }

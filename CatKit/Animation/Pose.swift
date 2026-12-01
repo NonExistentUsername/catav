@@ -42,6 +42,12 @@ public struct Pose: Sendable, Equatable {
     public var tongue: CGFloat = 0
     /// Positive = whiskers pulled back.
     public var whiskers: CGFloat = 0
+    /// Upper-lid tilt: positive drops the outer corners (sleepy), negative raises them (focused).
+    public var lidTilt: CGFloat = 0
+    /// Lower lids rising into a content "^ ^" squint, 0…1.
+    public var eyeSmile: CGFloat = 0
+    /// Paw size multiplier (cover-eyes, big stretch toward the viewer).
+    public var pawScale: CGFloat = 1
 
     public var pawL: PawPose
     public var pawR: PawPose
@@ -67,7 +73,7 @@ public struct Pose: Sendable, Equatable {
     nonisolated(unsafe) static let scalarChannels: [WritableKeyPath<Pose, CGFloat>] = [
         \.bodyLean, \.bodyLift, \.bodySquash, \.breath, \.purr,
         \.headOffset.dx, \.headOffset.dy, \.headTilt, \.earL, \.earR,
-        \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers,
+        \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers, \.lidTilt, \.eyeSmile, \.pawScale,
         \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes,
     ]
 

@@ -21,7 +21,7 @@ import Testing
         let qa = p.keyDown(.q)
         let a = try #require(qa)
         #expect(abs(a.target.x - cap.rect.midX) < 0.001)
-        #expect(abs(a.target.y - (cap.rect.minY + 0.12)) < 0.001)
+        #expect(abs(a.target.y - (cap.rect.minY - 0.07)) < 0.001)
     }
 
     @Test func shortcutUsesBothPaws() {

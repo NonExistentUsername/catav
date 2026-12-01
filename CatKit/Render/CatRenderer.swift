@@ -2,7 +2,11 @@ import AppKit
 import QuartzCore
 
 /// Draws the cat with Core Animation. The tree mirrors the rig; `apply(_:)` only updates
-/// transforms and a few small paths (arms, tail, eyelids, mouth) each frame.
+/// transforms and a few small paths (forelegs, tail, eyelids, mouth) each frame.
+///
+/// Visual language: planes are separated by value, not outlines. The body is a shade darker
+/// than the head and forelegs, one directional rim light traces only the outer silhouette, and
+/// soft gradients give volume.
 @MainActor
 public final class CatRenderer {
     public let rootLayer = CALayer()
@@ -19,46 +23,65 @@ public final class CatRenderer {
     private let size: CGSize
 
     private let canvas: CALayer
-    private let shadow = CAGradientLayer()
-    private let tailRim: CAShapeLayer, tailFur: CAShapeLayer
-    private let bodyGroup: CALayer, bodyShape: CAShapeLayer, bodyPatches: CAShapeLayer, chest: CAShapeLayer
-    private let headGroup: CALayer, headShape: CAShapeLayer, headPatches: CAShapeLayer, stripes: CAShapeLayer, muzzle: CAShapeLayer
-    private let earL: CALayer, earR: CALayer, earLShape: CAShapeLayer, earRShape: CAShapeLayer, earLInner: CAShapeLayer, earRInner: CAShapeLayer
+    private let shadowGroup: CALayer
+    private let contactShadow: CAShapeLayer, ambientShadow: CAShapeLayer
+
+    // Rim light: one gradient masked by strokes of every silhouette part. The fills are drawn on
+    // top, so only the outer half of each stroke — the true outer silhouette — stays visible.
+    private let rimGradient = CAGradientLayer()
+    private let rimMask: CALayer
+    private let rimTail: CAShapeLayer, rimBody: CAShapeLayer, rimHeadGroup: CALayer
+    private let rimEarL: CAShapeLayer, rimEarR: CAShapeLayer, rimHead: CAShapeLayer
+
+    private let tailFill: CAShapeLayer
+    private let bodyGroup: CALayer, bodyShape: CAShapeLayer, bodyVolume: CAGradientLayer
+    private let bodyPatches: CAShapeLayer, chest: CAShapeLayer
+    private let headGroup: CALayer, headShape: CAShapeLayer, headVolume: CAGradientLayer
+    private let headPatches: CALayer, headPatchA: CAShapeLayer, headPatchB: CAShapeLayer
+    private let stripes: CAShapeLayer, muzzle: CAShapeLayer
+    private let earL: CALayer, earR: CALayer, earLShape: CAShapeLayer, earRShape: CAShapeLayer
+    private let earLInner: CAShapeLayer, earRInner: CAShapeLayer
     private var eyes: [EyeParts] = []
     private let closedEyes: CAShapeLayer
-    private let nose: CAShapeLayer, mouthClosed: CAShapeLayer, mouthOpen: CAShapeLayer, tongue: CAShapeLayer
+    private let nose: CAShapeLayer, mouthClosed: CAShapeLayer, mouthOpen: CAShapeLayer
+    private let tongue: CAShapeLayer, fangs: CAShapeLayer
     private let whiskersL: CAShapeLayer, whiskersR: CAShapeLayer
     private let keyboard: KeyboardLayers
     private let accessories: AccessoryLayers
+    private let armsGroup: CALayer
     private var arms: [Paw: ArmParts] = [:]
     private let fx: CALayer
     private var lastZ: CFTimeInterval = 0
+    private var zIndex = 0
     private var contentsScale: CGFloat = 2
+    private var displayScale: CGFloat = 0.9
+    private weak var lastBubble: CALayer?
 
     private struct EyeParts {
         let center: CGPoint
+        let side: CGFloat // −1 left, +1 right
         let group: CALayer
-        let iris: CAShapeLayer
-        let pupil: CAShapeLayer
-        let glint: CAShapeLayer
-        let lid: CAShapeLayer
+        let iris: CAShapeLayer, pupil: CAShapeLayer, glint: CAShapeLayer, glint2: CAShapeLayer
+        let lid: CAShapeLayer, lidEdge: CAShapeLayer, lowerLid: CAShapeLayer
     }
 
     private struct ArmParts {
-        let rim: CAShapeLayer
-        let fur: CAShapeLayer
-        let paw: CAShapeLayer
-        let toes: CAShapeLayer
+        let container: CALayer
+        let fill: CAGradientLayer
+        let limbMask: CAShapeLayer, pawMask: CAShapeLayer
+        let edge: CAShapeLayer, toes: CAShapeLayer
     }
+
+    static let irisRX: CGFloat = 6.2, irisRY: CGFloat = 6.4
 
     static let headPath: CGPath = {
         let head = LayerKit.ellipse(CGPoint(x: 100, y: 62), 32, 27)
         let tufts = CGMutablePath()
         for s in [CGFloat(-1), 1] {
             tufts.move(to: CGPoint(x: 100 + s * 29.5, y: 66))
-            tufts.addLine(to: CGPoint(x: 100 + s * 35.5, y: 72.5))
-            tufts.addLine(to: CGPoint(x: 100 + s * 30.5, y: 73))
-            tufts.addLine(to: CGPoint(x: 100 + s * 33, y: 78))
+            tufts.addLine(to: CGPoint(x: 100 + s * 35.0, y: 72.5))
+            tufts.addLine(to: CGPoint(x: 100 + s * 30.6, y: 73.2))
+            tufts.addLine(to: CGPoint(x: 100 + s * 32.6, y: 77.6))
             tufts.addLine(to: CGPoint(x: 100 + s * 26, y: 79))
             tufts.closeSubpath()
         }
@@ -86,24 +109,57 @@ public final class CatRenderer {
         canvas = LayerKit.group(c)
         rootLayer.addSublayer(canvas)
 
-        // Shadow under the keyboard.
-        shadow.type = .radial
-        shadow.anchorPoint = .zero
-        shadow.actions = LayerKit.noActions
-        let base = layout.keyboardBase(geometry)
-        shadow.frame = CGRect(x: base.minX - 6, y: base.maxY - 3, width: base.width + 12, height: 11)
-        shadow.startPoint = CGPoint(x: 0.5, y: 0.5)
-        shadow.endPoint = CGPoint(x: 1, y: 1)
-        canvas.addSublayer(shadow)
+        // Grounding shadows under the keyboard (static → rasterized once).
+        shadowGroup = LayerKit.group(c)
+        contactShadow = LayerKit.shape(c)
+        ambientShadow = LayerKit.shape(c)
+        for s in [ambientShadow, contactShadow] {
+            s.fillColor = nil
+            s.shadowColor = CGColor(gray: 0, alpha: 1)
+            s.shadowOffset = .zero
+            shadowGroup.addSublayer(s)
+        }
+        shadowGroup.shouldRasterize = true
+        canvas.addSublayer(shadowGroup)
 
-        tailRim = LayerKit.shape(c)
-        tailFur = LayerKit.shape(c)
-        canvas.addSublayer(tailRim)
-        canvas.addSublayer(tailFur)
+        // Rim light.
+        rimMask = LayerKit.group(c)
+        rimTail = LayerKit.shape(c)
+        rimBody = LayerKit.shape(c)
+        rimHeadGroup = LayerKit.group(c)
+        rimEarL = LayerKit.shape(c)
+        rimEarR = LayerKit.shape(c)
+        rimHead = LayerKit.shape(c)
+        for s in [rimTail, rimBody, rimEarL, rimEarR, rimHead] {
+            s.fillColor = nil
+            s.strokeColor = CGColor(gray: 0, alpha: 1)
+        }
+        rimBody.path = Self.bodyPath
+        rimHead.path = Self.headPath
+        rimEarL.path = Self.earPath(left: true, inner: false)
+        rimEarR.path = Self.earPath(left: false, inner: false)
+        rimMask.addSublayer(rimTail)
+        rimMask.addSublayer(rimBody)
+        rimHeadGroup.addSublayer(rimEarL)
+        rimHeadGroup.addSublayer(rimEarR)
+        rimHeadGroup.addSublayer(rimHead)
+        rimMask.addSublayer(rimHeadGroup)
+        rimGradient.anchorPoint = .zero
+        rimGradient.frame = CGRect(origin: .zero, size: c)
+        rimGradient.actions = LayerKit.noActions
+        rimGradient.startPoint = CGPoint(x: 0.15, y: 0)
+        rimGradient.endPoint = CGPoint(x: 0.85, y: 1)
+        rimGradient.mask = rimMask
+        canvas.addSublayer(rimGradient)
 
+        tailFill = LayerKit.shape(c)
+        canvas.addSublayer(tailFill)
+
+        // Body (behind the keyboard).
         bodyGroup = LayerKit.group(c)
         bodyShape = LayerKit.shape(c)
         bodyShape.path = Self.bodyPath
+        bodyVolume = Self.volumeLayer(for: Self.bodyPath, in: CGRect(x: 56, y: 80, width: 88, height: 64))
         bodyPatches = LayerKit.shape(c)
         let bodyMask = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
         bodyMask.path = Self.bodyPath
@@ -118,6 +174,7 @@ public final class CatRenderer {
         bodyGroup.addSublayer(bodyShape)
         bodyGroup.addSublayer(bodyPatches)
         bodyGroup.addSublayer(chest)
+        bodyGroup.addSublayer(bodyVolume)
         canvas.addSublayer(bodyGroup)
 
         accessories = AccessoryLayers(layout: layout)
@@ -148,11 +205,22 @@ public final class CatRenderer {
         headShape = LayerKit.shape(c)
         headShape.path = Self.headPath
         headGroup.addSublayer(headShape)
-        headPatches = LayerKit.shape(c)
+        headPatches = LayerKit.group(c)
         let headMask = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
         headMask.path = Self.headPath
         headPatches.mask = headMask
+        headPatchA = LayerKit.shape(c)
+        headPatchB = LayerKit.shape(c)
+        let pa = CGMutablePath()
+        pa.addPath(LayerKit.ellipse(.zero, 21, 17),
+                   transform: CGAffineTransform(rotationAngle: -0.35).concatenating(CGAffineTransform(translationX: 78, y: 43)))
+        headPatchA.path = pa
+        headPatchB.path = LayerKit.ellipse(CGPoint(x: 121, y: 45), 13, 10)
+        headPatches.addSublayer(headPatchA)
+        headPatches.addSublayer(headPatchB)
         headGroup.addSublayer(headPatches)
+        headVolume = Self.volumeLayer(for: Self.headPath, in: CGRect(x: 62, y: 34, width: 76, height: 56))
+        headGroup.addSublayer(headVolume)
         stripes = LayerKit.shape(c)
         let sp = CGMutablePath()
         for (a, b) in [((95.0, 39.0), (96.0, 45.0)), ((100.0, 37.5), (100.0, 44.5)), ((105.0, 39.0), (104.0, 45.0)),
@@ -163,14 +231,14 @@ public final class CatRenderer {
         stripes.path = sp
         headGroup.addSublayer(stripes)
         muzzle = LayerKit.shape(c)
-        muzzle.path = LayerKit.ellipse(CGPoint(x: 100, y: 73.5), 11.5, 7.4)
+        muzzle.path = LayerKit.ellipse(CGPoint(x: 100, y: 75), 11.5, 7.4)
         headGroup.addSublayer(muzzle)
 
         closedEyes = LayerKit.shape(c)
         let ce = CGMutablePath()
         for e in [layout.eyeL, layout.eyeR] {
-            ce.move(to: CGPoint(x: e.x - 4.2, y: e.y + 0.6))
-            ce.addQuadCurve(to: CGPoint(x: e.x + 4.2, y: e.y + 0.6), control: CGPoint(x: e.x, y: e.y + 4))
+            ce.move(to: CGPoint(x: e.x - 4.6, y: e.y + 0.6))
+            ce.addQuadCurve(to: CGPoint(x: e.x + 4.6, y: e.y + 0.6), control: CGPoint(x: e.x, y: e.y + 4.4))
         }
         closedEyes.path = ce
         closedEyes.fillColor = nil
@@ -178,53 +246,52 @@ public final class CatRenderer {
 
         nose = LayerKit.shape(c)
         let np = CGMutablePath()
-        np.move(to: CGPoint(x: 97.2, y: 69))
-        np.addQuadCurve(to: CGPoint(x: 102.8, y: 69), control: CGPoint(x: 100, y: 68.2))
-        np.addQuadCurve(to: CGPoint(x: 100, y: 72.4), control: CGPoint(x: 101.2, y: 71.8))
-        np.addQuadCurve(to: CGPoint(x: 97.2, y: 69), control: CGPoint(x: 98.8, y: 71.8))
+        np.move(to: CGPoint(x: 97.2, y: 70.5))
+        np.addQuadCurve(to: CGPoint(x: 102.8, y: 70.5), control: CGPoint(x: 100, y: 69.7))
+        np.addQuadCurve(to: CGPoint(x: 100, y: 73.9), control: CGPoint(x: 101.2, y: 73.3))
+        np.addQuadCurve(to: CGPoint(x: 97.2, y: 70.5), control: CGPoint(x: 98.8, y: 73.3))
         nose.path = np
         mouthClosed = LayerKit.shape(c)
         let mp = CGMutablePath()
-        mp.move(to: CGPoint(x: 100, y: 72.4))
-        mp.addQuadCurve(to: CGPoint(x: 95.5, y: 75), control: CGPoint(x: 99, y: 75.6))
-        mp.move(to: CGPoint(x: 100, y: 72.4))
-        mp.addQuadCurve(to: CGPoint(x: 104.5, y: 75), control: CGPoint(x: 101, y: 75.6))
+        mp.move(to: CGPoint(x: 100, y: 73.9))
+        mp.addQuadCurve(to: CGPoint(x: 95.5, y: 76.5), control: CGPoint(x: 99, y: 77.1))
+        mp.move(to: CGPoint(x: 100, y: 73.9))
+        mp.addQuadCurve(to: CGPoint(x: 104.5, y: 76.5), control: CGPoint(x: 101, y: 77.1))
         mouthClosed.path = mp
         mouthClosed.fillColor = nil
         mouthClosed.lineWidth = 1.1
         mouthOpen = LayerKit.shape(c)
         tongue = LayerKit.shape(c)
+        fangs = LayerKit.shape(c)
         whiskersL = LayerKit.shape(c)
         whiskersR = LayerKit.shape(c)
-        let wl = CGMutablePath(), wr = CGMutablePath()
-        wl.move(to: CGPoint(x: 80, y: 70)); wl.addLine(to: CGPoint(x: 61, y: 67.2))
-        wl.move(to: CGPoint(x: 80, y: 73.5)); wl.addLine(to: CGPoint(x: 62, y: 75.8))
-        wr.move(to: CGPoint(x: 120, y: 70)); wr.addLine(to: CGPoint(x: 139, y: 67.2))
-        wr.move(to: CGPoint(x: 120, y: 73.5)); wr.addLine(to: CGPoint(x: 138, y: 75.8))
-        whiskersL.path = wl
-        whiskersR.path = wr
-        for w in [whiskersL, whiskersR] { w.fillColor = nil; w.lineWidth = 0.7 }
+        whiskersL.path = Self.whiskerPath(side: -1)
+        whiskersR.path = Self.whiskerPath(side: 1)
+        for w in [whiskersL, whiskersR] { w.fillColor = nil; w.lineWidth = 0.9 }
 
         headGroup.addSublayer(mouthOpen)
         headGroup.addSublayer(tongue)
-        for center in [layout.eyeL, layout.eyeR] {
+        headGroup.addSublayer(fangs)
+        for (center, side) in [(layout.eyeL, CGFloat(-1)), (layout.eyeR, CGFloat(1))] {
             let g = LayerKit.group(c)
             let content = LayerKit.group(c)
             let mask = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
-            mask.path = LayerKit.ellipse(center, 5.4, 5.6)
+            mask.path = LayerKit.ellipse(center, Self.irisRX, Self.irisRY)
             content.mask = mask
             let iris = LayerKit.shape(c)
-            iris.path = LayerKit.ellipse(center, 5.4, 5.6)
-            let pupil = LayerKit.shape(c)
-            let glint = LayerKit.shape(c)
-            let lid = LayerKit.shape(c)
-            content.addSublayer(iris)
-            content.addSublayer(pupil)
-            content.addSublayer(glint)
-            content.addSublayer(lid)
+            iris.path = LayerKit.ellipse(center, Self.irisRX, Self.irisRY)
+            let parts = EyeParts(center: center, side: side, group: g, iris: iris, pupil: LayerKit.shape(c),
+                                 glint: LayerKit.shape(c), glint2: LayerKit.shape(c), lid: LayerKit.shape(c),
+                                 lidEdge: LayerKit.shape(c), lowerLid: LayerKit.shape(c))
+            parts.lidEdge.fillColor = nil
+            parts.lidEdge.lineWidth = 0.9
+            parts.glint2.opacity = 0.6
+            for l in [parts.iris, parts.pupil, parts.glint, parts.glint2, parts.lowerLid, parts.lid, parts.lidEdge] {
+                content.addSublayer(l)
+            }
             g.addSublayer(content)
             headGroup.addSublayer(g)
-            eyes.append(EyeParts(center: center, group: g, iris: iris, pupil: pupil, glint: glint, lid: lid))
+            eyes.append(parts)
         }
         headGroup.addSublayer(closedEyes)
         headGroup.addSublayer(nose)
@@ -234,20 +301,39 @@ public final class CatRenderer {
         headGroup.addSublayer(accessories.head)
         canvas.addSublayer(headGroup)
 
+        // Forelegs: each a gradient (shoulder shade → fur) masked by leg + paw, plus a dark
+        // edge only along the lower side. Ordered by depth so a nearer paw draws on top.
+        armsGroup = LayerKit.group(c)
         for paw in Paw.allCases {
-            let parts = ArmParts(rim: LayerKit.shape(c), fur: LayerKit.shape(c), paw: LayerKit.shape(c), toes: LayerKit.shape(c))
-            parts.rim.isHidden = true
-            parts.fur.lineWidth = 0.9
-            parts.toes.fillColor = nil
-            parts.toes.lineWidth = 0.8
-            parts.paw.lineWidth = 0.9
-            [parts.rim, parts.fur, parts.paw, parts.toes].forEach(canvas.addSublayer)
-            arms[paw] = parts
+            let container = LayerKit.group(c)
+            let fill = CAGradientLayer()
+            fill.anchorPoint = .zero
+            fill.frame = CGRect(origin: .zero, size: c)
+            fill.actions = LayerKit.noActions
+            let maskGroup = LayerKit.group(c)
+            let limbMask = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
+            let pawMask = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
+            maskGroup.addSublayer(limbMask)
+            maskGroup.addSublayer(pawMask)
+            fill.mask = maskGroup
+            let edge = LayerKit.shape(c)
+            edge.fillColor = nil
+            edge.lineWidth = 1.1
+            let toes = LayerKit.shape(c)
+            toes.fillColor = nil
+            toes.lineWidth = 0.8
+            container.addSublayer(fill)
+            container.addSublayer(edge)
+            container.addSublayer(toes)
+            armsGroup.addSublayer(container)
+            arms[paw] = ArmParts(container: container, fill: fill, limbMask: limbMask, pawMask: pawMask, edge: edge, toes: toes)
         }
+        canvas.addSublayer(armsGroup)
 
         fx = LayerKit.group(c)
         canvas.addSublayer(fx)
 
+        layoutShadows()
         applyPalette()
         apply(Pose(layout: layout))
     }
@@ -259,12 +345,16 @@ public final class CatRenderer {
         CATransaction.setDisableActions(true)
         rootLayer.frame = bounds
         let k = bounds.width / size.width
+        displayScale = k
         // Canvas is y-down; flip it into the (y-up) layer space here so on-screen and
         // offscreen rendering agree. Text layers counter-flip themselves (LayerKit.upright).
         canvas.position = CGPoint(x: 0, y: bounds.height)
         canvas.transform = CATransform3DMakeScale(k, -k, 1)
         contentsScale = scale * k
         LayerKit.setContentsScale(canvas, contentsScale)
+        shadowGroup.rasterizationScale = contentsScale
+        // Key labels are specks at Small; keep them quiet at Medium so the pop-up carries the letter.
+        keyboard.setLabelOpacity(bounds.width < 160 ? 0 : (bounds.width < 220 ? 0.55 : 1))
         CATransaction.commit()
     }
 
@@ -277,6 +367,7 @@ public final class CatRenderer {
     public func setGeometry(_ g: KeyboardGeometry) {
         geometry = g
         keyboard.setGeometry(g)
+        layoutShadows()
         LayerKit.setContentsScale(keyboard.container, contentsScale)
     }
 
@@ -289,44 +380,71 @@ public final class CatRenderer {
         CATransaction.commit()
     }
 
-    /// Floats a small bubble with the typed character above the key.
+    /// Floats a bubble with the typed character above the key — at least 9 pt on screen.
     public func pop(_ text: String, over code: KeyCode) {
         guard !text.isEmpty, let rect = keyboard.frame(of: code) else { return }
-        let font = NSFont.systemFont(ofSize: 6.4, weight: .bold)
-        let width = max(9.5, (text as NSString).size(withAttributes: [.font: font]).width + 4.5)
-        let bubble = CALayer()
+        // The previous bubble yields quickly so bubbles never stack.
+        if let old = lastBubble {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = old.presentation()?.opacity ?? 1
+            fade.toValue = 0
+            fade.duration = 0.12
+            old.removeAnimation(forKey: "pop")
+            old.opacity = 0
+            old.add(fade, forKey: "yield")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) { [weak old] in old?.removeFromSuperlayer() }
+        }
+        let fontSize = max(9.5, 9 / max(displayScale, 0.1))
+        let font = Self.roundedFont(size: fontSize, weight: .bold)
+        let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
+        let h = fontSize * 1.45, w = max(h, textWidth + 10)
+        let tail: CGFloat = 2.4
+        let tip = CGPoint(x: rect.midX, y: rect.minY - 4)
+
+        let bubble = CAShapeLayer()
         bubble.name = "pop"
         bubble.actions = LayerKit.noActions
-        bubble.frame = CGRect(x: rect.midX - width / 2, y: rect.minY - 12.5, width: width, height: 9.6)
-        bubble.backgroundColor = palette.popupFill.cgColor
-        bubble.cornerRadius = 3.2
+        bubble.anchorPoint = CGPoint(x: 0.5, y: 1)
+        bubble.bounds = CGRect(x: 0, y: 0, width: w, height: h + tail)
+        bubble.position = tip
+        let path = CGMutablePath()
+        path.addRoundedRect(in: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: h / 2, cornerHeight: h / 2)
+        path.move(to: CGPoint(x: w / 2 - 2.6, y: h - 0.5))
+        path.addLine(to: CGPoint(x: w / 2, y: h + tail))
+        path.addLine(to: CGPoint(x: w / 2 + 2.6, y: h - 0.5))
+        path.closeSubpath()
+        bubble.path = path
+        bubble.fillColor = palette.popupFill.cgColor
+        bubble.shadowPath = path
         bubble.shadowColor = CGColor(gray: 0, alpha: 1)
-        bubble.shadowOpacity = 0.25
-        bubble.shadowRadius = 1.2
-        bubble.shadowOffset = CGSize(width: 0, height: 0.6)
+        bubble.shadowOpacity = 0.3
+        bubble.shadowRadius = 2
+        bubble.shadowOffset = CGSize(width: 0, height: 1)
         let label = CATextLayer()
         label.actions = LayerKit.noActions
         label.string = text
         label.font = font
-        label.fontSize = 6.4
+        label.fontSize = fontSize
         label.alignmentMode = .center
         label.foregroundColor = palette.popupText.cgColor
-        LayerKit.upright(label, frame: CGRect(x: 0, y: 1.1, width: width, height: 8.6))
+        LayerKit.upright(label, frame: CGRect(x: 0, y: (h - fontSize * 1.22) / 2 + 0.2, width: w, height: fontSize * 1.25))
         bubble.addSublayer(label)
         LayerKit.setContentsScale(bubble, contentsScale)
         fx.addSublayer(bubble)
+        lastBubble = bubble
 
-        let anim = CAKeyframeAnimation(keyPath: "transform")
-        anim.values = [CATransform3DMakeTranslation(0, 3, 0), CATransform3DIdentity, CATransform3DIdentity,
-                       CATransform3DMakeTranslation(0, -4, 0)].map { NSValue(caTransform3D: $0) }
-        anim.keyTimes = [0, 0.15, 0.65, 1]
+        let t = { (s: CGFloat, dy: CGFloat) in
+            NSValue(caTransform3D: CATransform3DConcat(CATransform3DMakeScale(s, s, 1), CATransform3DMakeTranslation(0, dy, 0)))
+        }
+        let move = CAKeyframeAnimation(keyPath: "transform")
+        move.values = [t(0.6, 6), t(1.07, -0.5), t(1, 0), t(1, 0), t(0.98, -2)]
+        move.keyTimes = [0, 0.2, 0.32, 0.74, 1]
         let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0, 1, 1, 0]
-        fade.keyTimes = [0, 0.12, 0.65, 1]
+        fade.values = [0, 1, 1, 1, 0]
+        fade.keyTimes = [0, 0.12, 0.32, 0.74, 1]
         let group = CAAnimationGroup()
-        group.animations = [anim, fade]
-        group.duration = 0.6
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        group.animations = [move, fade]
+        group.duration = 0.77
         bubble.opacity = 0
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak bubble] in bubble?.removeFromSuperlayer() }
@@ -339,86 +457,151 @@ public final class CatRenderer {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        // Body: lean, lift, breathing, curl, purr.
-        let bodyBase = layout.bodyBase
+        // Body: lean, lift, breathing, curl.
         var bt = LayerKit.scale(1 + 0.012 * pose.breath + pose.bodySquash * 0.06,
-                                1 + 0.022 * pose.breath - pose.bodySquash * 0.18, about: bodyBase)
-        bt = CATransform3DConcat(bt, LayerKit.translation(pose.bodyLean * 0.6 + pose.purr, pose.bodyLift))
+                                1 + 0.022 * pose.breath - pose.bodySquash * 0.18, about: layout.bodyBase)
+        bt = CATransform3DConcat(bt, LayerKit.translation(pose.bodyLean * 0.85 + pose.purr, pose.bodyLift))
         bodyGroup.transform = bt
+        rimBody.transform = bt
 
-        // Tail follows the body.
-        let tailStart = layout.tailBase + CGPoint(x: pose.bodyLean * 0.6, y: pose.bodyLift + pose.bodySquash * 6)
+        // Tail: tapered, and never dropping out of sight behind the keyboard.
+        let tailStart = layout.tailBase + CGPoint(x: pose.bodyLean * 0.85, y: pose.bodyLift + pose.bodySquash * 6)
         var pts = [tailStart]
         var p = tailStart
-        for a in pose.tailAngles {
+        for (i, a) in pose.tailAngles.enumerated() {
             p = p + CGPoint(x: cos(a), y: sin(a)) * layout.tailSegmentLength
+            if i >= 2 { p.y = min(p.y, 107.5) }
             pts.append(p)
         }
-        let tailPath = LayerKit.smoothPath(through: pts)
-        tailRim.path = tailPath
-        tailFur.path = tailPath
+        let tailPath = LayerKit.taperedStroke(through: pts, startWidth: 8, endWidth: 4.6)
+        tailFill.path = tailPath
+        rimTail.path = tailPath
 
         // Head.
         var ht = LayerKit.rotation(pose.headTilt, about: layout.headPivot)
         ht = CATransform3DConcat(ht, LayerKit.translation(pose.headOffset.dx + pose.purr * 0.5, pose.headOffset.dy))
         headGroup.transform = ht
-        earL.transform = LayerKit.rotation(-pose.earL, about: layout.earPivotL)
-        earR.transform = LayerKit.rotation(pose.earR, about: layout.earPivotR)
-        whiskersL.transform = LayerKit.rotation(-pose.whiskers * 0.35, about: CGPoint(x: 80, y: 72))
-        whiskersR.transform = LayerKit.rotation(pose.whiskers * 0.35, about: CGPoint(x: 120, y: 72))
+        rimHeadGroup.transform = ht
+        let earLT = LayerKit.rotation(-pose.earL, about: layout.earPivotL)
+        let earRT = LayerKit.rotation(pose.earR, about: layout.earPivotR)
+        earL.transform = earLT
+        earR.transform = earRT
+        rimEarL.transform = earLT
+        rimEarR.transform = earRT
+        whiskersL.transform = LayerKit.rotation(-pose.whiskers * 0.35, about: CGPoint(x: 86, y: 74))
+        whiskersR.transform = LayerKit.rotation(pose.whiskers * 0.35, about: CGPoint(x: 114, y: 74))
 
-        // Eyes.
+        // Eyes: iris + slit pupil, an upper lid that can tilt, a lower lid for content squints.
         let open = clamp(pose.eyeOpen, 0, 1.3)
         let wide = 1 + max(0, open - 1) * 0.45
+        let smile = clamp(pose.eyeSmile, 0, 1)
+        let visibleOpen = min(open, 1)
         for e in eyes {
             e.group.transform = LayerKit.scale(wide, wide, about: e.center)
             let pc = e.center + CGPoint(x: pose.gaze.dx * 1.9, y: pose.gaze.dy * 1.3)
-            e.pupil.path = LayerKit.ellipse(pc, lerp(1.0, 4.3, pose.pupil), lerp(4.7, 4.5, pose.pupil))
-            let gc = e.center + CGPoint(x: 1.9 + pose.gaze.dx * 0.5, y: -2.4 + pose.gaze.dy * 0.4)
-            e.glint.path = LayerKit.ellipse(gc, 1.1, 1.1)
-            // Upper lid comes down from the top; its edge curves gently.
-            let top = e.center.y - 5.8, h: CGFloat = 11.6
-            let lidY = top + (1 - min(open, 1)) * h
-            let lid = CGMutablePath()
-            lid.move(to: CGPoint(x: e.center.x - 7, y: top - 3))
-            lid.addLine(to: CGPoint(x: e.center.x + 7, y: top - 3))
-            lid.addLine(to: CGPoint(x: e.center.x + 7, y: lidY - 0.6))
-            lid.addQuadCurve(to: CGPoint(x: e.center.x - 7, y: lidY - 0.6), control: CGPoint(x: e.center.x, y: lidY + 1.6))
-            lid.closeSubpath()
-            e.lid.path = lid
-            e.group.isHidden = open < 0.12
-        }
-        closedEyes.isHidden = open >= 0.12
+            e.pupil.path = LayerKit.ellipse(pc, lerp(1.2, 4.9, pose.pupil), 5.4)
+            let g = CGPoint(x: pose.gaze.dx * 0.4, y: pose.gaze.dy * 0.3)
+            e.glint.path = LayerKit.ellipse(e.center + CGPoint(x: 2.2, y: -2.8) + g, 1.3, 1.3)
+            e.glint2.path = LayerKit.ellipse(e.center + CGPoint(x: -1.6, y: 2.4) + g, 0.55, 0.55)
 
-        // Mouth and tongue.
+            let top = e.center.y - Self.irisRY, h = Self.irisRY * 2
+            let lidY = top + (1 - visibleOpen) * h
+            let lid = CGMutablePath()
+            lid.move(to: CGPoint(x: e.center.x - 8, y: top - 4))
+            lid.addLine(to: CGPoint(x: e.center.x + 8, y: top - 4))
+            lid.addLine(to: CGPoint(x: e.center.x + 8, y: lidY - 0.6))
+            lid.addQuadCurve(to: CGPoint(x: e.center.x - 8, y: lidY - 0.6), control: CGPoint(x: e.center.x, y: lidY + 1.8))
+            lid.closeSubpath()
+            let edge = CGMutablePath()
+            edge.move(to: CGPoint(x: e.center.x + 8, y: lidY - 0.6))
+            edge.addQuadCurve(to: CGPoint(x: e.center.x - 8, y: lidY - 0.6), control: CGPoint(x: e.center.x, y: lidY + 1.8))
+            // Positive tilt drops the outer corners (sleepy); negative lifts them (focused).
+            let tilt = LayerKit.rotation(e.side * pose.lidTilt, about: e.center)
+            e.lid.path = lid
+            e.lidEdge.path = edge
+            e.lid.transform = tilt
+            e.lidEdge.transform = tilt
+            e.lidEdge.opacity = visibleOpen > 0.95 ? 0.45 : 1
+
+            let bottom = e.center.y + Self.irisRY
+            let lowY = bottom - smile * 0.5 * h
+            let low = CGMutablePath()
+            low.move(to: CGPoint(x: e.center.x - 8, y: bottom + 4))
+            low.addLine(to: CGPoint(x: e.center.x + 8, y: bottom + 4))
+            low.addLine(to: CGPoint(x: e.center.x + 8, y: lowY + 1.5 * smile))
+            low.addQuadCurve(to: CGPoint(x: e.center.x - 8, y: lowY + 1.5 * smile), control: CGPoint(x: e.center.x, y: lowY - 3.4 * smile))
+            low.closeSubpath()
+            e.lowerLid.path = low
+            e.lowerLid.isHidden = smile < 0.02
+            e.group.isHidden = open < 0.1
+        }
+        closedEyes.isHidden = open >= 0.1
+
+        // Mouth: a soft trapezoid when yawning, with tongue and two small fangs.
         let mo = clamp(pose.mouthOpen, 0, 1)
         mouthClosed.isHidden = mo > 0.06
         mouthOpen.isHidden = mo <= 0.06
+        fangs.isHidden = mo <= 0.5
         if mo > 0.06 {
-            let center = CGPoint(x: 100, y: 74.2 + 2.6 * mo)
-            let rx = 2.4 + 2.6 * mo, ry = 0.7 + 4.4 * mo
-            mouthOpen.path = LayerKit.ellipse(center, rx, ry)
-            tongue.path = LayerKit.ellipse(CGPoint(x: 100, y: center.y + ry * 0.5), rx * 0.62, ry * 0.42)
+            let top: CGFloat = 74.3
+            let a = 3 + 4 * mo, b = 2 + 2.4 * mo, hgt = 1.5 + 8.5 * mo
+            let r = min(2.5, hgt / 2.5)
+            let tl = CGPoint(x: 100 - a, y: top), tr = CGPoint(x: 100 + a, y: top)
+            let br = CGPoint(x: 100 + b, y: top + hgt), bl = CGPoint(x: 100 - b, y: top + hgt)
+            let m = CGMutablePath()
+            m.move(to: CGPoint(x: 100, y: top))
+            m.addArc(tangent1End: tr, tangent2End: br, radius: r)
+            m.addArc(tangent1End: br, tangent2End: bl, radius: r)
+            m.addArc(tangent1End: bl, tangent2End: tl, radius: r)
+            m.addArc(tangent1End: tl, tangent2End: tr, radius: r)
+            m.closeSubpath()
+            mouthOpen.path = m
+            tongue.path = LayerKit.ellipse(CGPoint(x: 100, y: top + hgt - 2.2 * mo * 0.7), 0.65 * b, 2.2 * mo)
             tongue.isHidden = false
+            let f = CGMutablePath()
+            for x in [tl.x + 1.8, tr.x - 1.8] {
+                f.move(to: CGPoint(x: x - 0.65, y: top + 0.4))
+                f.addLine(to: CGPoint(x: x + 0.65, y: top + 0.4))
+                f.addLine(to: CGPoint(x: x, y: top + 2.4))
+                f.closeSubpath()
+            }
+            fangs.path = f
         } else if pose.tongue > 0.05 {
-            tongue.path = LayerKit.ellipse(CGPoint(x: 100, y: 76.2 + pose.tongue * 0.8), 2.1, 1.1 + pose.tongue * 1.0)
+            tongue.path = LayerKit.ellipse(CGPoint(x: 100, y: 77.6 + pose.tongue * 0.8), 2.1, 1.1 + pose.tongue * 1.0)
             tongue.isHidden = false
         } else {
             tongue.isHidden = true
         }
 
-        // Arms and paws.
+        // Forelegs and paws.
         for paw in Paw.allCases {
             guard let parts = arms[paw] else { continue }
             let pp = pose.paw(paw)
-            parts.fur.path = LayerKit.taperedLimb(from: pp.shoulder, through: pp.elbow, to: pp.target,
-                                                  startWidth: 11, endWidth: 8.4)
+            let d = layout.depth(atY: pp.target.y)
+            let scale = pose.pawScale
             let squash = clamp(pp.press, 0, 1)
-            parts.paw.path = LayerKit.ellipse(pp.target, 5.5 * (1 + 0.1 * squash), 4.1 * (1 - 0.16 * squash))
+            let rx = 6.4 * d * scale * (1 + 0.1 * squash), ry = 4.8 * d * scale * (1 - 0.16 * squash)
+            let endWidth = layout.pawEndWidth * d * min(scale, 1.15)
+            parts.container.zPosition = pp.target.y
+            parts.limbMask.path = LayerKit.taperedLimb(from: pp.shoulder, through: pp.elbow, to: pp.target,
+                                                       startWidth: layout.upperArmWidth, endWidth: endWidth)
+            parts.pawMask.path = LayerKit.ellipse(pp.target, rx, ry)
+            parts.fill.startPoint = CGPoint(x: pp.shoulder.x / size.width, y: pp.shoulder.y / size.height)
+            let blend = CGPoint.lerp(pp.shoulder, pp.target, 0.3)
+            parts.fill.endPoint = CGPoint(x: blend.x / size.width, y: blend.y / size.height)
+            if pose.coverEyes > 0.3 {
+                // Over the face, black paws need a light outline to read as paws.
+                parts.edge.path = LayerKit.ellipse(pp.target, rx, ry)
+                parts.edge.strokeColor = palette.lidEdge.cgColor
+            } else {
+                parts.edge.path = LayerKit.limbEdge(from: pp.shoulder, through: pp.elbow, to: pp.target,
+                                                    startWidth: layout.upperArmWidth, endWidth: endWidth, rx: rx, ry: ry)
+                parts.edge.strokeColor = palette.armEdge.cgColor
+            }
             let toes = CGMutablePath()
-            for dx in [CGFloat(-2.1), 2.1] {
-                toes.move(to: CGPoint(x: pp.target.x + dx * 0.9, y: pp.target.y + 3.3))
-                toes.addLine(to: CGPoint(x: pp.target.x + dx * 0.9, y: pp.target.y + 1.7))
+            for dx in [CGFloat(-2.0), 2.0] {
+                toes.move(to: CGPoint(x: pp.target.x + dx * d * scale, y: pp.target.y + 1.0 * d))
+                toes.addLine(to: CGPoint(x: pp.target.x + dx * d * scale, y: pp.target.y + 3.2 * d * scale))
             }
             parts.toes.path = toes
         }
@@ -440,38 +623,91 @@ public final class CatRenderer {
         let x = { (v: CGFloat) in 100 - s * (100 - v) }
         let p = CGMutablePath()
         if inner {
-            p.move(to: CGPoint(x: x(75.5), y: 40))
-            p.addLine(to: CGPoint(x: x(73.5), y: 25.5))
-            p.addQuadCurve(to: CGPoint(x: x(76), y: 24.6), control: CGPoint(x: x(73.6), y: 23))
-            p.addLine(to: CGPoint(x: x(88), y: 36))
+            p.move(to: CGPoint(x: x(74.5), y: 41))
+            p.addLine(to: CGPoint(x: x(73.3), y: 28.5))
+            p.addQuadCurve(to: CGPoint(x: x(75.8), y: 27.3), control: CGPoint(x: x(73.3), y: 25.8))
+            p.addLine(to: CGPoint(x: x(88.5), y: 37.5))
         } else {
-            p.move(to: CGPoint(x: x(72), y: 47))
-            p.addLine(to: CGPoint(x: x(69), y: 22))
-            p.addQuadCurve(to: CGPoint(x: x(74.5), y: 18.8), control: CGPoint(x: x(69), y: 16))
-            p.addLine(to: CGPoint(x: x(94), y: 37))
+            p.move(to: CGPoint(x: x(70.5), y: 47))
+            p.addLine(to: CGPoint(x: x(69.6), y: 26))
+            p.addQuadCurve(to: CGPoint(x: x(73.5), y: 22.5), control: CGPoint(x: x(69.6), y: 20.3))
+            p.addLine(to: CGPoint(x: x(95), y: 38))
         }
         p.closeSubpath()
         return p
     }
 
+    private static func whiskerPath(side s: CGFloat) -> CGPath {
+        let p = CGMutablePath()
+        let x = { (v: CGFloat) in 100 + s * (100 - v) }
+        for (root, tip) in [(CGPoint(x: x(86), y: 72.5), CGPoint(x: x(61), y: 70)),
+                            (CGPoint(x: x(86), y: 75.5), CGPoint(x: x(62), y: 79.5))] {
+            p.move(to: root)
+            p.addQuadCurve(to: tip, control: CGPoint(x: (root.x + tip.x) / 2, y: (root.y + tip.y) / 2 + 3))
+        }
+        return p
+    }
+
+    /// A soft top-light / bottom-shade overlay clipped to `path`.
+    private static func volumeLayer(for path: CGPath, in frame: CGRect) -> CAGradientLayer {
+        let g = CAGradientLayer()
+        g.anchorPoint = .zero
+        g.frame = frame
+        g.actions = LayerKit.noActions
+        g.startPoint = CGPoint(x: 0.5, y: 0)
+        g.endPoint = CGPoint(x: 0.5, y: 1)
+        g.locations = [0, 0.55, 0.65, 1]
+        let mask = CAShapeLayer()
+        mask.anchorPoint = .zero
+        mask.frame = CGRect(origin: .zero, size: frame.size)
+        var t = CGAffineTransform(translationX: -frame.minX, y: -frame.minY)
+        mask.path = path.copy(using: &t)
+        mask.fillColor = CGColor(gray: 0, alpha: 1)
+        mask.actions = LayerKit.noActions
+        g.mask = mask
+        return g
+    }
+
+    private func layoutShadows() {
+        let base = layout.keyboardBase(geometry)
+        let contact = CGRect(x: base.minX + 3, y: base.maxY + 0.5, width: base.width - 6, height: 3)
+        contactShadow.shadowPath = CGPath(roundedRect: contact, cornerWidth: 1.5, cornerHeight: 1.5, transform: nil)
+        contactShadow.shadowOpacity = 0.35
+        contactShadow.shadowRadius = 1.5
+        let ambient = CGRect(x: base.minX - 2, y: base.maxY - 6, width: base.width + 4, height: 14)
+        ambientShadow.shadowPath = CGPath(roundedRect: ambient, cornerWidth: 7, cornerHeight: 7, transform: nil)
+        ambientShadow.shadowOpacity = 0.18
+        ambientShadow.shadowRadius = 6
+    }
+
+    static func roundedFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        guard let d = base.fontDescriptor.withDesign(.rounded) else { return base }
+        return NSFont(descriptor: d, size: size) ?? base
+    }
+
     private func spawnZ(at point: CGPoint) {
+        let sizes: [CGFloat] = [6, 8, 10]
+        let fontSize = sizes[zIndex % sizes.count]
+        zIndex += 1
         let z = CATextLayer()
         z.actions = LayerKit.noActions
         z.string = "z"
-        z.font = NSFont.systemFont(ofSize: 8, weight: .bold)
-        z.fontSize = 8
+        z.font = Self.roundedFont(size: fontSize, weight: .semibold)
+        z.fontSize = fontSize
         z.alignmentMode = .center
         z.foregroundColor = palette.zzz.cgColor
-        LayerKit.upright(z, frame: CGRect(x: point.x - 5, y: point.y - 6, width: 10, height: 11))
+        LayerKit.upright(z, frame: CGRect(x: point.x - 6, y: point.y - 7, width: 12, height: fontSize * 1.3))
         z.contentsScale = contentsScale
         z.opacity = 0
         fx.addSublayer(z)
         let move = CABasicAnimation(keyPath: "transform")
         let flip = LayerKit.flipY
-        move.fromValue = NSValue(caTransform3D: CATransform3DConcat(CATransform3DConcat(flip, CATransform3DMakeScale(0.6, 0.6, 1)), CATransform3DIdentity))
-        move.toValue = NSValue(caTransform3D: CATransform3DConcat(CATransform3DConcat(flip, CATransform3DMakeScale(1.25, 1.25, 1)), CATransform3DMakeTranslation(10, -22, 0)))
+        move.fromValue = NSValue(caTransform3D: CATransform3DConcat(flip, CATransform3DMakeScale(0.7, 0.7, 1)))
+        move.toValue = NSValue(caTransform3D: CATransform3DConcat(CATransform3DConcat(flip, CATransform3DMakeScale(1.15, 1.15, 1)),
+                                                                   CATransform3DMakeTranslation(9, -20, 0)))
         let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0, 0.85, 0]
+        fade.values = [0, 1, 0]
         fade.keyTimes = [0, 0.25, 1]
         let group = CAAnimationGroup()
         group.animations = [move, fade]
@@ -488,24 +724,23 @@ public final class CatRenderer {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         let p = palette
-        shadow.colors = [p.shadow.cgColor, CGColor(gray: 0, alpha: 0)]
-        for l in [bodyShape, headShape, earLShape, earRShape] {
-            l.fillColor = p.fur.cgColor
-            l.strokeColor = p.rim.cgColor
-            l.lineWidth = 0.9
-        }
-        if p.hasPatches {
-            earLShape.fillColor = p.patchA.cgColor
-            earRShape.fillColor = p.patchB.cgColor
-        }
-        tailRim.strokeColor = p.rim.cgColor
-        tailRim.lineWidth = 9.4
-        tailRim.fillColor = nil
-        tailFur.strokeColor = (p.hasPatches ? p.patchA : p.fur).cgColor
-        tailFur.lineWidth = 7.6
-        tailFur.fillColor = nil
+
+        rimGradient.colors = [p.rimTop.cgColor, p.rimBottom.cgColor]
+        let rimWidth: CGFloat = theme.increaseContrast ? 4.0 : 2.6
+        for s in [rimTail, rimBody, rimEarL, rimEarR, rimHead] { s.lineWidth = rimWidth }
+
+        bodyShape.fillColor = p.furShade.cgColor
+        tailFill.fillColor = (p.hasPatches ? p.patchA : p.furShade).cgColor
+        headShape.fillColor = p.fur.cgColor
+        headShape.strokeColor = p.chinLine.cgColor
+        headShape.lineWidth = 0.9
+        earLShape.fillColor = (p.hasPatches ? p.patchA : p.fur).cgColor
+        earRShape.fillColor = (p.hasPatches ? p.patchB : p.fur).cgColor
         earLInner.fillColor = p.earInner.cgColor
         earRInner.fillColor = p.earInner.cgColor
+        for v in [headVolume, bodyVolume] {
+            v.colors = [p.volumeLight.cgColor, CGColor(gray: 0, alpha: 0), CGColor(gray: 0, alpha: 0), p.volumeShade.cgColor]
+        }
         chest.fillColor = p.muzzle.cgColor
         chest.isHidden = !p.hasMuzzle
         muzzle.fillColor = p.muzzle.cgColor
@@ -515,38 +750,34 @@ public final class CatRenderer {
         stripes.fillColor = nil
         stripes.isHidden = !p.hasStripes
 
-        let hp = CGMutablePath()
-        hp.addPath(LayerKit.ellipse(CGPoint(x: 80, y: 44), 19, 15))
-        hp.addPath(LayerKit.ellipse(CGPoint(x: 124, y: 74), 11, 9))
-        headPatches.path = hp
-        headPatches.fillColor = p.patchA.cgColor
         headPatches.isHidden = !p.hasPatches
-        let bp = CGMutablePath()
-        bp.addPath(LayerKit.ellipse(CGPoint(x: 120, y: 112), 16, 13))
-        bp.addPath(LayerKit.ellipse(CGPoint(x: 74, y: 128), 10, 9))
-        bodyPatches.path = bp
-        bodyPatches.fillColor = p.patchB.cgColor
+        headPatchA.fillColor = p.patchA.cgColor
+        headPatchB.fillColor = p.patchB.cgColor
+        bodyPatches.path = LayerKit.ellipse(CGPoint(x: 118, y: 98), 15, 10)
+        bodyPatches.fillColor = p.patchA.cgColor
         bodyPatches.isHidden = !p.hasPatches
 
         for e in eyes {
             e.iris.fillColor = p.iris.cgColor
             e.pupil.fillColor = p.pupil.cgColor
             e.glint.fillColor = p.glint.cgColor
+            e.glint2.fillColor = p.glint.cgColor
             e.lid.fillColor = p.fur.cgColor
+            e.lowerLid.fillColor = p.fur.cgColor
+            e.lidEdge.strokeColor = p.lidEdge.cgColor
         }
         closedEyes.strokeColor = p.lidLine.cgColor
         nose.fillColor = p.nose.cgColor
         mouthClosed.strokeColor = p.mouth.cgColor
         mouthOpen.fillColor = p.mouthInside.cgColor
         tongue.fillColor = p.tongue.cgColor
+        fangs.fillColor = CGColor(gray: 0.95, alpha: 1)
         whiskersL.strokeColor = p.whisker.cgColor
         whiskersR.strokeColor = p.whisker.cgColor
 
         for parts in arms.values {
-            parts.fur.fillColor = p.fur.cgColor
-            parts.fur.strokeColor = p.rim.cgColor
-            parts.paw.fillColor = p.fur.cgColor
-            parts.paw.strokeColor = p.rim.cgColor
+            parts.fill.colors = [p.furShade.cgColor, p.fur.cgColor]
+            parts.edge.strokeColor = p.armEdge.cgColor
             parts.toes.strokeColor = p.toe.cgColor
         }
         keyboard.setPalette(p)

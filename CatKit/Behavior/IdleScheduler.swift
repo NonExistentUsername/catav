@@ -10,10 +10,10 @@ public enum IdleAction: String, CaseIterable, Sendable {
         switch self {
         case .lookAround: 2.6
         case .earTwitch: 0.5
-        case .groom: 4.2
+        case .groom: 4.6
         case .stretch: 2.8
-        case .yawn: 2.3
-        case .tailCurl: 2.2
+        case .yawn: 2.5
+        case .tailCurl: 2.4
         case .sitShift: 1.6
         case .slowBlink: 1.8
         case .wave: 2.2
