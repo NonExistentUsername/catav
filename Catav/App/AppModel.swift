@@ -16,6 +16,8 @@ final class AppModel {
     @ObservationIgnored let layout = KeyboardLayoutProvider()
     @ObservationIgnored let activity = ActivityMonitor()
     @ObservationIgnored private let videoSensor = VideoSensor()
+    /// Tells the cat when the person starts or stops wearing headphones (listeners, no polling).
+    @ObservationIgnored private var headphonesSensor: HeadphonesSensor?
     @ObservationIgnored private var activityPolls = 0
     /// What the cat was last told about video (it's only told when this changes).
     @ObservationIgnored private var videoPlaying = false
@@ -43,6 +45,7 @@ final class AppModel {
 
         let w = CatWindowController(model: self)
         window = w
+        headphonesSensor = HeadphonesSensor { [weak self] on in self?.window?.catView.receive(HeadphonesChanged(on: on)) }
         keyboard.onEvent = { [weak self] e in self?.handle(e) }
         permission.onGranted = { [weak self] in self?.keyboard.start() ?? false }
         permission.onRevoked = { [weak self] in
