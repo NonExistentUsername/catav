@@ -17,6 +17,14 @@ public struct SleepModule: BehaviorModule {
     public static let bedtimeStart = SettingKey<Double>(.sleep, "bedtimeStart", default: 23 * 60)
     public static let bedtimeEnd = SettingKey<Double>(.sleep, "bedtimeEnd", default: 6 * 60)
 
+    /// Whether it's bedtime at this minute of the day: Sleep on, Bedtime on, and inside From–To
+    /// (which wraps past midnight when From is later than To).
+    public static func isBedtime(_ settings: ModuleSettings, minuteOfDay m: Int) -> Bool {
+        guard settings.isOn(.sleep, default: true), settings[bedtime] else { return false }
+        let start = Int(settings[bedtimeStart]), end = Int(settings[bedtimeEnd])
+        return start <= end ? (m >= start && m < end) : (m >= start || m < end)
+    }
+
     public var settings: [SettingSpec] {
         [
             SettingSpec(Self.fallAsleepAfter, title: String(localized: "Fall asleep after"), kind: .choice([

@@ -34,8 +34,12 @@ public enum SettingKind: Sendable {
 
 /// An option a module declares, for Settings to show.
 public struct SettingSpec: Sendable {
+    /// The module the option belongs to.
+    public let module: ModuleID
     /// The key's name, unique within its module.
     public let name: String
+    /// Where its value is stored: "module.name" (see `SettingKey.storageKey`).
+    public let storageKey: String
     public let title: String
     public let footnote: String?
     public let kind: SettingKind
@@ -45,20 +49,22 @@ public struct SettingSpec: Sendable {
 
     /// A toggle.
     public init(_ key: SettingKey<Bool>, title: String, footnote: String? = nil, shownWhen: SettingKey<Bool>? = nil) {
-        self.init(name: key.name, title: title, footnote: footnote, kind: .toggle, defaultValue: .bool(key.defaultValue),
-                  shownWhen: shownWhen)
+        self.init(module: key.module, name: key.name, storageKey: key.storageKey, title: title, footnote: footnote,
+                  kind: .toggle, defaultValue: .bool(key.defaultValue), shownWhen: shownWhen)
     }
 
     /// A choice, slider or time of day.
     public init(_ key: SettingKey<Double>, title: String, footnote: String? = nil, kind: SettingKind,
                 shownWhen: SettingKey<Bool>? = nil) {
-        self.init(name: key.name, title: title, footnote: footnote, kind: kind, defaultValue: .number(key.defaultValue),
-                  shownWhen: shownWhen)
+        self.init(module: key.module, name: key.name, storageKey: key.storageKey, title: title, footnote: footnote,
+                  kind: kind, defaultValue: .number(key.defaultValue), shownWhen: shownWhen)
     }
 
-    private init(name: String, title: String, footnote: String?, kind: SettingKind, defaultValue: SettingValue,
-                 shownWhen: SettingKey<Bool>?) {
+    private init(module: ModuleID, name: String, storageKey: String, title: String, footnote: String?,
+                 kind: SettingKind, defaultValue: SettingValue, shownWhen: SettingKey<Bool>?) {
+        self.module = module
         self.name = name
+        self.storageKey = storageKey
         self.title = title
         self.footnote = footnote
         self.kind = kind
@@ -93,5 +99,16 @@ public struct ModuleSettings: Sendable, Equatable {
     public subscript(_ key: SettingKey<Bool>) -> Bool {
         get { if case .bool(let v)? = values[key.storageKey] { v } else { key.defaultValue } }
         set { values[key.storageKey] = .bool(newValue) }
+    }
+
+    /// A declared option's value, untyped (for Settings, which shows options it doesn't know).
+    public subscript(spec spec: SettingSpec) -> SettingValue {
+        get { values[spec.storageKey] ?? spec.defaultValue }
+        set { values[spec.storageKey] = newValue }
+    }
+
+    /// The explicitly set values: switches keyed by module name, options by `storageKey`.
+    public var entries: [(key: String, value: SettingValue)] {
+        values.map { ($0.key, $0.value) }
     }
 }
