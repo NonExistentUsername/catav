@@ -33,7 +33,8 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 - **Password fields:** macOS hides your keys from every app. The cat covers its eyes while you type there.
 - **Watching a video:** a few seconds in, a popcorn bucket pops up beside the keyboard and the cat settles in to watch with you, wide awake. After 30 s it starts snacking, slower as the video goes on, and refills the bucket when it runs out. Calls, presentations and keep-awake tools don't count. In winter (December–February, or June–August if your Mac's region is south of the equator) the cat sips tea from a steaming mug instead; choose in Settings › Behavior › Snack.
 - **Headphones:** plug in headphones or connect AirPods, and the cat puts on its own pair: paws to the ears, a snap and a content blink (or they simply pop on while you type). Disconnect, and they lift off.
-- **Settings › Behavior:** one section per feature (Sleep, Idle life, Petting, Reactions to typing, Break reminders, Popcorn, Headphones), each with its switch and, while it's on, its options. A feature that's off takes its effects with it: no Nap Now in the menu without Sleep, no purr without Petting, no video check without Popcorn.
+- **Christmas:** from December 20 to 26 the cat wears a Santa hat and gentle snow falls around it, settling on the keyboard's edge and the cat's ears; now and then, while it rests, the cat shakes the snow off. To see it early or keep it longer, set Settings › Behavior › Christmas › When to *Holiday season* (December 1 – January 15) or *Always*. The hat and the snow each have their own switch.
+- **Settings › Behavior:** one section per feature (Sleep, Idle life, Petting, Reactions to typing, Break reminders, Popcorn, Headphones, Christmas), each with its switch and, while it's on, its options. A feature that's off takes its effects with it: no Nap Now in the menu without Sleep, no purr without Petting, no video check without Popcorn.
 
 ## Project layout
 
@@ -41,13 +42,13 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 |---|---|
 | `CatKit/` | Everything testable and renderable: keyboard geometry (ANSI/ISO/JIS), arm IK and springs, the behavior "brain", the animator, `Cat` (the two wired together), the Core Animation renderer, `CatView`, stats, placement math |
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
-| `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `popcorn`, `popcornRefill`, `popcornEnd`, `gallery`, `action:groom`, …, and `icon`) |
+| `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `popcorn`, `popcornRefill`, `popcornEnd`, `christmas`, `christmasShake`, `gallery`, `action:groom`, …, and `icon`) |
 | `CatKit/Behavior/Modes/` | The mode tree's machinery: `ModeSpec` and entries, traits, strategies, the common conditions, and the priority bands (`Priority.swift`) |
 | `CatKit/Animation/Layers/` | The animator as a pipeline of layers, one file per kind of motion (the mode's pose, breathing, blinking, tail, paws, purr, …). `CatAnimator` runs them in the order the catalog lists them |
 | `CatKit/Behavior/Activities/`, `Gestures/` | The core's own activity (`wave`) and gesture (landing). A feature's activities and gestures (groom, yawn, the startle, the Return nod, …: each one declaration with its clip) live in its module's folder under `CatKit/Modules/` |
 | `CatKit/Behavior/Senses/`, `Reactions/` | The core senses (stimuli and the projections that keep facts from them), the `ReactionRule` protocol, the attention budget and the landing rule; a feature's own senses and rules live in its module |
 | `CatKit/Cat.swift` | `Cat`: the brain and the animator, wired once; `CatView`, `TestCat` and the golden runner all hold one |
-| `CatKit/Modules/` | Feature modules: one folder per feature (`Sleep`, `IdleLife`, `Petting`, `Reactions`, `BreakReminders`, `Popcorn`), holding everything it needs and one `BehaviorModule` that registers it. `Popcorn/` is the biggest example. `CoreModule` (`CatKit/Behavior/CoreModule.swift`) is the cat itself, always on. `BehaviorCatalog.standardModules` lists them all |
+| `CatKit/Modules/` | Feature modules: one folder per feature (`Sleep`, `IdleLife`, `Petting`, `Reactions`, `BreakReminders`, `Popcorn`, `Headphones`, `Christmas`), holding everything it needs and one `BehaviorModule` that registers it. `Popcorn/` is the biggest example. `CoreModule` (`CatKit/Behavior/CoreModule.swift`) is the cat itself, always on. `BehaviorCatalog.standardModules` lists them all |
 | `CatKitTests/BehaviorGolden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
 | `docs/superpowers/specs/` | The product and behavior-tree design specs |
 
@@ -103,7 +104,7 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 ### Debugging behavior
 
 - `make snap SCENARIO=typing SNAPARGS=--trace` prints why the cat did what it did, frame by frame. For example `0.52s  mode idle → typing (500 KeyedRecently)`, `started groom`, or `held back nudge (by NudgeRule): budget`. In code, set `tracing = true` on a `Cat` or `CatView` and read each frame's `output.decisions`.
-- `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 100 µs per frame), and prints a third line for the standard cat with every module setting set explicitly, as the app does.
+- `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 100 µs per frame), and prints a third line for the standard cat with every module setting set explicitly, as the app does. It also times the renderer for an idle cat with and without the Christmas hat and snow (budget: the Christmas props add under 333 µs per frame, one percentage point of a core at 30 fps). Last run on Apple silicon: 17.8 µs per frame without, 21.6 µs with (+3.9 µs). That counts the app's drawing work, not the system's compositing of the layers.
 
 ## Privacy, precisely
 

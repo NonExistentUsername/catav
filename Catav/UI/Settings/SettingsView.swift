@@ -239,6 +239,8 @@ struct AccessoryTile: View {
 /// while it's on, the options it declares. A new module's options appear here with no UI code.
 struct BehaviorSettings: View {
     @Bindable var settings: AppSettings
+    /// The window's form scrolls; UI snapshots pass a taller height to show every section.
+    var height: CGFloat = 600
 
     private let features = BehaviorCatalog.standard.modules.filter(\.switchable)
 
@@ -262,7 +264,7 @@ struct BehaviorSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 600)
+        .frame(height: height)
     }
 
     // MARK: - Controls by kind
