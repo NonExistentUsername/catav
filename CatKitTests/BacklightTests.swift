@@ -59,6 +59,16 @@ import Testing
         #expect((d.lighting?.backlight ?? 1) < 0.01)
     }
 
+    @Test func changesOnlyPastOnePercent() {
+        let report = KeyboardBacklightModule.shouldReport
+        #expect(report(.none, 0.5))          // the first reading
+        #expect(report(.some(nil), 0.5))     // a backlight appears
+        #expect(!report(.some(0.5), 0.505))
+        #expect(report(.some(0.5), 0.52))
+        #expect(report(.some(0.5), nil))     // it disappears
+        #expect(!report(.some(nil), nil))
+    }
+
     @Test func wantsReadingsOnlyForSync() {
         var s = ModuleSettings()
         #expect(KeyboardBacklightModule.wantsReadings(s))

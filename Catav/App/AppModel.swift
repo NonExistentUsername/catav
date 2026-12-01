@@ -25,6 +25,9 @@ final class AppModel {
     @ObservationIgnored private(set) var window: CatWindowController?
     @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
+    @ObservationIgnored private let backlightReader = KeyboardBacklightReader()
+    @ObservationIgnored private var lastBacklight: Double?? = .none
+    @ObservationIgnored private var backlightView: ObjectIdentifier?
     @ObservationIgnored private var demo: DemoDriver?
     @ObservationIgnored let purr = PurrSynth()
     @ObservationIgnored let onboarding = OnboardingWindowController()
@@ -163,6 +166,23 @@ final class AppModel {
         cat?.receive(ModifiersReported(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState))))
         activityPolls += 1
         if activityPolls % 4 == 0 { pollVideo() }   // every 2 s
+        if activityPolls % 2 == 0 { pollBacklight() }   // every second
+    }
+
+    /// Keyboard backlight: tells the cat this Mac's backlight level, read about once a second and
+    /// only while the feature is on and set to Sync; sent on a change, and again to a new cat view.
+    private func pollBacklight() {
+        guard KeyboardBacklightModule.wantsReadings(settings.modules), let cat = window?.catView else {
+            lastBacklight = .none
+            return
+        }
+        let level = backlightReader.level()
+        let view = ObjectIdentifier(cat)
+        if view != backlightView || KeyboardBacklightModule.shouldReport(old: lastBacklight, new: level) {
+            backlightView = view
+            lastBacklight = .some(level)
+            cat.receive(KeyboardBacklightChanged(level: level))
+        }
     }
 
     /// Popcorn: tells the cat when a video starts or stops. The sensor only runs while the setting is
