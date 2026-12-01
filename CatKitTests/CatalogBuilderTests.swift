@@ -142,6 +142,16 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(added.owners.props == [.popcorn, .core])
     }
 
+    /// The switches pair each reaction and prop with its owner: a catalog whose owners don't line up is rejected.
+    @Test func misalignedOwnersAreRejected() async {
+        await #expect(processExitsWith: .failure) {
+            let std = BehaviorCatalog.standard
+            _ = BehaviorCatalog(modules: std.modules, modes: std.modes, activities: std.activities,
+                                clips: Array(std.clips.values), layers: std.layers, projections: std.projections,
+                                reactions: std.reactions, props: std.props, owners: BehaviorCatalog.Owners())
+        }
+    }
+
     /// Today's catalog, part for part: the builder reproduces every order that affects behavior.
     @Test func standardKeepsTodaysOrders() {
         let std = BehaviorCatalog.standard

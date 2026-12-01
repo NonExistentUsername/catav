@@ -14,7 +14,4 @@ public extension BehaviorCatalog {
     static let standardProjections: [any Projection] = [
         KeyboardProjection(), PointerProjection(), SystemProjection(), RequestsProjection(),
     ]
-
-    /// The core reactions: a nod at Return, ears flat in a delete spree, landing after a carry.
-    static let standardReactions: [any ReactionRule] = [EnterTapRule(), DeleteSpreeRule(), LandingRule()]
 }

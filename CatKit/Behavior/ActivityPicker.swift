@@ -52,6 +52,4 @@ public struct ActivityPicker: Sendable {
         let base = Double.random(in: 8...25, using: &rng)
         return bedtime ? base / 2 : base
     }
-
-    public mutating func unit() -> Double { Double.random(in: 0..<1, using: &rng) }
 }

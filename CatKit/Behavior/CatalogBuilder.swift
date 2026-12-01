@@ -17,13 +17,15 @@ public struct CatalogBuilder {
     private var reactions: [any ReactionRule] = []
     private var props: [any Prop] = []
     private var owners = BehaviorCatalog.Owners()
+    /// Which module registered each mode; the tree keeps it.
+    private var modeOwners: [Mode: ModuleID] = [:]
 
     private init() {}
 
     /// A mode, with its entries; the clips of the gestures its lifecycle plays come along.
     public mutating func add(_ mode: ModeSpec) {
         modes.append(mode)
-        owners.modes[mode.id] = module
+        modeOwners[mode.id] = module
         for case let lifecycle as UsesLifecycle in mode.traits { add(gestures: lifecycle.strategy.gestures) }
     }
 
@@ -110,13 +112,13 @@ public struct CatalogBuilder {
             problems.append("layer \(a.layer.name): no layer \(a.anchor) to go \(a.after ? "after" : "before")")
         }
 
-        for t in b.transitions where b.owners.modes[t.to] == nil {
+        for t in b.transitions where b.modeOwners[t.to] == nil {
             problems.append("transition to \(t.to): no module registers that mode")
         }
-        let transitions = b.transitions.filter { b.owners.modes[$0.to] != nil }
+        let transitions = b.transitions.filter { b.modeOwners[$0.to] != nil }
         let treeProblems = ModeTree.problems(specs: b.modes, transitions: transitions)
         // Each transition, a mode's entry or not, is owned by the module that registered its target.
-        let tree = treeProblems.isEmpty ? ModeTree(specs: b.modes, transitions: transitions, owners: b.owners.modes) : nil
+        let tree = treeProblems.isEmpty ? ModeTree(specs: b.modes, transitions: transitions, owners: b.modeOwners) : nil
         problems += treeProblems
         problems += BehaviorCatalog.problems(modes: tree, activities: b.activities, clips: b.clips, layers: b.layers,
                                              reactions: b.reactions, props: b.props)

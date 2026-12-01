@@ -8,15 +8,6 @@ struct PointerInRightEdge: Condition {
     func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { (f.lastPointer?.x ?? 0) > 180 }
 }
 
-/// Test-only: ears laid well back.
-struct EarsBackPose: PoseStrategy {
-    func basePose(_ ctx: PoseContext) -> (pose: Pose, paws: [Paw: CGPoint]) {
-        var (b, paws) = NeutralPose().basePose(ctx)
-        b.earL = -0.6
-        return (b, paws)
-    }
-}
-
 /// Test-only: how far the head dips in a mode.
 struct HeadDip: CatKit.Trait, Equatable {
     var amount: CGFloat
@@ -37,23 +28,9 @@ struct HeadDipLayer: AnimationLayer {
 }
 
 /// Test-only new sense: the frontmost app changed.
-struct AppSwitched: Stimulus { var category: Int }
+struct AppSwitched: Stimulus {}
 
-struct FrontApp: Fact {
-    var category = 0
-    static let initial = FrontApp()
-}
-
-struct FrontAppProjection: Projection {
-    mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
-        if let s = stimulus as? AppSwitched { facts[FrontApp.self].category = s.category }
-    }
-}
-
-struct InCodeEditor: Condition {
-    func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { f[FrontApp.self].category == 1 }
-}
-
+/// Test-only: a glance when the frontmost app changes.
 struct GlanceOnSwitch: ReactionRule {
     static let glance = Gesture(name: "glance", clip: ClipSpec("glance") { _ in
         Clip(duration: 0.5, keys: [ClipKey(0), ClipKey(0.25, [.earL: -0.3]), ClipKey(0.5)])
@@ -116,7 +93,47 @@ private struct ZoomiesModule: BehaviorModule {
     }
 }
 
-/// Behavior in the domain's own words, and proof that new behaviors plug in with one definition each.
+// MARK: - Small modules: parts the whole example doesn't use
+
+/// A weighted activity: it joins the idle cat's random picks.
+private struct ChirpModule: BehaviorModule {
+    var id: ModuleID { ModuleID("chirp") }
+    var title: String { "Chirp" }
+    var summary: String { "Test-only." }
+
+    static let chirp = Activity(name: "chirp", weight: 1000, sleepyWeight: 1000, clip: ClipSpec("chirp") { _ in
+        Clip(duration: 1, keys: [ClipKey(0), ClipKey(0.5, [.earL: -0.5]), ClipKey(1)])
+    })
+
+    func register(into catalog: inout CatalogBuilder) { catalog.add(Self.chirp) }
+}
+
+private extension Mode { static let watchingCorner = Mode("watchingCorner") }
+
+/// A mode with a trait of its own, and the animation layer that reads it (left out with `withLayer: false`).
+private struct HeadDipModule: BehaviorModule {
+    var withLayer = true
+    var id: ModuleID { ModuleID("headDip") }
+    var title: String { "Head dip" }
+    var summary: String { "Test-only." }
+
+    func register(into catalog: inout CatalogBuilder) {
+        catalog.add(ModeSpec(id: .watchingCorner, parent: .awake, traits: [HeadDip(amount: 2)],
+                             entries: [Entry(when: PointerInRightEdge(), priority: .ambient - 50)]))
+        if withLayer { catalog.add(layer: LayerSpec(name: "headDip") { _, _ in HeadDipLayer() }, before: "paws") }
+    }
+}
+
+/// A reaction rule: its gesture brings its own clip.
+private struct GlanceModule: BehaviorModule {
+    var id: ModuleID { ModuleID("glance") }
+    var title: String { "Glance" }
+    var summary: String { "Test-only." }
+
+    func register(into catalog: inout CatalogBuilder) { catalog.add(reaction: GlanceOnSwitch()) }
+}
+
+/// Behavior in the domain's own words, and proof that a new behavior plugs in as one module.
 @Suite struct ExtensibilityTests {
     @Test func typingThenSilenceReturnsToIdle() {
         let cat = TestCat()
@@ -135,74 +152,34 @@ private struct ZoomiesModule: BehaviorModule {
         #expect(cat.gestures == [.enterTap])
     }
 
-    /// A new mode: one spec and one transition, no other code changed.
-    @Test func aNewModePlugsIn() {
-        let watching = Mode("watchingCorner")
-        let custom = BehaviorCatalog.standard.modes
-            .adding(ModeSpec(id: watching, parent: .awake, traits: [UsesPose(EarsBackPose()), FrameRatePreference.active, StatusText("Watching")]))
-            .adding(transition: Transition(to: watching, when: PointerInRightEdge(), priority: .ambient - 50))   // below drowsy, above idle
-        let cat = TestCat(catalog: .standard.with(modes: custom))
-        cat.run(until: 0)
-        #expect(cat.mode == .idle)
-        cat.pointer(CGPoint(x: 190, y: 50), at: 1)
-        cat.run(until: 2)
-        #expect(cat.mode == watching)
-        #expect(abs(cat.pose.earL - -0.6) < 0.05)
-        #expect(custom.resolved(cat.mode)[StatusText.self].text == "Watching")
-        #expect(custom.resolved(cat.mode)[FrameRatePreference.self] == .active)
-        #expect(custom.resolved(cat.mode)[UsesGaze.self].strategy is LookNowhere)          // inherited from the root
-        #expect(BehaviorCatalog.standard.modes.transitions.count == 11)              // the standard tree is untouched
-    }
-
-    /// A new activity: one value and its clip, no other code changed.
-    @Test func aNewActivityPlugsIn() throws {
-        let chirp = Activity(name: "chirp", weight: 1000, sleepyWeight: 1000, clip: ClipSpec("chirp") { _ in
-            Clip(duration: 1, keys: [ClipKey(0), ClipKey(0.5, [.earL: -0.5]), ClipKey(1)])
-        })
-        let cat = TestCat(catalog: .standard.adding(chirp))
+    /// A weighted activity in a module is picked while the cat is idle, and its clip plays.
+    @Test func aModulesActivityIsPickedWhenIdle() throws {
+        let cat = TestCat(catalog: CatalogBuilder.build(BehaviorCatalog.standardModules + [ChirpModule()]))
         let frames = cat.run(until: 40)
-        let i = try #require(frames.firstIndex { $0.output.startedActivity == chirp })
+        let i = try #require(frames.firstIndex { $0.output.startedActivity == ChirpModule.chirp })
         #expect(frames[i + 15].pose.earL < -0.4)   // 0.5 s into the clip
-        #expect(!BehaviorCatalog.standard.activities.contains(chirp))   // the standard catalog is untouched
     }
 
-    /// A new kind of motion and its own trait: one layer and one trait, no other code changed.
-    @Test func aNewLayerAndTraitPlugIn() {
-        let watching = Mode("watchingCorner")
-        let tree = BehaviorCatalog.standard.modes
-            .adding(ModeSpec(id: watching, parent: .awake, traits: [HeadDip(amount: 2)]))
-            .adding(transition: Transition(to: watching, when: PointerInRightEdge(), priority: .ambient - 50))
-        let without = BehaviorCatalog.standard.with(modes: tree)
-        let with = without.adding(layer: LayerSpec(name: "headDip") { _, _ in HeadDipLayer() }, before: "paws")
-        let a = TestCat(catalog: with), b = TestCat(catalog: without)
+    /// A module's own trait reaches the animation through its own layer.
+    @Test func aModulesLayerReadsItsModesTrait() {
+        let a = TestCat(catalog: CatalogBuilder.build(BehaviorCatalog.standardModules + [HeadDipModule()]))
+        let b = TestCat(catalog: CatalogBuilder.build(BehaviorCatalog.standardModules + [HeadDipModule(withLayer: false)]))
         a.pointer(CGPoint(x: 190, y: 50), at: 1)
         b.pointer(CGPoint(x: 190, y: 50), at: 1)
         a.run(until: 0.5); b.run(until: 0.5)
         #expect(abs(a.pose.headOffset.dy - b.pose.headOffset.dy) < 1e-9)           // idle: the trait is 0
         a.run(until: 2); b.run(until: 2)
-        #expect(a.mode == watching)
+        #expect(a.mode == .watchingCorner)
         #expect(abs((a.pose.headOffset.dy - b.pose.headOffset.dy) - 2) < 1e-9)     // watchingCorner: dips by 2
     }
 
-    /// A new sense: a stimulus, its fact, a condition, a reaction and a mode, each added with one definition.
-    @Test func aNewSensePlugsIn() {
-        let codeFocus = Mode("codeFocus")
-        let tree = BehaviorCatalog.standard.modes
-            .adding(ModeSpec(id: codeFocus, parent: .awake, traits: []))
-            .adding(transition: Transition(to: codeFocus, when: InCodeEditor(), priority: .ambient - 50))
-        let catalog = BehaviorCatalog.standard.with(modes: tree)
-            .adding(projection: FrontAppProjection())
-            .adding(reaction: GlanceOnSwitch(), clips: [GlanceOnSwitch.glance.clipSpec])
-        let cat = TestCat(catalog: catalog)
+    /// A module's reaction rule plays its gesture on its stimulus; the gesture's clip came with the rule.
+    @Test func aModulesReactionPlaysItsGesture() {
+        let cat = TestCat(catalog: CatalogBuilder.build(BehaviorCatalog.standardModules + [GlanceModule()]))
         cat.run(until: 1)
-        #expect(cat.mode == .idle)
-        cat.send(AppSwitched(category: 1), at: 1)
+        cat.send(AppSwitched(), at: 1)
         cat.run(until: 1.1)
         #expect(cat.gestures.contains(GlanceOnSwitch.glance))
-        #expect(cat.mode == codeFocus)
-        cat.send(AppSwitched(category: 0), at: 2)
-        cat.run(until: 2.1)
-        #expect(cat.mode == .idle)
     }
 
     /// A whole module in one file: its mood, activity, sense and option. Switching it off removes it all.

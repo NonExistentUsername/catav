@@ -21,22 +21,23 @@ public struct BehaviorCatalog: Sendable {
     /// Which module registered each part.
     let owners: Owners
 
-    /// Which module registered each part. A mode or activity with no entry belongs to core.
+    /// Which module registered each part (the modes' owners are the tree's). An activity with no
+    /// entry belongs to core.
     struct Owners: Sendable {
-        var modes: [Mode: ModuleID] = [:]
         /// By activity name.
         var activities: [String: ModuleID] = [:]
-        /// Parallel to `reactions`.
+        /// Parallel to `reactions`: one owner each, in the same order.
         var reactions: [ModuleID] = []
-        /// Parallel to `props`.
+        /// Parallel to `props`: one owner each, in the same order.
         var props: [ModuleID] = []
     }
 
-    /// A catalog from parts rather than modules; every part belongs to core.
-    public init(modes: ModeTree, activities: [Activity], clips: [ClipSpec], layers: [LayerSpec] = LayerSpec.standard,
-                projections: [any Projection] = BehaviorCatalog.standardProjections,
-                reactions: [any ReactionRule] = BehaviorCatalog.standardReactions,
-                props: [any Prop] = []) {
+    /// A catalog from parts rather than modules; every part belongs to core, so no switch reaches
+    /// it. Tests only: a real behavior is a module (`CatalogBuilder.build`).
+    init(modes: ModeTree, activities: [Activity], clips: [ClipSpec], layers: [LayerSpec] = LayerSpec.standard,
+         projections: [any Projection] = BehaviorCatalog.standardProjections,
+         reactions: [any ReactionRule] = BehaviorCatalog.standard.reactions,
+         props: [any Prop] = []) {
         self.init(modules: [], modes: modes, activities: activities, clips: clips, layers: layers,
                   projections: projections, reactions: reactions, props: props,
                   owners: Owners(reactions: reactions.map { _ in .core }, props: props.map { _ in .core }))
@@ -48,6 +49,9 @@ public struct BehaviorCatalog: Sendable {
         let problems = Self.problems(modes: modes, activities: activities, clips: clips, layers: layers,
                                      reactions: reactions, props: props)
         precondition(problems.isEmpty, "Invalid behavior catalog: \(problems.joined(separator: "; "))")
+        // The switches pair each reaction and prop with its owner; a missing owner would drop parts silently.
+        precondition(owners.reactions.count == reactions.count && owners.props.count == props.count,
+                     "Behavior catalog: owners misaligned with reactions or props")
         self.modules = modules
         self.modes = modes
         self.activities = activities
@@ -60,13 +64,13 @@ public struct BehaviorCatalog: Sendable {
     }
 
     /// The module that registered `mode`.
-    public func owner(of mode: Mode) -> ModuleID { owners.modes[mode] ?? .core }
+    public func owner(of mode: Mode) -> ModuleID { modes.owner(of: mode) }
 
     /// The module that registered `activity`.
     public func owner(of activity: Activity) -> ModuleID { owners.activities[activity.name] ?? .core }
 
     /// This catalog with some parts replaced; everything else, and who owns it, carried over.
-    /// Parts added through `adding(…)` belong to core.
+    /// Parts added through `adding(…)` belong to core, so no switch reaches them: tests only.
     private func rebuilt(modes: ModeTree? = nil, activities: [Activity]? = nil, clips: [ClipSpec]? = nil,
                          layers: [LayerSpec]? = nil, projections: [any Projection]? = nil,
                          reactions: [any ReactionRule]? = nil, props: [any Prop]? = nil,
@@ -77,16 +81,16 @@ public struct BehaviorCatalog: Sendable {
                         props: props ?? self.props, owners: owners ?? self.owners)
     }
 
-    /// This catalog with a different mode tree.
-    public func with(modes: ModeTree) -> BehaviorCatalog { rebuilt(modes: modes) }
+    /// This catalog with a different mode tree. Tests only, like the `adding(…)` family.
+    func with(modes: ModeTree) -> BehaviorCatalog { rebuilt(modes: modes) }
 
     /// This catalog with one more activity (picked after the existing ones) and its clip.
-    public func adding(_ activity: Activity) -> BehaviorCatalog {
+    func adding(_ activity: Activity) -> BehaviorCatalog {
         rebuilt(activities: activities + [activity], clips: Array(clips.values) + [activity.clipSpec])
     }
 
     /// This catalog with `layer` applied just before the layer named `name`.
-    public func adding(layer: LayerSpec, before name: String) -> BehaviorCatalog {
+    func adding(layer: LayerSpec, before name: String) -> BehaviorCatalog {
         guard let i = layers.firstIndex(where: { $0.name == name }) else { preconditionFailure("No animation layer named \(name)") }
         var layers = self.layers
         layers.insert(layer, at: i)
@@ -94,7 +98,7 @@ public struct BehaviorCatalog: Sendable {
     }
 
     /// This catalog with `layer` applied just after the layer named `name`.
-    public func adding(layer: LayerSpec, after name: String) -> BehaviorCatalog {
+    func adding(layer: LayerSpec, after name: String) -> BehaviorCatalog {
         guard let i = layers.firstIndex(where: { $0.name == name }) else { preconditionFailure("No animation layer named \(name)") }
         var layers = self.layers
         layers.insert(layer, at: i + 1)
@@ -102,29 +106,30 @@ public struct BehaviorCatalog: Sendable {
     }
 
     /// This catalog with one more projection (reached after the existing ones).
-    public func adding(projection: some Projection) -> BehaviorCatalog { rebuilt(projections: projections + [projection]) }
+    func adding(projection: some Projection) -> BehaviorCatalog { rebuilt(projections: projections + [projection]) }
 
     /// This catalog with one more reaction rule (asked after the existing ones) and the clips of
     /// any new gestures it plays.
-    public func adding(reaction: some ReactionRule, clips: [ClipSpec] = []) -> BehaviorCatalog {
+    func adding(reaction: some ReactionRule, clips: [ClipSpec] = []) -> BehaviorCatalog {
         var owners = self.owners
         owners.reactions.append(.core)
         return rebuilt(clips: Array(self.clips.values) + clips, reactions: reactions + [reaction], owners: owners)
     }
 
     /// This catalog with one more prop (reported after the existing ones).
-    public func adding(prop: some Prop) -> BehaviorCatalog {
+    func adding(prop: some Prop) -> BehaviorCatalog {
         var owners = self.owners
         owners.props.append(.core)
         return rebuilt(props: props + [prop], owners: owners)
     }
 
     /// Everything wrong with a catalog definition; empty when it is valid. With no `modes` (a tree
-    /// that couldn't be built), the modes' clips go unchecked.
-    public static func problems(modes: ModeTree?, activities: [Activity], clips: [ClipSpec],
-                                layers: [LayerSpec] = LayerSpec.standard,
-                                reactions: [any ReactionRule] = BehaviorCatalog.standardReactions,
-                                props: [any Prop] = []) -> [String] {
+    /// that couldn't be built), the modes' clips go unchecked. Modules are checked with
+    /// `CatalogBuilder.problems`.
+    static func problems(modes: ModeTree?, activities: [Activity], clips: [ClipSpec],
+                         layers: [LayerSpec] = LayerSpec.standard,
+                         reactions: [any ReactionRule] = BehaviorCatalog.standard.reactions,
+                         props: [any Prop] = []) -> [String] {
         var out: [String] = []
         var ids = Set<ClipID>()
         for c in clips where !ids.insert(c.id).inserted { out.append("duplicate clip \(c.id)") }

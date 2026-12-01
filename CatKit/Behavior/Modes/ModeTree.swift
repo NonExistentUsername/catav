@@ -55,8 +55,8 @@ public struct Transition: Sendable {
     public var when: any Condition
     /// Higher priorities are tried first; see `Priority` for the bands.
     public var priority: Priority
-    /// The module that registered the target mode (set by `CatalogBuilder`).
-    public var owner: ModuleID = .core
+    /// The module that registered the target mode (set by the tree, from `CatalogBuilder`).
+    public internal(set) var owner: ModuleID = .core
 
     /// `from` defaults to the root: the transition applies in every mode.
     public init(from: Set<Mode> = [.cat], to: Mode, when: some Condition, priority: Priority) {
@@ -76,6 +76,7 @@ public struct ModeTree: Sendable {
     public let transitions: [Transition]
     /// The ones given beyond the modes' entries.
     private let explicit: [Transition]
+    /// Which module registered each mode (none: core). The catalog's one record of mode owners.
     private let owners: [Mode: ModuleID]
 
     private let root: Mode
@@ -121,6 +122,9 @@ public struct ModeTree: Sendable {
         resolvedModes[id] ?? resolvedModes[root]!
     }
 
+    /// The module that registered `mode`.
+    func owner(of mode: Mode) -> ModuleID { owners[mode] ?? .core }
+
     /// Whether `state` is `ancestor` or lies beneath it.
     public func isIn(_ state: Mode, _ ancestor: Mode) -> Bool {
         resolvedModes[state]?.path.contains(ancestor) ?? (ancestor == root)
@@ -137,18 +141,18 @@ public struct ModeTree: Sendable {
         return nil
     }
 
-    /// The mode to be in now: the winning transition's target, else `current`.
-    public func select(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Mode {
+    /// The mode to be in now: the winning transition's target, else `current`. Tests only.
+    func select(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Mode {
         winningTransition(current: current, facts: facts, at: t)?.to ?? current
     }
 
-    /// This tree with one more mode.
-    public func adding(_ spec: ModeSpec) -> ModeTree {
+    /// This tree with one more mode. Tests only: a real mode is registered by a module.
+    func adding(_ spec: ModeSpec) -> ModeTree {
         ModeTree(specs: specs + [spec], transitions: explicit, owners: owners)
     }
 
-    /// This tree with one more transition, placed by its priority.
-    public func adding(transition: Transition) -> ModeTree {
+    /// This tree with one more transition, placed by its priority. Tests only.
+    func adding(transition: Transition) -> ModeTree {
         ModeTree(specs: specs, transitions: explicit + [transition], owners: owners)
     }
 
