@@ -91,7 +91,14 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
                                          transitions: [Transition(to: .idle, when: TestAlways(), priority: .work),
                                                        Transition(to: .typing, when: TestAlways(), priority: .work)])
         #expect(!problems.isEmpty)
-        #expect(problems.contains { $0.contains("500") })
+        #expect(problems.contains { $0.contains("500") && $0.contains("idle") && $0.contains("typing") })
+    }
+
+    /// A transition that sorts into the middle with a narrow `from` must not shift which rows apply.
+    @Test func applicableIndexesFollowTheSortedTable() {
+        let t = tree([Transition(from: [.typing], to: .idle, when: TestAlways(), priority: .fallback),
+                      Transition(to: .typing, when: TestAlways(), priority: .work)])
+        #expect(t.select(current: .idle, facts: facts(), at: 1) == .typing)
     }
 
     @Test func addingATransitionSlotsInByPriority() {

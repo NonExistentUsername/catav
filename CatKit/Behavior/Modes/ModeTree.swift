@@ -139,7 +139,7 @@ public struct ModeTree: Sendable {
         var claimed: [Priority: Int] = [:]
         for (i, t) in transitions.enumerated() {
             if let other = claimed[t.priority] {
-                out.append("transitions \(other) and \(i) share priority \(t.priority)")
+                out.append("transitions → \(transitions[other].to) and → \(t.to) share priority \(t.priority)")
             } else {
                 claimed[t.priority] = i
             }
