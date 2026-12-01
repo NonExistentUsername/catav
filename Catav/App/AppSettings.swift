@@ -38,6 +38,7 @@ final class AppSettings {
     var breakRemindersEnabled: Bool { didSet { defaults.set(breakRemindersEnabled, forKey: "catav.breakRemindersEnabled") } }
     var breakInterval: TimeInterval { didSet { defaults.set(breakInterval, forKey: "catav.breakInterval") } }
     var purrEnabled: Bool { didSet { defaults.set(purrEnabled, forKey: "catav.purrEnabled") } }
+    var popcornWhileWatching: Bool { didSet { defaults.set(popcornWhileWatching, forKey: "catav.popcornWhileWatching") } }
     var purrVolume: Double { didSet { defaults.set(purrVolume, forKey: "catav.purrVolume") } }
     var mirroringPaused: Bool { didSet { defaults.set(mirroringPaused, forKey: "catav.mirroringPaused") } }
     var catVisible: Bool { didSet { defaults.set(catVisible, forKey: "catav.catVisible") } }
@@ -63,6 +64,7 @@ final class AppSettings {
         breakRemindersEnabled = bool("catav.breakRemindersEnabled", false)
         breakInterval = double("catav.breakInterval", 50 * 60)
         purrEnabled = bool("catav.purrEnabled", false)
+        popcornWhileWatching = bool("catav.popcornWhileWatching", true)
         purrVolume = double("catav.purrVolume", 0.5)
         mirroringPaused = bool("catav.mirroringPaused", false)
         catVisible = bool("catav.catVisible", true)

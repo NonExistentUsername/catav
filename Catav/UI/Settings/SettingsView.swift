@@ -279,6 +279,10 @@ struct BehaviorSettings: View {
                         ForEach(Self.breakOptions, id: \.self) { Text(Self.duration($0)).tag($0) }
                     }
                 }
+                Toggle(isOn: $settings.popcornWhileWatching) {
+                    Text("Popcorn while I watch videos")
+                    Text("The cat stays awake and snacks beside the keyboard. Calls and presentations don't count.")
+                }
             }
             Section {
                 Toggle("Purr when petted", isOn: $settings.purrEnabled)
@@ -300,7 +304,7 @@ struct BehaviorSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 470)
+        .frame(height: 520)
     }
 
     static func duration(_ t: TimeInterval) -> String {

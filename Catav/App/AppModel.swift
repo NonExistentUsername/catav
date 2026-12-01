@@ -15,6 +15,10 @@ final class AppModel {
     @ObservationIgnored let keyboard = KeyboardMonitor()
     @ObservationIgnored let layout = KeyboardLayoutProvider()
     @ObservationIgnored let activity = ActivityMonitor()
+    @ObservationIgnored private let videoSensor = VideoSensor()
+    @ObservationIgnored private var activityPolls = 0
+    /// What the cat was last told about video (it's only told when this changes).
+    @ObservationIgnored private var videoPlaying = false
     @ObservationIgnored private(set) var window: CatWindowController?
     @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
@@ -149,6 +153,18 @@ final class AppModel {
         if let mode = cat?.mode, mode != catMode { catMode = mode }
         // Lost modifier key-ups (screen lock, ⌘-Tab into a password field): trust the system state.
         cat?.receive(ModifiersReported(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState))))
+        activityPolls += 1
+        if activityPolls % 4 == 0 { pollVideo() }   // every 2 s
+    }
+
+    /// Popcorn: tells the cat when a video starts or stops. The sensor only runs while the setting is
+    /// on and the cat is on screen.
+    private func pollVideo() {
+        let catOnScreen = window.map { !$0.catView.isPaused } ?? false
+        let playing = settings.popcornWhileWatching && catOnScreen && videoSensor.poll()
+        guard playing != videoPlaying else { return }
+        videoPlaying = playing
+        window?.catView.receive(VideoPlayingChanged(on: playing))
     }
 
     private var lastWPMSample: TimeInterval = 0
@@ -198,7 +214,7 @@ final class AppModel {
             _ = settings.theme; _ = settings.size; _ = settings.showKeyPopups; _ = settings.sleepDelay
             _ = settings.reactionsEnabled; _ = settings.breakRemindersEnabled; _ = settings.breakInterval
             _ = settings.mirroringPaused; _ = settings.hideFromCapture; _ = settings.bedtimeEnabled
-            _ = settings.bedtimeStart; _ = settings.bedtimeEnd
+            _ = settings.bedtimeStart; _ = settings.bedtimeEnd; _ = settings.popcornWhileWatching
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -206,6 +222,7 @@ final class AppModel {
                     self.window?.applySettings()
                     self.applyEnvironment()
                     if !self.settings.purrEnabled { self.purr.stop() }
+                    self.pollVideo()   // turning popcorn off takes the bucket away now
                     self.observeSettings()
                 }
             }
