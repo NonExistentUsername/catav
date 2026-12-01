@@ -32,7 +32,7 @@ final class CatWindowController {
         applySettings()
         restorePosition()
         observe()
-        hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateHover() }
         }
     }

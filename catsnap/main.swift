@@ -45,6 +45,10 @@ struct Snap {
 
     func run() throws {
         try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        if scenario == "icon" {
+            try IconMaker.writeIconSet(to: out)
+            return
+        }
         if scenario == "gallery" {
             var frames: [(String, CGImage)] = []
             for (label, theme) in Scenarios.galleryThemes() {
