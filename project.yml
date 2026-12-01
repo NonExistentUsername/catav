@@ -31,7 +31,9 @@ targets:
   CatKitTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [CatKitTests]
+    sources:
+      - path: CatKitTests
+        excludes: ["BehaviorGolden/Fixtures/**"]
     dependencies:
       - target: CatKit
     settings:

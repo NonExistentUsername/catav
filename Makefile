@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean
+.PHONY: gen build test run stop install snap sign-setup clean golden-record
 
 gen:
 	@xcodegen generate --quiet
@@ -29,6 +29,10 @@ test: gen
 	@xcrun xctest $(DERIVED)/Build/Products/Debug/CatKitTests.xctest $(if $(FILTER),-XCTest $(FILTER),) > build/test.log 2>&1; s=$$?; \
 	  grep -E "✘|recorded an issue|Test run with|error:" build/test.log | tail -60; \
 	  if [ $$s -eq 0 ]; then echo "** TEST SUCCEEDED **"; else echo "** TEST FAILED **"; fi; exit $$s
+
+# Records the behavior golden master (CatKitTests/BehaviorGolden/Fixtures). Only on a known-good baseline.
+golden-record:
+	@CATAV_RECORD_GOLDEN=1 $(MAKE) test
 
 run: build stop
 	@open -n "$(APP)" --args $(ARGS)
