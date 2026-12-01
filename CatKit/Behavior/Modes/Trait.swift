@@ -3,6 +3,11 @@ import Foundation
 /// One setting of a mode (its gaze, its breathing, its frame rate, …). A mode lists the traits it
 /// changes; every other trait is inherited from the nearest ancestor that sets it, else `standard`.
 /// A new layer adds a type conforming to `Trait` and reads it from the resolved mode.
+///
+/// A trait is replaced as a whole: a child that sets `Breathing(scale: 1.5)` gets that trait's other
+/// fields from their defaults, not from the parent.
+///
+/// In test files, write `CatKit.Trait`: Swift Testing also declares a `Trait`.
 public protocol Trait: Sendable {
     /// The value when no mode in the chain sets this trait.
     static var standard: Self { get }

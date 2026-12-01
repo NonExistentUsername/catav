@@ -30,7 +30,8 @@ public struct PawLanding: Sendable, Equatable {
     }
 }
 
-/// What every layer may read, kept by the animator across frames.
+/// What every layer may read, kept by the animator across frames. Layers treat it as read-only,
+/// except that the paws layer appends to `landings`.
 public struct AnimationContext: Sendable {
     public var now: TimeInterval = 0
     /// This frame's time step, clamped to 0…0.1 s.

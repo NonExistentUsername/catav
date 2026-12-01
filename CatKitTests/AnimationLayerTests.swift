@@ -73,6 +73,7 @@ import Testing
         let a = plain.run(until: 10)
         let b = mirrored.run(until: 10)
         #expect(a.count == b.count)
+        #expect(a.contains { $0.pose.eyeOpen < 0.5 }, "a blink happened in the window")
         for (x, y) in zip(a, b) {
             #expect(abs(x.pose.eyeOpen - y.pose.eyeOpen) < 1e-9, "t = \(x.t)")
         }
@@ -120,6 +121,59 @@ import Testing
             #expect(a.landedKeys.isEmpty)
         }
         #expect(breaths.max()! - breaths.min()! > 0.1)
+    }
+
+    /// Times (s) at which `signal` is true, applying `layer` every 1/30 s for 60 s.
+    func times<L: AnimationLayer>(of layer: L, mode m: ResolvedMode, where signal: (AnimationFrame, AnimationContext) -> Bool) -> [TimeInterval] {
+        var layer = layer
+        var ctx = context()
+        layer.enter(m, from: m, &ctx)
+        var out: [TimeInterval] = []
+        for k in 0..<1800 {
+            ctx.now = Double(k) / 30
+            var frame = AnimationFrame(pose: Pose(layout: layout))
+            layer.apply(&frame, &ctx)
+            if signal(frame, ctx) { out.append(ctx.now) }
+        }
+        return out
+    }
+
+    /// How many separate stretches the times fall into (a gap over 2 s starts a new one).
+    func stretches(_ ts: [TimeInterval]) -> Int {
+        zip(ts, ts.dropFirst()).reduce(ts.isEmpty ? 0 : 1) { $0 + ($1.1 - $1.0 > 2 ? 1 : 0) }
+    }
+
+    @Test func sighsRecurWhileSighsAreOn() {
+        func sighTimes(_ on: Bool) -> [TimeInterval] {
+            times(of: BreathingLayer(), mode: mode([Breathing(scale: 1, period: 4.3, sighs: on)])) { f, c in
+                abs(f.pose.breath) > 1 * c.motion + 0.01
+            }
+        }
+        #expect(stretches(sighTimes(true)) >= 2)
+        #expect(sighTimes(false).isEmpty)
+    }
+
+    @Test func earFlicksRecurWhileOn() {
+        func flickTimes(_ on: Bool) -> [TimeInterval] {
+            times(of: EarFlickLayer(), mode: mode([EarFlicks(on)])) { f, _ in f.pose.earR > 0 }
+        }
+        #expect(stretches(flickTimes(true)) >= 2)
+        #expect(flickTimes(false).isEmpty)
+    }
+
+    @Test func aCatalogWithoutModePoseStillAnimates() {
+        let std = BehaviorCatalog.standard
+        let catalog = BehaviorCatalog(modes: std.modes, activities: std.activities, clips: Array(std.clips.values),
+                                      layers: LayerSpec.standard.filter { $0.name != "modePose" })
+        var a = CatAnimator(geometry: .make(.ansi), catalog: catalog)
+        var last = Pose(layout: layout)
+        for k in 0..<90 {
+            let out = BrainOutput(mode: .idle, startedActivity: nil, gestures: [], pawCommands: [],
+                                  gaze: .none, inZone: false, purring: false)
+            last = a.step(out, dt: 1.0 / 30, now: Double(k) / 30)
+        }
+        #expect(last.pawL.target.x.isFinite && last.pawL.target.y.isFinite)
+        #expect(last.pawR.target.x.isFinite && last.pawR.target.y.isFinite)
     }
 
     @Test func duplicateLayerNamesAreAProblem() {

@@ -72,7 +72,7 @@ public struct ModeTree: Sendable {
         self.applicable = applicable
     }
 
-    /// The mode's strategies. A mode the tree doesn't know gets the root's.
+    /// The mode's traits, own and inherited. A mode the tree doesn't know gets the root's.
     public func resolved(_ id: Mode) -> ResolvedMode {
         resolvedModes[id] ?? resolvedModes[root]!
     }

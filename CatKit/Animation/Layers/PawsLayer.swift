@@ -90,7 +90,7 @@ struct PawsLayer: AnimationLayer {
                 arm.pos = arm.to + CGPoint(x: 0, y: sin(CGFloat(t) * 90) * arm.tremble * 0.8 - 6 * arm.hover.value)
                 arm.free.value = arm.pos
             } else {
-                var desired = frame.restPaws[paw]!
+                var desired = frame.restPaws[paw] ?? (paw == .left ? ctx.layout.restPawL : ctx.layout.restPawR)
                 if let o = frame.pawPulls[paw] { desired = .lerp(desired, o.point, clamp(o.weight, 0, 1)) }
                 arm.free.target = desired
                 arm.free.halfLife = freePaws.halfLife
