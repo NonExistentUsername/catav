@@ -3,10 +3,10 @@ import Foundation
 
 /// When the current activity ends and when the next may start.
 public struct ActivityClock: Sendable, Equatable {
-    public var actionUntil: TimeInterval = -.infinity
-    public var nextActionAt: TimeInterval
+    public var activityUntil: TimeInterval = -.infinity
+    public var nextActivityAt: TimeInterval
 
-    public init(nextActionAt: TimeInterval) { self.nextActionAt = nextActionAt }
+    public init(nextActivityAt: TimeInterval) { self.nextActivityAt = nextActivityAt }
 }
 
 /// The break reminder's session timing (continuous typing → a stretch nudge).
@@ -70,6 +70,6 @@ public struct BrainFacts: Sendable {
         self.config = config
         now = start
         lastInputAt = start
-        activity = ActivityClock(nextActionAt: start + 4)
+        activity = ActivityClock(nextActivityAt: start + 4)
     }
 }

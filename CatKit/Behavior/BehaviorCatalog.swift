@@ -39,7 +39,7 @@ public struct BehaviorCatalog: Sendable {
         for a in activities where !ids.contains(a.clip) { out.append("activity \(a.name): unknown clip \(a.clip)") }
         for g in CatBrain.emittedGestures where !ids.contains(g.clip) { out.append("gesture \(g.name): unknown clip \(g.clip)") }
         for c in clips where c.clip().id != c.id { out.append("clip \(c.id) builds a clip named \(c.clip().id)") }
-        for m in modes.states {
+        for m in modes.specs {
             let used = (m.animation.map { [$0.clipOnEnter].compactMap { $0 } + $0.clipsClearedOnExit } ?? [])
                 + (m.life?.kneadAfter != nil ? [ClipID.knead] : [])
             for id in used where !ids.contains(id) { out.append("mode \(m.id): unknown clip \(id)") }

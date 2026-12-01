@@ -59,7 +59,7 @@ public final class CatBrain {
         set { facts.config = newValue }
     }
     public private(set) var mode: Mode = .idle
-    /// The states and transitions this brain runs.
+    /// The modes and transitions this brain runs.
     public let catalog: BehaviorCatalog
     /// `mode`'s strategies, looked up when the mode changes.
     private var state: ResolvedMode
@@ -142,7 +142,7 @@ public final class CatBrain {
     /// a cat that was asked to nap (the click that asked would otherwise wake it at once).
     public func napNow(at t: TimeInterval) {
         facts.napAt = max(t, facts.now)
-        facts.activity.actionUntil = -.infinity
+        facts.activity.activityUntil = -.infinity
     }
 
     /// Releases held modifiers that the system says are no longer down (lost key-ups).
@@ -163,9 +163,9 @@ public final class CatBrain {
         pendingGestures.append(.landing)
     }
 
-    public func force(_ action: Activity) {
-        forced = action
-        if action.wakes { facts.lastInputAt = max(facts.lastInputAt, facts.now) }
+    public func force(_ activity: Activity) {
+        forced = activity
+        if activity.wakes { facts.lastInputAt = max(facts.lastInputAt, facts.now) }
     }
 
     // MARK: Tick
@@ -178,7 +178,7 @@ public final class CatBrain {
             state = catalog.modes.resolved(next)
             perform(state.lifecycle.didEnter(from: mode, &facts, at: t), at: t)
         }
-        if state.activities.cancelsCurrentAction { facts.activity.actionUntil = -.infinity }
+        if state.activities.cancelsCurrentActivity { facts.activity.activityUntil = -.infinity }
 
         var started: Activity?
         if let f = forced {
@@ -188,8 +188,8 @@ public final class CatBrain {
                 state = catalog.modes.resolved(next)
             }
             started = f
-            facts.activity.actionUntil = t + f.duration
-            facts.activity.nextActionAt = facts.activity.actionUntil + picker.interval(bedtime: facts.bedtime)
+            facts.activity.activityUntil = t + f.duration
+            facts.activity.nextActivityAt = facts.activity.activityUntil + picker.interval(bedtime: facts.bedtime)
         } else {
             var clock = facts.activity
             started = state.activities.tick(&clock, picker: &picker, facts: facts, at: t)
@@ -218,9 +218,9 @@ public final class CatBrain {
         for effect in effects {
             switch effect {
             case .gestureFirst(let r): pendingGestures.insert(r, at: 0)
-            case .cancelCurrentAction: facts.activity.actionUntil = -.infinity
+            case .cancelCurrentActivity: facts.activity.activityUntil = -.infinity
             case .releaseAllHolds: releaseAllHolds()
-            case .rescheduleActivities: facts.activity.nextActionAt = t + picker.interval(bedtime: facts.bedtime)
+            case .rescheduleActivities: facts.activity.nextActivityAt = t + picker.interval(bedtime: facts.bedtime)
             }
         }
     }

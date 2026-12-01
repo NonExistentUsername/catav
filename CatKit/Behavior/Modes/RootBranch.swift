@@ -1,7 +1,7 @@
 import Foundation
 
 public extension ModeSpec {
-    /// The root: every default a state inherits unless it says otherwise.
+    /// The root: every default a mode inherits unless it says otherwise.
     static let cat = ModeSpec(
         id: .cat,
         lifecycle: NoLifecycle(),

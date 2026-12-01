@@ -13,14 +13,14 @@ struct SetNapThenFail: TransitionGuard {
     static let root = ModeSpec(id: .cat, lifecycle: NoLifecycle(), activities: PausedActivities(), gaze: LookNowhere(),
                                 purrs: false, showsFocus: false, pose: NeutralPose(), life: LifeProfile(),
                                 animation: AnimationLifecycle(), frameRate: .calm, statusText: "root")
-    static let states = [
+    static let specs = [
         root,
         ModeSpec(id: .awake, parent: .cat, gaze: LookAtUser()),
         ModeSpec(id: .typing, parent: .awake, frameRate: .active),
         ModeSpec(id: .idle, parent: .awake),
     ]
     func tree(_ transitions: [Transition] = [Transition(to: .idle, when: TestAlways())]) -> ModeTree {
-        ModeTree(states: Self.states, transitions: transitions)
+        ModeTree(specs: Self.specs, transitions: transitions)
     }
     func facts() -> BrainFacts { BrainFacts(config: BrainConfig(), start: 0) }
 
@@ -69,15 +69,15 @@ struct SetNapThenFail: TransitionGuard {
 
     @Test func problemsDetectsMalformedTrees() {        // Review Focus 5
         let ok = [Transition(to: .idle, when: TestAlways())]
-        #expect(ModeTree.problems(states: Self.states, transitions: ok).isEmpty)
-        #expect(!ModeTree.problems(states: Self.states + [ModeSpec(id: .idle, parent: .awake)], transitions: ok).isEmpty)
-        #expect(!ModeTree.problems(states: Self.states + [ModeSpec(id: .petting, parent: .resting)], transitions: ok).isEmpty)
-        #expect(!ModeTree.problems(states: Self.states, transitions: [Transition(to: .awake, when: TestAlways())]).isEmpty)
-        #expect(!ModeTree.problems(states: Self.states + [ModeSpec(id: Mode("second root"))], transitions: ok).isEmpty)
+        #expect(ModeTree.problems(specs: Self.specs, transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: .idle, parent: .awake)], transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: .petting, parent: .resting)], transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(to: .awake, when: TestAlways())]).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: Mode("second root"))], transitions: ok).isEmpty)
         var noPose = Self.root
         noPose.pose = nil
-        #expect(!ModeTree.problems(states: [noPose] + Self.states.dropFirst(), transitions: ok).isEmpty)
-        #expect(!ModeTree.problems(states: Self.states, transitions: [Transition(from: [Mode("ghost")], to: .idle, when: TestAlways())]).isEmpty)
+        #expect(!ModeTree.problems(specs: [noPose] + Self.specs.dropFirst(), transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(from: [Mode("ghost")], to: .idle, when: TestAlways())]).isEmpty)
     }
 
     @Test func addingAndInsertingExtendTheTree() {

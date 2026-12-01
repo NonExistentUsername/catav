@@ -152,7 +152,7 @@ public final class CatView: NSView {
     /// ⌥ held over the cat (it can be picked up): ears perk.
     public func setGrabbable(_ on: Bool) { animator.anticipatingGrab = on }
     public func dragEnded() { brain.dragEnded() }
-    public func play(_ action: Activity) { brain.force(action) }
+    public func play(_ activity: Activity) { brain.force(activity) }
 
     /// Feeds a pointer position in canvas units (manual clock / tests). Live views poll the mouse.
     public func pointer(canvas point: CGPoint?) {

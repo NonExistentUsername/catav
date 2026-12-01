@@ -15,15 +15,15 @@ public extension ModeSpec {
         statusText: String(localized: "Napping"))
 }
 
-/// Falling asleep lets go of every key and ends the current action; waking shows a startle (if a
-/// key woke it) or a gentle wake, and reschedules activities. A forced action other than the wave
+/// Falling asleep lets go of every key and ends the current activity; waking shows a startle (if a
+/// key woke it) or a gentle wake, and reschedules activities. A forced activity other than the wave
 /// wakes the cat to idle without a wake gesture.
-public struct AsleepLifecycle: StateLifecycle {
+public struct AsleepLifecycle: ModeLifecycle {
     public init() {}
 
     public func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
         facts.asleepSince = t
-        return [.cancelCurrentAction, .releaseAllHolds]
+        return [.cancelCurrentActivity, .releaseAllHolds]
     }
 
     public func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
@@ -33,8 +33,8 @@ public struct AsleepLifecycle: StateLifecycle {
         return [.gestureFirst(woken), .rescheduleActivities]
     }
 
-    public func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode? {
-        guard action.wakes else { return nil }
+    public func redirect(forced activity: Activity, _ facts: inout BrainFacts) -> Mode? {
+        guard activity.wakes else { return nil }
         facts.asleepSince = nil
         return .idle
     }

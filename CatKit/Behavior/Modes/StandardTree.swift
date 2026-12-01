@@ -13,7 +13,7 @@ public extension ModeTree {
     ///
     /// Transitions are tried top to bottom; the first that applies and holds wins.
     static let standard = ModeTree(
-        states: [
+        specs: [
             .cat, .awake, .attending, .resting,
             .dragged, .asleep, .typing, .idle, .drowsy, .petting, .coveringEyes, .breakNudge,
         ],

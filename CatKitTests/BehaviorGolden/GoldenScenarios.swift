@@ -121,13 +121,13 @@ enum GoldenScenarios {
         GoldenScenario(name: "forcedWhileAsleep", config: config { $0.sleepDelay = 6 }, duration: 20, events: [
             (6.0, .force(.wave)), (10, .nap), (11, .force(.groom)), (16, .force(.wave)),
         ]),
-        // Bedtime halves the idle-action interval and the sleep delays (drowsy 30 s, asleep 60 s).
+        // Bedtime halves the idle-activity interval and the sleep delays (drowsy 30 s, asleep 60 s).
         GoldenScenario(name: "bedtimeIdle", duration: 65, fps: 10, events: [(0, .bedtime(true))]),
         // Idle actions picked while drowsy (sleepy weighting): drowsy from 40 s, asleep at 80 s.
         GoldenScenario(name: "drowsyActions", config: config { $0.sleepDelay = 80 }, duration: 70, fps: 10),
         GoldenScenario(name: "reactionsOffPaused", config: config { $0.reactionsEnabled = false; $0.mirroringPaused = true }, duration: 4,
                        events: (0..<6).flatMap { tap(.delete, "\u{7f}", at: 0.5 + Double($0) * 0.2) } + type("abc", from: 2, every: 0.15)),
-        // A key lands during the first idle action (tailCurl, 4.0–6.4 s); strokes land during the second (stretch, from 17.13 s).
+        // A key lands during the first idle activity (tailCurl, 4.0–6.4 s); strokes land during the second (stretch, from 17.13 s).
         GoldenScenario(name: "interruptions", duration: 30,
                        events: tap(.a, "a", at: 5) + strokes(from: 17.5, to: 17.5 + 2)
                            + tap(.j, "j", at: 17.5 + 2.5)),

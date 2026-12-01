@@ -69,7 +69,7 @@ import Testing
 
     @Test func asleepEntryCancelsAndReleases() {
         var f = facts()
-        #expect(AsleepLifecycle().didEnter(from: .drowsy, &f, at: 9) == [.cancelCurrentAction, .releaseAllHolds])
+        #expect(AsleepLifecycle().didEnter(from: .drowsy, &f, at: 9) == [.cancelCurrentActivity, .releaseAllHolds])
         #expect(f.asleepSince == 9)
     }
 
@@ -95,27 +95,27 @@ import Testing
     }
 
     @Test func spontaneousIdleActionsRespectTheClock() throws {
-        var clock = ActivityClock(nextActionAt: 5)
+        var clock = ActivityClock(nextActivityAt: 5)
         var picker = ActivityPicker(seed: 1)
         let s = SpontaneousActivities(alwaysSleepy: false)
         #expect(s.tick(&clock, picker: &picker, facts: facts(), at: 4) == nil)
         let a = try #require(s.tick(&clock, picker: &picker, facts: facts(), at: 5))
-        #expect(clock.actionUntil == 5 + a.duration)
-        #expect(clock.nextActionAt > clock.actionUntil)
+        #expect(clock.activityUntil == 5 + a.duration)
+        #expect(clock.nextActivityAt > clock.activityUntil)
         #expect(s.tick(&clock, picker: &picker, facts: facts(), at: 5.1) == nil) // still playing
     }
 
     @Test func holdOffPushesNextActionOut() {
-        var clock = ActivityClock(nextActionAt: 2)
+        var clock = ActivityClock(nextActivityAt: 2)
         var picker = ActivityPicker(seed: 1)
         #expect(HoldOffActivities(cancelsCurrent: true).tick(&clock, picker: &picker, facts: facts(), at: 3) == nil)
-        #expect(clock.nextActionAt == 7)
-        clock.nextActionAt = 10
+        #expect(clock.nextActivityAt == 7)
+        clock.nextActivityAt = 10
         _ = HoldOffActivities(cancelsCurrent: false).tick(&clock, picker: &picker, facts: facts(), at: 3)
-        #expect(clock.nextActionAt == 10)
-        clock.nextActionAt = 2
+        #expect(clock.nextActivityAt == 10)
+        clock.nextActivityAt = 2
         #expect(PausedActivities().tick(&clock, picker: &picker, facts: facts(), at: 3) == nil)
-        #expect(clock.nextActionAt == 2)
+        #expect(clock.nextActivityAt == 2)
     }
 
     static func describe(_ s: any ActivityStrategy) -> String {
@@ -129,7 +129,7 @@ import Testing
 
     @Test func resolvedBrainStrategiesMatchToday() {
         let tree = ModeTree.standard
-        let expected: [(Mode, gaze: any GazeStrategy.Type, idle: String, purrs: Bool, focus: Bool, lifecycle: any StateLifecycle.Type)] = [
+        let expected: [(Mode, gaze: any GazeStrategy.Type, idle: String, purrs: Bool, focus: Bool, lifecycle: any ModeLifecycle.Type)] = [
             (.typing, LookAtLastKey.self, "holdOff+cancel", false, true, NoLifecycle.self),
             (.idle, FollowPointer.self, "spontaneous", false, false, NoLifecycle.self),
             (.drowsy, FollowPointer.self, "spontaneous+sleepy", false, false, NoLifecycle.self),
@@ -143,7 +143,7 @@ import Testing
             let r = tree.resolved(e.0)
             #expect(type(of: r.gaze) == e.gaze, "\(e.0) gaze")
             #expect(Self.describe(r.activities) == e.idle, "\(e.0) idle actions")
-            #expect(r.activities.cancelsCurrentAction == e.idle.hasSuffix("+cancel"), "\(e.0) cancels")
+            #expect(r.activities.cancelsCurrentActivity == e.idle.hasSuffix("+cancel"), "\(e.0) cancels")
             #expect(r.purrs == e.purrs && r.showsFocus == e.focus, "\(e.0) flags")
             #expect(type(of: r.lifecycle) == e.lifecycle, "\(e.0) lifecycle")
         }

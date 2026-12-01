@@ -1,25 +1,25 @@
 import CoreGraphics
 import Foundation
 
-/// No enter/exit effects; forced actions play as requested.
-public struct NoLifecycle: StateLifecycle {
+/// No enter/exit effects; forced activities play as requested.
+public struct NoLifecycle: ModeLifecycle {
     public init() {}
 }
 
-// MARK: - Idle actions
+// MARK: - Idle activities
 
 /// Starts a weighted-random activity whenever the cat is free and the next one is due.
 public struct SpontaneousActivities: ActivityStrategy {
-    /// Prefer sleepy actions (more yawns) regardless of bedtime.
+    /// Prefer sleepy activities (more yawns) regardless of bedtime.
     public var alwaysSleepy: Bool
     public init(alwaysSleepy: Bool) { self.alwaysSleepy = alwaysSleepy }
-    public var cancelsCurrentAction: Bool { false }
+    public var cancelsCurrentActivity: Bool { false }
 
     public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
-        guard t >= clock.actionUntil, t >= clock.nextActionAt else { return nil }
+        guard t >= clock.activityUntil, t >= clock.nextActivityAt else { return nil }
         let a = picker.next(sleepy: alwaysSleepy || facts.bedtime)
-        clock.actionUntil = t + a.duration
-        clock.nextActionAt = clock.actionUntil + picker.interval(bedtime: facts.bedtime)
+        clock.activityUntil = t + a.duration
+        clock.nextActivityAt = clock.activityUntil + picker.interval(bedtime: facts.bedtime)
         return a
     }
 }
@@ -28,10 +28,10 @@ public struct SpontaneousActivities: ActivityStrategy {
 public struct HoldOffActivities: ActivityStrategy {
     public var cancelsCurrent: Bool
     public init(cancelsCurrent: Bool) { self.cancelsCurrent = cancelsCurrent }
-    public var cancelsCurrentAction: Bool { cancelsCurrent }
+    public var cancelsCurrentActivity: Bool { cancelsCurrent }
 
     public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
-        clock.nextActionAt = max(clock.nextActionAt, t + 4)
+        clock.nextActivityAt = max(clock.nextActivityAt, t + 4)
         return nil
     }
 }
@@ -39,7 +39,7 @@ public struct HoldOffActivities: ActivityStrategy {
 /// Neither starts nor postpones activities (petting).
 public struct PausedActivities: ActivityStrategy {
     public init() {}
-    public var cancelsCurrentAction: Bool { false }
+    public var cancelsCurrentActivity: Bool { false }
     public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? { nil }
 }
 

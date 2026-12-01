@@ -124,12 +124,12 @@ extension StepLayout where Extra == EmptyView {
 private struct Stage: View {
     let theme: CatTheme
     var demoText: String? = nil
-    var action: Activity? = nil
+    var activity: Activity? = nil
     var width: CGFloat = 420, height: CGFloat = 230, catWidth: CGFloat = 248
 
     var body: some View {
         PreviewStage {
-            CatPreview(theme: theme, demoText: demoText, action: action)
+            CatPreview(theme: theme, demoText: demoText, activity: activity)
                 .frame(width: catWidth, height: catWidth * 172 / 200)
         }
         .frame(width: width, height: height)
@@ -141,7 +141,7 @@ private struct HelloStep: View {
     var body: some View {
         StepLayout(title: "Meet your desk cat",
                    message: "A little cat that lives in the corner of your screen and types along with you — the exact keys you press.") {
-            Stage(theme: theme, action: .wave)
+            Stage(theme: theme, activity: .wave)
         }
     }
 }
@@ -214,7 +214,7 @@ private struct TipsStep: View {
     var body: some View {
         StepLayout(title: "You're all set",
                    message: "The cat is in the bottom-right corner. It naps when you step away and wakes up when you're back.") {
-            Stage(theme: theme, action: .slowBlink, width: 420, height: 170, catWidth: 176)
+            Stage(theme: theme, activity: .slowBlink, width: 420, height: 170, catWidth: 176)
         } extra: {
             HStack(spacing: 12) {
                 Tip(symbol: "option", title: "Hold ⌥ and drag", detail: "to move the cat.")

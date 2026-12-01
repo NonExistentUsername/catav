@@ -1,6 +1,6 @@
 /// Names a node of the behavior tree. Leaves are what the brain reports as the cat's mode; branch
 /// nodes group them and share strategies with their children. A string name (not an enum) so a new
-/// state can be declared in its own file.
+/// mode can be declared in its own file.
 public struct Mode: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     public init(_ name: String) { self.name = name }

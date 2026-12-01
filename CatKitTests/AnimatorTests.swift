@@ -9,8 +9,8 @@ import Testing
     let dt = 1.0 / 120
 
     func output(_ mode: Mode, commands: [PawCommand] = [], gestures: [Gesture] = [],
-                action: Activity? = nil, gaze: Gaze = .none) -> BrainOutput {
-        BrainOutput(mode: mode, startedActivity: action, gestures: gestures, pawCommands: commands,
+                activity: Activity? = nil, gaze: Gaze = .none) -> BrainOutput {
+        BrainOutput(mode: mode, startedActivity: activity, gestures: gestures, pawCommands: commands,
                     gaze: gaze, inZone: false, purring: mode == .petting)
     }
 
@@ -133,7 +133,7 @@ import Testing
     @Test func idleActionClipChangesPose() {
         var a = CatAnimator(layout: layout, geometry: geometry)
         var t = 0.0
-        _ = a.step(output(.idle, action: .yawn), dt: dt, now: t)
+        _ = a.step(output(.idle, activity: .yawn), dt: dt, now: t)
         var maxMouth: CGFloat = 0
         for _ in 0..<(120 * 3) { t += dt; maxMouth = max(maxMouth, a.step(output(.idle), dt: dt, now: t).mouthOpen) }
         #expect(maxMouth > 0.8)

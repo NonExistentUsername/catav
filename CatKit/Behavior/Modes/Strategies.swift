@@ -11,34 +11,34 @@ public protocol TransitionGuard: Sendable {
 
 // MARK: - Brain strategies
 
-/// Side effects a state asks the brain to perform when it is entered or left.
+/// Side effects a mode asks the brain to perform when it is entered or left.
 public enum BrainEffect: Sendable, Equatable {
     /// Emit a gesture before any other this tick.
     case gestureFirst(Gesture)
-    case cancelCurrentAction
+    case cancelCurrentActivity
     case releaseAllHolds
     case rescheduleActivities
 }
 
-/// What happens on entering and leaving a state, and how it treats a forced (requested) action.
-public protocol StateLifecycle: Sendable {
+/// What happens on entering and leaving a mode, and how it treats a forced (requested) activity.
+public protocol ModeLifecycle: Sendable {
     func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
     func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
-    /// A state to switch to when an action is forced while in this state, if any.
-    func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode?
+    /// A mode to switch to when an activity is forced while in this mode, if any.
+    func redirect(forced activity: Activity, _ facts: inout BrainFacts) -> Mode?
 }
 
-public extension StateLifecycle {
+public extension ModeLifecycle {
     func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
     func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
-    func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode? { nil }
+    func redirect(forced activity: Activity, _ facts: inout BrainFacts) -> Mode? { nil }
 }
 
 /// When spontaneous activities (grooming, yawns, …) may start.
 public protocol ActivityStrategy: Sendable {
-    /// Ends the current action every tick the state is active.
-    var cancelsCurrentAction: Bool { get }
-    /// Called on ticks without a forced action; returns an action to start, if any.
+    /// Ends the current activity every tick the mode is active.
+    var cancelsCurrentActivity: Bool { get }
+    /// Called on ticks without a forced activity; returns an activity to start, if any.
     func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity?
 }
 
@@ -61,12 +61,12 @@ public struct PoseContext: Sendable {
     }
 }
 
-/// The state's resting pose and where free paws go (springs smooth toward it).
+/// The mode's resting pose and where free paws go (springs smooth toward it).
 public protocol PoseStrategy: Sendable {
     func basePose(_ ctx: PoseContext) -> (pose: Pose, paws: [Paw: CGPoint])
 }
 
-/// The state's procedural life: breathing, blinks, sleep details, smoothing speeds, extras.
+/// The mode's procedural life: breathing, blinks, sleep details, smoothing speeds, extras.
 public struct LifeProfile: Sendable, Equatable {
     public var breathScale: CGFloat = 1
     public var breathPeriod: CGFloat = 3.0
@@ -103,7 +103,7 @@ public struct LifeProfile: Sendable, Equatable {
     }
 }
 
-/// Clips started or cleared when the state is entered or left.
+/// Clips started or cleared when the mode is entered or left.
 public struct AnimationLifecycle: Sendable, Equatable {
     /// Entering ends running activity clips and kneading.
     public var clearsActivityClipsOnEnter = false
@@ -119,7 +119,7 @@ public struct AnimationLifecycle: Sendable, Equatable {
 
 // MARK: - Presentation
 
-/// How often the cat redraws in this state.
+/// How often the cat redraws in this mode.
 public struct FrameRatePreference: Sendable, Equatable {
     public var minimum: Float
     public var maximum: Float
