@@ -115,7 +115,7 @@ private func nookModule(reversed: Bool) -> TestModule {
 
     @Test func standardIsTheFeatureModules() {
         let std = BehaviorCatalog.standard
-        #expect(std.modules.map(\.id) == [.core, .sleep, .idleLife, .petting, .reactions, .breakReminders, .popcorn, .headphones, .christmas])
+        #expect(std.modules.map(\.id) == [.core, .sleep, .idleLife, .petting, .reactions, .breakReminders, .popcorn, .headphones, .christmas, .newYear])
         #expect(std.owner(of: Mode.asleep) == .sleep)
         #expect(std.owner(of: Mode.petting) == .petting)
         #expect(std.owner(of: Mode.breakNudge) == .breakReminders)
