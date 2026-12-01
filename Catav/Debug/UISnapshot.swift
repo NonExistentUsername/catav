@@ -20,6 +20,9 @@ enum UISnapshot {
             ("settings-privacy", AnyView(PrivacySettings(model: model).frame(width: 560)), nil),
             ("settings-about", AnyView(AboutSettings().frame(width: 560)), nil),
         ]
+        for i in 0..<4 {
+            screens.append(("onboarding-\(i + 1)", AnyView(OnboardingView(model: model, finish: {}, step: i)), CGSize(width: 560, height: 500)))
+        }
         screens += extraScreens(model)
         for (name, view, size) in screens {
             for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

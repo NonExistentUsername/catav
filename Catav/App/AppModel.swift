@@ -19,6 +19,7 @@ final class AppModel {
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private var demo: DemoDriver?
     @ObservationIgnored let purr = PurrSynth()
+    @ObservationIgnored let onboarding = OnboardingWindowController()
 
     // Published for the menu bar UI.
     private(set) var today = DayStats(day: "")
@@ -58,6 +59,9 @@ final class AppModel {
             MainActor.assumeIsolated { self?.toggleCat() }
         }
         if settings.catVisible { w.show(animated: true) }
+        if !settings.onboardingDone, UserDefaults.standard.string(forKey: "CatavDemo") == nil {
+            onboarding.show(model: self)
+        }
         startTimers()
         startDemoIfRequested()
         observeSettings()
