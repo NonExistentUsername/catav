@@ -9,7 +9,7 @@ public extension ModeSpec {
         gaze: LookAtLastKey(),
         showsFocus: true,
         pose: TypingPose(),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),
+        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true),
         frameRate: .active,
         statusText: String(localized: "Typing with you"))
 }

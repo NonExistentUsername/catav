@@ -105,13 +105,13 @@ public struct LifeProfile: Sendable, Equatable {
 
 /// Clips started or cleared when the state is entered or left.
 public struct AnimationLifecycle: Sendable, Equatable {
-    /// Entering ends running activities and kneading.
-    public var clearsIdleClipsOnEnter = false
+    /// Entering ends running activity clips and kneading.
+    public var clearsActivityClipsOnEnter = false
     public var clipOnEnter: ClipID?
     public var clipsClearedOnExit: [ClipID] = []
 
-    public init(clearsIdleClipsOnEnter: Bool = false, clipOnEnter: ClipID? = nil, clipsClearedOnExit: [ClipID] = []) {
-        self.clearsIdleClipsOnEnter = clearsIdleClipsOnEnter
+    public init(clearsActivityClipsOnEnter: Bool = false, clipOnEnter: ClipID? = nil, clipsClearedOnExit: [ClipID] = []) {
+        self.clearsActivityClipsOnEnter = clearsActivityClipsOnEnter
         self.clipOnEnter = clipOnEnter
         self.clipsClearedOnExit = clipsClearedOnExit
     }

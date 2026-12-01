@@ -66,7 +66,7 @@ public final class CatView: NSView {
     private var frameRange = CAFrameRateRange.default
 
     public init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, clock: CatClock,
-                layout: CatLayout = .standard, tree: ModeTree = .standard) {
+                layout: CatLayout = .standard, catalog: BehaviorCatalog = .standard) {
         self.geometry = geometry
         self.theme = theme
         self.clock = clock
@@ -74,14 +74,14 @@ public final class CatView: NSView {
         renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout)
         let start = clock == .live ? CACurrentMediaTime() : 0
         manualTime = start
-        brain = CatBrain(geometry: geometry, config: config, seed: UInt64.random(in: 1...UInt64.max), start: start, tree: tree)
-        animator = CatAnimator(layout: layout, geometry: geometry, tree: tree)
+        brain = CatBrain(geometry: geometry, config: config, seed: UInt64.random(in: 1...UInt64.max), start: start, catalog: catalog)
+        animator = CatAnimator(layout: layout, geometry: geometry, catalog: catalog)
         super.init(frame: CGRect(origin: .zero, size: layout.canvas))
         wantsLayer = true
         layer = CALayer()
         layer?.addSublayer(renderer.rootLayer)
         layer?.actions = LayerKit.noActions
-        if clock == .manual { brain = CatBrain(geometry: geometry, config: config, seed: 42, start: 0, tree: tree) }
+        if clock == .manual { brain = CatBrain(geometry: geometry, config: config, seed: 42, start: 0, catalog: catalog) }
     }
 
     @available(*, unavailable)
@@ -226,7 +226,7 @@ public final class CatView: NSView {
         guard let link else { return }
         if mode != frameRateMode {
             frameRateMode = mode
-            let r = brain.tree.resolved(mode).frameRate
+            let r = brain.catalog.modes.resolved(mode).frameRate
             frameRange = CAFrameRateRange(minimum: r.minimum, maximum: r.maximum, preferred: r.preferred)
         }
         if link.preferredFrameRateRange != frameRange { link.preferredFrameRateRange = frameRange }

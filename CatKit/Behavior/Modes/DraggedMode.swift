@@ -8,7 +8,7 @@ public extension ModeSpec {
         activities: HoldOffActivities(cancelsCurrent: true),
         pose: DraggedPose(),
         life: LifeProfile(anticipatesGrab: false),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),
+        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true),
         frameRate: .active,
         statusText: String(localized: "Being carried"))
 }

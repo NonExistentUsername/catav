@@ -121,8 +121,8 @@ import Testing
     }
 
     @Test func clipsHaveMonotonicKeys() {
-        for id in ClipID.all {
-            let clip = Clip.make(id)
+        for spec in BehaviorCatalog.standard.clips.values {
+            let clip = spec.clip()
             #expect(!clip.keys.isEmpty)
             for i in 1..<clip.keys.count { #expect(clip.keys[i].t > clip.keys[i - 1].t) }
             #expect(clip.keys.first!.t >= 0)

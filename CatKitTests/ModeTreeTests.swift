@@ -112,8 +112,8 @@ struct EarsBackPose: PoseStrategy {
         let custom = ModeTree.standard
             .adding(ModeSpec(id: watching, parent: .awake, pose: EarsBackPose(), frameRate: .active, statusText: "Watching"))
             .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)   // just before → idle
-        let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0, tree: custom)
-        var animator = CatAnimator(geometry: .make(.ansi), tree: custom)
+        let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0, catalog: BehaviorCatalog.standard.with(modes: custom))
+        var animator = CatAnimator(geometry: .make(.ansi), catalog: BehaviorCatalog.standard.with(modes: custom))
         var out = brain.tick(at: 0)
         var pose = animator.step(out, dt: 1.0 / 30, now: 0)
         #expect(out.mode == .idle)

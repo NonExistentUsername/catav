@@ -52,7 +52,7 @@ enum Scenarios {
     }
 
     static func named(_ name: String) -> Scenario? {
-        if name.hasPrefix("action:"), let a = Activity(rawValue: String(name.dropFirst(7))) {
+        if name.hasPrefix("action:"), let a = BehaviorCatalog.standard.activities.first(where: { $0.name == String(name.dropFirst(7)) }) {
             let d = a.duration + 0.4
             return Scenario(name: name, events: [(0.3, .play(a))],
                             captures: (0..<12).map { 0.3 + d * Double($0) / 11 })

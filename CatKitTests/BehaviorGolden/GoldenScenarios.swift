@@ -184,7 +184,7 @@ enum GoldenRunner {
     }
 
     static func line(t: Double, out: BrainOutput, pose: Pose, animator: CatAnimator) -> String {
-        var tok: [String] = [num(t), String(describing: out.mode), out.startedActivity?.rawValue ?? "-"]
+        var tok: [String] = [num(t), String(describing: out.mode), out.startedActivity?.name ?? "-"]
         tok.append(out.gestures.isEmpty ? "-" : out.gestures.map { String(describing: $0) }.joined(separator: ","))
         if out.pawCommands.isEmpty { tok.append("-") }
         for c in out.pawCommands {

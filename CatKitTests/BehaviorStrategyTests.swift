@@ -241,10 +241,10 @@ import Testing
     @Test func animationLifecyclesMatchToday() {
         let tree = ModeTree.standard
         for leaf in [Mode.typing, .coveringEyes, .dragged] {
-            #expect(tree.resolved(leaf).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true), "\(leaf)")
+            #expect(tree.resolved(leaf).animation == AnimationLifecycle(clearsActivityClipsOnEnter: true), "\(leaf)")
         }
-        #expect(tree.resolved(.asleep).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .settleToSleep))
-        #expect(tree.resolved(.breakNudge).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch))
+        #expect(tree.resolved(.asleep).animation == AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep))
+        #expect(tree.resolved(.breakNudge).animation == AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch))
         #expect(tree.resolved(.petting).animation == AnimationLifecycle(clipsClearedOnExit: [.knead]))
         for leaf in [Mode.idle, .drowsy] { #expect(tree.resolved(leaf).animation == AnimationLifecycle(), "\(leaf)") }
     }

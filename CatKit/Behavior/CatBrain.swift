@@ -1,10 +1,6 @@
 import CoreGraphics
 import Foundation
 
-public enum Gesture: Sendable, Equatable {
-    case startle, gentleWake, enterTap, earsFlat, landing
-}
-
 public enum PawCommand: Sendable, Equatable {
     /// `target` is in keyboard units (u).
     case press(Paw, target: CGPoint, hold: Bool, isReturn: Bool, code: KeyCode)
@@ -61,7 +57,7 @@ public final class CatBrain {
     }
     public private(set) var mode: Mode = .idle
     /// The states and transitions this brain runs.
-    public let tree: ModeTree
+    public let catalog: BehaviorCatalog
     /// `mode`'s strategies, looked up when the mode changes.
     private var state: ResolvedMode
 
@@ -77,12 +73,12 @@ public final class CatBrain {
     private var pressedBy: [KeyCode: Paw] = [:]
 
     public init(geometry: KeyboardGeometry, config: BrainConfig, seed: UInt64, start: TimeInterval,
-                tree: ModeTree = .standard) {
-        self.tree = tree
-        state = tree.resolved(.idle)
+                catalog: BehaviorCatalog = .standard) {
+        self.catalog = catalog
+        state = catalog.modes.resolved(.idle)
         facts = BrainFacts(config: config, start: start)
         planner = PawPlanner(geometry: geometry)
-        picker = ActivityPicker(seed: seed)
+        picker = ActivityPicker(seed: seed, activities: catalog.activities)
     }
 
     public var geometry: KeyboardGeometry {
@@ -166,17 +162,17 @@ public final class CatBrain {
 
     public func force(_ action: Activity) {
         forced = action
-        if action != .wave { facts.lastInputAt = max(facts.lastInputAt, facts.now) }
+        if action.wakes { facts.lastInputAt = max(facts.lastInputAt, facts.now) }
     }
 
     // MARK: Tick
 
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
-        var next = tree.select(current: mode, facts: &facts, at: t)
+        var next = catalog.modes.select(current: mode, facts: &facts, at: t)
         if next != mode {
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
-            state = tree.resolved(next)
+            state = catalog.modes.resolved(next)
             perform(state.lifecycle.didEnter(from: mode, &facts, at: t), at: t)
         }
         if state.activities.cancelsCurrentAction { facts.activity.actionUntil = -.infinity }
@@ -186,7 +182,7 @@ public final class CatBrain {
             forced = nil
             if let redirected = state.lifecycle.redirect(forced: f, &facts) {
                 next = redirected
-                state = tree.resolved(next)
+                state = catalog.modes.resolved(next)
             }
             started = f
             facts.activity.actionUntil = t + f.duration

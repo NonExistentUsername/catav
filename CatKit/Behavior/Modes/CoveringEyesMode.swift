@@ -9,7 +9,7 @@ public extension ModeSpec {
         gaze: LookNowhere(),
         pose: CoveringEyesPose(),
         life: LifeProfile(blinks: false),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),
+        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true),
         frameRate: .active,
         statusText: String(localized: "Not looking"))
 }

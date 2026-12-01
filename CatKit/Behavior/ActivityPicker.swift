@@ -1,26 +1,5 @@
 import Foundation
 
-public enum Activity: String, CaseIterable, Sendable {
-    case lookAround, earTwitch, groom, stretch, yawn, tailCurl, sitShift, slowBlink
-    /// Only ever played on request (onboarding hello), never chosen at random.
-    case wave
-
-    /// How long the action occupies the cat, in seconds.
-    public var duration: TimeInterval {
-        switch self {
-        case .lookAround: 2.6
-        case .earTwitch: 0.5
-        case .groom: 4.6
-        case .stretch: 2.8
-        case .yawn: 2.5
-        case .tailCurl: 2.4
-        case .sitShift: 1.6
-        case .slowBlink: 1.8
-        case .wave: 2.2
-        }
-    }
-}
-
 /// SplitMix64: tiny, fast, deterministic for a given seed.
 public struct SplitMix64: RandomNumberGenerator, Sendable {
     private var state: UInt64
@@ -38,22 +17,19 @@ public struct SplitMix64: RandomNumberGenerator, Sendable {
 public struct ActivityPicker: Sendable {
     private var rng: SplitMix64
     private var last: Activity?
+    /// Candidates in a fixed order (the order affects which one a given random draw picks).
+    private let activities: [Activity]
 
-    public init(seed: UInt64) { rng = SplitMix64(seed: seed) }
-
-    private func weight(_ a: Activity, sleepy: Bool) -> Double {
-        switch a {
-        case .lookAround, .earTwitch: 3
-        case .slowBlink, .groom, .tailCurl, .sitShift: 2
-        case .stretch: 1
-        case .yawn: sleepy ? 3 : 1
-        case .wave: 0
-        }
+    public init(seed: UInt64, activities: [Activity] = BehaviorCatalog.standard.activities) {
+        rng = SplitMix64(seed: seed)
+        self.activities = activities
     }
+
+    private func weight(_ a: Activity, sleepy: Bool) -> Double { sleepy ? a.sleepyWeight : a.weight }
 
     /// `sleepy` is true when drowsy or at bedtime (more yawns).
     public mutating func next(sleepy: Bool) -> Activity {
-        let candidates = Activity.allCases.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
+        let candidates = activities.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
         let total = candidates.reduce(0) { $0 + weight($1, sleepy: sleepy) }
         var pick = Double.random(in: 0..<total, using: &rng)
         for a in candidates {
@@ -61,7 +37,7 @@ public struct ActivityPicker: Sendable {
             if pick < 0 { last = a; return a }
         }
         last = candidates.last
-        return candidates.last ?? .lookAround
+        return candidates.last ?? activities[0]
     }
 
     /// Seconds until the next activity: 8–25 s, halved at bedtime.

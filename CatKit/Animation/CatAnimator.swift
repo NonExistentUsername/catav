@@ -10,7 +10,7 @@ public struct CatAnimator {
     public let layout: CatLayout
     public var geometry: KeyboardGeometry
     /// Where each mode's pose, procedural life and entry/exit clips come from.
-    public let tree: ModeTree
+    public let catalog: BehaviorCatalog
     public var reduceMotion = false
     /// ⌥ is held over the cat: ears perk up in anticipation of being picked up.
     public var anticipatingGrab = false
@@ -50,6 +50,8 @@ public struct CatAnimator {
         var clip: Clip
         var start: TimeInterval
         var mirror: Bool
+        /// Started by an activity: cleared when a busier mode begins.
+        var fromActivity: Bool
     }
 
     nonisolated(unsafe) private static let smoothedChannels: [WritableKeyPath<Pose, CGFloat>] = Pose.scalarChannels.filter {
@@ -87,11 +89,11 @@ public struct CatAnimator {
     private var nextBlink: TimeInterval = 1.6
     private var blinkStart: TimeInterval = -.infinity
 
-    public init(layout: CatLayout = .standard, geometry: KeyboardGeometry, tree: ModeTree = .standard) {
+    public init(layout: CatLayout = .standard, geometry: KeyboardGeometry, catalog: BehaviorCatalog = .standard) {
         self.layout = layout
         self.geometry = geometry
-        self.tree = tree
-        state = tree.resolved(.idle)
+        self.catalog = catalog
+        state = catalog.modes.resolved(.idle)
         let base = Pose(layout: layout)
         pose = base
         smooth = Self.smoothedChannels.map { Spring(value: base[keyPath: $0], halfLife: 0.14) }
@@ -113,8 +115,8 @@ public struct CatAnimator {
 
         if out.mode != mode { modeChanged(to: out.mode) }
         inZone = out.inZone
-        if let a = out.startedActivity { start(.idle(a)) }
-        for r in out.gestures { start(clipID(for: r)) }
+        if let a = out.startedActivity { start(a.clip, fromActivity: true) }
+        for g in out.gestures { start(g.clip) }
         for c in out.pawCommands { apply(c) }
         updateGazeTarget(out.gaze)
         let life = state.life
@@ -335,10 +337,10 @@ public struct CatAnimator {
     private mutating func modeChanged(to new: Mode) {
         let old = state
         mode = new
-        state = tree.resolved(new)
+        state = catalog.modes.resolved(new)
         modeSince = now
-        if state.animation.clearsIdleClipsOnEnter {
-            clips.removeAll { if case .idle = $0.clip.id { return true }; return $0.clip.id == .knead }
+        if state.animation.clearsActivityClipsOnEnter {
+            clips.removeAll { $0.fromActivity || $0.clip.id == .knead }
         }
         for id in old.animation.clipsClearedOnExit { clips.removeAll { $0.clip.id == id } }
         if let clip = state.animation.clipOnEnter { start(clip) }
@@ -376,24 +378,12 @@ public struct CatAnimator {
 
     // MARK: - Clips
 
-    private mutating func start(_ id: ClipID) {
+    /// Starts (or restarts) a clip from the catalog. A clip the catalog doesn't know is ignored.
+    private mutating func start(_ id: ClipID, fromActivity: Bool = false) {
         clips.removeAll { $0.clip.id == id }
-        let mirror: Bool
-        switch id {
-        case .idle(.earTwitch), .idle(.sitShift), .idle(.lookAround): mirror = Bool.random(using: &rng)
-        default: mirror = false
-        }
-        clips.append(ActiveClip(clip: .make(id, layout: layout), start: now, mirror: mirror))
-    }
-
-    private func clipID(for r: Gesture) -> ClipID {
-        switch r {
-        case .startle: .startle
-        case .gentleWake: .gentleWake
-        case .enterTap: .enterTap
-        case .earsFlat: .earsFlat
-        case .landing: .landing
-        }
+        guard let spec = catalog.clips[id] else { return }
+        let mirror = spec.mirrorsRandomly ? Bool.random(using: &rng) : false
+        clips.append(ActiveClip(clip: spec.clip(for: layout), start: now, mirror: mirror, fromActivity: fromActivity))
     }
 
     private func apply(sample s: ClipSample, mirror: Bool, to p: inout Pose,

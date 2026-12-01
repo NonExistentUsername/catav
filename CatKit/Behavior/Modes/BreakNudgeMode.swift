@@ -6,7 +6,7 @@ public extension ModeSpec {
     static let breakNudge = ModeSpec(
         id: .breakNudge, parent: .attending,
         pose: BreakNudgePose(),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch),
+        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch),
         statusText: String(localized: "Time for a stretch"))
 }
 
@@ -17,5 +17,17 @@ public struct BreakNudgePose: PoseStrategy {
         var (b, paws) = NeutralPose().basePose(ctx)
         b.eyeOpen = 1.12; b.pupil = 0.85; b.earL = -0.15; b.earR = -0.15
         return (b, paws)
+    }
+}
+
+public extension ClipID {
+    static let bigStretch = ClipID("bigStretch")
+}
+
+public extension ClipSpec {
+    /// A big stretch and a slow blink: time for a break.
+    static let bigStretch = ClipSpec(.bigStretch) { a in
+        let id = ClipID.bigStretch
+        return Clip.stretchClip(id: id, duration: 2.6, thenSlowBlink: true, a)
     }
 }

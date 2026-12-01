@@ -10,7 +10,7 @@ public extension ModeSpec {
         life: LifeProfile(breathScale: 1.25, breathPeriod: 4.3, sleepDetails: true, blinks: false,
                           eyeHalfLife: 0.25, bodyHalfLife: 0.35, freePawHalfLife: 0.25, tailSway: 0.04,
                           zzzAfter: 1.2, anticipatesGrab: false),
-        animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .settleToSleep),
+        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep),
         frameRate: .sleeping,
         statusText: String(localized: "Napping"))
 }
@@ -34,7 +34,7 @@ public struct AsleepLifecycle: StateLifecycle {
     }
 
     public func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode? {
-        guard action != .wave else { return nil }
+        guard action.wakes else { return nil }
         facts.asleepSince = nil
         return .idle
     }
@@ -49,5 +49,22 @@ public struct AsleepPose: PoseStrategy {
         b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6; b.tailTuck = 1
         let l = ctx.layout
         return (b, [.left: l.restPawL + CGPoint(x: 6, y: -1), .right: l.restPawR + CGPoint(x: -6, y: 0)])
+    }
+}
+
+public extension ClipID {
+    static let settleToSleep = ClipID("settleToSleep")
+}
+
+public extension ClipSpec {
+    /// Circles down into a curl as the cat falls asleep.
+    static let settleToSleep = ClipSpec(.settleToSleep) { a in
+        let id = ClipID.settleToSleep
+        return Clip(id: id, duration: 1.5, keys: [
+            ClipKey(0),
+            ClipKey(0.4, [.bodyLean: -3, .headTilt: -0.08]),
+            ClipKey(0.85, [.bodyLean: 2.5, .headTilt: 0.06, .bodyLift: -1]),
+            ClipKey(1.5),
+        ], loops: false)
     }
 }
