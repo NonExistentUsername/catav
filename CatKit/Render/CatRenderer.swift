@@ -395,7 +395,7 @@ public final class CatRenderer {
         palette = t.palette
         applyPalette()
         for d in propDrawings.values {
-            d.retheme(palette)
+            d.retheme(t)
             for part in d.parts { LayerKit.setContentsScale(part.layer, contentsScale) }   // redrawn sublayers stay sharp
         }
     }
@@ -889,7 +889,7 @@ public final class CatRenderer {
                 drawing = d
             } else if let prop = catalog.props.first(where: { $0.id == p.id }) {
                 drawing = prop.makeDrawing(layout)
-                drawing.retheme(palette)
+                drawing.retheme(theme)
                 for part in drawing.parts {
                     LayerKit.setContentsScale(part.layer, contentsScale)
                     container(part.anchor).addSublayer(part.layer)

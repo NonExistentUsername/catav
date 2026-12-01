@@ -12,7 +12,7 @@ public struct HeadphonesProp: Prop {
     @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { HeadphonesDrawing(layout: layout) }
 }
 
-/// One head part, redrawn in the theme's colors. Pops in about the top of the head; leaves by lifting
+/// One head part, drawn in the theme's headphones colors. Pops in about the top of the head; leaves by lifting
 /// up and fading.
 @MainActor
 final class HeadphonesDrawing: PropDrawing {
@@ -31,9 +31,14 @@ final class HeadphonesDrawing: PropDrawing {
         parts = [PropPart(anchor: .head, layer: group)]
     }
 
-    func retheme(_ palette: CatPalette) {
+    /// The theme's headphones look (whatever accessory it wears otherwise); nothing at all when the
+    /// theme already wears headphones, so there's never a second pair.
+    func retheme(_ theme: CatTheme) {
         group.sublayers?.forEach { $0.removeFromSuperlayer() }
-        for layer in HeadphonesArt.layers(canvas: canvas, palette: palette) { group.addSublayer(layer) }
+        guard theme.accessory != .headphones else { return }
+        var look = theme
+        look.accessory = .headphones
+        for layer in HeadphonesArt.layers(canvas: canvas, palette: look.palette) { group.addSublayer(layer) }
     }
 
     func apply(_ pose: PropPose) {

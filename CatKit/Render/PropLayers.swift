@@ -18,10 +18,11 @@ public protocol PropDrawing: AnyObject {
     var parts: [PropPart] { get }
     /// Updates the drawing for this frame's pose of the prop.
     func apply(_ pose: PropPose)
-    /// The theme's colors, on creation and whenever the theme changes (worn props match the cat).
-    func retheme(_ palette: CatPalette)
+    /// The theme, on creation and whenever it changes (worn props match the cat, and know what it
+    /// already wears).
+    func retheme(_ theme: CatTheme)
 }
 
 public extension PropDrawing {
-    func retheme(_ palette: CatPalette) {}
+    func retheme(_ theme: CatTheme) {}
 }

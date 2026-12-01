@@ -1,4 +1,5 @@
 import CoreGraphics
+import QuartzCore
 import Foundation
 import Testing
 @testable import CatKit
@@ -92,5 +93,28 @@ import Testing
 
     @MainActor @Test func theThemeAccessoryUsesTheSharedArt() {
         #expect(HeadphonesArt.layers(canvas: CatLayout.standard.canvas, palette: CatTheme().palette).count == 6)
+    }
+}
+
+@MainActor @Suite struct HeadphonesLookTests {
+    private func wornDrawing(_ theme: CatTheme) -> CALayer? {
+        let r = CatRenderer(geometry: .make(.ansi), theme: theme)
+        var pose = Pose()
+        pose.props = [PropPose(id: .headphones, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        return r.propDrawing(.headphones)?.parts.first?.layer
+    }
+
+    /// Final review: with a scarf, the headphones were drawn in the scarf's red.
+    @Test func headphonesUseTheHeadphonesLook() {
+        let band = wornDrawing(CatTheme(accessory: .scarf))?.sublayers?.first as? CAShapeLayer
+        let look = CatTheme(accessory: .headphones).palette
+        #expect(band?.strokeColor == look.accessoryAccent.cgColor)
+    }
+
+    /// Final review: a theme that already wears headphones got a second pair popping in and a ghost pair leaving.
+    @Test func noSecondPairWhenTheThemeWearsHeadphones() {
+        let layer = wornDrawing(CatTheme(accessory: .headphones))
+        #expect(layer?.sublayers?.isEmpty ?? true)
     }
 }

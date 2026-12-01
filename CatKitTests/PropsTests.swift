@@ -22,7 +22,7 @@ private struct Box: Prop {
     let parts = [PropPart(anchor: .scene, layer: CAShapeLayer())]
     var palettes: [CatPalette] = []
     func apply(_ pose: PropPose) {}
-    func retheme(_ palette: CatPalette) { palettes.append(palette) }
+    func retheme(_ theme: CatTheme) { palettes.append(theme.palette) }
 }
 
 // Test-only prop copied from `Box`, shown at the same time; it must still be reported as itself.
