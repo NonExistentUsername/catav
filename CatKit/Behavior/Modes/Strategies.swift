@@ -21,6 +21,8 @@ public enum BrainEffect: Sendable, Equatable {
 
 /// What happens on entering and leaving a mode, and how it treats a forced (requested) activity.
 public protocol ModeLifecycle: Sendable {
+    /// Every gesture its effects can play, so the catalog can check their clips.
+    var gestures: [Gesture] { get }
     func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
     func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
     /// A mode to switch to when an activity is forced while in this mode, if any.
@@ -28,6 +30,7 @@ public protocol ModeLifecycle: Sendable {
 }
 
 public extension ModeLifecycle {
+    var gestures: [Gesture] { [] }
     func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
     func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
     func redirect(forced activity: Activity, _ facts: inout BrainFacts) -> Mode? { nil }

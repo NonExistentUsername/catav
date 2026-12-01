@@ -27,6 +27,7 @@ public extension ModeSpec {
 /// wakes the cat to idle without a wake gesture.
 public struct AsleepLifecycle: ModeLifecycle {
     public init() {}
+    public var gestures: [Gesture] { [.startle, .gentleWake] }
 
     public func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
         facts.asleepSince = t

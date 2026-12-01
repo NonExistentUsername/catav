@@ -13,7 +13,7 @@ import Testing
     @Test func pendingCommandsAreCapped() {
         let b = brain()
         for i in 0..<20_000 { b.receive(KeyInput(kind: .down, code: .a, typesText: true), at: Double(i) * 0.001) }
-        #expect(b.tick(at: 30).pawCommands.count <= CatBrain.maxPendingCommands)
+        #expect(b.tick(at: 30).pawCommands.count <= KeyMirror.maxPendingCommands)
     }
 
     // I2: a modifier whose key-up was lost is released by the next event's real modifier state.
