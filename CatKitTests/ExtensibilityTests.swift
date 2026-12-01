@@ -36,6 +36,32 @@ struct HeadDipLayer: AnimationLayer {
     }
 }
 
+/// Test-only new sense: the frontmost app changed.
+struct AppSwitched: Stimulus { var category: Int }
+
+struct FrontApp: Fact {
+    var category = 0
+    static let initial = FrontApp()
+}
+
+struct FrontAppProjection: Projection {
+    mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
+        if let s = stimulus as? AppSwitched { facts[FrontApp.self].category = s.category }
+    }
+}
+
+struct InCodeEditor: Condition {
+    func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { f[FrontApp.self].category == 1 }
+}
+
+struct GlanceOnSwitch: ReactionRule {
+    static let glance = Gesture(name: "glance", clip: ClipID("glance"))
+    var gestures: [Gesture] { [Self.glance] }
+    func react(to stimulus: any Stimulus, _ facts: BrainFacts, at t: TimeInterval) -> Gesture? {
+        stimulus is AppSwitched ? Self.glance : nil
+    }
+}
+
 /// Behavior in the domain's own words, and proof that new behaviors plug in with one definition each.
 @Suite struct ExtensibilityTests {
     @Test func typingThenSilenceReturnsToIdle() {
@@ -103,5 +129,32 @@ struct HeadDipLayer: AnimationLayer {
         a.run(until: 2); b.run(until: 2)
         #expect(a.mode == watching)
         #expect(abs((a.pose.headOffset.dy - b.pose.headOffset.dy) - 2) < 1e-9)     // watchingCorner: dips by 2
+    }
+
+    /// A new sense: a stimulus, its fact, a condition, a reaction and a mode, each added with one definition.
+    @Test func aNewSensePlugsIn() {
+        let codeFocus = Mode("codeFocus")
+        let tree = ModeTree.standard
+            .adding(ModeSpec(id: codeFocus, parent: .awake, traits: []))
+            .inserting(Transition(to: codeFocus, when: InCodeEditor()), at: 8)
+        let glanceClip = ClipSpec(ClipID("glance")) { _ in
+            Clip(id: ClipID("glance"), duration: 0.5, keys: [ClipKey(0), ClipKey(0.25, [.earL: -0.3]), ClipKey(0.5)], loops: false)
+        }
+        let base = BehaviorCatalog.standard
+        // A reaction's clip must exist when the catalog is built, so the clip joins through the full init.
+        let catalog = BehaviorCatalog(modes: tree, activities: base.activities, clips: Array(base.clips.values) + [glanceClip],
+                                      layers: base.layers, projections: base.projections, reactions: base.reactions)
+            .adding(projection: FrontAppProjection())
+            .adding(reaction: GlanceOnSwitch())
+        let cat = TestCat(catalog: catalog)
+        cat.run(until: 1)
+        #expect(cat.mode == .idle)
+        cat.send(AppSwitched(category: 1), at: 1)
+        cat.run(until: 1.1)
+        #expect(cat.gestures.contains(GlanceOnSwitch.glance))
+        #expect(cat.mode == codeFocus)
+        cat.send(AppSwitched(category: 0), at: 2)
+        cat.run(until: 2.1)
+        #expect(cat.mode == .idle)
     }
 }

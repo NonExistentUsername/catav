@@ -12,8 +12,8 @@ public enum CatClock: Sendable {
 @MainActor
 public final class CatView: NSView {
     public let renderer: CatRenderer
-    public private(set) var brain: CatBrain
-    private var animator: CatAnimator
+    private var cat: Cat
+    public var brain: CatBrain { cat.brain }
     private let clock: CatClock
     private let catLayout: CatLayout
 
@@ -31,8 +31,7 @@ public final class CatView: NSView {
     public var labels: [KeyCode: String] = [:] { didSet { renderer.setLabels(labels) } }
     public var geometry: KeyboardGeometry {
         didSet {
-            brain.geometry = geometry
-            animator.geometry = geometry
+            cat.geometry = geometry
             renderer.setGeometry(geometry)
             renderer.setLabels(labels)
         }
@@ -42,7 +41,7 @@ public final class CatView: NSView {
         set { brain.config = newValue }
     }
     public var showPopups = true
-    public var reduceMotion = false { didSet { animator.reduceMotion = reduceMotion } }
+    public var reduceMotion = false { didSet { cat.reduceMotion = reduceMotion } }
     public var bedtime = false { didSet { receive(BedtimeChanged(on: bedtime)) } }
     /// While paused (hidden, covered, screen asleep) keys only count as activity: nothing is
     /// queued and no characters are kept, so nothing typed meanwhile is replayed later.
@@ -74,14 +73,13 @@ public final class CatView: NSView {
         renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout)
         let start = clock == .live ? CACurrentMediaTime() : 0
         manualTime = start
-        brain = CatBrain(geometry: geometry, config: config, seed: UInt64.random(in: 1...UInt64.max), start: start, catalog: catalog)
-        animator = CatAnimator(layout: layout, geometry: geometry, catalog: catalog)
+        let seed = clock == .manual ? 42 : UInt64.random(in: 1...UInt64.max)
+        cat = Cat(layout: layout, geometry: geometry, config: config, seed: seed, start: start, catalog: catalog)
         super.init(frame: CGRect(origin: .zero, size: layout.canvas))
         wantsLayer = true
         layer = CALayer()
         layer?.addSublayer(renderer.rootLayer)
         layer?.actions = LayerKit.noActions
-        if clock == .manual { brain = CatBrain(geometry: geometry, config: config, seed: 42, start: 0, catalog: catalog) }
     }
 
     @available(*, unavailable)
@@ -122,7 +120,7 @@ public final class CatView: NSView {
     // MARK: - Inputs
 
     /// Sends what the cat senses to its brain, at the view's current time.
-    public func receive(_ stimulus: any Stimulus) { brain.receive(stimulus, at: now) }
+    public func receive(_ stimulus: any Stimulus) { cat.receive(stimulus, at: now) }
 
     /// The keyboard entry point: the characters stay here, for the key pop-up; the brain gets a
     /// `KeyInput` without them.
@@ -143,7 +141,7 @@ public final class CatView: NSView {
     }
 
     /// ⌥ held over the cat (it can be picked up): ears perk.
-    public func setGrabbable(_ on: Bool) { animator.anticipatingGrab = on }
+    public func setGrabbable(_ on: Bool) { cat.anticipatingGrab = on }
 
     /// Feeds a pointer position in canvas units (manual clock / tests). Live views poll the mouse.
     public func pointer(canvas point: CGPoint?) {
@@ -194,14 +192,14 @@ public final class CatView: NSView {
         if clock == .live, tracksPointer { pollPointer(at: t) }
         runDemo(at: t)
 
-        let out = brain.tick(at: t)
-        let pose = animator.step(out, dt: dt, now: t)
-        renderer.apply(pose)
+        let frame = cat.step(dt: dt, now: t)
+        let out = frame.output
+        renderer.apply(frame.pose)
 
-        let pressed = Set(animator.pressedKeys)
+        let pressed = Set(frame.pressedKeys)
         for code in renderer.downKeys.subtracting(pressed) { renderer.setKey(code, down: false) }
         for code in pressed.subtracting(renderer.downKeys) { renderer.setKey(code, down: true) }
-        for code in animator.landedKeys {
+        for code in frame.landedKeys {
             if showPopups, let entry = popupText[code], t - entry.at <= Self.popupTTL { renderer.pop(entry.text, over: code) }
             popupText[code] = nil
         }
@@ -231,7 +229,7 @@ public final class CatView: NSView {
         let k = bounds.width / catLayout.canvas.width
         guard k > 0 else { return }
         let canvasPoint = CGPoint(x: local.x / k, y: (bounds.height - local.y) / k)
-        brain.receive(PointerMoved(point: canvasPoint, overCat: isOverCat(canvasPoint)), at: t)
+        cat.receive(PointerMoved(point: canvasPoint, overCat: isOverCat(canvasPoint)), at: t)
     }
 
     private func isOverCat(_ p: CGPoint) -> Bool {
@@ -271,7 +269,7 @@ public final class CatView: NSView {
         while let first = demoQueue.first, first.at <= t {
             demoQueue.removeFirst()
             handle(first.event)
-            brain.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0), at: t)
+            cat.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0), at: t)
         }
     }
 }

@@ -11,16 +11,15 @@ final class TestCat {
         let pose: Pose
     }
 
-    private let brain: CatBrain
-    private var animator: CatAnimator
+    private let cat: Cat
+    private var lastPose = Pose()
     private let fps: Double
     private var queue: [(t: TimeInterval, e: GoldenEvent)] = []
     private var k = 0
     private(set) var frames: [Frame] = []
 
     init(catalog: BehaviorCatalog = .standard, config: BrainConfig = BrainConfig(), fps: Double = 30) {
-        brain = CatBrain(geometry: .make(.ansi), config: config, seed: 42, start: 0, catalog: catalog)
-        animator = CatAnimator(geometry: .make(.ansi), catalog: catalog)
+        cat = Cat(geometry: .make(.ansi), config: config, seed: 42, start: 0, catalog: catalog)
         self.fps = fps
     }
 
@@ -30,6 +29,7 @@ final class TestCat {
     func type(_ text: String, from t: TimeInterval, every dt: TimeInterval) { schedule(GoldenScenarios.type(text, from: t, every: dt)) }
     func stroke(from: TimeInterval, to: TimeInterval) { schedule(GoldenScenarios.strokes(from: from, to: to)) }
     func pointer(_ p: CGPoint, at t: TimeInterval) { schedule([(t, .pointer(p, overCat: false))]) }
+    func send(_ stimulus: any Stimulus, at t: TimeInterval) { schedule([(t, .stimulus(stimulus))]) }
     func nap(at t: TimeInterval) { schedule([(t, .nap)]) }
     func play(_ activity: Activity, at t: TimeInterval) { schedule([(t, .force(activity))]) }
 
@@ -41,10 +41,11 @@ final class TestCat {
             let t = Double(k) / fps
             while let next = queue.first, next.t <= t + 1e-9 {
                 queue.removeFirst()
-                GoldenRunner.apply(next.e, at: next.t, brain: brain, animator: &animator)
+                GoldenRunner.apply(next.e, at: next.t, cat: cat)
             }
-            let o = brain.tick(at: t)
-            out.append(Frame(t: t, output: o, pose: animator.step(o, dt: 1 / fps, now: t)))
+            let f = cat.step(dt: 1 / fps, now: t)
+            lastPose = f.pose
+            out.append(Frame(t: t, output: f.output, pose: f.pose))
             k += 1
         }
         frames += out
@@ -54,7 +55,7 @@ final class TestCat {
     // MARK: What the cat did
 
     var mode: Mode { frames.last?.output.mode ?? .idle }
-    var pose: Pose { animator.pose }
+    var pose: Pose { lastPose }
     var startedActivities: [Activity] { frames.compactMap(\.output.startedActivity) }
     var gestures: [Gesture] { frames.flatMap(\.output.gestures) }
 

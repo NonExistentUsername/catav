@@ -17,6 +17,7 @@ enum GoldenEvent: Sendable {
     case resetTransient
     case grab(Bool)
     case reduceMotion(Bool)
+    case stimulus(any Stimulus)
 }
 
 /// A scripted scene played through `CatBrain` + `CatAnimator` with fixed seeds.
@@ -145,8 +146,7 @@ enum GoldenRunner {
     static func num(_ v: CGFloat) -> String { num(Double(v)) }
 
     static func trace(_ s: GoldenScenario) -> String {
-        let brain = CatBrain(geometry: .make(.ansi), config: s.config, seed: 42, start: 0)
-        var animator = CatAnimator(geometry: .make(.ansi))
+        let cat = Cat(geometry: .make(.ansi), config: s.config, seed: 42, start: 0)
         let events = s.events.enumerated().sorted { ($0.element.t, $0.offset) < ($1.element.t, $1.offset) }.map(\.element)
         var next = 0
         var lines: [String] = []
@@ -154,36 +154,36 @@ enum GoldenRunner {
         while Double(k) / s.fps <= s.duration + 1e-9 {
             let t = Double(k) / s.fps
             while next < events.count, events[next].t <= t + 1e-9 {
-                apply(events[next].e, at: events[next].t, brain: brain, animator: &animator)
+                apply(events[next].e, at: events[next].t, cat: cat)
                 next += 1
             }
-            let out = brain.tick(at: t)
-            let pose = animator.step(out, dt: 1 / s.fps, now: t)
-            lines.append(line(t: t, out: out, pose: pose, animator: animator))
+            lines.append(line(t: t, frame: cat.step(dt: 1 / s.fps, now: t)))
             k += 1
         }
         return lines.joined(separator: "\n")
     }
 
-    static func apply(_ e: GoldenEvent, at t: Double, brain: CatBrain, animator: inout CatAnimator) {
+    static func apply(_ e: GoldenEvent, at t: Double, cat: Cat) {
         switch e {
-        case .key(let k): brain.receive(KeyInput(k), at: k.time)
-        case let .pointer(p, overCat): brain.receive(PointerMoved(point: p, overCat: overCat), at: t)
-        case let .activity(any, keyboard): brain.receive(ActivityReport(sinceAnyInput: any, sinceKeyboard: keyboard), at: t)
-        case .secure(let on): brain.receive(SecureInputChanged(on: on), at: t)
-        case .bedtime(let on): brain.receive(BedtimeChanged(on: on), at: t)
-        case .nap: brain.receive(NapRequested(), at: t)
-        case .dragBegan: brain.receive(DragBegan(), at: t)
-        case .dragEnded: brain.receive(DragEnded(), at: t)
-        case .force(let a): brain.receive(ActivityRequested(activity: a), at: t)
-        case .reconcile(let m): brain.receive(ModifiersReported(modifiers: m), at: t)
-        case .resetTransient: brain.receive(TransientInputReset(), at: t)
-        case .grab(let on): animator.anticipatingGrab = on
-        case .reduceMotion(let on): animator.reduceMotion = on
+        case .key(let k): cat.receive(KeyInput(k), at: k.time)
+        case let .pointer(p, overCat): cat.receive(PointerMoved(point: p, overCat: overCat), at: t)
+        case let .activity(any, keyboard): cat.receive(ActivityReport(sinceAnyInput: any, sinceKeyboard: keyboard), at: t)
+        case .secure(let on): cat.receive(SecureInputChanged(on: on), at: t)
+        case .bedtime(let on): cat.receive(BedtimeChanged(on: on), at: t)
+        case .nap: cat.receive(NapRequested(), at: t)
+        case .dragBegan: cat.receive(DragBegan(), at: t)
+        case .dragEnded: cat.receive(DragEnded(), at: t)
+        case .force(let a): cat.receive(ActivityRequested(activity: a), at: t)
+        case .reconcile(let m): cat.receive(ModifiersReported(modifiers: m), at: t)
+        case .resetTransient: cat.receive(TransientInputReset(), at: t)
+        case .grab(let on): cat.anticipatingGrab = on
+        case .reduceMotion(let on): cat.reduceMotion = on
+        case .stimulus(let s): cat.receive(s, at: t)
         }
     }
 
-    static func line(t: Double, out: BrainOutput, pose: Pose, animator: CatAnimator) -> String {
+    static func line(t: Double, frame: CatFrame) -> String {
+        let out = frame.output, pose = frame.pose
         var tok: [String] = [num(t), String(describing: out.mode), out.startedActivity?.name ?? "-"]
         tok.append(out.gestures.isEmpty ? "-" : out.gestures.map { String(describing: $0) }.joined(separator: ","))
         if out.pawCommands.isEmpty { tok.append("-") }
@@ -209,8 +209,8 @@ enum GoldenRunner {
         }
         tok += pose.tailAngles.map { num($0) }
         tok.append(pose.zzz ? "1" : "0")
-        tok.append(animator.pressedKeys.isEmpty ? "-" : animator.pressedKeys.map { String($0) }.joined(separator: ","))
-        tok.append(animator.landedKeys.isEmpty ? "-" : animator.landedKeys.map { String($0) }.joined(separator: ","))
+        tok.append(frame.pressedKeys.isEmpty ? "-" : frame.pressedKeys.map { String($0) }.joined(separator: ","))
+        tok.append(frame.landedKeys.isEmpty ? "-" : frame.landedKeys.map { String($0) }.joined(separator: ","))
         return tok.joined(separator: " ")
     }
 }
