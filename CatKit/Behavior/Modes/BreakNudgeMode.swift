@@ -5,9 +5,11 @@ public extension ModeSpec {
     /// Stretching to suggest a break after a long typing session.
     static let breakNudge = ModeSpec(
         id: .breakNudge, parent: .attending,
-        pose: BreakNudgePose(),
-        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch),
-        statusText: String(localized: "Time for a stretch"))
+        traits: [
+            UsesPose(BreakNudgePose()),
+            AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch),
+            StatusText(String(localized: "Time for a stretch")),
+        ])
 }
 
 /// Wide-eyed and alert, looking at the person.

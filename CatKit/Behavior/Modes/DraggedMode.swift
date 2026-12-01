@@ -5,12 +5,14 @@ public extension ModeSpec {
     /// Being carried to a new spot.
     static let dragged = ModeSpec(
         id: .dragged, parent: .cat,
-        activities: HoldOffActivities(cancelsCurrent: true),
-        pose: DraggedPose(),
-        life: LifeProfile(anticipatesGrab: false),
-        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true),
-        frameRate: .active,
-        statusText: String(localized: "Being carried"))
+        traits: [
+            UsesActivities(HoldOffActivities(cancelsCurrent: true)),
+            UsesPose(DraggedPose()),
+            AnticipatesGrab(false),
+            AnimationLifecycle(clearsActivityClipsOnEnter: true),
+            FrameRatePreference.active,
+            StatusText(String(localized: "Being carried")),
+        ])
 }
 
 /// Held up: eyes wide, ears out, legs dangling, tail hanging.

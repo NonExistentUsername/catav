@@ -5,14 +5,21 @@ public extension ModeSpec {
     /// Curled up asleep, after a long idle or on request (Nap Now).
     static let asleep = ModeSpec(
         id: .asleep, parent: .cat,
-        lifecycle: AsleepLifecycle(),
-        pose: AsleepPose(),
-        life: LifeProfile(breathScale: 1.25, breathPeriod: 4.3, sleepDetails: true, blinks: false,
-                          eyeHalfLife: 0.25, bodyHalfLife: 0.35, freePawHalfLife: 0.25, tailSway: 0.04,
-                          zzzAfter: 1.2, anticipatesGrab: false),
-        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep),
-        frameRate: .sleeping,
-        statusText: String(localized: "Napping"))
+        traits: [
+            UsesLifecycle(AsleepLifecycle()),
+            UsesPose(AsleepPose()),
+            Breathing(scale: 1.25, period: 4.3, sighs: true),
+            EarFlicks(true),
+            Blinking(false),
+            Smoothing(eyeHalfLife: 0.25, bodyHalfLife: 0.35),
+            FreePaws(halfLife: 0.25),
+            TailSway(0.04),
+            Zzz(after: 1.2),
+            AnticipatesGrab(false),
+            AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep),
+            FrameRatePreference.sleeping,
+            StatusText(String(localized: "Napping")),
+        ])
 }
 
 /// Falling asleep lets go of every key and ends the current activity; waking shows a startle (if a

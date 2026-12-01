@@ -80,8 +80,38 @@ public struct CatAnimator {
     private var tailFlick = Spring(value: 0, halfLife: 0.12)
     private var now: TimeInterval = 0
     private var mode: Mode = .idle
-    /// `mode`'s strategies, looked up when the mode changes.
-    private var state: ResolvedMode
+    /// `mode`'s traits, read when the mode changes.
+    private var state: ModeSettings
+
+    private struct ModeSettings {
+        let pose: any PoseStrategy
+        let lifecycle: AnimationLifecycle
+        let smoothing: Smoothing
+        let anticipatesGrab: Bool
+        let breathing: Breathing
+        let earFlicks: Bool
+        let blinking: Bool
+        let purrTremble: Bool
+        let tailSway: CGFloat
+        let zzzAfter: TimeInterval?
+        let kneadAfter: TimeInterval?
+        let freePawHalfLife: CGFloat
+
+        init(_ mode: ResolvedMode) {
+            pose = mode[UsesPose.self].strategy
+            lifecycle = mode[AnimationLifecycle.self]
+            smoothing = mode[Smoothing.self]
+            anticipatesGrab = mode[AnticipatesGrab.self].on
+            breathing = mode[Breathing.self]
+            earFlicks = mode[EarFlicks.self].on
+            blinking = mode[Blinking.self].on
+            purrTremble = mode[PurrTremble.self].on
+            tailSway = mode[TailSway.self].amount
+            zzzAfter = mode[Zzz.self].after
+            kneadAfter = mode[Kneading.self].after
+            freePawHalfLife = mode[FreePaws.self].halfLife
+        }
+    }
     private var modeSince: TimeInterval = 0
     private var inZone = false
     private var lastTypingAt: TimeInterval = -.infinity
@@ -93,7 +123,7 @@ public struct CatAnimator {
         self.layout = layout
         self.geometry = geometry
         self.catalog = catalog
-        state = catalog.modes.resolved(.idle)
+        state = ModeSettings(catalog.modes.resolved(.idle))
         let base = Pose(layout: layout)
         pose = base
         smooth = Self.smoothedChannels.map { Spring(value: base[keyPath: $0], halfLife: 0.14) }
@@ -119,18 +149,17 @@ public struct CatAnimator {
         for g in out.gestures { start(g.clip) }
         for c in out.pawCommands { apply(c) }
         updateGazeTarget(out.gaze)
-        let life = state.life
-        if let after = life.kneadAfter, t - modeSince > after, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
+        if let after = state.kneadAfter, t - modeSince > after, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
 
         // 1. Mode pose, smoothed.
         var (base, freePaws) = basePose()
-        if anticipatingGrab, life.anticipatesGrab {
+        if anticipatingGrab, state.anticipatesGrab {
             base.earL -= 0.3; base.earR -= 0.3; base.eyeOpen = max(base.eyeOpen, 1.1); base.pupil = max(base.pupil, 0.7)
         }
         var p = Pose(layout: layout)
         for (i, k) in Self.smoothedChannels.enumerated() {
             let isEye = k == \Pose.eyeOpen || k == \Pose.pupil
-            smooth[i].halfLife = isEye ? life.eyeHalfLife : life.bodyHalfLife
+            smooth[i].halfLife = isEye ? state.smoothing.eyeHalfLife : state.smoothing.bodyHalfLife
             smooth[i].target = base[keyPath: k]
             smooth[i].step(dtf)
             p[keyPath: k] = smooth[i].value
@@ -146,20 +175,22 @@ public struct CatAnimator {
 
         // 3. Procedural life.
         let motion: CGFloat = reduceMotion ? 0.5 : 1
-        var breathAmp: CGFloat = life.breathScale * motion
-        // Asleep: an occasional sigh (one deeper breath) and an ear flick.
-        if life.sleepDetails {
+        var breathAmp: CGFloat = state.breathing.scale * motion
+        // An occasional sigh (one deeper breath) and ear flick, when the mode has them.
+        if state.breathing.sighs {
             if t >= nextSigh { sighStart = t; nextSigh = t + Double.random(in: 18...26, using: &rng) }
-            if t >= nextSleepFlick { sleepFlickStart = t; nextSleepFlick = t + Double.random(in: 8...15, using: &rng) }
             let sighU = (t - sighStart) / 4.3
             if sighU >= 0, sighU < 1 { breathAmp *= 1 + 0.8 * CGFloat(sin(.pi * sighU)) }
+        }
+        if state.earFlicks {
+            if t >= nextSleepFlick { sleepFlickStart = t; nextSleepFlick = t + Double.random(in: 8...15, using: &rng) }
             let flickU = (t - sleepFlickStart) / 0.25
             if flickU >= 0, flickU < 1 { p.earR += 0.3 * CGFloat(sin(.pi * flickU)) }
         }
-        p.breath = breathAmp * sin(2 * .pi * CGFloat(t) / life.breathPeriod)
+        p.breath = breathAmp * sin(2 * .pi * CGFloat(t) / state.breathing.period)
         // Purr is carried by sound and a whisker tremble, never by shaking the whole body
         // (a 24 Hz jitter beats against the display refresh).
-        if life.purrTremble { p.whiskers += (reduceMotion ? 0.15 : 0.35) * sin(2 * .pi * 18 * CGFloat(t)) }
+        if state.purrTremble { p.whiskers += (reduceMotion ? 0.15 : 0.35) * sin(2 * .pi * 18 * CGFloat(t)) }
 
         // Eyes dart quickly; the head follows them slowly.
         gazeSpring.target = gazeTarget
@@ -202,12 +233,12 @@ public struct CatAnimator {
         p.headOffset.dy += p.bodyLift + p.bodySquash * 6 - p.breath * 0.6
 
         tailFlick.step(dtf)
-        let sway = life.tailSway * motion * sin(CGFloat(t) / 1.3 * 2)
+        let sway = state.tailSway * motion * sin(CGFloat(t) / 1.3 * 2)
         let lash = inZone ? 0.22 * motion * sin(2 * .pi * CGFloat(t) / 0.9) : 0
         tail.step(baseAngle: p.tailBase + sway + lash + tailFlick.value, curl: p.tailCurl, dt: dtf)
         p.tailAngles = tail.angles
 
-        p.zzz = life.zzzAfter.map { t - modeSince > $0 } ?? false
+        p.zzz = state.zzzAfter.map { t - modeSince > $0 } ?? false
         p.coverEyes = clamp(p.coverEyes, 0, 1)
 
         // 4. Paws.
@@ -239,7 +270,7 @@ public struct CatAnimator {
                 var desired = freePaws[paw]!
                 if let o = overrides[paw] { desired = .lerp(desired, o.point, clamp(o.weight, 0, 1)) }
                 arm.free.target = desired
-                arm.free.halfLife = life.freePawHalfLife
+                arm.free.halfLife = state.freePawHalfLife
                 arm.free.step(dtf)
                 arm.pos = arm.free.value
             }
@@ -335,15 +366,15 @@ public struct CatAnimator {
     // MARK: - Mode
 
     private mutating func modeChanged(to new: Mode) {
-        let old = state
+        let old = state.lifecycle
         mode = new
-        state = catalog.modes.resolved(new)
+        state = ModeSettings(catalog.modes.resolved(new))
         modeSince = now
-        if state.animation.clearsActivityClipsOnEnter {
+        if state.lifecycle.clearsActivityClipsOnEnter {
             clips.removeAll { $0.fromActivity || $0.clip.id == .knead }
         }
-        for id in old.animation.clipsClearedOnExit { clips.removeAll { $0.clip.id == id } }
-        if let clip = state.animation.clipOnEnter { start(clip) }
+        for id in old.clipsClearedOnExit { clips.removeAll { $0.clip.id == id } }
+        if let clip = state.lifecycle.clipOnEnter { start(clip) }
     }
 
     private func basePose() -> (Pose, [Paw: CGPoint]) {
@@ -365,7 +396,7 @@ public struct CatAnimator {
     }
 
     private mutating func blinkFactor(eyes: CGFloat) -> CGFloat {
-        guard state.life.blinks, eyes > 0.3 else { return 1 }
+        guard state.blinking, eyes > 0.3 else { return 1 }
         if now >= nextBlink, now - blinkStart > 0.2 {
             blinkStart = now
             let double = Double.random(in: 0..<1, using: &rng) < 0.2

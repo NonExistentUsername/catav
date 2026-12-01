@@ -1,64 +1,27 @@
 import Foundation
 
-/// One node of the behavior tree. Any strategy left `nil` is inherited from the nearest ancestor
-/// that sets it; the root sets them all.
+/// One node of the behavior tree. Its traits override the same traits of its ancestors, one trait
+/// at a time; traits it doesn't list are inherited, else standard.
 public struct ModeSpec: Sendable {
     public var id: Mode
     public var parent: Mode?
+    public var traits: [any Trait]
 
-    // Brain.
-    public var lifecycle: (any ModeLifecycle)?
-    public var activities: (any ActivityStrategy)?
-    public var gaze: (any GazeStrategy)?
-    public var purrs: Bool?
-    /// Reports the in-the-zone focus while in this mode.
-    public var showsFocus: Bool?
-
-    // Animator.
-    public var pose: (any PoseStrategy)?
-    public var life: LifeProfile?
-    public var animation: AnimationLifecycle?
-
-    // View and menu.
-    public var frameRate: FrameRatePreference?
-    public var statusText: String?
-
-    public init(id: Mode, parent: Mode? = nil,
-                lifecycle: (any ModeLifecycle)? = nil, activities: (any ActivityStrategy)? = nil,
-                gaze: (any GazeStrategy)? = nil, purrs: Bool? = nil, showsFocus: Bool? = nil,
-                pose: (any PoseStrategy)? = nil, life: LifeProfile? = nil, animation: AnimationLifecycle? = nil,
-                frameRate: FrameRatePreference? = nil, statusText: String? = nil) {
+    public init(id: Mode, parent: Mode? = nil, traits: [any Trait] = []) {
         self.id = id
         self.parent = parent
-        self.lifecycle = lifecycle
-        self.activities = activities
-        self.gaze = gaze
-        self.purrs = purrs
-        self.showsFocus = showsFocus
-        self.pose = pose
-        self.life = life
-        self.animation = animation
-        self.frameRate = frameRate
-        self.statusText = statusText
+        self.traits = traits
     }
 }
 
-/// A mode with every strategy filled in from its ancestors. Computed once per tree.
+/// A mode with its traits merged down from its ancestors. Computed once per tree.
 public struct ResolvedMode: Sendable {
     /// The mode, its parent, … up to the root.
     public let path: [Mode]
-    public let lifecycle: any ModeLifecycle
-    public let activities: any ActivityStrategy
-    public let gaze: any GazeStrategy
-    public let purrs: Bool
-    public let showsFocus: Bool
-    public let pose: any PoseStrategy
-    public let life: LifeProfile
-    public let animation: AnimationLifecycle
-    public let frameRate: FrameRatePreference
-    public let statusText: String
+    public let traits: Traits
 
     public var id: Mode { path[0] }
+    public subscript<T: Trait>(_ type: T.Type) -> T { traits[type] }
 }
 
 /// "From any of these modes (or their descendants), go to `to` when the guard holds."
@@ -77,7 +40,7 @@ public struct Transition: Sendable {
 
 /// The cat's modes as a tree, and the ordered table of transitions between them.
 /// Each tick the brain takes the first transition that applies to the current mode and whose
-/// guard holds. The animator, view and menu read the current mode's resolved strategies.
+/// guard holds. The animator, view and menu read the current mode's resolved traits.
 public struct ModeTree: Sendable {
     public let specs: [ModeSpec]
     public let transitions: [Transition]
@@ -101,13 +64,8 @@ public struct ModeTree: Sendable {
             var path = [s.id]
             while let p = byID[path[path.count - 1]]?.parent { path.append(p) }
             let chain = path.map { byID[$0]! }
-            func first<T>(_ field: (ModeSpec) -> T?) -> T { chain.lazy.compactMap(field).first! }
-            resolved[s.id] = ResolvedMode(
-                path: path,
-                lifecycle: first(\.lifecycle), activities: first(\.activities), gaze: first(\.gaze),
-                purrs: first(\.purrs), showsFocus: first(\.showsFocus),
-                pose: first(\.pose), life: first(\.life), animation: first(\.animation),
-                frameRate: first(\.frameRate), statusText: first(\.statusText))
+            let traits = chain.reversed().reduce(Traits()) { $0.merging(Traits($1.traits)) }
+            resolved[s.id] = ResolvedMode(path: path, traits: traits)
             applicable[s.id] = transitions.indices.filter { i in path.contains { transitions[i].from.contains($0) } }
         }
         resolvedModes = resolved
@@ -164,13 +122,11 @@ public struct ModeTree: Sendable {
                 node = next
             }
         }
-        if let r = roots.first {
-            let missing = [("lifecycle", r.lifecycle == nil), ("activities", r.activities == nil), ("gaze", r.gaze == nil),
-                           ("purrs", r.purrs == nil), ("showsFocus", r.showsFocus == nil), ("pose", r.pose == nil),
-                           ("life", r.life == nil), ("animation", r.animation == nil),
-                           ("frameRate", r.frameRate == nil), ("statusText", r.statusText == nil)]
-                .filter(\.1).map(\.0)
-            if !missing.isEmpty { out.append("root \(r.id) must set \(missing.joined(separator: ", "))") }
+        for s in specs {
+            var seen = Set<ObjectIdentifier>()
+            for t in s.traits where !seen.insert(ObjectIdentifier(type(of: t))).inserted {
+                out.append("mode \(s.id) sets trait \(type(of: t)) twice")
+            }
         }
         let parents = Set(specs.compactMap(\.parent))
         for (i, t) in transitions.enumerated() {

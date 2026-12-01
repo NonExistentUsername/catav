@@ -5,9 +5,11 @@ public extension ModeSpec {
     /// Getting sleepy after a while without input.
     static let drowsy = ModeSpec(
         id: .drowsy, parent: .resting,
-        activities: SpontaneousActivities(alwaysSleepy: true),
-        pose: DrowsyPose(),
-        statusText: String(localized: "Getting sleepy"))
+        traits: [
+            UsesActivities(SpontaneousActivities(alwaysSleepy: true)),
+            UsesPose(DrowsyPose()),
+            StatusText(String(localized: "Getting sleepy")),
+        ])
 }
 
 /// Heavy lids, head sinking, ears relaxed.

@@ -5,13 +5,17 @@ public extension ModeSpec {
     /// Being stroked: purring and kneading.
     static let petting = ModeSpec(
         id: .petting, parent: .attending,
-        activities: PausedActivities(),
-        purrs: true,
-        pose: PettingPose(),
-        life: LifeProfile(breathScale: 1.3, purrTremble: true, kneadAfter: 2.5),
-        animation: AnimationLifecycle(clipsClearedOnExit: [.knead]),
-        frameRate: .active,
-        statusText: String(localized: "Purring"))
+        traits: [
+            UsesActivities(PausedActivities()),
+            Purrs(true),
+            UsesPose(PettingPose()),
+            Breathing(scale: 1.3),
+            PurrTremble(true),
+            Kneading(after: 2.5),
+            AnimationLifecycle(clipsClearedOnExit: [.knead]),
+            FrameRatePreference.active,
+            StatusText(String(localized: "Purring")),
+        ])
 }
 
 /// Eyes squeezed into happy crescents, head tilted into the hand.

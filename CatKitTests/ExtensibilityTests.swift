@@ -40,7 +40,7 @@ struct EarsBackPose: PoseStrategy {
     @Test func aNewModePlugsIn() {
         let watching = Mode("watchingCorner")
         let custom = ModeTree.standard
-            .adding(ModeSpec(id: watching, parent: .awake, pose: EarsBackPose(), frameRate: .active, statusText: "Watching"))
+            .adding(ModeSpec(id: watching, parent: .awake, traits: [UsesPose(EarsBackPose()), FrameRatePreference.active, StatusText("Watching")]))
             .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)   // just before → idle
         let cat = TestCat(catalog: .standard.with(modes: custom))
         cat.run(until: 0)
@@ -49,9 +49,9 @@ struct EarsBackPose: PoseStrategy {
         cat.run(until: 2)
         #expect(cat.mode == watching)
         #expect(abs(cat.pose.earL - -0.6) < 0.05)
-        #expect(custom.resolved(cat.mode).statusText == "Watching")
-        #expect(custom.resolved(cat.mode).frameRate == .active)
-        #expect(custom.resolved(cat.mode).gaze is LookNowhere)          // inherited from the root
+        #expect(custom.resolved(cat.mode)[StatusText.self].text == "Watching")
+        #expect(custom.resolved(cat.mode)[FrameRatePreference.self] == .active)
+        #expect(custom.resolved(cat.mode)[UsesGaze.self].strategy is LookNowhere)          // inherited from the root
         #expect(ModeTree.standard.transitions.count == 9)                // the standard tree is untouched
     }
 

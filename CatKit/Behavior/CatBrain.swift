@@ -62,7 +62,23 @@ public final class CatBrain {
     /// The modes and transitions this brain runs.
     public let catalog: BehaviorCatalog
     /// `mode`'s strategies, looked up when the mode changes.
-    private var state: ResolvedMode
+    private var state: Strategies
+
+    private struct Strategies {
+        let lifecycle: any ModeLifecycle
+        let activities: any ActivityStrategy
+        let gaze: any GazeStrategy
+        let purrs: Bool
+        let showsFocus: Bool
+
+        init(_ mode: ResolvedMode) {
+            lifecycle = mode[UsesLifecycle.self].strategy
+            activities = mode[UsesActivities.self].strategy
+            gaze = mode[UsesGaze.self].strategy
+            purrs = mode[Purrs.self].on
+            showsFocus = mode[ShowsFocus.self].on
+        }
+    }
 
     private var facts: BrainFacts
     private var planner: PawPlanner
@@ -78,7 +94,7 @@ public final class CatBrain {
     public init(geometry: KeyboardGeometry, config: BrainConfig, seed: UInt64, start: TimeInterval,
                 catalog: BehaviorCatalog = .standard) {
         self.catalog = catalog
-        state = catalog.modes.resolved(.idle)
+        state = Strategies(catalog.modes.resolved(.idle))
         facts = BrainFacts(config: config, start: start)
         planner = PawPlanner(geometry: geometry)
         picker = ActivityPicker(seed: seed, activities: catalog.activities)
@@ -175,7 +191,7 @@ public final class CatBrain {
         var next = catalog.modes.select(current: mode, facts: &facts, at: t)
         if next != mode {
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
-            state = catalog.modes.resolved(next)
+            state = Strategies(catalog.modes.resolved(next))
             perform(state.lifecycle.didEnter(from: mode, &facts, at: t), at: t)
         }
         if state.activities.cancelsCurrentActivity { facts.activity.activityUntil = -.infinity }
@@ -185,7 +201,7 @@ public final class CatBrain {
             forced = nil
             if let redirected = state.lifecycle.redirect(forced: f, &facts) {
                 next = redirected
-                state = catalog.modes.resolved(next)
+                state = Strategies(catalog.modes.resolved(next))
             }
             started = f
             facts.activity.activityUntil = t + f.duration

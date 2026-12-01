@@ -10,13 +10,11 @@ struct SetNapThenFail: TransitionGuard {
 }
 
 @Suite struct ModeTreeTests {
-    static let root = ModeSpec(id: .cat, lifecycle: NoLifecycle(), activities: PausedActivities(), gaze: LookNowhere(),
-                                purrs: false, showsFocus: false, pose: NeutralPose(), life: LifeProfile(),
-                                animation: AnimationLifecycle(), frameRate: .calm, statusText: "root")
+    static let root = ModeSpec(id: .cat, traits: [UsesActivities(PausedActivities()), StatusText("root")])
     static let specs = [
         root,
-        ModeSpec(id: .awake, parent: .cat, gaze: LookAtUser()),
-        ModeSpec(id: .typing, parent: .awake, frameRate: .active),
+        ModeSpec(id: .awake, parent: .cat, traits: [UsesGaze(LookAtUser())]),
+        ModeSpec(id: .typing, parent: .awake, traits: [FrameRatePreference.active]),
         ModeSpec(id: .idle, parent: .awake),
     ]
     func tree(_ transitions: [Transition] = [Transition(to: .idle, when: TestAlways())]) -> ModeTree {
@@ -26,11 +24,11 @@ struct SetNapThenFail: TransitionGuard {
 
     @Test func resolutionInheritsFromAncestors() {
         let t = tree()
-        #expect(t.resolved(.typing).frameRate == .active)
-        #expect(t.resolved(.idle).frameRate == .calm)
-        #expect(t.resolved(.idle).gaze is LookAtUser)
+        #expect(t.resolved(.typing)[FrameRatePreference.self] == .active)
+        #expect(t.resolved(.idle)[FrameRatePreference.self] == .calm)
+        #expect(t.resolved(.idle)[UsesGaze.self].strategy is LookAtUser)
         #expect(t.resolved(.idle).path == [.idle, .awake, .cat])
-        #expect(t.resolved(.idle).statusText == "root")
+        #expect(t.resolved(.idle)[StatusText.self].text == "root")
     }
 
     @Test func isInFollowsTheTree() {
@@ -64,7 +62,7 @@ struct SetNapThenFail: TransitionGuard {
 
     @Test func unknownModeResolvesToRootDefaults() {   // Review Focus 4
         let r = tree().resolved(Mode("nope"))
-        #expect(r.path == [.cat] && r.statusText == "root")
+        #expect(r.path == [.cat] && r[StatusText.self].text == "root")
     }
 
     @Test func problemsDetectsMalformedTrees() {        // Review Focus 5
@@ -74,19 +72,16 @@ struct SetNapThenFail: TransitionGuard {
         #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: .petting, parent: .resting)], transitions: ok).isEmpty)
         #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(to: .awake, when: TestAlways())]).isEmpty)
         #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: Mode("second root"))], transitions: ok).isEmpty)
-        var noPose = Self.root
-        noPose.pose = nil
-        #expect(!ModeTree.problems(specs: [noPose] + Self.specs.dropFirst(), transitions: ok).isEmpty)
         #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(from: [Mode("ghost")], to: .idle, when: TestAlways())]).isEmpty)
     }
 
     @Test func addingAndInsertingExtendTheTree() {
         let base = tree()
-        let extended = base.adding(ModeSpec(id: Mode("corner"), parent: .awake, statusText: "corner"))
+        let extended = base.adding(ModeSpec(id: Mode("corner"), parent: .awake, traits: [StatusText("corner")]))
             .inserting(Transition(to: Mode("corner"), when: TestAlways()), at: 0)
         var f = facts()
         #expect(extended.select(current: .idle, facts: &f, at: 1) == Mode("corner"))
-        #expect(extended.resolved(Mode("corner")).statusText == "corner")
+        #expect(extended.resolved(Mode("corner"))[StatusText.self].text == "corner")
         #expect(base.select(current: .idle, facts: &f, at: 1) == .idle)
         #expect(base.resolved(Mode("corner")).path == [.cat])
     }

@@ -40,8 +40,10 @@ public struct BehaviorCatalog: Sendable {
         for g in CatBrain.emittedGestures where !ids.contains(g.clip) { out.append("gesture \(g.name): unknown clip \(g.clip)") }
         for c in clips where c.clip().id != c.id { out.append("clip \(c.id) builds a clip named \(c.clip().id)") }
         for m in modes.specs {
-            let used = (m.animation.map { [$0.clipOnEnter].compactMap { $0 } + $0.clipsClearedOnExit } ?? [])
-                + (m.life?.kneadAfter != nil ? [ClipID.knead] : [])
+            let r = modes.resolved(m.id)
+            let lifecycle = r[AnimationLifecycle.self]
+            let used = [lifecycle.clipOnEnter].compactMap { $0 } + lifecycle.clipsClearedOnExit
+                + (r[Kneading.self].after != nil ? [ClipID.knead] : [])
             for id in used where !ids.contains(id) { out.append("mode \(m.id): unknown clip \(id)") }
         }
         return out

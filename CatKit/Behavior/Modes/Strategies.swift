@@ -66,43 +66,6 @@ public protocol PoseStrategy: Sendable {
     func basePose(_ ctx: PoseContext) -> (pose: Pose, paws: [Paw: CGPoint])
 }
 
-/// The mode's procedural life: breathing, blinks, sleep details, smoothing speeds, extras.
-public struct LifeProfile: Sendable, Equatable {
-    public var breathScale: CGFloat = 1
-    public var breathPeriod: CGFloat = 3.0
-    /// Occasional deep sighs and ear flicks.
-    public var sleepDetails = false
-    public var blinks = true
-    public var eyeHalfLife: CGFloat = 0.07
-    public var bodyHalfLife: CGFloat = 0.14
-    public var freePawHalfLife: CGFloat = 0.1
-    public var tailSway: CGFloat = 0.11
-    /// The fast whisker tremble that carries a purr.
-    public var purrTremble = false
-    public var kneadAfter: TimeInterval?
-    public var zzzAfter: TimeInterval?
-    /// Ears perk and eyes widen while ⌥ is held over the cat.
-    public var anticipatesGrab = true
-
-    public init(breathScale: CGFloat = 1, breathPeriod: CGFloat = 3.0, sleepDetails: Bool = false, blinks: Bool = true,
-                eyeHalfLife: CGFloat = 0.07, bodyHalfLife: CGFloat = 0.14, freePawHalfLife: CGFloat = 0.1,
-                tailSway: CGFloat = 0.11, purrTremble: Bool = false, kneadAfter: TimeInterval? = nil,
-                zzzAfter: TimeInterval? = nil, anticipatesGrab: Bool = true) {
-        self.breathScale = breathScale
-        self.breathPeriod = breathPeriod
-        self.sleepDetails = sleepDetails
-        self.blinks = blinks
-        self.eyeHalfLife = eyeHalfLife
-        self.bodyHalfLife = bodyHalfLife
-        self.freePawHalfLife = freePawHalfLife
-        self.tailSway = tailSway
-        self.purrTremble = purrTremble
-        self.kneadAfter = kneadAfter
-        self.zzzAfter = zzzAfter
-        self.anticipatesGrab = anticipatesGrab
-    }
-}
-
 /// Clips started or cleared when the mode is entered or left.
 public struct AnimationLifecycle: Sendable, Equatable {
     /// Entering ends running activity clips and kneading.

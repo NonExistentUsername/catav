@@ -226,7 +226,7 @@ public final class CatView: NSView {
         guard let link else { return }
         if mode != frameRateMode {
             frameRateMode = mode
-            let r = brain.catalog.modes.resolved(mode).frameRate
+            let r = brain.catalog.modes.resolved(mode)[FrameRatePreference.self]
             frameRange = CAFrameRateRange(minimum: r.minimum, maximum: r.maximum, preferred: r.preferred)
         }
         if link.preferredFrameRateRange != frameRange { link.preferredFrameRateRange = frameRange }

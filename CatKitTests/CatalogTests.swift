@@ -47,7 +47,7 @@ import Testing
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts + [orphan], clips: clips).isEmpty)
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts, clips: clips + [ClipSpec.groom]).isEmpty)
         let ghostMode = ModeTree.standard.adding(ModeSpec(id: Mode("m"), parent: .awake,
-                                                          animation: AnimationLifecycle(clipOnEnter: ClipID("ghost"))))
+                                                          traits: [AnimationLifecycle(clipOnEnter: ClipID("ghost"))]))
         #expect(!BehaviorCatalog.problems(modes: ghostMode, activities: acts, clips: clips).isEmpty)
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: [], clips: clips).isEmpty)
     }

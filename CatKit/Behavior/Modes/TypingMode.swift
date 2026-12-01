@@ -5,13 +5,15 @@ public extension ModeSpec {
     /// Typing along with the person, key for key.
     static let typing = ModeSpec(
         id: .typing, parent: .awake,
-        activities: HoldOffActivities(cancelsCurrent: true),
-        gaze: LookAtLastKey(),
-        showsFocus: true,
-        pose: TypingPose(),
-        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true),
-        frameRate: .active,
-        statusText: String(localized: "Typing with you"))
+        traits: [
+            UsesActivities(HoldOffActivities(cancelsCurrent: true)),
+            UsesGaze(LookAtLastKey()),
+            ShowsFocus(true),
+            UsesPose(TypingPose()),
+            AnimationLifecycle(clearsActivityClipsOnEnter: true),
+            FrameRatePreference.active,
+            StatusText(String(localized: "Typing with you")),
+        ])
 }
 
 /// Attentive, ears slightly forward; in the zone: ears back, pupils narrow, eyes a little lidded.

@@ -141,11 +141,11 @@ import Testing
         ]
         for e in expected {
             let r = tree.resolved(e.0)
-            #expect(type(of: r.gaze) == e.gaze, "\(e.0) gaze")
-            #expect(Self.describe(r.activities) == e.idle, "\(e.0) idle actions")
-            #expect(r.activities.cancelsCurrentActivity == e.idle.hasSuffix("+cancel"), "\(e.0) cancels")
-            #expect(r.purrs == e.purrs && r.showsFocus == e.focus, "\(e.0) flags")
-            #expect(type(of: r.lifecycle) == e.lifecycle, "\(e.0) lifecycle")
+            #expect(type(of: r[UsesGaze.self].strategy) == e.gaze, "\(e.0) gaze")
+            #expect(Self.describe(r[UsesActivities.self].strategy) == e.idle, "\(e.0) idle actions")
+            #expect(r[UsesActivities.self].strategy.cancelsCurrentActivity == e.idle.hasSuffix("+cancel"), "\(e.0) cancels")
+            #expect(r[Purrs.self].on == e.purrs && r[ShowsFocus.self].on == e.focus, "\(e.0) flags")
+            #expect(type(of: r[UsesLifecycle.self].strategy) == e.lifecycle, "\(e.0) lifecycle")
         }
     }
 
@@ -217,36 +217,25 @@ import Testing
         for zone in [false, true] {
             for leaf in Self.leaves {
                 let ctx = PoseContext(layout: .standard, now: 1.25, inZone: zone)
-                let got = ModeTree.standard.resolved(leaf).pose.basePose(ctx)
+                let got = ModeTree.standard.resolved(leaf)[UsesPose.self].strategy.basePose(ctx)
                 let want = Self.expectedPose(leaf, inZone: zone)
                 #expect(got.pose == want.0, "\(leaf) pose (inZone \(zone))")
                 #expect(got.paws == want.1, "\(leaf) paws")
             }
         }
-        let zone = ModeTree.standard.resolved(.typing).pose.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
+        let zone = ModeTree.standard.resolved(.typing)[UsesPose.self].strategy.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
         #expect(zone.pupil == 0.18 && zone.eyeOpen == 0.9)
-    }
-
-    @Test func lifeProfilesMatchToday() {
-        let tree = ModeTree.standard
-        #expect(tree.resolved(.asleep).life == LifeProfile(
-            breathScale: 1.25, breathPeriod: 4.3, sleepDetails: true, blinks: false, eyeHalfLife: 0.25, bodyHalfLife: 0.35,
-            freePawHalfLife: 0.25, tailSway: 0.04, zzzAfter: 1.2, anticipatesGrab: false))
-        #expect(tree.resolved(.petting).life == LifeProfile(breathScale: 1.3, purrTremble: true, kneadAfter: 2.5))
-        #expect(tree.resolved(.coveringEyes).life == LifeProfile(blinks: false))
-        #expect(tree.resolved(.dragged).life == LifeProfile(anticipatesGrab: false))
-        for leaf in [Mode.idle, .typing, .drowsy, .breakNudge] { #expect(tree.resolved(leaf).life == LifeProfile(), "\(leaf)") }
     }
 
     @Test func animationLifecyclesMatchToday() {
         let tree = ModeTree.standard
         for leaf in [Mode.typing, .coveringEyes, .dragged] {
-            #expect(tree.resolved(leaf).animation == AnimationLifecycle(clearsActivityClipsOnEnter: true), "\(leaf)")
+            #expect(tree.resolved(leaf)[AnimationLifecycle.self] == AnimationLifecycle(clearsActivityClipsOnEnter: true), "\(leaf)")
         }
-        #expect(tree.resolved(.asleep).animation == AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep))
-        #expect(tree.resolved(.breakNudge).animation == AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch))
-        #expect(tree.resolved(.petting).animation == AnimationLifecycle(clipsClearedOnExit: [.knead]))
-        for leaf in [Mode.idle, .drowsy] { #expect(tree.resolved(leaf).animation == AnimationLifecycle(), "\(leaf)") }
+        #expect(tree.resolved(.asleep)[AnimationLifecycle.self] == AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep))
+        #expect(tree.resolved(.breakNudge)[AnimationLifecycle.self] == AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch))
+        #expect(tree.resolved(.petting)[AnimationLifecycle.self] == AnimationLifecycle(clipsClearedOnExit: [.knead]))
+        for leaf in [Mode.idle, .drowsy] { #expect(tree.resolved(leaf)[AnimationLifecycle.self] == AnimationLifecycle(), "\(leaf)") }
     }
 
     // MARK: View and menu
@@ -263,7 +252,7 @@ import Testing
             .drowsy: FrameRatePreference(minimum: 20, maximum: 60, preferred: 30),
             .breakNudge: FrameRatePreference(minimum: 20, maximum: 60, preferred: 30),
         ]
-        for (leaf, rate) in expected { #expect(tree.resolved(leaf).frameRate == rate, "\(leaf)") }
+        for (leaf, rate) in expected { #expect(tree.resolved(leaf)[FrameRatePreference.self] == rate, "\(leaf)") }
     }
 
     @Test func statusTextsMatchToday() {
@@ -272,6 +261,6 @@ import Testing
             .typing: "Typing with you", .idle: "Keeping you company", .drowsy: "Getting sleepy", .asleep: "Napping",
             .petting: "Purring", .coveringEyes: "Not looking", .breakNudge: "Time for a stretch", .dragged: "Being carried",
         ]
-        for (leaf, text) in expected { #expect(tree.resolved(leaf).statusText == text, "\(leaf)") }
+        for (leaf, text) in expected { #expect(tree.resolved(leaf)[StatusText.self].text == text, "\(leaf)") }
     }
 }

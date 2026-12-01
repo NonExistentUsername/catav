@@ -5,13 +5,15 @@ public extension ModeSpec {
     /// Paws over its eyes while the person types into a password field.
     static let coveringEyes = ModeSpec(
         id: .coveringEyes, parent: .attending,
-        activities: HoldOffActivities(cancelsCurrent: true),
-        gaze: LookNowhere(),
-        pose: CoveringEyesPose(),
-        life: LifeProfile(blinks: false),
-        animation: AnimationLifecycle(clearsActivityClipsOnEnter: true),
-        frameRate: .active,
-        statusText: String(localized: "Not looking"))
+        traits: [
+            UsesActivities(HoldOffActivities(cancelsCurrent: true)),
+            UsesGaze(LookNowhere()),
+            UsesPose(CoveringEyesPose()),
+            Blinking(false),
+            AnimationLifecycle(clearsActivityClipsOnEnter: true),
+            FrameRatePreference.active,
+            StatusText(String(localized: "Not looking")),
+        ])
 }
 
 /// Head ducked, ears back, both paws over the eyes, with a small shy fidget.
