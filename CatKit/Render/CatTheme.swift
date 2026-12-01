@@ -101,6 +101,15 @@ public struct CatTheme: Sendable, Equatable, Codable {
     /// The default "Ink" cat: black fur, gold eyes, space-gray keyboard.
     public static let ink = CatTheme()
 
+    /// The theme the art can actually show: a coat or accessory without art falls back to Ink / None.
+    /// The saved setting is left alone, so the choice comes back once its art arrives.
+    public func resolved(coats: [FurColor], accessories: [Accessory]) -> CatTheme {
+        var t = self
+        if !coats.contains(t.fur) { t.fur = .ink }
+        if !accessories.contains(t.accessory) { t.accessory = .none }
+        return t
+    }
+
     public var palette: CatPalette {
         let iris: RGBA = switch eyes {
         case .gold: RGBA(0xE9D85A)

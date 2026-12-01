@@ -49,4 +49,11 @@ import Testing
         ctx.draw(img, in: CGRect(x: -CGFloat(img.width) / 2 + 0.5, y: -CGFloat(img.height) / 2 + 0.5, width: CGFloat(img.width), height: CGFloat(img.height)))
         return (px[0], px[1], px[2])
     }
+
+    @Test func hiddenCoatFallsBackToInk() {          // Review Focus 5
+        let saved = CatTheme(fur: .snow, eyes: .blue, accessory: .scarf, keyboard: .silver)
+        let r = saved.resolved(coats: [.ink, .smoke], accessories: [.none])
+        #expect(r.fur == .ink && r.accessory == .none && r.eyes == .blue && r.keyboard == .silver)
+        #expect(CatTheme(fur: .smoke).resolved(coats: [.ink, .smoke], accessories: [.none]).fur == .smoke)
+    }
 }

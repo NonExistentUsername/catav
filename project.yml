@@ -42,7 +42,13 @@ targets:
   Catav:
     type: application
     platform: macOS
-    sources: [Catav]
+    sources:
+      - path: Catav
+        excludes: ["Resources/CatArt/**"]
+      - path: Catav/Resources/CatArt
+        type: folder
+        optional: true
+        buildPhase: resources
     dependencies:
       - target: CatKit
       - package: KeyboardShortcuts

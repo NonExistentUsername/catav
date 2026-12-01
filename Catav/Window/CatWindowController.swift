@@ -17,7 +17,8 @@ final class CatWindowController {
     init(model: AppModel) {
         self.model = model
         let s = model.settings
-        catView = CatView(geometry: model.layout.geometry, theme: s.theme, config: s.brainConfig, clock: .live)
+        catView = CatView(geometry: model.layout.geometry, theme: AppArt.resolve(s.theme), config: s.brainConfig, clock: .live,
+                          art: AppArt.library)
         catView.labels = model.layout.labels
         catView.showPopups = s.showKeyPopups
         let size = s.size.canvasSize
@@ -97,7 +98,13 @@ final class CatWindowController {
 
     func applySettings() {
         let s = model.settings
-        if catView.theme != s.theme { catView.theme = s.theme }
+        let theme = AppArt.resolve(s.theme)
+        if catView.theme.fur != theme.fur || catView.theme.eyes != theme.eyes || catView.theme.accessory != theme.accessory
+            || catView.theme.keyboard != theme.keyboard {
+            var t = theme
+            t.increaseContrast = catView.theme.increaseContrast
+            catView.theme = t
+        }
         catView.config = s.brainConfig
         catView.showPopups = s.showKeyPopups
         panel.sharingType = s.hideFromCapture ? .none : .readOnly

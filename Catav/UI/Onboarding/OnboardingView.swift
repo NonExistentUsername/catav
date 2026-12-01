@@ -11,10 +11,10 @@ struct OnboardingView: View {
         VStack(spacing: 0) {
             ZStack {
                 switch step {
-                case 0: HelloStep(theme: model.settings.theme)
+                case 0: HelloStep(theme: AppArt.resolve(model.settings.theme))
                 case 1: AccessStep(permission: model.permission, advance: next)
                 case 2: SizeStep(settings: model.settings)
-                default: TipsStep(theme: model.settings.theme)
+                default: TipsStep(theme: AppArt.resolve(model.settings.theme))
                 }
             }
             .id(step)
