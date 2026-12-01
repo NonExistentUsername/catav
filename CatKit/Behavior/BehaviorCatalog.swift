@@ -1,33 +1,45 @@
 import Foundation
 
-/// Everything the cat can do: its modes, its activities and the clips that animate them.
-/// Validated once, when built; the brain, animator and view all read the same catalog.
+/// Everything the cat can do: its modes, its activities, the clips that animate them and the
+/// animation layers. Validated once, when built; the brain, animator and view all read the same catalog.
 public struct BehaviorCatalog: Sendable {
     public let modes: ModeTree
     /// In pick order (the order affects which activity a given random draw picks).
     public let activities: [Activity]
     public let clips: [ClipID: ClipSpec]
+    /// The animator's layers, in the order they apply each frame.
+    public let layers: [LayerSpec]
 
-    public init(modes: ModeTree, activities: [Activity], clips: [ClipSpec]) {
-        let problems = Self.problems(modes: modes, activities: activities, clips: clips)
+    public init(modes: ModeTree, activities: [Activity], clips: [ClipSpec], layers: [LayerSpec] = LayerSpec.standard) {
+        let problems = Self.problems(modes: modes, activities: activities, clips: clips, layers: layers)
         precondition(problems.isEmpty, "Invalid behavior catalog: \(problems.joined(separator: "; "))")
         self.modes = modes
         self.activities = activities
         self.clips = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) })
+        self.layers = layers
     }
 
     /// This catalog with a different mode tree.
     public func with(modes: ModeTree) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values))
+        BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values), layers: layers)
     }
 
     /// This catalog with one more activity (picked after the existing ones) and its clip.
     public func adding(_ activity: Activity, clip: ClipSpec) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities + [activity], clips: Array(clips.values) + [clip])
+        BehaviorCatalog(modes: modes, activities: activities + [activity], clips: Array(clips.values) + [clip], layers: layers)
+    }
+
+    /// This catalog with `layer` applied just before the layer named `name`.
+    public func adding(layer: LayerSpec, before name: String) -> BehaviorCatalog {
+        guard let i = layers.firstIndex(where: { $0.name == name }) else { preconditionFailure("No animation layer named \(name)") }
+        var layers = self.layers
+        layers.insert(layer, at: i)
+        return BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values), layers: layers)
     }
 
     /// Everything wrong with a catalog definition; empty when it is valid.
-    public static func problems(modes: ModeTree, activities: [Activity], clips: [ClipSpec]) -> [String] {
+    public static func problems(modes: ModeTree, activities: [Activity], clips: [ClipSpec],
+                                layers: [LayerSpec] = LayerSpec.standard) -> [String] {
         var out: [String] = []
         var ids = Set<ClipID>()
         for c in clips where !ids.insert(c.id).inserted { out.append("duplicate clip \(c.id)") }
@@ -46,6 +58,8 @@ public struct BehaviorCatalog: Sendable {
                 + (r[Kneading.self].after != nil ? [ClipID.knead] : [])
             for id in used where !ids.contains(id) { out.append("mode \(m.id): unknown clip \(id)") }
         }
+        var layerNames = Set<String>()
+        for l in layers where !layerNames.insert(l.name).inserted { out.append("duplicate layer \(l.name)") }
         return out
     }
 }

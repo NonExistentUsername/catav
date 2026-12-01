@@ -1,6 +1,7 @@
 import Foundation
 
-// Brain and presentation traits. Animation traits live with the animator (`AnimationTraits.swift`).
+// Brain and presentation traits. Animation traits live with the layer that reads them
+// (`CatKit/Animation/Layers/`).
 
 /// What happens on entering and leaving the mode.
 public struct UsesLifecycle: Trait {

@@ -9,5 +9,6 @@ public extension BehaviorCatalog {
             .lookAround, .earTwitch, .groom, .stretch, .yawn, .tailCurl, .sitShift, .slowBlink, .wave,
             .startle, .gentleWake, .enterTap, .earsFlat, .landing,
             .settleToSleep, .knead, .bigStretch,
-        ])
+        ],
+        layers: LayerSpec.standard)
 }
