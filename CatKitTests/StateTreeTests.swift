@@ -9,6 +9,20 @@ struct SetNapThenFail: TransitionGuard {
     func holds(_ facts: inout BrainFacts, at t: TimeInterval) -> Bool { facts.napAt = 1; return false }
 }
 
+/// Test-only: the pointer is near the canvas's right edge.
+struct PointerInRightEdge: TransitionGuard {
+    func holds(_ f: inout BrainFacts, at t: TimeInterval) -> Bool { (f.lastPointer?.x ?? 0) > 180 }
+}
+
+/// Test-only: ears laid well back.
+struct EarsBackPose: PoseStrategy {
+    func basePose(_ ctx: PoseContext) -> (pose: Pose, paws: [Paw: CGPoint]) {
+        var (b, paws) = NeutralPose().basePose(ctx)
+        b.earL = -0.6
+        return (b, paws)
+    }
+}
+
 @Suite struct StateTreeTests {
     static let root = StateSpec(id: .cat, lifecycle: NoLifecycle(), idleActions: PausedIdleActions(), gaze: LookNowhere(),
                                 purrs: false, showsFocus: false, pose: NeutralPose(), life: LifeProfile(),
@@ -89,5 +103,31 @@ struct SetNapThenFail: TransitionGuard {
         #expect(extended.resolved(CatMood("corner")).statusText == "corner")
         #expect(base.select(current: .idle, facts: &f, at: 1) == .idle)
         #expect(base.resolved(CatMood("corner")).path == [.cat])
+    }
+
+    /// The extensibility proof: a new state, defined here, plugs into the brain, animator and menu
+    /// lookups with one spec and one transition — no other code changes.
+    @Test func aNewStatePlugsInWithoutTouchingOtherCode() {
+        let watching = CatMood("watchingCorner")
+        let custom = CatBehaviorTree.standard
+            .adding(StateSpec(id: watching, parent: .awake, pose: EarsBackPose(), frameRate: .active, statusText: "Watching"))
+            .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)   // just before → idle
+        let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0, tree: custom)
+        var animator = CatAnimator(geometry: .make(.ansi), tree: custom)
+        var out = brain.tick(at: 0)
+        var pose = animator.step(out, dt: 1.0 / 30, now: 0)
+        #expect(out.mood == .idle)
+        for k in 1...60 {
+            let t = Double(k) / 30
+            if k == 30 { brain.pointer(canvasPoint: CGPoint(x: 190, y: 50), overCat: false, at: t) }
+            out = brain.tick(at: t)
+            pose = animator.step(out, dt: 1.0 / 30, now: t)
+        }
+        #expect(out.mood == watching)
+        #expect(abs(pose.earL - -0.6) < 0.05)
+        #expect(custom.resolved(out.mood).statusText == "Watching")
+        #expect(custom.resolved(out.mood).frameRate == .active)
+        #expect(custom.resolved(out.mood).gaze is LookNowhere)          // inherited from the root
+        #expect(CatBehaviorTree.standard.transitions.count == 9)         // the standard tree is untouched
     }
 }

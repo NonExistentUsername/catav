@@ -39,7 +39,17 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 | `CatKit/` | Everything testable and renderable: keyboard geometry (ANSI/ISO/JIS), arm IK and springs, the behavior "brain", the animator, the Core Animation renderer, `CatView`, stats, placement math |
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
 | `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `gallery`, `action:groom`, …, and `icon`) |
-| `docs/superpowers/specs/` | The product design spec |
+| `CatKit/Behavior/States/` | The cat's behavior as a tree of states: one file per state (its pose, procedural life, gaze, idle actions, entry/exit effects, frame rate and menu text), the transition guards, and `StandardTree.swift` (the tree and its ordered transition table) |
+| `CatKitTests/BehaviorGolden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
+| `docs/superpowers/specs/` | The product and behavior-tree design specs |
+
+### Adding a behavior
+
+1. Name it: `extension CatMood { static let watching = CatMood("watching") }`.
+2. Describe it in its own file under `CatKit/Behavior/States/`: a `StateSpec` with a parent in the tree, plus only the strategies that differ from the parent (a `PoseStrategy`, a `LifeProfile`, a gaze, a status text, …).
+3. Write the condition as a `TransitionGuard` in `Guards.swift`.
+4. In `StandardTree.swift`, add the spec to `states` and a `Transition` at the right priority (earlier entries win).
+5. Run `make test`. The golden traces show whether the existing states still behave exactly as before.
 
 ## Developer switches
 
