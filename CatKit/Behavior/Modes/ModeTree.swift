@@ -31,6 +31,8 @@ public struct Transition: Sendable {
     public var when: any Condition
     /// Higher priorities are tried first; see `Priority` for the bands.
     public var priority: Priority
+    /// The module that registered the target mode (set by `CatalogBuilder`).
+    public var owner: ModuleID = .core
 
     /// `from` defaults to the root: the transition applies in every mode.
     public init(from: Set<Mode> = [.cat], to: Mode, when: some Condition, priority: Priority) {
