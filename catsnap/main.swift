@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 
 // catsnap — renders the cat in scripted scenarios to PNG frames and a contact sheet.
 // Usage: catsnap --scenario typing [--out build/snaps] [--size 360] [--theme ink:gold:none:spaceGray] [--bg wallpaper|light|dark]
+//                [--art <art bundle dir>] [--video]
+// `--scenario posesheet` renders the eight key poses the illustrator's pose sheet is checked against.
 
 @MainActor
 struct Snap {
@@ -13,6 +15,8 @@ struct Snap {
     var size: CGFloat = 360
     var theme = CatTheme.ink
     var background = "wallpaper"
+    var art: ArtLibrary?
+    var video = false
 
     init(args: [String]) {
         var i = 1
@@ -23,6 +27,13 @@ struct Snap {
             case "--out": out = v; i += 1
             case "--size": size = CGFloat(Double(v) ?? 360); i += 1
             case "--bg": background = v; i += 1
+            case "--art":
+                do { art = try ArtLibrary(directory: URL(fileURLWithPath: v)) } catch {
+                    FileHandle.standardError.write(Data("catsnap: can't load art at \(v): \(error)\n".utf8))
+                    exit(2)
+                }
+                i += 1
+            case "--video": video = true
             case "--theme":
                 let p = v.split(separator: ":").map(String.init)
                 theme = CatTheme(fur: p.count > 0 ? FurColor(rawValue: p[0]) ?? .ink : .ink,
@@ -37,7 +48,7 @@ struct Snap {
     }
 
     func makeView(_ theme: CatTheme, config: BrainConfig = BrainConfig()) -> CatView {
-        let v = CatView(geometry: .make(.ansi), theme: theme, config: config, clock: .manual)
+        let v = CatView(geometry: .make(.ansi), theme: theme, config: config, clock: .manual, art: art)
         v.frame = CGRect(x: 0, y: 0, width: size, height: size * 172 / 200)
         v.layoutSubtreeIfNeeded()
         return v
@@ -63,10 +74,25 @@ struct Snap {
             try writeSheet(frames, name: "gallery")
             return
         }
+        if scenario == "posesheet" {
+            var frames: [(String, CGImage)] = []
+            for pose in Scenarios.keyPoses() {
+                let v = makeView(theme, config: pose.config)
+                var t = 0.0
+                for e in pose.events.sorted(by: { $0.t < $1.t }) {
+                    v.advance(by: max(0, e.t - t), fps: 60); t = max(t, e.t); e.ev.apply(v)
+                }
+                v.advance(by: max(0, pose.at - t), fps: 60)
+                if let img = v.snapshot(scale: 2) { frames.append((pose.label, img)) }
+            }
+            try writeSheet(frames, name: "posesheet")
+            return
+        }
         guard let sc = Scenarios.named(scenario) else {
             FileHandle.standardError.write(Data("Unknown scenario \(scenario)\n".utf8))
             exit(2)
         }
+        if video { try writeVideo(sc) }
         let v = makeView(sc.theme ?? theme, config: sc.config)
         var events = sc.events.sorted { $0.t < $1.t }
         var t = 0.0
@@ -83,6 +109,52 @@ struct Snap {
             try writePNG(f.1, to: "\(out)/\(safe(scenario))-\(String(format: "%02d", i + 1)).png")
         }
         try writeSheet(frames, name: safe(scenario))
+    }
+
+    /// 30 fps MP4 of the scenario's last ~15 s (long scenes skip ahead without rendering).
+    func writeVideo(_ sc: Scenario) throws {
+        let v = makeView(sc.theme ?? theme, config: sc.config)
+        let end = (sc.captures.last ?? 2) + 0.5
+        let start = max(0, max(sc.captures.first ?? 0, end - 15.5) - 0.5)
+        let dir = "\(out)/\(safe(sc.name))-frames"
+        try? FileManager.default.removeItem(atPath: dir)
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        var events = sc.events.sorted { $0.t < $1.t }
+        var t = 0.0, n = 0
+        func runEvents(until time: Double) {
+            while let e = events.first, e.t <= time {
+                v.advance(by: max(0, e.t - t), fps: sc.fps); t = max(t, e.t)
+                e.ev.apply(v); events.removeFirst()
+            }
+        }
+        runEvents(until: start)
+        v.advance(by: max(0, start - t), fps: sc.fps); t = start
+        while t < end {
+            let next = t + 1.0 / 30
+            runEvents(until: next)
+            v.advance(by: max(0, next - t), fps: 60); t = next
+            if let img = v.snapshot(scale: 2), let framed = onBackground(img) {
+                try writePNG(framed, to: "\(dir)/\(String(format: "%04d", n)).png"); n += 1
+            }
+        }
+        let ff = Process()
+        ff.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        ff.arguments = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", "30", "-i", "\(dir)/%04d.png",
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "\(out)/\(safe(sc.name)).mp4"]
+        try ff.run()
+        ff.waitUntilExit()
+        try? FileManager.default.removeItem(atPath: dir)
+        print(ff.terminationStatus == 0 ? "wrote \(out)/\(safe(sc.name)).mp4 (\(n) frames)" : "ffmpeg failed for \(sc.name)")
+    }
+
+    func onBackground(_ img: CGImage) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let r = CGRect(x: 0, y: 0, width: img.width, height: img.height)
+        drawBackground(ctx, r)
+        ctx.draw(img, in: r)
+        return ctx.makeImage()
     }
 
     private func describe(_ m: CatMood) -> String { String(describing: m) }

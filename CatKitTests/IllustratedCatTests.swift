@@ -56,11 +56,28 @@ import Testing
     }
 
     // Beyond the brief: raised paws come in front of the face, resting paws sit under the chin.
+    // Layer order (not zPosition) decides it, so offscreen snapshots and videos agree with the screen.
     @Test func raisedPawsGoInFrontOfTheHead() {
         let c = make(); var p = Pose()
+        func inFront(_ part: String) -> Bool {
+            let subs = c.pawContainer.sublayers!, head = c.layer("head")!.superlayer!
+            return subs.firstIndex(of: c.layer(part)!.superlayer!)! > subs.firstIndex(of: head)!
+        }
         p.pawR.state = .pads; c.apply(p)
-        #expect(c.layer("paw-pads-R")!.superlayer!.zPosition > 10)
+        #expect(inFront("paw-pads-R") && inFront("forearm-R") && !inFront("paw-flat-L"))
         p.pawR.state = .flat; c.apply(p)
-        #expect(c.layer("paw-flat-R")!.superlayer!.zPosition < 10)
+        #expect(!inFront("paw-flat-R") && !inFront("forearm-R"))
+    }
+
+    @Test func raisedPawTurnsWithTheForearm() {
+        let c = make(); var p = Pose()
+        p.pawR.state = .pads
+        p.pawR.elbow = CGPoint(x: 122, y: 100); p.pawR.wrist = CGPoint(x: 118, y: 76); p.pawR.target = CGPoint(x: 117, y: 71)
+        c.apply(p)
+        // The paw drawing hangs below the wrist as drawn; raised, it must end up beyond the wrist (above it).
+        let paw = c.layer("paw-pads-R")!
+        let m = CATransform3DGetAffineTransform(paw.superlayer!.transform)
+        let centre = CGPoint(x: paw.frame.midX, y: paw.frame.midY).applying(m)
+        #expect(centre.y < p.pawR.wrist.y)
     }
 }

@@ -22,6 +22,7 @@ public final class IllustratedCat {
     private let bodyGroup: CALayer, chestGroup: CALayer, headGroup: CALayer
     private var eyeContent: [String: CALayer] = [:]
     private var lastPawState: [Paw: PawState] = [:]
+    private var raisedSide: [String: Bool] = [:]
 
     private var manifest: ArtManifest { library.manifest }
     private func pivot(_ id: String) -> CGPoint? { manifest.pivots[id] }
@@ -35,7 +36,6 @@ public final class IllustratedCat {
         bodyGroup = LayerKit.group(c)
         chestGroup = LayerKit.group(c)
         headGroup = LayerKit.group(c)
-        headGroup.zPosition = 10
 
         func add(_ id: String, to parent: CALayer, ownGroup: Bool = false) {
             guard let part = manifest.part(id) else { return }
@@ -146,7 +146,9 @@ public final class IllustratedCat {
             mapBone("upperarm-\(side)", from: pp.shoulder, to: pp.elbow)
             let forearmTurn = mapBone("forearm-\(side)", from: pp.elbow, to: pp.wrist)
             let raised = pp.state == .pads || pp.state == .groom || pp.target.y < pp.shoulder.y - 4
-            groups["forearm-\(side)"]?.zPosition = raised ? 20 : 5
+            setRaised(raised, side: side)
+            // Down on the keys the paw stays mostly upright; raised, it turns with the forearm.
+            let pawTurn = raised ? forearmTurn : 0.35 * forearmTurn
             let s = pose.pawScale * layout.depth(atY: pp.target.y)
             let press = clamp(pp.press, 0, 1)
             for state in PawState.allCases {
@@ -154,10 +156,9 @@ public final class IllustratedCat {
                 guard let g = groups[id], let wristDrawn = pivot("pivot-wrist-\(side)") else { continue }
                 var t = LayerKit.translation(-wristDrawn.x, -wristDrawn.y)
                 t = CATransform3DConcat(t, CATransform3DMakeScale(s * (1 + 0.04 * press), s * (1 - 0.06 * press), 1))
-                t = CATransform3DConcat(t, CATransform3DMakeRotation(0.35 * forearmTurn, 0, 0, 1))
+                t = CATransform3DConcat(t, CATransform3DMakeRotation(pawTurn, 0, 0, 1))
                 t = CATransform3DConcat(t, LayerKit.translation(pp.wrist.x, pp.wrist.y))
                 g.transform = t
-                g.zPosition = raised ? 21 : 6
             }
             showPaw(pp.state, side: side, paw: paw)
         }
@@ -286,6 +287,19 @@ public final class IllustratedCat {
             return pivot("pivot-tail-\(i)").flatMap { a in pivot(i < 6 ? "pivot-tail-\(i + 1)" : "pivot-tail-tip").map { (a, $0) } }
         }
         return nil
+    }
+
+    /// Raised paws (and their forearms) move in front of the head, resting ones behind the chin.
+    /// Done by layer order, not zPosition, so offscreen rendering (snapshots, videos) agrees.
+    private func setRaised(_ raised: Bool, side: String) {
+        guard raisedSide[side] != raised else { return }
+        raisedSide[side] = raised
+        let ids = ["forearm-\(side)"] + PawState.allCases.map { "paw-\($0.rawValue)-\(side)" }
+        for id in ids {
+            guard let g = groups[id] else { continue }
+            g.removeFromSuperlayer()
+            if raised { pawContainer.addSublayer(g) } else { pawContainer.insertSublayer(g, below: headGroup) }
+        }
     }
 
     /// Shows exactly one paw drawing; a change of state cross-fades over 0.1 s.

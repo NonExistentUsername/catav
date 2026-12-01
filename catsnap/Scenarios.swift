@@ -105,6 +105,28 @@ enum Scenarios {
         }
     }
 
+    /// The eight key poses of the illustrator's pose sheet, reproduced by the real rig.
+    static func keyPoses() -> [(label: String, events: [TimedEv], at: Double, config: BrainConfig)] {
+        var petting: [TimedEv] = []
+        var t = 1.0, i = 0
+        while t < 3.2 {
+            petting.append((t, .pointer(CGPoint(x: i % 2 == 0 ? 86 : 114, y: 52))))
+            t += 0.14; i += 1
+        }
+        var secure: [TimedEv] = [(0.9, .secure(true))]
+        for s in stride(1.0, 1.5, 0.1) { secure.append((s, .activity)) }
+        return [
+            ("Resting", [], 0.5, BrainConfig()),
+            ("Pressing G", key(.g, "g", at: 0.05), 0.14, BrainConfig()),
+            ("Reaching Q", key(.q, "q", at: 0.05), 0.14, BrainConfig()),
+            ("Paw lifted", key(.d, "d", at: 0.05), 0.27, BrainConfig()),
+            ("Asleep", [], 125, BrainConfig()),
+            ("Covering eyes", secure, 1.5, BrainConfig()),
+            ("Petted", petting, 3, BrainConfig()),
+            ("Mid-yawn", [(0.3, .play(.yawn))], 1.6, BrainConfig()),
+        ]
+    }
+
     /// One still per look: every fur, accessory, eye color and keyboard finish.
     static func galleryThemes() -> [(String, CatTheme)] {
         var out: [(String, CatTheme)] = []
