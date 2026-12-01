@@ -45,8 +45,21 @@ private struct Rig: Prop {
     func apply(_ pose: PropPose) {}
 }
 
+// Test-only prop with a part on each depth anchor.
+private let testDepths = PropID("testDepths")
+private struct Depths: Prop {
+    var id: PropID { testDepths }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
+    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { DepthsDrawing() }
+}
+@MainActor private final class DepthsDrawing: PropDrawing {
+    let parts: [PropPart] = ([.backdrop, .onKeyboard, .foreground, .leftEar, .rightEar, .scene, .head] as [PropAnchor])
+        .map { PropPart(anchor: $0, layer: CALayer()) }
+    func apply(_ pose: PropPose) {}
+}
+
 private func boxCatalog() -> BehaviorCatalog {
-    BehaviorCatalog.standard.adding(projection: BoxProjection()).adding(prop: Box()).adding(prop: Rig())
+    BehaviorCatalog.standard.adding(projection: BoxProjection()).adding(prop: Box()).adding(prop: Rig()).adding(prop: Depths())
 }
 
 private func output(props: [PropState]) -> BrainOutput {
@@ -93,6 +106,44 @@ private func output(props: [PropState]) -> BrainOutput {
         let problems = BehaviorCatalog.problems(modes: s.modes, activities: s.activities, clips: Array(s.clips.values),
                                                 props: [Box(), Box()])
         #expect(problems == ["duplicate prop testBox"])
+    }
+
+    @MainActor private func depthsRenderer(earL: CGFloat = 0) -> (CatRenderer, DepthsDrawing) {
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink, catalog: boxCatalog())
+        var pose = Pose()
+        pose.earL = earL
+        pose.props = [PropPose(id: testDepths, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        return (r, r.propDrawing(testDepths) as! DepthsDrawing)
+    }
+
+    /// Where a layer sits among the canvas's direct children (its ancestor that is one).
+    @MainActor private func depth(_ layer: CALayer, in r: CatRenderer) -> Int {
+        let canvas = r.rootLayer.sublayers![0]
+        var l = layer
+        while let up = l.superlayer, up !== canvas { l = up }
+        return canvas.sublayers!.firstIndex { $0 === l }!
+    }
+
+    @MainActor @Test func anchorsDrawAtTheirDepth() {
+        let (r, d) = depthsRenderer()
+        let at = { (a: PropAnchor) in self.depth(d.parts.first { $0.anchor == a }!.layer, in: r) }
+        #expect(at(.backdrop) < at(.scene))            // behind the body (the scene sits just above it)
+        #expect(at(.scene) < at(.onKeyboard))          // above the keyboard …
+        #expect(at(.onKeyboard) < at(.head))           // … below the head and arms
+        #expect(at(.foreground) == r.rootLayer.sublayers![0].sublayers!.count - 1)
+        #expect(at(.leftEar) == at(.head) && at(.rightEar) == at(.head))
+    }
+
+    @MainActor @Test func earPartsRotateWithTheEars() {   // Review Focus 3 (Christmas plan)
+        func spots(_ earL: CGFloat) -> (ear: CGPoint, head: CGPoint) {
+            let (r, d) = depthsRenderer(earL: earL)
+            let ear = d.parts.first { $0.anchor == .leftEar }!.layer, head = d.parts.first { $0.anchor == .head }!.layer
+            return (r.rootLayer.convert(CGPoint(x: 72, y: 23), from: ear), r.rootLayer.convert(CGPoint(x: 72, y: 23), from: head))
+        }
+        let still = spots(0), flicked = spots(0.6)
+        #expect(hypot(flicked.ear.x - still.ear.x, flicked.ear.y - still.ear.y) > 1)
+        #expect(hypot(flicked.head.x - still.head.x, flicked.head.y - still.head.y) < 0.01)
     }
 
     @MainActor @Test func rendererRethemesPropDrawings() {   // Review Focus 3

@@ -27,6 +27,14 @@ public enum PropAnchor: Sendable {
     case head
     /// In a paw, above it, following it from its rest position (`CatLayout.restPawL` / `restPawR`).
     case leftPaw, rightPaw
+    /// Behind the whole cat (far snowflakes).
+    case backdrop
+    /// In front of everything (near snowflakes, confetti).
+    case foreground
+    /// On top of the keyboard but under the paws (a snow drift, garlands).
+    case onKeyboard
+    /// On an ear, turning with it when it flicks or flattens.
+    case leftEar, rightEar
 }
 
 /// An object the cat can have: when it's there (from the facts) and how it's drawn.

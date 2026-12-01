@@ -57,6 +57,8 @@ public final class CatRenderer {
     /// A container per anchor: scene parts between the body and the keyboard, head parts on top of
     /// the head, paw parts above the paws (moved with each paw from its rest position).
     private let propsScene: CALayer, propsHead: CALayer, propsPawL: CALayer, propsPawR: CALayer
+    private let propsBackdrop: CALayer, propsForeground: CALayer, propsOnKeyboard: CALayer
+    private let propsEarL: CALayer, propsEarR: CALayer
     private var propDrawings: [PropID: any PropDrawing] = [:]
     private var lastZ: CFTimeInterval = 0
     private var zIndex = 0
@@ -129,6 +131,8 @@ public final class CatRenderer {
             shadowGroup.addSublayer(s)
         }
         shadowGroup.shouldRasterize = true
+        propsBackdrop = LayerKit.group(c)
+        canvas.addSublayer(propsBackdrop)
         canvas.addSublayer(shadowGroup)
 
         // Rim light.
@@ -193,6 +197,8 @@ public final class CatRenderer {
 
         keyboard = KeyboardLayers(geometry: geometry, layout: layout, palette: palette)
         canvas.addSublayer(keyboard.container)
+        propsOnKeyboard = LayerKit.group(c)
+        canvas.addSublayer(propsOnKeyboard)
 
         // Head.
         headGroup = LayerKit.group(c)
@@ -210,6 +216,10 @@ public final class CatRenderer {
         earL.addSublayer(earLInner)
         earR.addSublayer(earRShape)
         earR.addSublayer(earRInner)
+        propsEarL = LayerKit.group(c)
+        propsEarR = LayerKit.group(c)
+        earL.addSublayer(propsEarL)
+        earR.addSublayer(propsEarR)
         headGroup.addSublayer(earL)
         headGroup.addSublayer(earR)
 
@@ -364,6 +374,8 @@ public final class CatRenderer {
         canvas.addSublayer(propsPawR)
         fx = LayerKit.group(c)
         canvas.addSublayer(fx)
+        propsForeground = LayerKit.group(c)
+        canvas.addSublayer(propsForeground)
 
         layoutShadows()
         applyPalette()
@@ -912,6 +924,11 @@ public final class CatRenderer {
         case .head: propsHead
         case .leftPaw: propsPawL
         case .rightPaw: propsPawR
+        case .backdrop: propsBackdrop
+        case .foreground: propsForeground
+        case .onKeyboard: propsOnKeyboard
+        case .leftEar: propsEarL
+        case .rightEar: propsEarR
         }
     }
 
