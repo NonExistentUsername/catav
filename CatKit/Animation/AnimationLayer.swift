@@ -55,6 +55,19 @@ public struct AnimationContext: Sendable {
     }
 }
 
+/// One value per paw, stored inline so filling it allocates nothing.
+public struct PawPair<T: Sendable>: Sendable {
+    public var left: T
+    public var right: T
+
+    public init(left: T, right: T) { self.left = left; self.right = right }
+
+    public subscript(paw: Paw) -> T {
+        get { paw == .left ? left : right }
+        set { if paw == .left { left = newValue } else { right = newValue } }
+    }
+}
+
 /// The frame being built: the pose, and what earlier layers leave for later ones.
 public struct AnimationFrame: Sendable {
     public var pose: Pose
@@ -63,7 +76,8 @@ public struct AnimationFrame: Sendable {
     /// Clips pulling paws toward a point, with a 0…1 weight.
     public var pawPulls: [Paw: (point: CGPoint, weight: CGFloat)] = [:]
     /// How much each paw's landing still bumps the body, 0…1.
-    public var landBump: [Paw: CGFloat] = [:]
+    /// A paw no layer has bumped reads 0, so a catalog without the bump layer has no bump.
+    public var landBump = PawPair<CGFloat>(left: 0, right: 0)
     public var pressedKeys: [KeyCode] = []
     public var landedKeys: [KeyCode] = []
 

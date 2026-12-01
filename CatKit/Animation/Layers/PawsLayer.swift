@@ -68,7 +68,7 @@ struct PawsLayer: AnimationLayer {
         for paw in Paw.allCases {
             let shoulder = ctx.layout.leaned(ctx.layout.shoulder(paw), lean: p.bodyLean) + CGPoint(
                 x: 0,
-                y: p.bodyLift + p.shoulderLift + p.bodySquash * 8 - p.breath * 0.4 + 0.8 * frame.landBump[paw]! * motion)
+                y: p.bodyLift + p.shoulderLift + p.bodySquash * 8 - p.breath * 0.4 + 0.8 * frame.landBump[paw] * motion)
             var arm = arms[paw]!
             let typing = arm.moving || arm.holding != nil || t < arm.typingUntil
             var hoverTarget: CGFloat = 0

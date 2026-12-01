@@ -78,7 +78,7 @@ import Testing
         bump.pawLanded(landing, &ctx)
         var frame = AnimationFrame(pose: Pose(layout: layout))
         bump.apply(&frame, &ctx)
-        #expect(frame.landBump[.left]! > 0.9)
+        #expect(frame.landBump[.left] > 0.9)
         #expect(frame.pose.headOffset.dy > 0.3)
 
         var kicked = TailLayer(layout: layout)
