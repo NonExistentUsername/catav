@@ -19,6 +19,14 @@ final class KeyboardLayers {
     private var geometry: KeyboardGeometry
     private let layout: CatLayout
     private(set) var down: Set<KeyCode> = []
+    /// The backlight, 0 … 1, and keys lit in a color (`setLighting`).
+    private(set) var backlight: CGFloat = 0
+    private(set) var lit: [KeyCode: RGBA] = [:]
+    /// Light between the keycaps, under them.
+    let underglow: CAShapeLayer
+    /// The backlight's color, and a lit key's legend.
+    static let glow = RGBA(0xF3F7FF)
+    static let litLabel = RGBA(0x2B2210)
 
     var keyCount: Int { keys.count }
 
@@ -33,10 +41,18 @@ final class KeyboardLayers {
         strip = LayerKit.shape(layout.canvas)
         highlight = LayerKit.shape(layout.canvas)
         keyShades = LayerKit.shape(layout.canvas)
+        underglow = LayerKit.shape(layout.canvas)
+        underglow.isHidden = true
+        // A soft spill: the gap light blurs a little past the keycaps.
+        underglow.shadowColor = Self.glow.cgColor
+        underglow.shadowOffset = .zero
+        underglow.shadowRadius = 1.4
+        underglow.shadowOpacity = 0.9
         container.addSublayer(lip)
         container.addSublayer(body)
         container.addSublayer(highlight)
         container.addSublayer(strip)
+        container.addSublayer(underglow)
         container.addSublayer(keyShades)
         rebuild()
     }
@@ -68,22 +84,33 @@ final class KeyboardLayers {
         for k in keys.values { k.label.opacity = o }
     }
 
+    /// Lights the keyboard (see `KeyboardLighting`); touches layers only for what changed.
+    func setLighting(backlight b: CGFloat, keys newLit: [KeyCode: RGBA]) {
+        let level = min(max(b, 0), 1)
+        if abs(level - backlight) > 0.001 || (level == 0) != (backlight == 0) {
+            backlight = level
+            applyBacklight()
+        }
+        if newLit != lit {
+            let changed = Set(newLit.keys).union(lit.keys)
+            lit = newLit
+            for code in changed { paint(code) }
+        }
+    }
+
     func setDown(_ code: KeyCode, _ isDown: Bool) {
         if isDown { down.insert(code) } else { down.remove(code) }
         if let k = keys[code] {
             if !isDown {
                 let fade = CABasicAnimation(keyPath: "fillColor")
                 fade.fromValue = palette.keyDown.cgColor
-                fade.toValue = palette.kbKey.cgColor
+                fade.toValue = restingFill(code)
                 fade.duration = 0.22
                 fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 k.shape.add(fade, forKey: "release")
             }
-            k.shape.fillColor = (isDown ? palette.keyDown : palette.kbKey).cgColor
-            k.shape.strokeColor = (isDown ? palette.keyDown : palette.kbKeyEdge).cgColor
-            k.label.foregroundColor = (isDown ? palette.keyDownLabel : palette.kbLabel).cgColor
+            paint(code)
             k.label.opacity = isDown ? 1 : labelOpacity
-            k.shape.shadowOpacity = isDown ? 0.7 : 0
             let t = isDown ? LayerKit.translation(0, 0.7) : CATransform3DIdentity
             k.shape.transform = t
             k.label.transform = CATransform3DConcat(LayerKit.flipY, t)
@@ -148,6 +175,11 @@ final class KeyboardLayers {
         keyShades.path = shades
         keyShades.lineWidth = 0.5
         keyShades.fillColor = nil
+        let glow = CGMutablePath()
+        for k in keys.values {
+            glow.addRoundedRect(in: k.rect.insetBy(dx: -0.7, dy: -0.7), cornerWidth: 1.2, cornerHeight: 1.2)
+        }
+        underglow.path = glow
         layoutLabels()
         applyColors()
     }
@@ -174,13 +206,53 @@ final class KeyboardLayers {
         strip.opacity = 0.55
         highlight.strokeColor = CGColor(gray: 1, alpha: palette.kbBody.r > 0.6 ? 0.7 : 0.10)
         keyShades.strokeColor = CGColor(gray: 0, alpha: 0.2)
-        for (code, k) in keys {
-            let isDown = down.contains(code)
-            k.shape.fillColor = (isDown ? palette.keyDown : palette.kbKey).cgColor
-            k.shape.strokeColor = (isDown ? palette.keyDown : palette.kbKeyEdge).cgColor
-            k.label.foregroundColor = (isDown ? palette.keyDownLabel : palette.kbLabel).cgColor
+        underglow.fillColor = Self.glow.cgColor
+        applyBacklight()
+    }
+
+    /// Light keycaps (Silver): a backlight can't brighten them, so only the gaps glow, faintly.
+    private var lightKeys: Bool {
+        let k = palette.kbKey
+        return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b >= 0.5
+    }
+    private var backlightStrength: CGFloat { lightKeys ? 0.35 : 1 }
+
+    private func applyBacklight() {
+        underglow.isHidden = backlight == 0
+        underglow.opacity = Float(0.3 * backlight * backlightStrength)
+        for code in keys.keys { paint(code) }
+    }
+
+    /// A key's fill when it isn't pressed: its lit color, or the keycap.
+    private func restingFill(_ code: KeyCode) -> CGColor { (lit[code] ?? palette.kbKey).cgColor }
+
+    /// Colors one key from its state: pressed beats lit beats the (backlit) keycap.
+    private func paint(_ code: KeyCode) {
+        guard let k = keys[code] else { return }
+        let glowLabel = backlight > 0 && !down.contains(code) && lit[code] == nil && !lightKeys
+        if down.contains(code) {
+            k.shape.fillColor = palette.keyDown.cgColor
+            k.shape.strokeColor = palette.keyDown.cgColor
+            k.label.foregroundColor = palette.keyDownLabel.cgColor
             k.shape.shadowColor = palette.keyDown.cgColor
+            k.shape.shadowOpacity = 0.7
+        } else if let c = lit[code] {
+            k.shape.fillColor = c.cgColor
+            k.shape.strokeColor = c.cgColor
+            k.label.foregroundColor = Self.litLabel.cgColor
+            k.shape.shadowColor = c.cgColor
+            k.shape.shadowOpacity = 0.8
+        } else {
+            k.shape.fillColor = palette.kbKey.cgColor
+            k.shape.strokeColor = palette.kbKeyEdge.cgColor
+            k.label.foregroundColor = RGBA.mix(palette.kbLabel, Self.glow, lightKeys ? 0 : backlight).cgColor
+            k.shape.shadowColor = palette.keyDown.cgColor
+            k.shape.shadowOpacity = 0
         }
+        k.label.shadowColor = Self.glow.cgColor
+        k.label.shadowOffset = .zero
+        k.label.shadowRadius = 1.2
+        k.label.shadowOpacity = glowLabel ? Float(0.75 * backlight) : 0
     }
 
     private func label(for code: KeyCode) -> String {

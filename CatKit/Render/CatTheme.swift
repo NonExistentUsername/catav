@@ -55,6 +55,14 @@ public struct RGBA: Sendable, Equatable {
 
     public init(white: CGFloat, _ alpha: CGFloat) { r = white; g = white; b = white; a = alpha }
 
+    /// `a` blended toward `b` by `t` (0 … 1), alpha too.
+    public static func mix(_ a: RGBA, _ b: RGBA, _ t: CGFloat) -> RGBA {
+        let u = min(max(t, 0), 1)
+        var out = a
+        out.r += (b.r - a.r) * u; out.g += (b.g - a.g) * u; out.b += (b.b - a.b) * u; out.a += (b.a - a.a) * u
+        return out
+    }
+
     public var cgColor: CGColor {
         CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [r, g, b, a])!
     }

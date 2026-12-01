@@ -891,6 +891,13 @@ public final class CatRenderer {
 
     // MARK: - Props
 
+    /// The keyboard's lighting from props (tests).
+    var keyboardBacklight: CGFloat { keyboard.backlight }
+    var litKeys: [KeyCode: RGBA] { keyboard.lit }
+    func keyFill(_ code: KeyCode) -> CGColor? { keyboard.keys[code]?.shape.fillColor }
+    var underglowOpacity: Float { keyboard.underglow.isHidden ? 0 : keyboard.underglow.opacity }
+    func labelShadowOpacity(_ code: KeyCode) -> Float { keyboard.keys[code]?.label.shadowOpacity ?? 0 }
+
     /// Whether the theme's own neck accessory (scarf, bow tie) is drawn (tests).
     var themeNeckShown: Bool { !accessories.neck.isHidden }
 
@@ -924,6 +931,15 @@ public final class CatRenderer {
         for (id, d) in propDrawings where !props.contains(where: { $0.id == id }) {
             for part in d.parts { part.layer.isHidden = true }
         }
+        // Props that light the keyboard: the brightest backlight, every lit key.
+        var backlight: CGFloat = 0
+        var litKeys: [KeyCode: RGBA] = [:]
+        for p in props {
+            guard let l = propDrawings[p.id]?.lighting else { continue }
+            backlight = max(backlight, l.backlight)
+            if !l.keys.isEmpty { litKeys.merge(l.keys) { _, later in later } }
+        }
+        keyboard.setLighting(backlight: backlight, keys: litKeys)
         // Something worn at the neck stands in for the theme's scarf or bow tie.
         let neckWorn = props.contains { p in propDrawings[p.id]?.parts.contains { $0.anchor == .neck } ?? false }
         if accessories.neck.isHidden != neckWorn { accessories.neck.isHidden = neckWorn }

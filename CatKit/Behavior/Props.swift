@@ -21,6 +21,19 @@ public struct PropState: Sendable, Equatable {
     }
 }
 
+/// How a prop lights the cat's keyboard this frame: a backlight (0 off … 1 full: glowing legends
+/// and light between the keys) and keys lit in a color (drawn like a pressed key). The renderer
+/// combines every prop's: the brightest backlight, and all lit keys.
+public struct KeyboardLighting: Sendable, Equatable {
+    public var backlight: CGFloat
+    public var keys: [KeyCode: RGBA]
+
+    public init(backlight: CGFloat = 0, keys: [KeyCode: RGBA] = [:]) {
+        self.backlight = backlight
+        self.keys = keys
+    }
+}
+
 /// What a prop's drawing is made from: the cat's layout and the keyboard it sits at. A drawing
 /// is made again when the keyboard layout changes (ANSI, ISO, JIS).
 public struct PropScene: Sendable {

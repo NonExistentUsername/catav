@@ -21,8 +21,11 @@ public protocol PropDrawing: AnyObject {
     /// The theme, on creation and whenever it changes (worn props match the cat, and know what it
     /// already wears).
     func retheme(_ theme: CatTheme)
+    /// How it lights the keyboard after this frame's `apply`, if it does (a backlight, a countdown).
+    var lighting: KeyboardLighting? { get }
 }
 
 public extension PropDrawing {
     func retheme(_ theme: CatTheme) {}
+    var lighting: KeyboardLighting? { nil }
 }
