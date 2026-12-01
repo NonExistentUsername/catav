@@ -80,12 +80,13 @@ private struct ShakeProjection: Projection {
     }
 }
 
-/// While in the zoomies mood, one zoom after another.
+/// While in the zoomies mood, one zoom after another, with a pause between unless the "fast" option is on.
 private struct ZoomStrategy: ActivityStrategy {
     var cancelsCurrentActivity: Bool { false }
     func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
         guard t >= clock.activityUntil else { return nil }
-        clock.activityUntil = t + ZoomiesModule.zoom.duration
+        let pause = facts.config.modules[ZoomiesModule.fast] ? 0 : 1.5   // the option, read from the config
+        clock.activityUntil = t + ZoomiesModule.zoom.duration + pause
         return ZoomiesModule.zoom
     }
 }
@@ -224,5 +225,18 @@ private struct ZoomiesModule: BehaviorModule {
         #expect(off.startedActivities.isEmpty)
 
         #expect(ZoomiesModule().settings.map(\.name) == ["fast"])
+    }
+
+    /// An option is read from the config: with "fast" on, the cat zooms more often.
+    @Test func aModuleReadsItsOption() {
+        func zooms(fast: Bool) -> Int {
+            var config = BrainConfig()
+            config.modules[ZoomiesModule.fast] = fast
+            let cat = TestCat(catalog: CatalogBuilder.build(BehaviorCatalog.standardModules + [ZoomiesModule()]), config: config)
+            cat.send(Shaken(), at: 1)
+            cat.run(until: 4)
+            return cat.startedActivities.filter { $0 == ZoomiesModule.zoom }.count
+        }
+        #expect(zooms(fast: true) > zooms(fast: false))
     }
 }

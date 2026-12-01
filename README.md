@@ -78,7 +78,7 @@ Add the module to `BehaviorCatalog.standardModules` (`StandardCatalog.swift`). P
 - **A reaction rule**: `catalog.add(reaction:)`; it reads facts and returns a gesture.
 - **A prop** (an object beside the cat): a `Prop` with a `PropAnchor` (`.scene`, `.head`, `.leftPaw`, `.rightPaw`) and a `PropDrawing` of `parts`. Add it with `add(prop:)`.
 - **A layer** (a new kind of motion): an `AnimationLayer`, added with `add(layer:before:)` or `add(layer:after:)`, naming the layer it goes beside. A layer hears clip starts, markers and ends in `clipEvent(_:_:)`; a clip lists `ClipMarker`s (named moments) for it.
-- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`.
+- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`; the example's strategy pauses between zooms unless `fast` is on, and `aModuleReadsItsOption` sets it with `config.modules[ZoomiesModule.fast] = true`.
 
 Switches are filters. A module's switch (`BrainConfig.modules`, on by default unless `enabledByDefault` is false) hides its modes' entries, activities, rules and props while it is off, and the cat goes on without it; its facts stay as they were, so turning it back on resumes. Only `CoreModule` can't be switched off.
 
