@@ -13,8 +13,7 @@ struct CatavApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            Text("Settings")
-                .frame(width: 400, height: 300)
+            SettingsView(model: appDelegate.model)
         }
     }
 }

@@ -13,6 +13,13 @@ enum UISnapshot {
         var screens: [(String, AnyView, CGSize?)] = [
             ("menu", AnyView(MenuBarView(model: model)), nil),
         ]
+        screens += [
+            ("settings-general", AnyView(GeneralSettings(model: model).frame(width: 560)), nil),
+            ("settings-cat", AnyView(CatSettings(settings: model.settings).frame(width: 560)), nil),
+            ("settings-behavior", AnyView(BehaviorSettings(settings: model.settings).frame(width: 560)), nil),
+            ("settings-privacy", AnyView(PrivacySettings(model: model).frame(width: 560)), nil),
+            ("settings-about", AnyView(AboutSettings().frame(width: 560)), nil),
+        ]
         screens += extraScreens(model)
         for (name, view, size) in screens {
             for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
