@@ -22,6 +22,7 @@ struct ClipLayer: AnimationLayer {
     private let specs: [ClipID: ClipSpec]
     private var clips: [ActiveClip] = []
     private var kneading = Kneading.standard
+    private var rng = SplitMix64(seed: 0xC11B5)
 
     init(clips: [ClipID: ClipSpec]) {
         specs = clips
@@ -56,7 +57,7 @@ struct ClipLayer: AnimationLayer {
     private mutating func start(_ id: ClipID, fromActivity: Bool = false, _ ctx: inout AnimationContext) {
         clips.removeAll { $0.clip.id == id }
         guard let spec = specs[id] else { return }
-        let mirror = spec.mirrorsRandomly ? Bool.random(using: &ctx.rng) : false
+        let mirror = spec.mirrorsRandomly ? Bool.random(using: &rng) : false
         clips.append(ActiveClip(clip: spec.clip(for: ctx.layout), start: ctx.now, mirror: mirror, fromActivity: fromActivity))
     }
 

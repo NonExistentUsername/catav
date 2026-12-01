@@ -11,6 +11,7 @@ public struct Blinking: Trait, Equatable {
 /// how wide the eyes open.
 struct BlinkLayer: AnimationLayer {
     private var blinking = Blinking.standard
+    private var rng = SplitMix64(seed: 0xB11C4)
     private var nextBlink: TimeInterval = 1.6
     private var blinkStart: TimeInterval = -.infinity
 
@@ -27,8 +28,8 @@ struct BlinkLayer: AnimationLayer {
         guard blinking.on, eyes > 0.3 else { return 1 }
         if now >= nextBlink, now - blinkStart > 0.2 {
             blinkStart = now
-            let double = Double.random(in: 0..<1, using: &ctx.rng) < 0.2
-            nextBlink = now + (double ? 0.28 : Double.random(in: 2.4...6.6, using: &ctx.rng))
+            let double = Double.random(in: 0..<1, using: &rng) < 0.2
+            nextBlink = now + (double ? 0.28 : Double.random(in: 2.4...6.6, using: &rng))
         }
         let u = (now - blinkStart) / 0.15
         guard u >= 0, u < 1 else { return 1 }

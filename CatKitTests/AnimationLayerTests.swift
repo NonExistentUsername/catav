@@ -64,8 +64,18 @@ import Testing
             layer.apply(&frame, &ctx)
             #expect(frame.pose.eyeOpen == 1, "t = \(ctx.now)")
         }
-        var fresh = SplitMix64(seed: 0xCA7)
-        #expect(ctx.rng.next() == fresh.next())
+    }
+
+    @Test func blinksDoNotDependOnClipMirroring() {
+        let plain = TestCat()
+        let mirrored = TestCat()
+        mirrored.play(.lookAround, at: 0.5)
+        let a = plain.run(until: 10)
+        let b = mirrored.run(until: 10)
+        #expect(a.count == b.count)
+        for (x, y) in zip(a, b) {
+            #expect(abs(x.pose.eyeOpen - y.pose.eyeOpen) < 1e-9, "t = \(x.t)")
+        }
     }
 
     @Test func landingBumpsTheHeadAndKicksTheTail() {

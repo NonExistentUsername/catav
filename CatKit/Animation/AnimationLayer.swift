@@ -42,8 +42,6 @@ public struct AnimationContext: Sendable {
     public var inZone = false
     /// When the current mode began.
     public var modeSince: TimeInterval = 0
-    /// The one random stream all layers draw from, in layer order.
-    public var rng = SplitMix64(seed: 0xCA7)
     /// Appended by the paws layer; the animator passes them to every layer's `pawLanded`.
     public var landings: [PawLanding] = []
 
