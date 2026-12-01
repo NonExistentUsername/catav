@@ -51,6 +51,26 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo typing
 ```
 
+## Illustrated art pipeline
+
+The cat can be drawn by an illustrator as rig-ready SVG parts; the app animates them with its own
+skeleton. The package to send them is in `docs/art/` (`illustrator-brief.md`, `catav-template.svg`,
+`references/`).
+
+```sh
+make art-template                       # regenerate docs/art/catav-template.svg from the layout
+make catart                             # build the art tool
+build/DerivedData/Build/Products/Debug/catart import art.svg --out Catav/Resources/CatArt
+make review ART=Catav/Resources/CatArt  # pose sheet + videos of every behavior in build/review/
+```
+
+`catart import` lists every problem in the file at once (missing layers or pivots, forbidden SVG
+features, colors outside the palette) and writes nothing until there are none. While
+`Catav/Resources/CatArt` has no `manifest.json`, the app draws the built-in code-drawn cat.
+`make art-placeholder` builds plain stand-in art in `build/` for development; it must never be copied
+into `Catav/Resources/CatArt` for a release. Coats and accessories without art are hidden in Settings;
+a saved choice returns once its art is imported.
+
 ## Privacy, precisely
 
 - Catav uses a **listen-only** event tap for key down, key up and modifier changes. It can't change or block your typing.
