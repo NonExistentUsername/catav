@@ -394,6 +394,7 @@ public final class CatRenderer {
         theme = t
         palette = t.palette
         applyPalette()
+        for d in propDrawings.values { d.retheme(palette) }
     }
 
     public func setGeometry(_ g: KeyboardGeometry) {
@@ -885,6 +886,7 @@ public final class CatRenderer {
                 drawing = d
             } else if let prop = catalog.props.first(where: { $0.id == p.id }) {
                 drawing = prop.makeDrawing(layout)
+                drawing.retheme(palette)
                 for part in drawing.parts {
                     LayerKit.setContentsScale(part.layer, contentsScale)
                     container(part.anchor).addSublayer(part.layer)

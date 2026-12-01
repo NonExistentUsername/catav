@@ -11,13 +11,17 @@ public struct PropPose: Sendable, Equatable {
     public var drop: CGFloat
     /// The cat holds a piece of it in a paw (drawn by the prop's paw parts).
     public var holding: Bool
+    /// 0 … 1 while the prop goes away (each drawing leaves its own way: the bucket sinks behind the
+    /// keyboard, headphones lift and fade).
+    public var leaving: CGFloat
 
-    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, holding: Bool = false) {
+    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, holding: Bool = false, leaving: CGFloat = 0) {
         self.id = id
         self.fill = fill
         self.shown = shown
         self.drop = drop
         self.holding = holding
+        self.leaving = leaving
     }
 }
 
@@ -54,7 +58,7 @@ struct PropsLayer: AnimationLayer {
         for (id, l) in leaving {
             let u = CGFloat((t - l.since) / Self.slideAway)
             if u >= 1 { leaving[id] = nil; continue }
-            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: Self.slideDistance * u * u))
+            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: 0, leaving: u))
         }
         frame.pose.props = poses
     }

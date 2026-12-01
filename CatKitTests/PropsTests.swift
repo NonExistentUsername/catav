@@ -20,7 +20,9 @@ private struct Box: Prop {
 }
 @MainActor private final class BoxDrawing: PropDrawing {
     let parts = [PropPart(anchor: .scene, layer: CAShapeLayer())]
+    var palettes: [CatPalette] = []
     func apply(_ pose: PropPose) {}
+    func retheme(_ palette: CatPalette) { palettes.append(palette) }
 }
 
 // Test-only prop copied from `Box`, shown at the same time; it must still be reported as itself.
@@ -68,7 +70,7 @@ private func output(props: [PropState]) -> BrainOutput {
         #expect(brain.tick(at: 0.2).props == [PropState(id: testBox, fill: 1), PropState(id: testBoxCopy, fill: 0.5)])
     }
 
-    @Test func propsPopInAndSlideAway() {
+    @Test func propsLeaveWithProgress() {
         var a = CatAnimator(geometry: .make(.ansi), catalog: boxCatalog())
         var poses: [(TimeInterval, PropPose?)] = []
         for k in 0...60 {
@@ -79,8 +81,9 @@ private func output(props: [PropState]) -> BrainOutput {
         func at(_ t: TimeInterval) -> PropPose? { poses.min { abs($0.0 - t) < abs($1.0 - t) }!.1 }
         #expect((at(0)?.shown ?? 1) < 0.2)
         #expect(abs((at(0.3)?.shown ?? 0) - 1) < 0.05)
-        let deepest = poses.filter { $0.0 > 1 }.compactMap { $0.1?.drop }.max() ?? 0
-        #expect(deepest > 25)
+        let leaving = poses.filter { $0.0 > 1 }.compactMap(\.1)
+        #expect((leaving.map(\.leaving).max() ?? 0) > 0.9)
+        #expect(leaving.allSatisfy { $0.drop == 0 })        // each drawing leaves its own way
         #expect(poses.filter { $0.0 > 1 }.allSatisfy { $0.1?.fill ?? 0.5 == 0.5 })   // keeps its fill as it leaves
         #expect(at(1.4) == nil)
     }
@@ -90,6 +93,27 @@ private func output(props: [PropState]) -> BrainOutput {
         let problems = BehaviorCatalog.problems(modes: s.modes, activities: s.activities, clips: Array(s.clips.values),
                                                 props: [Box(), Box()])
         #expect(problems == ["duplicate prop testBox"])
+    }
+
+    @MainActor @Test func rendererRethemesPropDrawings() {   // Review Focus 3
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink, catalog: boxCatalog())
+        var pose = Pose()
+        pose.props = [PropPose(id: testBox, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        let drawing = r.propDrawing(testBox) as? BoxDrawing
+        #expect(drawing?.palettes.count == 1)
+        let green = CatTheme(eyes: .green)
+        r.setTheme(green)
+        #expect(drawing?.palettes.count == 2)
+        #expect(drawing?.palettes.last?.iris == green.palette.iris)
+    }
+
+    @MainActor @Test func bucketLeavesAsBefore() {
+        let d = PopcornBucketDrawing(layout: .standard)
+        d.apply(PropPose(id: .popcornBucket, fill: 1, shown: 1, drop: 0, leaving: 0.5))
+        let expected = CATransform3DConcat(LayerKit.scale(1, 1, about: PopcornBucketDrawing.anchor),
+                                           LayerKit.translation(0, PropsLayer.slideDistance * 0.25))
+        #expect(CATransform3DEqualToTransform(d.bucket.transform, expected))
     }
 
     @MainActor @Test func rendererDrawsAndHidesProps() {

@@ -30,7 +30,7 @@ final class PopcornBucketDrawing: PropDrawing {
 
     /// The bucket (scene) and the kernel in the left paw, shown while the cat holds it.
     let parts: [PropPart]
-    private let bucket: CALayer
+    let bucket: CALayer
     private let held: CALayer
     /// Per fill stage (full, half, nearly empty): the heap inside, and kernels spilling over the rim.
     private var heaps: [CALayer] = []
@@ -77,8 +77,9 @@ final class PopcornBucketDrawing: PropDrawing {
             heaps[i].isHidden = i != stage
             spills[i].isHidden = i != stage
         }
+        let sink = pose.drop + PropsLayer.slideDistance * pose.leaving * pose.leaving   // leaves behind the keyboard
         bucket.transform = CATransform3DConcat(LayerKit.scale(pose.shown, pose.shown, about: Self.anchor),
-                                               LayerKit.translation(0, pose.drop))
+                                               LayerKit.translation(0, sink))
         held.isHidden = !pose.holding
     }
 
