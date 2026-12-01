@@ -40,30 +40,49 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 | `CatKit/` | Everything testable and renderable: keyboard geometry (ANSI/ISO/JIS), arm IK and springs, the behavior "brain", the animator, `Cat` (the two wired together), the Core Animation renderer, `CatView`, stats, placement math |
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
 | `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `popcorn`, `popcornRefill`, `popcornEnd`, `gallery`, `action:groom`, …, and `icon`) |
-| `CatKit/Behavior/Modes/` | The cat's behavior as a tree of modes: one file per mode (its pose, procedural life, gaze, activities, entry/exit effects, frame rate and menu text), the transition conditions (`Conditions.swift`), and `StandardTree.swift` (the tree and its transition table, ordered by priority bands from `Priority.swift`) |
+| `CatKit/Behavior/Modes/` | The mode tree's machinery: `ModeSpec` and entries, traits, strategies, the common conditions, and the priority bands (`Priority.swift`) |
 | `CatKit/Animation/Layers/` | The animator as a pipeline of layers, one file per kind of motion (the mode's pose, breathing, blinking, tail, paws, purr, …). `CatAnimator` runs them in the order the catalog lists them |
 | `CatKit/Behavior/Activities/`, `Gestures/` | One file per activity (groom, yawn, …: its weights, duration and animation clip) and per gesture (startle, Return nod, …: its clip). `StandardCatalog.swift` lists everything the cat can do |
 | `CatKit/Behavior/Senses/`, `Reactions/` | What the cat senses (stimuli and the projections that keep facts from them) and the reaction rules that turn a stimulus into a gesture |
 | `CatKit/Cat.swift` | `Cat`: the brain and the animator, wired once; `CatView`, `TestCat` and the golden runner all hold one |
-| `CatKit/Modules/` | Feature modules: one folder per situation, everything it needs in one place. `Popcorn/` is the worked example: its stimulus, fact and projection, condition, mode, activities and clips, activity strategy, the bucket prop and its motion, and `PopcornModule.adding(to:)`, the one place it plugs into the catalog. `BehaviorCatalog.standard` is `.core` plus the modules |
+| `CatKit/Modules/` | Feature modules: one folder per feature (`Sleep`, `IdleLife`, `Petting`, `Reactions`, `BreakReminders`, `Popcorn`), holding everything it needs and one `BehaviorModule` that registers it. `Popcorn/` is the biggest example. `CoreModule` (`CatKit/Behavior/CoreModule.swift`) is the cat itself, always on. `BehaviorCatalog.standardModules` lists them all |
 | `CatKitTests/BehaviorGolden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
 | `docs/superpowers/specs/` | The product and behavior-tree design specs |
 
 ### Adding a behavior
 
-Each kind of behavior is one new file plus a few list entries. Run `make test` afterwards: `BehaviorCatalog` rejects broken references when it is built, and the golden traces show whether anything that already existed behaves differently.
+A behavior is a module: a folder under `CatKit/Modules/` with one `BehaviorModule` that registers its parts. `ExtensibilityTests.aCompleteModuleInOneFile` is a whole one in about 50 lines; `Modules/BreakReminders/` is a small real one and `Modules/Popcorn/` a big one.
 
-- **A mode** (a state the cat is in):
-  1. Add a file under `CatKit/Behavior/Modes/`: `extension Mode { static let watching = Mode("watching") }`, plus a `ModeSpec` with a parent in the tree. A mode lists traits, for example `traits: [UsesPose(TypingPose()), Breathing(scale: 1.25, period: 4.3, sighs: true), UsesGaze(LookAtLastKey()), StatusText(String(localized: "…"))]`, and only the ones that differ from its parent go in the list.
-  2. Write its condition as a `Condition` in `Conditions.swift`.
-  3. In `StandardTree.swift`, add the spec to `specs` and a `Transition` with a priority: a band such as `.ambient`, plus an offset if needed (`.ambient + 20`). Higher wins, and no two transitions may share a priority. A module adds its mode with `ModeTree.adding(_:)` and `adding(transition:)`; there are no list positions to count.
-- **A kind of motion** (something new in how the cat moves): add an `AnimationLayer` under `CatKit/Animation/Layers/`. If it varies by mode, give it its own `Trait` with a `standard` value, and read it from the mode in the layer's `enter`. Add the layer to the catalog with `adding(layer:before:)`, naming the layer it should run before; its place in the list is its place in the pipeline. A built-in layer is listed in `LayerSpec.standard` (`CatKit/Animation/AnimationLayer.swift`). `ExtensibilityTests` shows a new layer and trait plugged in this way.
-- **An activity** (something the cat does by itself): add a file under `CatKit/Behavior/Activities/` with an `Activity` (name, duration, weights, clip) and its `ClipSpec`, then add the activity to `activities` and the clip to `clips` in `StandardCatalog.swift`. Any activity that can be picked at random changes which activity every later random draw picks, so the golden traces will change: check the new behavior, then re-record them on purpose with `make golden-record` and say so in the commit.
-- **A gesture** (a short one-off reaction): add a file under `CatKit/Behavior/Gestures/` with a `Gesture` and its `ClipSpec`, and list the clip in `StandardCatalog.swift`. Listing it in a reaction rule's (or a mode lifecycle's) `gestures` gets its clip checked when the catalog is built; it plays when the rule's `react` or `tick` (or the mode's entry or exit) returns it.
-- **A new sense** (something new the cat notices): a `Stimulus` type, a `Projection` that keeps its fact (a `Fact` with an `initial` value, read as `facts[MyFact.self]`), `Condition`s over that fact, and `ReactionRule`s (they only read facts). Add the projection with `adding(projection:)`, each rule with `adding(reaction:clips:)` (the clips of any new gestures it plays), and new modes and transitions with `with(modes:)`. The app's sensor sends the stimulus with `catView.receive(…)`. `ExtensibilityTests.aNewSensePlugsIn` plugs one in end to end.
+```swift
+struct ZoomiesModule: BehaviorModule {
+    var id: ModuleID { .zoomies }
+    var title: String { "Zoomies" }          // shown in Settings
+    var summary: String { "The cat dashes about when you shake the pointer." }
+    var settings: [SettingSpec] { [SettingSpec(Self.fast, title: "Faster")] }   // its options
 
-- **A whole situation** (a new sense with its mood, activities and art): put it in its own folder under `CatKit/Modules/`, with an `enum MyModule { static func adding(to: BehaviorCatalog) -> BehaviorCatalog }` that chains the pieces above, and add it to `BehaviorCatalog.standard` in `StandardCatalog.swift`. `Modules/Popcorn/` is the worked example.
-- **A prop** (an object beside the cat, like the popcorn bucket): a `PropID`, a `PropSpec` whose `make` returns a `PropDrawing` (a `back` layer between the cat's body and the keyboard, an optional `front` layer above the paws, and `apply(_ pose:)` each frame), and a `PropSource`, a pure function of the facts that says when it's there and how full. Add them with `adding(prop:)` then `adding(propSource:)`. `PropsLayer` pops props in and slides them away behind the keyboard; motion of your own goes in a layer added with `adding(layer:after: "props")`.
+    func register(into catalog: inout CatalogBuilder) {
+        catalog.add(ModeSpec(id: .zoomies, parent: .awake, traits: [UsesActivities(ZoomStrategy())],
+                             entries: [Entry(when: When("PointerShaken") { f, t in … }, priority: .ambient - 40)]))
+        catalog.add(Self.zoom)                              // an activity brings its clip
+        catalog.add(projection: ShakeProjection())
+    }
+}
+```
+
+Add the module to `BehaviorCatalog.standardModules` (`StandardCatalog.swift`). Parts can be registered in any order. `CatalogBuilder.build` checks them all at once and reports every problem together: duplicate priorities, missing clips, unknown parents, a layer anchored to a layer that isn't there. The parts, each one declaration:
+
+- **A mode** (a state the cat is in): `ModeSpec(id:parent:traits:entries:)`. Traits (pose, gaze, activity strategy, status text, frame rate) are listed only where they differ from the parent. Each `Entry(from:when:priority:)` says when the cat moves into the mode.
+- **A condition**: `When("Name") { facts, t in … }`, a pure read of the facts.
+- **An activity** (something the cat does by itself) or **a gesture** (a one-off reaction): `Activity(name:weight:sleepyWeight:wakes:clip:)` owns its clip, `ClipSpec("name") { a in Clip(duration:keys:loops:markers:) }`. Weighted activities are picked at random while resting, so a new one changes every later draw and the golden traces: check, then `make golden-record`, and say so in the commit. Activities with weight 0 only play when a mode's strategy or a request picks them.
+- **A sense**: a `Stimulus`, a `Fact` (with an `initial` value, read as `facts[MyFact.self]`) and a `Projection` that keeps it. A module keeps its own state this way, and projections also hear `ActivityStarted`, the cat's own actions. The app sends a stimulus with `catView.receive(…)`.
+- **A reaction rule**: `catalog.add(reaction:)`; it reads facts and returns a gesture.
+- **A prop** (an object beside the cat): a `Prop` with a `PropAnchor` (`.scene`, `.head`, `.leftPaw`, `.rightPaw`) and a `PropDrawing` of `parts`. Add it with `add(prop:)`.
+- **A layer** (a new kind of motion): an `AnimationLayer`, added with `add(layer:before:)` or `add(layer:after:)`, naming the layer it goes beside. A layer hears clip starts, markers and ends in `clipEvent(_:_:)`; a clip lists `ClipMarker`s (named moments) for it.
+- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`.
+
+Switches are filters. A module's switch (`BrainConfig.modules`, on by default unless `enabledByDefault` is false) hides its modes' entries, activities, rules and props while it is off, and the cat goes on without it; its facts stay as they were, so turning it back on resumes. Only `CoreModule` can't be switched off.
+
+Priorities, from the top: `.physical` 900 (being carried), `.safety` 800 (eyes covered at a password), `.command` 750 (Nap Now, a command from the person), `.attention` 700 (petting), `.wellbeing` 600 (break nudge), `.work` 500 (typing), `.rest` 400 (sleep), `.ambient` 300 (drowsy and other moods), `.fallback` 100 (idle). Offsets up to ±50 stay in a band (`.ambient - 40`). No two entries may share a priority.
 
 Reactions in the ambient band (`.ambient` ± 50) or lower are rate-limited by the attention budget: none while the person types, at most three in a burst, then one every 20 s. So a large set of behaviors can't make the cat needy.
 
@@ -82,7 +101,7 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 ### Debugging behavior
 
 - `make snap SCENARIO=typing SNAPARGS=--trace` prints why the cat did what it did, frame by frame. For example `0.52s  mode idle → typing (500 KeyedRecently)`, `started groom`, or `held back nudge (by NudgeRule): budget`. In code, set `tracing = true` on a `Cat` or `CatView` and read each frame's `output.decisions`.
-- `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 50 µs per frame).
+- `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 100 µs per frame), and prints a third line for the standard cat with every module setting set explicitly, as the app does.
 
 ## Privacy, precisely
 

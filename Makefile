@@ -30,7 +30,7 @@ test: gen
 	  grep -E "✘|recorded an issue|Test run with|error:" build/test.log | tail -60; \
 	  if [ $$s -eq 0 ]; then echo "** TEST SUCCEEDED **"; else echo "** TEST FAILED **"; fi; exit $$s
 
-# Release benchmark: the standard cat vs one with 500 extra modes, transitions and rules (budget < 50 µs/frame).
+# Release benchmark: the standard cat vs one with 500 extra modes, transitions and rules (budget < 100 µs/frame).
 bench: gen
 	@mkdir -p build
 	@$(XCB) -scheme Catav -configuration Release ENABLE_TESTABILITY=YES build-for-testing > build/bench-build.log 2>&1 || (grep -E "error:" build/bench-build.log | head -40; echo "** BENCH BUILD FAILED **"; exit 65)

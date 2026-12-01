@@ -64,6 +64,57 @@ struct GlanceOnSwitch: ReactionRule {
     }
 }
 
+// MARK: - A complete module, in one place (the worked example in the README)
+
+private struct Shaken: Stimulus {}
+
+/// What the module remembers: when the pointer was last shaken.
+private struct Shake: Fact {
+    var at: TimeInterval?
+    static let initial = Shake()
+}
+
+private struct ShakeProjection: Projection {
+    mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
+        if stimulus is Shaken { facts[Shake.self].at = t }
+    }
+}
+
+/// While in the zoomies mood, one zoom after another.
+private struct ZoomStrategy: ActivityStrategy {
+    var cancelsCurrentActivity: Bool { false }
+    func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
+        guard t >= clock.activityUntil else { return nil }
+        clock.activityUntil = t + ZoomiesModule.zoom.duration
+        return ZoomiesModule.zoom
+    }
+}
+
+private extension Mode { static let zoomies = Mode("zoomies") }
+private extension ModuleID { static let zoomies = ModuleID("zoomies") }
+
+/// A whole feature: a mood that starts when the pointer is shaken, the activity it plays, and an option.
+private struct ZoomiesModule: BehaviorModule {
+    var id: ModuleID { .zoomies }
+    var title: String { "Zoomies" }
+    var summary: String { "The cat dashes about when you shake the pointer." }
+
+    static let fast = SettingKey<Bool>(.zoomies, "fast", default: false)
+    var settings: [SettingSpec] { [SettingSpec(Self.fast, title: "Faster")] }
+
+    static let zoom = Activity(name: "zoom", weight: 0, sleepyWeight: 0, clip: ClipSpec("zoom") { _ in
+        Clip(duration: 0.8, keys: [ClipKey(0), ClipKey(0.4, [.earL: -0.5, .earR: -0.5]), ClipKey(0.8)])
+    })
+
+    func register(into catalog: inout CatalogBuilder) {
+        catalog.add(ModeSpec(id: .zoomies, parent: .awake, traits: [UsesActivities(ZoomStrategy())],
+                             entries: [Entry(when: When("PointerShaken") { f, t in t - (f[Shake.self].at ?? -100) < 3 },
+                                             priority: .ambient - 40)]))
+        catalog.add(Self.zoom)
+        catalog.add(projection: ShakeProjection())
+    }
+}
+
 /// Behavior in the domain's own words, and proof that new behaviors plug in with one definition each.
 @Suite struct ExtensibilityTests {
     @Test func typingThenSilenceReturnsToIdle() {
@@ -151,5 +202,27 @@ struct GlanceOnSwitch: ReactionRule {
         cat.send(AppSwitched(category: 0), at: 2)
         cat.run(until: 2.1)
         #expect(cat.mode == .idle)
+    }
+
+    /// A whole module in one file: its mood, activity, sense and option. Switching it off removes it all.
+    @Test func aCompleteModuleInOneFile() {
+        let catalog = CatalogBuilder.build(BehaviorCatalog.standardModules + [ZoomiesModule()])
+        let on = TestCat(catalog: catalog)
+        on.run(until: 1)
+        #expect(on.mode == .idle)
+        on.send(Shaken(), at: 1)
+        on.run(until: 2)
+        #expect(on.mode == .zoomies)
+        #expect(on.startedActivities.contains(ZoomiesModule.zoom))
+
+        var config = BrainConfig()
+        config.modules.set(.zoomies, on: false)
+        let off = TestCat(catalog: catalog, config: config)
+        off.send(Shaken(), at: 1)
+        off.run(until: 2)
+        #expect(off.mode == .idle)
+        #expect(off.startedActivities.isEmpty)
+
+        #expect(ZoomiesModule().settings.map(\.name) == ["fast"])
     }
 }
