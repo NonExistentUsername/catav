@@ -67,7 +67,10 @@ enum Scenarios {
             return Scenario(name: name, events: [
                 (0.5, .key(KeyEvent(kind: .flagsChanged(isDown: true), code: .command, time: 0))),
                 (1.1, .key(KeyEvent(kind: .flagsChanged(isDown: false), code: .command, time: 0))),
-            ] + key(.c, "c", at: 0.75, hold: 0.12), captures: stride(0.4, 1.5, 0.1))
+            ] + [
+                (0.75, .key(KeyEvent(kind: .down, code: .c, characters: "c", modifiers: [.command], time: 0))),
+                (0.87, .key(KeyEvent(kind: .up, code: .c, characters: "c", modifiers: [.command], time: 0))),
+            ], captures: stride(0.4, 1.5, 0.1))
         case "enter":
             return Scenario(name: name, events: type("ok", from: 0.5, every: 0.18) + key(.return, "\r", at: 1.0),
                             captures: stride(0.9, 1.65, 0.05))

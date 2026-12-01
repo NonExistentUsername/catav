@@ -95,6 +95,7 @@ private struct StepLayout<Hero: View, Extra: View>: View {
     var body: some View {
         VStack(spacing: 20) {
             hero
+                .padding(.bottom, 4)
             VStack(spacing: 8) {
                 Text(title)
                     .font(.system(.title, design: .rounded).weight(.bold))
@@ -124,7 +125,7 @@ private struct Stage: View {
     let theme: CatTheme
     var demoText: String? = nil
     var action: IdleAction? = nil
-    var width: CGFloat = 420, height: CGFloat = 230, catWidth: CGFloat = 300
+    var width: CGFloat = 420, height: CGFloat = 230, catWidth: CGFloat = 248
 
     var body: some View {
         PreviewStage {
@@ -193,7 +194,7 @@ private struct SizeStep: View {
         StepLayout(title: "Pick a size", message: "You can change this any time in Settings.") {
             PreviewStage {
                 CatPreview(theme: settings.theme, demoText: "hi")
-                    .frame(width: settings.size.width * 1.25, height: settings.size.width * 1.25 * 172 / 200)
+                    .frame(width: min(settings.size.width * 1.25, 248), height: min(settings.size.width * 1.25, 248) * 172 / 200)
                     .animation(.smooth, value: settings.size)
             }
             .frame(width: 420, height: 230)
@@ -213,7 +214,7 @@ private struct TipsStep: View {
     var body: some View {
         StepLayout(title: "You're all set",
                    message: "The cat is in the bottom-right corner. It naps when you step away and wakes up when you're back.") {
-            Stage(theme: theme, action: .slowBlink, width: 340, height: 150, catWidth: 190)
+            Stage(theme: theme, action: .slowBlink, width: 420, height: 170, catWidth: 176)
         } extra: {
             HStack(spacing: 12) {
                 Tip(symbol: "option", title: "Hold ⌥ and drag", detail: "to move the cat.")

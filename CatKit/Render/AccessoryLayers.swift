@@ -71,31 +71,41 @@ final class AccessoryLayers {
     }
 
     private func buildScarf(_ p: CatPalette) {
-        let band = LayerKit.shape(canvas, fill: p.accessoryMain.cgColor, stroke: p.accessoryAccent.cgColor, width: 0.6)
+        // Wraps the neck (x ≈ 79–121) and is masked to the body so the ends tuck behind it.
+        let band = LayerKit.shape(canvas, fill: p.accessoryMain.cgColor)
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: 70, y: 86))
-        path.addQuadCurve(to: CGPoint(x: 130, y: 86), control: CGPoint(x: 100, y: 99))
-        path.addLine(to: CGPoint(x: 131, y: 94))
-        path.addQuadCurve(to: CGPoint(x: 69, y: 94), control: CGPoint(x: 100, y: 108))
+        path.move(to: CGPoint(x: 78.5, y: 86.5))
+        path.addQuadCurve(to: CGPoint(x: 121.5, y: 86.5), control: CGPoint(x: 100, y: 97))
+        path.addLine(to: CGPoint(x: 121, y: 93.5))
+        path.addQuadCurve(to: CGPoint(x: 79, y: 93.5), control: CGPoint(x: 100, y: 105))
         path.closeSubpath()
         band.path = path
+        let fold = LayerKit.shape(canvas, stroke: p.accessoryAccent.cgColor, width: 1.0)
+        let f = CGMutablePath()
+        f.move(to: CGPoint(x: 79, y: 92))
+        f.addQuadCurve(to: CGPoint(x: 121, y: 92), control: CGPoint(x: 100, y: 103))
+        fold.path = f
+        fold.fillColor = nil
         let tail = LayerKit.shape(canvas, fill: p.accessoryAccent.cgColor)
         let t = CGMutablePath()
-        t.move(to: CGPoint(x: 104, y: 96))
-        t.addLine(to: CGPoint(x: 111, y: 95))
-        t.addLine(to: CGPoint(x: 113, y: 112))
-        t.addLine(to: CGPoint(x: 105, y: 113))
+        t.move(to: CGPoint(x: 103.5, y: 98))
+        t.addLine(to: CGPoint(x: 110, y: 97))
+        t.addLine(to: CGPoint(x: 111.5, y: 109))
+        t.addLine(to: CGPoint(x: 104.5, y: 110))
         t.closeSubpath()
         tail.path = t
-        let stripes = LayerKit.shape(canvas, stroke: p.accessoryAccent.cgColor, width: 1.0)
-        let s = CGMutablePath()
-        s.move(to: CGPoint(x: 70.5, y: 93))
-        s.addQuadCurve(to: CGPoint(x: 129.5, y: 93), control: CGPoint(x: 100, y: 106))
-        stripes.path = s
-        stripes.fillColor = nil
-        neck.addSublayer(tail)
-        neck.addSublayer(stripes)
-        neck.addSublayer(band)
+        let knot = LayerKit.shape(canvas, fill: p.accessoryAccent.cgColor)
+        knot.path = CGPath(roundedRect: CGRect(x: 98.5, y: 94.5, width: 8, height: 5.5), cornerWidth: 2, cornerHeight: 2, transform: nil)
+        let group = LayerKit.group(canvas)
+        group.addSublayer(tail)
+        group.addSublayer(band)
+        group.addSublayer(fold)
+        group.addSublayer(knot)
+        let mask = LayerKit.shape(canvas, fill: CGColor(gray: 0, alpha: 1))
+        let body = CatRenderer.bodyPath
+        mask.path = body.union(body.copy(strokingWithWidth: 1.6, lineCap: .round, lineJoin: .round, miterLimit: 4))
+        group.mask = mask
+        neck.addSublayer(group)
     }
 
     private func buildBowTie(_ p: CatPalette) {

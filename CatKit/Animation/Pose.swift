@@ -57,6 +57,9 @@ public struct Pose: Sendable, Equatable {
     public var tailCurl: CGFloat = -3.0
     public var tailAngles: [CGFloat] = []
 
+    /// 0…1: tail root tucked against the hip (sleep), so the tail reads as attached.
+    public var tailTuck: CGFloat = 0
+
     public var zzz = false
     public var coverEyes: CGFloat = 0
 
@@ -74,7 +77,7 @@ public struct Pose: Sendable, Equatable {
         \.bodyLean, \.bodyLift, \.bodySquash, \.breath, \.purr,
         \.headOffset.dx, \.headOffset.dy, \.headTilt, \.earL, \.earR,
         \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers, \.lidTilt, \.eyeSmile, \.pawScale,
-        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes,
+        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck,
     ]
 
     public static func lerp(_ a: Pose, _ b: Pose, _ t: CGFloat) -> Pose {

@@ -69,6 +69,8 @@ public struct CatPalette: Sendable, Equatable {
     public var accessoryMain, accessoryAccent: RGBA
     /// Dark edge on the lower side of forelegs and paws.
     public var armEdge: RGBA
+    /// Outline for paws raised over the face/body (must read against fur).
+    public var raisedEdge: RGBA
     /// The one interior line kept: the chin over the chest.
     public var chinLine: RGBA
     /// Directional rim light (top-left bright → bottom-right faint) and upper-lid edge.
@@ -119,7 +121,7 @@ public struct CatTheme: Sendable, Equatable, Codable {
             kbKeyEdge: RGBA(white: 0, 0.30), kbLabel: RGBA(0xEBEBF0, 0.7), keyDown: iris, keyDownLabel: RGBA(0x1C1C1E),
             popupFill: iris, popupText: RGBA(0x1C1C1E), zzz: RGBA(white: 1, 0.75), shadow: RGBA(white: 0, 0.22),
             accessoryMain: RGBA(0x2C2C2E), accessoryAccent: iris,
-            armEdge: RGBA(0x0B0B0D), chinLine: RGBA(0x101012),
+            armEdge: RGBA(0x0B0B0D), raisedEdge: RGBA(white: 1, 0.30), chinLine: RGBA(0x101012),
             rimTop: RGBA(white: 1, 0.32 * boost), rimBottom: RGBA(white: 1, 0.06 * boost), lidEdge: RGBA(white: 1, 0.22),
             volumeLight: RGBA(white: 1, 0.05), volumeShade: RGBA(white: 0, 0.16),
             hasMuzzle: false, hasStripes: false, hasPatches: false)
@@ -129,26 +131,26 @@ public struct CatTheme: Sendable, Equatable, Codable {
             break
         case .smoke:
             p.fur = RGBA(0x6B6E76); p.furShade = RGBA(0x5C5F66); p.rim = RGBA(white: 1, 0.14 * boost)
-            p.armEdge = RGBA(0x4A4D54); p.chinLine = RGBA(0x4A4D54); p.lidEdge = RGBA(white: 1, 0.28)
+            p.armEdge = RGBA(0x4A4D54); p.chinLine = RGBA(0x4A4D54); p.lidEdge = RGBA(white: 1, 0.28); p.raisedEdge = RGBA(white: 1, 0.38)
             p.earInner = RGBA(0x8F7C84); p.nose = RGBA(0x8E6F78); p.mouth = RGBA(0x45474D)
             p.whisker = RGBA(white: 1, 0.55); p.lidLine = RGBA(0x3A3B40); p.toe = RGBA(white: 0, 0.18)
         case .ginger:
             p.fur = RGBA(0xE39A5E); p.furShade = RGBA(0xCF8650); p.rim = RGBA(white: 1, 0.18 * boost)
-            p.armEdge = RGBA(0xB06A36); p.chinLine = RGBA(0xB06A36); p.lidEdge = RGBA(0x6B3F2A, 0.6)
+            p.armEdge = RGBA(0xB06A36); p.chinLine = RGBA(0xB06A36); p.lidEdge = RGBA(0x6B3F2A, 0.6); p.raisedEdge = RGBA(0x9A5A30)
             p.volumeShade = RGBA(white: 0, 0.10)
             p.earInner = RGBA(0xF2B2A6); p.muzzle = RGBA(0xFFF3E6); p.stripe = RGBA(0xC4723C)
             p.nose = RGBA(0xE98C8C); p.mouth = RGBA(0x6B3F2A); p.whisker = RGBA(white: 1, 0.75)
             p.lidLine = RGBA(0x6B3F2A); p.toe = RGBA(0x9A5A30, 0.35); p.hasMuzzle = true; p.hasStripes = true
         case .snow:
             p.fur = RGBA(0xF4F2EF); p.furShade = RGBA(0xE3E0DB); p.rim = RGBA(white: 0, 0.12 * boost)
-            p.armEdge = RGBA(0xCEC8C0); p.chinLine = RGBA(0xCEC8C0); p.lidEdge = RGBA(0x6E6E73, 0.6)
+            p.armEdge = RGBA(0xCEC8C0); p.chinLine = RGBA(0xCEC8C0); p.lidEdge = RGBA(0x6E6E73, 0.6); p.raisedEdge = RGBA(0xBDB5AA)
             p.rimTop = RGBA(white: 0, 0.16 * boost); p.rimBottom = RGBA(white: 0, 0.22 * boost); p.zzz = RGBA(0x8E8E93)
             p.volumeShade = RGBA(white: 0, 0.07)
             p.earInner = RGBA(0xF4B9B4); p.nose = RGBA(0xF0A3A8); p.mouth = RGBA(0x8E8E93)
             p.whisker = RGBA(white: 0, 0.22); p.lidLine = RGBA(0x6E6E73); p.toe = RGBA(white: 0, 0.12)
         case .calico:
             p.fur = RGBA(0xF4F0EA); p.furShade = RGBA(0xE4DED5); p.rim = RGBA(white: 0, 0.10 * boost)
-            p.armEdge = RGBA(0xCFC7BB); p.chinLine = RGBA(0xCFC7BB); p.lidEdge = RGBA(0x6E6E73, 0.6)
+            p.armEdge = RGBA(0xCFC7BB); p.chinLine = RGBA(0xCFC7BB); p.lidEdge = RGBA(0x6E6E73, 0.6); p.raisedEdge = RGBA(0xBDB5AA)
             p.rimTop = RGBA(white: 0, 0.14 * boost); p.rimBottom = RGBA(white: 0, 0.20 * boost); p.zzz = RGBA(0x8E8E93)
             p.volumeShade = RGBA(white: 0, 0.07)
             p.patchA = RGBA(0xE08A4C); p.patchB = RGBA(0x2B2B2E); p.earInner = RGBA(0xF2B2A6)

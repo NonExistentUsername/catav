@@ -36,8 +36,7 @@ struct PreviewStage<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(LinearGradient(colors: scheme == .dark
@@ -45,6 +44,7 @@ struct PreviewStage<Content: View>: View {
                         : [Color(red: 0.84, green: 0.88, blue: 0.98), Color(red: 0.96, green: 0.88, blue: 0.90)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
             }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator, lineWidth: 0.5)
             }

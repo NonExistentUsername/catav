@@ -81,17 +81,23 @@ struct CatSettings: View {
                     .listRowInsets(EdgeInsets())
             }
             Section {
-                LabeledContent("Fur") {
+                HStack(alignment: .center) {
+                    Text("Fur")
+                    Spacer()
                     SwatchPicker(selection: $settings.theme.fur, options: FurColor.allCases, name: \.displayName) { fur in
                         Swatch(fur: fur)
                     }
                 }
-                LabeledContent("Eyes") {
+                HStack(alignment: .center) {
+                    Text("Eyes")
+                    Spacer()
                     SwatchPicker(selection: $settings.theme.eyes, options: EyeColor.allCases, name: \.displayName) { eye in
                         Swatch(color: Self.eyeColor(eye))
                     }
                 }
-                LabeledContent("Keyboard") {
+                HStack(alignment: .center) {
+                    Text("Keyboard")
+                    Spacer()
                     SwatchPicker(selection: $settings.theme.keyboard, options: KeyboardFinish.allCases, name: \.displayName) { kb in
                         Swatch(color: Self.keyboardColor(kb))
                     }
@@ -161,6 +167,7 @@ struct SwatchPicker<Option: Hashable, Content: View>: View {
 struct Swatch: View {
     var color: Color = .clear
     var fur: FurColor?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
@@ -177,7 +184,7 @@ struct Swatch: View {
         }
         .frame(width: 22, height: 22)
         .clipShape(Circle())
-        .overlay { Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 1) }
+        .overlay { Circle().strokeBorder(Color.primary.opacity(scheme == .dark ? 0.35 : 0.22), lineWidth: 1) }
     }
 }
 
@@ -349,7 +356,7 @@ struct PrivacySettings: View {
             Section {
                 Toggle("Hide Catav in screenshots and screen sharing", isOn: $settings.hideFromCapture)
             } footer: {
-                Text("In password fields the cat looks away — macOS hides those keys from every app. Some command-line prompts aren't protected; use Pause Typing Along there. Hiding from capture is best effort.")
+                Text("In password fields the cat covers its eyes — macOS hides those keys from every app. Some command-line prompts aren't protected; use Pause Typing Along there. Hiding from capture is best effort.")
                     .foregroundStyle(.secondary)
             }
             Section {
@@ -372,6 +379,8 @@ struct PrivacySettings: View {
 // MARK: - About
 
 struct AboutSettings: View {
+    @State private var showAcknowledgements = false
+
     var body: some View {
         VStack(spacing: 8) {
             Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage())
@@ -386,13 +395,15 @@ struct AboutSettings: View {
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)
             Spacer().frame(height: 10)
-            DisclosureGroup("Acknowledgements") {
-                Text("KeyboardShortcuts by Sindre Sorhus — MIT License.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(width: 320)
+            Button("Acknowledgements…") { showAcknowledgements = true }
+                .buttonStyle(.link)
+                .popover(isPresented: $showAcknowledgements) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Acknowledgements").font(.headline)
+                        Text("KeyboardShortcuts by Sindre Sorhus — MIT License.").font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                }
             Text("© 2026 Catav. Made with care for people who type all day.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

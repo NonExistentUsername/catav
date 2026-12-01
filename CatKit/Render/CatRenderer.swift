@@ -43,6 +43,7 @@ public final class CatRenderer {
     private let earLInner: CAShapeLayer, earRInner: CAShapeLayer
     private var eyes: [EyeParts] = []
     private let closedEyes: CAShapeLayer
+    private let happyEyes: CAShapeLayer
     private let nose: CAShapeLayer, mouthClosed: CAShapeLayer, mouthOpen: CAShapeLayer
     private let tongue: CAShapeLayer, fangs: CAShapeLayer
     private let whiskersL: CAShapeLayer, whiskersR: CAShapeLayer
@@ -69,7 +70,7 @@ public final class CatRenderer {
         let container: CALayer
         let fill: CAGradientLayer
         let limbMask: CAShapeLayer, pawMask: CAShapeLayer
-        let edge: CAShapeLayer, toes: CAShapeLayer
+        let edge: CAShapeLayer, edgeMask: CAShapeLayer, toes: CAShapeLayer
     }
 
     static let irisRX: CGFloat = 6.2, irisRY: CGFloat = 6.4
@@ -243,6 +244,16 @@ public final class CatRenderer {
         closedEyes.path = ce
         closedEyes.fillColor = nil
         closedEyes.lineWidth = 1.4
+        happyEyes = LayerKit.shape(c)
+        let he = CGMutablePath()
+        for e in [layout.eyeL, layout.eyeR] {
+            he.move(to: CGPoint(x: e.x - 4.6, y: e.y + 1.4))
+            he.addQuadCurve(to: CGPoint(x: e.x + 4.6, y: e.y + 1.4), control: CGPoint(x: e.x, y: e.y - 3.0))
+        }
+        happyEyes.path = he
+        happyEyes.fillColor = nil
+        happyEyes.lineWidth = 1.5
+        happyEyes.opacity = 0
 
         nose = LayerKit.shape(c)
         let np = CGMutablePath()
@@ -294,6 +305,7 @@ public final class CatRenderer {
             eyes.append(parts)
         }
         headGroup.addSublayer(closedEyes)
+        headGroup.addSublayer(happyEyes)
         headGroup.addSublayer(nose)
         headGroup.addSublayer(mouthClosed)
         headGroup.addSublayer(whiskersL)
@@ -319,6 +331,9 @@ public final class CatRenderer {
             let edge = LayerKit.shape(c)
             edge.fillColor = nil
             edge.lineWidth = 1.1
+            let edgeMask = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
+            edgeMask.path = CGPath(rect: CGRect(origin: .zero, size: c), transform: nil)
+            edge.mask = edgeMask
             let toes = LayerKit.shape(c)
             toes.fillColor = nil
             toes.lineWidth = 0.8
@@ -326,7 +341,8 @@ public final class CatRenderer {
             container.addSublayer(edge)
             container.addSublayer(toes)
             armsGroup.addSublayer(container)
-            arms[paw] = ArmParts(container: container, fill: fill, limbMask: limbMask, pawMask: pawMask, edge: edge, toes: toes)
+            arms[paw] = ArmParts(container: container, fill: fill, limbMask: limbMask, pawMask: pawMask, edge: edge,
+                                 edgeMask: edgeMask, toes: toes)
         }
         canvas.addSublayer(armsGroup)
 
@@ -460,12 +476,15 @@ public final class CatRenderer {
         // Body: lean, lift, breathing, curl.
         var bt = LayerKit.scale(1 + 0.012 * pose.breath + pose.bodySquash * 0.06,
                                 1 + 0.022 * pose.breath - pose.bodySquash * 0.18, about: layout.bodyBase)
-        bt = CATransform3DConcat(bt, LayerKit.translation(pose.bodyLean * 0.85 + pose.purr, pose.bodyLift))
+        bt = CATransform3DConcat(bt, LayerKit.rotation(layout.leanAngle(pose.bodyLean), about: layout.bodyBase))
+        bt = CATransform3DConcat(bt, LayerKit.translation(pose.bodyLean * 0.25 + pose.purr, pose.bodyLift))
         bodyGroup.transform = bt
         rimBody.transform = bt
 
         // Tail: tapered, and never dropping out of sight behind the keyboard.
-        let tailStart = layout.tailBase + CGPoint(x: pose.bodyLean * 0.85, y: pose.bodyLift + pose.bodySquash * 6)
+        let tuck = clamp(pose.tailTuck, 0, 1)
+        let tailRoot = CGPoint.lerp(layout.tailBase, CGPoint(x: 128, y: 104), tuck)
+        let tailStart = layout.leaned(tailRoot, lean: pose.bodyLean) + CGPoint(x: 0, y: pose.bodyLift + pose.bodySquash * 6)
         var pts = [tailStart]
         var p = tailStart
         for (i, a) in pose.tailAngles.enumerated() {
@@ -482,8 +501,12 @@ public final class CatRenderer {
         ht = CATransform3DConcat(ht, LayerKit.translation(pose.headOffset.dx + pose.purr * 0.5, pose.headOffset.dy))
         headGroup.transform = ht
         rimHeadGroup.transform = ht
-        let earLT = LayerKit.rotation(-pose.earL, about: layout.earPivotL)
-        let earRT = LayerKit.rotation(pose.earR, about: layout.earPivotR)
+        // Ears rotate within a natural range; flattened ears drop and spread ("airplane ears").
+        let eL = clamp(pose.earL, -0.35, 0.6), eR = clamp(pose.earR, -0.35, 0.6)
+        let earLT = CATransform3DConcat(LayerKit.rotation(-eL, about: layout.earPivotL),
+                                        LayerKit.translation(-1.2 * max(eL, 0), 2.0 * max(eL, 0)))
+        let earRT = CATransform3DConcat(LayerKit.rotation(eR, about: layout.earPivotR),
+                                        LayerKit.translation(1.2 * max(eR, 0), 2.0 * max(eR, 0)))
         earL.transform = earLT
         earR.transform = earRT
         rimEarL.transform = earLT
@@ -499,7 +522,7 @@ public final class CatRenderer {
         for e in eyes {
             e.group.transform = LayerKit.scale(wide, wide, about: e.center)
             let pc = e.center + CGPoint(x: pose.gaze.dx * 1.9, y: pose.gaze.dy * 1.3)
-            e.pupil.path = LayerKit.ellipse(pc, lerp(1.2, 4.9, pose.pupil), 5.4)
+            e.pupil.path = LayerKit.ellipse(pc, lerp(1.2, 4.9, pose.pupil) * lerp(0.5, 1, visibleOpen), 5.4)
             let g = CGPoint(x: pose.gaze.dx * 0.4, y: pose.gaze.dy * 0.3)
             e.glint.path = LayerKit.ellipse(e.center + CGPoint(x: 2.2, y: -2.8) + g, 1.3, 1.3)
             e.glint2.path = LayerKit.ellipse(e.center + CGPoint(x: -1.6, y: 2.4) + g, 0.55, 0.55)
@@ -535,7 +558,11 @@ public final class CatRenderer {
             e.lowerLid.isHidden = smile < 0.02
             e.group.isHidden = open < 0.1
         }
-        closedEyes.isHidden = open >= 0.1
+        // A content squint reads as "^ ^", never as a glowering slit.
+        let content = clamp((smile - 0.2) / 0.2, 0, 1) * clamp((0.8 - open) / 0.3, 0, 1)
+        happyEyes.opacity = Float(content)
+        for e in eyes { e.group.opacity = Float(1 - content) }
+        closedEyes.isHidden = open >= 0.1 || content > 0.5
 
         // Mouth: a soft trapezoid when yawning, with tongue and two small fangs.
         let mo = clamp(pose.mouthOpen, 0, 1)
@@ -580,28 +607,47 @@ public final class CatRenderer {
             let d = layout.depth(atY: pp.target.y)
             let scale = pose.pawScale
             let squash = clamp(pp.press, 0, 1)
-            let rx = 6.4 * d * scale * (1 + 0.1 * squash), ry = 4.8 * d * scale * (1 - 0.16 * squash)
+            let raised = pp.target.y < pp.shoulder.y - 4
             let endWidth = layout.pawEndWidth * d * min(scale, 1.15)
             parts.container.zPosition = pp.target.y
-            parts.limbMask.path = LayerKit.taperedLimb(from: pp.shoulder, through: pp.elbow, to: pp.target,
-                                                       startWidth: layout.upperArmWidth, endWidth: endWidth)
-            parts.pawMask.path = LayerKit.ellipse(pp.target, rx, ry)
-            parts.fill.startPoint = CGPoint(x: pp.shoulder.x / size.width, y: pp.shoulder.y / size.height)
-            let blend = CGPoint.lerp(pp.shoulder, pp.target, 0.3)
-            parts.fill.endPoint = CGPoint(x: blend.x / size.width, y: blend.y / size.height)
-            if pose.coverEyes > 0.3 {
-                // Over the face, black paws need a light outline to read as paws.
-                parts.edge.path = LayerKit.ellipse(pp.target, rx, ry)
-                parts.edge.strokeColor = palette.lidEdge.cgColor
+            let limb = LayerKit.taperedLimb(from: pp.shoulder, through: pp.elbow, to: pp.target,
+                                            startWidth: layout.upperArmWidth, endWidth: endWidth)
+            parts.limbMask.path = limb
+            var u = (pp.target - pp.shoulder).normalized
+            if u == .zero { u = CGPoint(x: 0, y: 1) }
+            let v = CGPoint(x: -u.y, y: u.x)
+            let rx: CGFloat, ry: CGFloat
+            if raised {
+                // A "mitten": rounded paw with three toe bumps, pointing away from the shoulder,
+                // flat fur with a light outline so it reads against the face.
+                rx = 7.0 * scale; ry = 6.0 * scale
+                let mitten = LayerKit.mitten(center: pp.target, along: u, rx: rx, ry: ry)
+                parts.pawMask.path = mitten
+                parts.fill.colors = [palette.fur.cgColor, palette.fur.cgColor]
+                parts.edge.path = limb.union(mitten)
+                parts.edge.strokeColor = palette.raisedEdge.cgColor
+                parts.edge.lineWidth = 1.0
+                parts.edgeMask.path = CGPath(rect: CGRect(x: 0, y: 0, width: size.width, height: max(pp.shoulder.y - 3, 0)), transform: nil)
+                parts.toes.strokeColor = palette.raisedEdge.cgColor
             } else {
+                rx = 6.4 * d * scale * (1 + 0.1 * squash); ry = 4.8 * d * scale * (1 - 0.16 * squash)
+                parts.pawMask.path = LayerKit.ellipse(pp.target, rx, ry)
+                parts.fill.colors = [palette.furShade.cgColor, palette.fur.cgColor]
                 parts.edge.path = LayerKit.limbEdge(from: pp.shoulder, through: pp.elbow, to: pp.target,
                                                     startWidth: layout.upperArmWidth, endWidth: endWidth, rx: rx, ry: ry)
                 parts.edge.strokeColor = palette.armEdge.cgColor
+                parts.edge.lineWidth = 1.1
+                parts.edgeMask.path = CGPath(rect: CGRect(origin: .zero, size: size), transform: nil)
+                parts.toes.strokeColor = palette.toe.cgColor
             }
+            parts.fill.startPoint = CGPoint(x: pp.shoulder.x / size.width, y: pp.shoulder.y / size.height)
+            let blend = CGPoint.lerp(pp.shoulder, pp.target, 0.3)
+            parts.fill.endPoint = CGPoint(x: blend.x / size.width, y: blend.y / size.height)
+            // Toe notches run along the leg: down on the keyboard, up when raised.
             let toes = CGMutablePath()
-            for dx in [CGFloat(-2.0), 2.0] {
-                toes.move(to: CGPoint(x: pp.target.x + dx * d * scale, y: pp.target.y + 1.0 * d))
-                toes.addLine(to: CGPoint(x: pp.target.x + dx * d * scale, y: pp.target.y + 3.2 * d * scale))
+            for side in [CGFloat(-1.8), 1.8] {
+                toes.move(to: pp.target + u * (0.35 * ry) + v * (side * d * scale))
+                toes.addLine(to: pp.target + u * (0.9 * ry) + v * (side * d * scale))
             }
             parts.toes.path = toes
         }
@@ -622,16 +668,19 @@ public final class CatRenderer {
         let s: CGFloat = left ? 1 : -1
         let x = { (v: CGFloat) in 100 - s * (100 - v) }
         let p = CGMutablePath()
+        // Bases run deep under the head so a rotated (flattened) ear never shows a flat cut.
         if inner {
-            p.move(to: CGPoint(x: x(74.5), y: 41))
+            p.move(to: CGPoint(x: x(75), y: 46))
             p.addLine(to: CGPoint(x: x(73.3), y: 28.5))
             p.addQuadCurve(to: CGPoint(x: x(75.8), y: 27.3), control: CGPoint(x: x(73.3), y: 25.8))
-            p.addLine(to: CGPoint(x: x(88.5), y: 37.5))
+            p.addLine(to: CGPoint(x: x(89.5), y: 39.5))
+            p.addLine(to: CGPoint(x: x(90), y: 46))
         } else {
-            p.move(to: CGPoint(x: x(70.5), y: 47))
+            p.move(to: CGPoint(x: x(71.5), y: 55))
             p.addLine(to: CGPoint(x: x(69.6), y: 26))
             p.addQuadCurve(to: CGPoint(x: x(73.5), y: 22.5), control: CGPoint(x: x(69.6), y: 20.3))
             p.addLine(to: CGPoint(x: x(95), y: 38))
+            p.addLine(to: CGPoint(x: x(95.5), y: 50))
         }
         p.closeSubpath()
         return p
@@ -767,6 +816,7 @@ public final class CatRenderer {
             e.lidEdge.strokeColor = p.lidEdge.cgColor
         }
         closedEyes.strokeColor = p.lidLine.cgColor
+        happyEyes.strokeColor = p.lidLine.cgColor
         nose.fillColor = p.nose.cgColor
         mouthClosed.strokeColor = p.mouth.cgColor
         mouthOpen.fillColor = p.mouthInside.cgColor

@@ -114,7 +114,7 @@ enum LayerKit {
         let start = (left[0] - a), r = startWidth / 2
         let a0 = atan2(start.y, start.x)
         for k in 1..<8 {
-            let ang = a0 + .pi + .pi * CGFloat(k) / 8
+            let ang = a0 + .pi - .pi * CGFloat(k) / 8
             cap.append(a + CGPoint(x: cos(ang), y: sin(ang)) * r)
         }
         let path = CGMutablePath()
@@ -240,6 +240,20 @@ enum LayerKit {
         path.addLines(between: left + tipCap + right.reversed() + baseCap)
         path.closeSubpath()
         return path
+    }
+
+    /// A raised paw: an ellipse whose long axis follows `u`, with three toe bumps at the far end.
+    static func mitten(center c: CGPoint, along u: CGPoint, rx: CGFloat, ry: CGFloat) -> CGPath {
+        let angle = atan2(u.y, u.x) - .pi / 2 // ellipse's y axis along u
+        var t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: angle)
+        let base = CGPath(ellipseIn: CGRect(x: -rx, y: -ry, width: 2 * rx, height: 2 * ry), transform: &t)
+        let v = CGPoint(x: -u.y, y: u.x)
+        let toes = CGMutablePath()
+        for (dv, du) in [(-0.55, 0.62), (0.0, 0.80), (0.55, 0.62)] as [(CGFloat, CGFloat)] {
+            let tc = c + v * (dv * rx) + u * (du * ry)
+            toes.addPath(ellipse(tc, 0.34 * rx, 0.34 * rx))
+        }
+        return base.union(toes)
     }
 
     /// Quadratic curve from `a` to `c` that passes through `b` at its midpoint.

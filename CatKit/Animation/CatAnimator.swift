@@ -186,8 +186,9 @@ public struct CatAnimator {
         reach.step(dtf)
         p.bodyLift += reach.value
 
-        // Whole-head displacement follows the body.
-        p.headOffset.dx += p.bodyLean
+        // The head follows the leaning body (which rotates rather than slides).
+        p.headOffset.dx += p.bodyLean * 0.55
+        p.headTilt += layout.leanAngle(p.bodyLean) * 0.6
         p.headOffset.dy += p.bodyLift + p.bodySquash * 6 - p.breath * 0.6
 
         tailFlick.step(dtf)
@@ -201,8 +202,8 @@ public struct CatAnimator {
 
         // 4. Paws.
         for paw in Paw.allCases {
-            let shoulder = layout.shoulder(paw) + CGPoint(
-                x: p.bodyLean,
+            let shoulder = layout.leaned(layout.shoulder(paw), lean: p.bodyLean) + CGPoint(
+                x: 0,
                 y: p.bodyLift + p.shoulderLift + p.bodySquash * 8 - p.breath * 0.4 + 0.8 * landBump[paw]!.value * motion)
             var arm = arms[paw]!
             let typing = arm.moving || arm.holding != nil || t < arm.typingUntil
@@ -343,17 +344,16 @@ public struct CatAnimator {
             b.eyeOpen = 0.55; b.lidTilt = 0.18; b.headOffset.dy = 2.5; b.earL = 0.15; b.earR = 0.15; b.pupil = 0.55
         case .asleep:
             b.eyeOpen = 0; b.headOffset.dy = 13; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
-            b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6
+            b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6; b.tailTuck = 1
             paws = [.left: CGPoint(x: 95, y: 109.5), .right: CGPoint(x: 105, y: 110.5)]
         case .petting:
-            b.eyeOpen = 0.55; b.eyeSmile = 0.6; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
+            b.eyeOpen = 0.3; b.eyeSmile = 0.8; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
         case .coveringEyes:
             b.eyeOpen = 0; b.headOffset.dy = 5; b.shoulderLift = -8; b.coverEyes = 1; b.earL = 0.38; b.earR = 0.38
             b.whiskers = 0.2; b.pawScale = 1.25
             // A small shy fidget so the pose isn't frozen.
             b.headTilt = 0.03 * CGFloat(sin(2 * .pi * now / 5))
-            let headDrop = CGPoint(x: 0, y: 5.5)
-            paws = [.left: layout.eyeL + headDrop, .right: layout.eyeR + headDrop]
+            paws = [.left: layout.eyeL + CGPoint(x: 1, y: 5), .right: layout.eyeR + CGPoint(x: -1, y: 5)]
         case .breakNudge:
             b.eyeOpen = 1.12; b.pupil = 0.85; b.earL = -0.15; b.earR = -0.15
         case .dragged:

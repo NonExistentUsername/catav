@@ -243,12 +243,12 @@ public struct Clip: Sendable {
         case .slowBlink:
             return Clip(id: id, duration: 1.8, keys: [
                 ClipKey(0),
-                ClipKey(0.6, [.eyeOpen: -0.94, .eyeSmile: 0.3, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
-                ClipKey(1.0, [.eyeOpen: -0.94, .eyeSmile: 0.3, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
+                ClipKey(0.6, [.eyeOpen: -0.94, .eyeSmile: 0.45, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
+                ClipKey(1.0, [.eyeOpen: -0.94, .eyeSmile: 0.45, .headTilt: 0.05, .earL: 0.08, .earR: 0.08]),
                 ClipKey(1.8),
             ], loops: false)
         case .wave:
-            let hi = CGPoint(x: 131, y: 69), lo = CGPoint(x: 123, y: 75)
+            let hi = CGPoint(x: 139, y: 66), lo = CGPoint(x: 134, y: 73)
             return Clip(id: id, duration: 2.2, keys: [
                 ClipKey(0),
                 ClipKey(0.35, [.pawRWeight: 1, .eyeOpen: 0.1, .headTilt: 0.08, .earR: -0.1], pawR: hi),
@@ -256,7 +256,7 @@ public struct Clip: Sendable {
                 ClipKey(0.85, [.pawRWeight: 1, .eyeOpen: 0.1, .headTilt: 0.08], pawR: hi),
                 ClipKey(1.1, [.pawRWeight: 1, .eyeOpen: 0.1, .headTilt: 0.06], pawR: lo),
                 ClipKey(1.35, [.pawRWeight: 1, .eyeOpen: 0.1, .headTilt: 0.08], pawR: hi),
-                ClipKey(1.8, [.pawRWeight: 1, .headTilt: 0.04], pawR: CGPoint(x: 126, y: 76)),
+                ClipKey(1.8, [.pawRWeight: 1, .headTilt: 0.04], pawR: CGPoint(x: 128, y: 78)),
                 ClipKey(2.2),
             ], loops: false)
         }
