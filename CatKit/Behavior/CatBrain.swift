@@ -140,7 +140,10 @@ public final class CatBrain {
             next = redirected
             state = Strategies(catalog.modes.resolved(next))
         }
-        if let started { note(.activityStarted(started, requested: requested)) }
+        if let started {
+            note(.activityStarted(started, requested: requested))
+            receive(ActivityStarted(activity: started), at: t)
+        }
 
         mode = next
         let inZone = config.reactionsEnabled && facts.metrics.inZone(at: t)

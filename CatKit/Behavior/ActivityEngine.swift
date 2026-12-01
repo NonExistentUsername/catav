@@ -26,7 +26,7 @@ struct ActivityEngine: Sendable {
             return (redirected, f, true)
         }
         var clock = facts.activity
-        let started = strategy.tick(&clock, picker: &picker, facts: &facts, at: t)
+        let started = strategy.tick(&clock, picker: &picker, facts: facts, at: t)
         facts.activity = clock
         return (nil, started, false)
     }

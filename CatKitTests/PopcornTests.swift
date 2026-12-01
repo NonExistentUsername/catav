@@ -172,4 +172,33 @@ import Testing
         #expect(!down.isEmpty)
         #expect(down.allSatisfy { fill($0) == 0 })
     }
+
+    @Test func popcornCountsOnActivityStarted() {
+        var projection = PopcornProjection()
+        var facts = BrainFacts(config: BrainConfig(), start: 0)
+        projection.receive(VideoPlayingChanged(on: true), &facts, at: 0)
+        projection.receive(ActivityStarted(activity: .eatPopcorn), &facts, at: 30)
+        let p = facts[Popcorn.self]
+        #expect(p.piecesLeft == 14)
+        #expect(p.bites == 1)
+        #expect(p.nextSnackAt > 30 + Activity.eatPopcorn.duration)
+    }
+
+    @Test func aVideoSessionDoesNotShiftIdlePicks() {
+        func run(video: Bool) -> [Activity] {
+            var config = BrainConfig()
+            config.sleepDelay = 900
+            let cat = TestCat(config: config, fps: 10)
+            for k in 0..<10 { cat.pointer(CGPoint(x: 10 + Double(k), y: 10), at: Double(k) * 20) }
+            if video {
+                cat.send(VideoPlayingChanged(on: true), at: 1)
+                cat.send(VideoPlayingChanged(on: false), at: 20)
+            }
+            cat.run(until: 200)
+            return cat.startedActivities.filter { $0 != Activity.eatPopcorn && $0 != Activity.refillPopcorn }
+        }
+        let a = run(video: true)
+        let b = run(video: false)
+        #expect(a.count >= 3 && a == Array(b.prefix(a.count)))
+    }
 }

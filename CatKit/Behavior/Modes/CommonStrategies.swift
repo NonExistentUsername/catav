@@ -15,7 +15,7 @@ public struct SpontaneousActivities: ActivityStrategy {
     public init(alwaysSleepy: Bool) { self.alwaysSleepy = alwaysSleepy }
     public var cancelsCurrentActivity: Bool { false }
 
-    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: inout BrainFacts, at t: TimeInterval) -> Activity? {
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
         guard t >= clock.activityUntil, t >= clock.nextActivityAt else { return nil }
         let a = picker.next(sleepy: alwaysSleepy || facts.bedtime)
         clock.activityUntil = t + a.duration
@@ -30,7 +30,7 @@ public struct HoldOffActivities: ActivityStrategy {
     public init(cancelsCurrent: Bool) { self.cancelsCurrent = cancelsCurrent }
     public var cancelsCurrentActivity: Bool { cancelsCurrent }
 
-    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: inout BrainFacts, at t: TimeInterval) -> Activity? {
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
         clock.nextActivityAt = max(clock.nextActivityAt, t + 4)
         return nil
     }
@@ -40,7 +40,7 @@ public struct HoldOffActivities: ActivityStrategy {
 public struct PausedActivities: ActivityStrategy {
     public init() {}
     public var cancelsCurrentActivity: Bool { false }
-    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: inout BrainFacts, at t: TimeInterval) -> Activity? { nil }
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? { nil }
 }
 
 // MARK: - Gaze

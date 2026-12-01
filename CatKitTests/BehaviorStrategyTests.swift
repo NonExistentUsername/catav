@@ -123,12 +123,12 @@ import Testing
         var picker = ActivityPicker(seed: 1)
         let s = SpontaneousActivities(alwaysSleepy: false)
         var f = facts()
-        let early = s.tick(&clock, picker: &picker, facts: &f, at: 4)
+        let early = s.tick(&clock, picker: &picker, facts: f, at: 4)
         #expect(early == nil)
-        let a = try #require(s.tick(&clock, picker: &picker, facts: &f, at: 5))
+        let a = try #require(s.tick(&clock, picker: &picker, facts: f, at: 5))
         #expect(clock.activityUntil == 5 + a.duration)
         #expect(clock.nextActivityAt > clock.activityUntil)
-        let again = s.tick(&clock, picker: &picker, facts: &f, at: 5.1)
+        let again = s.tick(&clock, picker: &picker, facts: f, at: 5.1)
         #expect(again == nil) // still playing
     }
 
@@ -136,14 +136,14 @@ import Testing
         var clock = ActivityClock(nextActivityAt: 2)
         var picker = ActivityPicker(seed: 1)
         var f = facts()
-        let held = HoldOffActivities(cancelsCurrent: true).tick(&clock, picker: &picker, facts: &f, at: 3)
+        let held = HoldOffActivities(cancelsCurrent: true).tick(&clock, picker: &picker, facts: f, at: 3)
         #expect(held == nil)
         #expect(clock.nextActivityAt == 7)
         clock.nextActivityAt = 10
-        _ = HoldOffActivities(cancelsCurrent: false).tick(&clock, picker: &picker, facts: &f, at: 3)
+        _ = HoldOffActivities(cancelsCurrent: false).tick(&clock, picker: &picker, facts: f, at: 3)
         #expect(clock.nextActivityAt == 10)
         clock.nextActivityAt = 2
-        let paused = PausedActivities().tick(&clock, picker: &picker, facts: &f, at: 3)
+        let paused = PausedActivities().tick(&clock, picker: &picker, facts: f, at: 3)
         #expect(paused == nil)
         #expect(clock.nextActivityAt == 2)
     }

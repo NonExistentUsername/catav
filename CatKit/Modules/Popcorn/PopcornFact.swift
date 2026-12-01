@@ -43,6 +43,10 @@ public struct PopcornProjection: Projection {
             sessionEndsAt = nil
             return
         }
+        if let s = stimulus as? ActivityStarted {
+            snack(s.activity, &facts, at: t)
+            return
+        }
         guard let s = stimulus as? VideoPlayingChanged else { return }
         var p = facts[Popcorn.self]
         if s.on {
@@ -63,6 +67,36 @@ public struct PopcornProjection: Projection {
             }
         }
         facts[Popcorn.self] = p
+    }
+
+    /// Counts the cat's own bites and schedules the next one.
+    private func snack(_ activity: Activity, _ facts: inout BrainFacts, at t: TimeInterval) {
+        var p = facts[Popcorn.self]
+        guard let session = p.sessionSince else { return }
+        switch activity {
+        case .eatPopcorn:
+            p.piecesLeft -= 1
+            p.bites += 1
+            let pause = p.piecesLeft == 0 ? 2 : Self.interval(
+                afterBites: p.bites, jitter: Self.jitter(bites: p.bites, session: session))
+            p.nextSnackAt = t + activity.duration + pause
+        case .refillPopcorn:
+            p.piecesLeft = Popcorn.capacity
+            p.nextSnackAt = t + activity.duration + 2
+        default: return
+        }
+        facts[Popcorn.self] = p
+    }
+
+    /// Seconds between bites: 8 s growing by 1.2 s a bite up to 25 s, ±15 %.
+    static func interval(afterBites bites: Int, jitter: Double) -> TimeInterval {
+        min(25, 8 + 1.2 * Double(bites)) * (0.85 + 0.3 * jitter)
+    }
+
+    /// A deterministic 0..<1 value from the bite count and session start (no shared random stream).
+    static func jitter(bites: Int, session: TimeInterval) -> Double {
+        let x = sin(Double(bites) * 12.9898 + session * 78.233) * 43758.5453
+        return x - x.rounded(.down)
     }
 
     public mutating func tick(_ facts: inout BrainFacts, at t: TimeInterval) {

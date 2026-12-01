@@ -41,6 +41,13 @@ public struct PointerMoved: Stimulus, Equatable {
     public init(point: CGPoint?, overCat: Bool) { self.point = point; self.overCat = overCat }
 }
 
+/// The cat started an activity (forced or spontaneous). Sent through `receive` in the tick it starts,
+/// so projections can react to the cat's own actions.
+public struct ActivityStarted: Stimulus, Equatable {
+    public let activity: Activity
+    public init(activity: Activity) { self.activity = activity }
+}
+
 /// The system's idle times: seconds since any input and since the last keyboard event.
 public struct ActivityReport: Stimulus, Equatable {
     public var sinceAnyInput: TimeInterval
