@@ -262,7 +262,7 @@ struct BehaviorSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 672)
+        .frame(height: 724)
     }
 
     // MARK: - Controls by kind
