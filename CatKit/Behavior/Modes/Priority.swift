@@ -12,6 +12,8 @@ public struct Priority: Comparable, Hashable, Sendable, CustomStringConvertible 
     public static let physical = Priority(900)
     /// Privacy and safety (eyes covered at a password).
     public static let safety = Priority(800)
+    /// A command from the person (Nap Now): outranks every mood, below only being carried and privacy.
+    public static let command = Priority(750)
     /// The person engages the cat directly (petting).
     public static let attention = Priority(700)
     /// Looking after the person (break nudge).

@@ -97,7 +97,7 @@ struct GlanceOnSwitch: ReactionRule {
         #expect(custom.resolved(cat.mode)[StatusText.self].text == "Watching")
         #expect(custom.resolved(cat.mode)[FrameRatePreference.self] == .active)
         #expect(custom.resolved(cat.mode)[UsesGaze.self].strategy is LookNowhere)          // inherited from the root
-        #expect(ModeTree.standard.transitions.count == 9)                // the standard tree is untouched
+        #expect(ModeTree.standard.transitions.count == 10)              // the standard tree is untouched
     }
 
     /// A new activity: one value and its clip, no other code changed.

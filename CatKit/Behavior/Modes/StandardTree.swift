@@ -21,6 +21,7 @@ public extension ModeTree {
             Transition(to: .dragged, when: IsDragged(), priority: .physical),
             Transition(from: [.asleep], to: .asleep, when: SleepDue(), priority: .safety + 50),   // stays asleep unless carried
             Transition(to: .coveringEyes, when: SecureInputWatched(), priority: .safety),
+            Transition(to: .asleep, when: NapInForce(), priority: .command),   // Nap Now beats every mood
             Transition(to: .petting, when: StrokeLingers(), priority: .attention),
             Transition(to: .breakNudge, when: BreakDue(), priority: .wellbeing),
             Transition(to: .typing, when: KeyedRecently(), priority: .work),

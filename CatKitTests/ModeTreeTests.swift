@@ -94,6 +94,13 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
         #expect(problems.contains { $0.contains("500") && $0.contains("idle") && $0.contains("typing") })
     }
 
+    @Test func commandTiesAreRejected() {
+        let problems = ModeTree.problems(specs: Self.specs,
+                                         transitions: [Transition(to: .idle, when: TestAlways(), priority: .command),
+                                                       Transition(to: .typing, when: TestAlways(), priority: .command)])
+        #expect(problems.contains { $0.contains("share priority") })
+    }
+
     /// A transition that sorts into the middle with a narrow `from` must not shift which rows apply.
     @Test func applicableIndexesFollowTheSortedTable() {
         let t = tree([Transition(from: [.typing], to: .idle, when: TestAlways(), priority: .fallback),
@@ -103,8 +110,8 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
 
     @Test func addingATransitionSlotsInByPriority() {
         let t = ModeTree.standard.adding(transition: Transition(to: .typing, when: TestNever(), priority: .ambient + 50))
-        #expect(t.transitions.count == 10)
-        #expect(t.transitions[7].priority == .ambient + 50)
-        #expect(t.transitions[6].to == .asleep && t.transitions[8].to == .drowsy)
+        #expect(t.transitions.count == 11)
+        #expect(t.transitions[8].priority == .ambient + 50)
+        #expect(t.transitions[7].to == .asleep && t.transitions[9].to == .drowsy)
     }
 }

@@ -14,10 +14,20 @@ import Testing
 
     @Test func standardTableOrder() {
         let table = ModeTree.standard.transitions
-        #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .petting, .breakNudge, .typing, .asleep, .drowsy, .idle])
+        #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .typing, .asleep, .drowsy, .idle])
         #expect(table[1].from == [.asleep])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || t.from == [.cat] })
-        #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .attention, .wellbeing, .work, .rest, .ambient, .fallback])
+        #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work, .rest, .ambient, .fallback])
+    }
+
+    @Test func napBeatsABreakNudge() {
+        let cat = TestCat(config: GoldenScenarios.config { $0.breakReminder = 3 })
+        cat.type(String(repeating: "a", count: 12), from: 0.5, every: 0.5)
+        cat.run(until: 7)
+        #expect(cat.mode == .breakNudge)
+        cat.nap(at: 7.5)
+        cat.run(until: 8)
+        #expect(cat.mode == .asleep)
     }
 
     @Test func requestsTickExpiresANapAfterAKey() {

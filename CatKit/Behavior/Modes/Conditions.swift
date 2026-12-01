@@ -17,6 +17,12 @@ public struct SleepDue: Condition {
     }
 }
 
+/// Nap Now is in force (an expired request is cleared by `RequestsProjection.tick`).
+public struct NapInForce: Condition {
+    public init() {}
+    public func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { f.napAt != nil }
+}
+
 /// Secure Input is on (a password field has focus) and the keyboard is in use.
 public struct SecureInputWatched: Condition {
     public init() {}
