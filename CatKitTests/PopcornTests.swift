@@ -127,8 +127,8 @@ import Testing
         let snack = cat.frames.first { $0.output.startedActivity == .eatPopcorn }!.t
         let poses = cat.frames.filter { $0.t >= snack && $0.t <= snack + 1.6 }
             .compactMap { f in f.pose.props.first { $0.id == .popcornBucket }.map { (f.t - snack, $0) } }
-        #expect(poses.contains { $0.1.held != nil })
-        #expect(poses.filter { $0.0 < 0.2 || $0.0 > 1.3 }.allSatisfy { $0.1.held == nil })
+        #expect(poses.contains { $0.1.holding })
+        #expect(poses.filter { $0.0 < 0.2 || $0.0 > 1.3 }.allSatisfy { !$0.1.holding })
 
         // A refill drops the bucket out of sight and brings it back up.
         let refill = TestCat(fps: 30)
@@ -155,7 +155,7 @@ import Testing
         cat.run(until: snack + 2)
         let after = cat.frames.filter { $0.t > snack + 0.6 }
         #expect(!after.isEmpty)
-        #expect(after.allSatisfy { f in f.pose.props.first { $0.id == .popcornBucket }?.held == nil })
+        #expect(after.allSatisfy { f in f.pose.props.first { $0.id == .popcornBucket }?.holding != true })
     }
 
     @Test func aRefillCutShortKeepsTheHeapEmptyUntilTheBucketIsDown() {

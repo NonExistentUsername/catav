@@ -1,7 +1,6 @@
 import Foundation
 
-/// Names an object the cat can have beside it (a popcorn bucket, …). Each has a `PropSpec` that
-/// draws it, and a `PropSource` that says when it's there.
+/// Names an object the cat can have beside it or on it (a popcorn bucket, headphones, …).
 public struct PropID: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     public init(_ name: String) { self.name = name }
@@ -19,9 +18,21 @@ public struct PropState: Sendable, Equatable {
     }
 }
 
-/// Decides, from the facts, which props are present. Pure: it only reads facts.
-public protocol PropSource: Sendable {
-    /// Every prop this source can show (for catalog validation).
-    var props: [PropID] { get }
-    func props(_ facts: BrainFacts, at t: TimeInterval) -> [PropState]
+/// Where a part of a prop is drawn. Every part is drawn in canvas coordinates as if the cat were
+/// at rest; the renderer moves it with what it's attached to.
+public enum PropAnchor: Sendable {
+    /// Beside the cat: between its body and the keyboard (the keyboard hides what drops below its top edge).
+    case scene
+    /// On the head, following its tilt and offset.
+    case head
+    /// In a paw, above it, following it from its rest position (`CatLayout.restPawL` / `restPawR`).
+    case leftPaw, rightPaw
+}
+
+/// An object the cat can have: when it's there (from the facts) and how it's drawn.
+public protocol Prop: Sendable {
+    var id: PropID { get }
+    /// nil = not shown. Pure: reads facts only.
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState?
+    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing
 }

@@ -4,18 +4,16 @@ public extension PropID {
     static let popcornBucket = PropID("popcornBucket")
 }
 
-/// The bucket is beside the keyboard for the whole viewing session, whatever the cat is doing.
-public struct PopcornBucketSource: PropSource {
+/// The bucket is beside the keyboard for the whole viewing session, whatever the cat is doing;
+/// during a bite a kernel rides in the left paw.
+public struct PopcornBucket: Prop {
     public init() {}
-    public var props: [PropID] { [.popcornBucket] }
-    public func props(_ facts: BrainFacts, at t: TimeInterval) -> [PropState] {
+    public var id: PropID { .popcornBucket }
+    public func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? {
         let p = facts[Popcorn.self]
-        return p.settled(at: t) ? [PropState(id: .popcornBucket, fill: p.fill)] : []
+        return p.settled(at: t) ? PropState(id: .popcornBucket, fill: p.fill) : nil
     }
-}
-
-public extension PropSpec {
-    static let popcornBucket = PropSpec(id: .popcornBucket) { _ in PopcornBucketDrawing() }
+    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { PopcornBucketDrawing(layout: layout) }
 }
 
 /// A striped popcorn bucket in the renderer's visual language: planes separated by value, soft
@@ -27,42 +25,46 @@ final class PopcornBucketDrawing: PropDrawing {
     static let baseY: CGFloat = 114, baseHalf: CGFloat = 9.2
     /// Pop-in scales about this point (the base, at the keyboard's edge).
     static let anchor = CGPoint(x: cx, y: 108)
-    /// Where the held kernel is drawn before being moved to the paw.
-    static let heldOrigin = CGPoint(x: 50, y: 80)
+    /// The held kernel sits on top of the left paw.
+    static let heldOffset = CGVector(dx: -0.5, dy: -4)
 
-    let back: CALayer
-    let front: CALayer?
+    /// The bucket (scene) and the kernel in the left paw, shown while the cat holds it.
+    let parts: [PropPart]
+    private let bucket: CALayer
+    private let held: CALayer
     /// Per fill stage (full, half, nearly empty): the heap inside, and kernels spilling over the rim.
     private var heaps: [CALayer] = []
     private var spills: [CALayer] = []
 
-    init() {
+    init(layout: CatLayout) {
         let c = CGSize(width: 200, height: 172)
-        back = LayerKit.group(c)
-        let held = Self.kernel(c, center: Self.heldOrigin, r: 2.4, tone: 1, seed: 7)
+        bucket = LayerKit.group(c)
+        let paw = layout.restPawL
+        held = Self.kernel(c, center: CGPoint(x: paw.x + Self.heldOffset.dx, y: paw.y + Self.heldOffset.dy),
+                           r: 2.4, tone: 1, seed: 7)
         held.isHidden = true
-        front = held
+        parts = [PropPart(anchor: .scene, layer: bucket), PropPart(anchor: .leftPaw, layer: held)]
 
         let inside = LayerKit.shape(c, fill: Self.color(0x3B1712))
         inside.path = LayerKit.ellipse(CGPoint(x: Self.cx, y: Self.rimY), Self.rx - 0.6, Self.ry - 0.4)
-        back.addSublayer(inside)
+        bucket.addSublayer(inside)
         for stage in 0..<3 {
             let heap = LayerKit.group(c)
             for (i, k) in Self.kernels(stage).enumerated() {
                 heap.addSublayer(Self.kernel(c, center: CGPoint(x: k.0, y: k.1), r: k.2, tone: k.3, seed: i))
             }
             heaps.append(heap)
-            back.addSublayer(heap)
+            bucket.addSublayer(heap)
         }
-        back.addSublayer(Self.wall(c))
-        for l in Self.rim(c) { back.addSublayer(l) }
+        bucket.addSublayer(Self.wall(c))
+        for l in Self.rim(c) { bucket.addSublayer(l) }
         for stage in 0..<3 {
             let spill = LayerKit.group(c)
             for (i, k) in Self.spill(stage).enumerated() {
                 spill.addSublayer(Self.kernel(c, center: CGPoint(x: k.0, y: k.1), r: k.2, tone: k.3, seed: 40 + i))
             }
             spills.append(spill)
-            back.addSublayer(spill)
+            bucket.addSublayer(spill)
         }
     }
 
@@ -75,14 +77,9 @@ final class PopcornBucketDrawing: PropDrawing {
             heaps[i].isHidden = i != stage
             spills[i].isHidden = i != stage
         }
-        back.transform = CATransform3DConcat(LayerKit.scale(pose.shown, pose.shown, about: Self.anchor),
-                                             LayerKit.translation(0, pose.drop))
-        if let held = pose.held {
-            front?.isHidden = false
-            front?.transform = LayerKit.translation(held.x - Self.heldOrigin.x, held.y - Self.heldOrigin.y)
-        } else {
-            front?.isHidden = true
-        }
+        bucket.transform = CATransform3DConcat(LayerKit.scale(pose.shown, pose.shown, about: Self.anchor),
+                                               LayerKit.translation(0, pose.drop))
+        held.isHidden = !pose.holding
     }
 
     // MARK: - Drawing (the art the user signed off)

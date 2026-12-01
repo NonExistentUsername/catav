@@ -9,15 +9,15 @@ public struct PropPose: Sendable, Equatable {
     public var shown: CGFloat
     /// Canvas units downward (slides behind the keyboard).
     public var drop: CGFloat
-    /// A piece held in the left paw, if any.
-    public var held: CGPoint?
+    /// The cat holds a piece of it in a paw (drawn by the prop's paw parts).
+    public var holding: Bool
 
-    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, held: CGPoint?) {
+    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, holding: Bool = false) {
         self.id = id
         self.fill = fill
         self.shown = shown
         self.drop = drop
-        self.held = held
+        self.holding = holding
     }
 }
 
@@ -45,7 +45,7 @@ struct PropsLayer: AnimationLayer {
             appeared[p.id] = (since, p.fill)
             let u = CGFloat((t - since) / Self.popIn)
             poses.append(PropPose(id: p.id, fill: p.fill, shown: ctx.reduceMotion ? Self.easeOut(u) : Self.overshoot(u),
-                                  drop: 0, held: nil))
+                                  drop: 0))
         }
         for (id, a) in appeared where !wanted.contains(where: { $0.id == id }) {
             appeared[id] = nil
@@ -54,7 +54,7 @@ struct PropsLayer: AnimationLayer {
         for (id, l) in leaving {
             let u = CGFloat((t - l.since) / Self.slideAway)
             if u >= 1 { leaving[id] = nil; continue }
-            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: Self.slideDistance * u * u, held: nil))
+            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: Self.slideDistance * u * u))
         }
         frame.pose.props = poses
     }

@@ -13,21 +13,32 @@ private struct BoxProjection: Projection {
         if let s = stimulus as? WantBox { facts[BoxWanted.self].on = s.on }
     }
 }
-private struct BoxSource: PropSource {
-    var props: [PropID] { [testBox] }
-    func props(_ facts: BrainFacts, at t: TimeInterval) -> [PropState] {
-        facts[BoxWanted.self].on ? [PropState(id: testBox, fill: 1)] : []
+private struct Box: Prop {
+    var id: PropID { testBox }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? {
+        facts[BoxWanted.self].on ? PropState(id: testBox, fill: 1) : nil
     }
+    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { BoxDrawing() }
 }
 @MainActor private final class BoxDrawing: PropDrawing {
-    let back: CALayer = CAShapeLayer()
-    var front: CALayer? { nil }
+    let parts = [PropPart(anchor: .scene, layer: CAShapeLayer())]
     func apply(_ pose: PropPose) {}
 }
-private let boxSpec = PropSpec(id: testBox) { _ in BoxDrawing() }
+
+// Test-only prop with one part at each of three anchors; the brain never shows it on its own.
+private let testRig = PropID("testRig")
+private struct Rig: Prop {
+    var id: PropID { testRig }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? { nil }
+    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { RigDrawing() }
+}
+@MainActor private final class RigDrawing: PropDrawing {
+    let parts = [PropAnchor.scene, .head, .leftPaw].map { PropPart(anchor: $0, layer: CALayer()) }
+    func apply(_ pose: PropPose) {}
+}
 
 private func boxCatalog() -> BehaviorCatalog {
-    BehaviorCatalog.standard.adding(projection: BoxProjection()).adding(prop: boxSpec).adding(propSource: BoxSource())
+    BehaviorCatalog.standard.adding(projection: BoxProjection()).adding(prop: Box()).adding(prop: Rig())
 }
 
 private func output(props: [PropState]) -> BrainOutput {
@@ -36,7 +47,7 @@ private func output(props: [PropState]) -> BrainOutput {
 }
 
 @Suite struct PropsTests {
-    @Test func propSourcesFeedBrainOutput() {
+    @Test func propsFeedBrainOutput() {
         let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0, catalog: boxCatalog())
         #expect(brain.tick(at: 0).props.isEmpty)
         brain.receive(WantBox(on: true), at: 0.1)
@@ -60,26 +71,54 @@ private func output(props: [PropState]) -> BrainOutput {
         #expect(at(1.4) == nil)
     }
 
-    @Test func catalogRejectsPropsWithoutSpecs() {
-        struct GhostSource: PropSource {
-            var props: [PropID] { [PropID("ghost")] }
-            func props(_ facts: BrainFacts, at t: TimeInterval) -> [PropState] { [] }
-        }
+    @Test func duplicatePropIDsAreRejected() {
         let s = BehaviorCatalog.standard
         let problems = BehaviorCatalog.problems(modes: s.modes, activities: s.activities, clips: Array(s.clips.values),
-                                                propSources: [GhostSource()], props: [])
-        #expect(problems.contains { $0.contains("ghost") })
+                                                props: [Box(), Box()])
+        #expect(problems == ["duplicate prop testBox"])
     }
 
     @MainActor @Test func rendererDrawsAndHidesProps() {
         let r = CatRenderer(geometry: .make(.ansi), theme: .ink, catalog: boxCatalog())
         var pose = Pose()
-        pose.props = [PropPose(id: testBox, fill: 1, shown: 1, drop: 0, held: nil)]
+        pose.props = [PropPose(id: testBox, fill: 1, shown: 1, drop: 0)]
         r.apply(pose)
-        let drawn = r.propLayer(testBox)
+        let drawn = r.propDrawing(testBox)?.parts.first?.layer
         #expect(drawn != nil && drawn?.isHidden == false)
+        #expect(drawn?.superlayer != nil)
         pose.props = []
         r.apply(pose)
-        #expect(r.propLayer(testBox)?.isHidden == true)
+        #expect(drawn?.isHidden == true)
+    }
+
+    /// Scene parts stay put, head parts follow the head, paw parts ride the paw.
+    @MainActor @Test func rendererPlacesPartsAtTheirAnchors() throws {
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink, catalog: boxCatalog())
+        var pose = Pose()
+        pose.props = [PropPose(id: testRig, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        let parts = try #require(r.propDrawing(testRig)?.parts)
+        #expect(parts.allSatisfy { $0.layer.superlayer != nil })
+        // Where a canvas point drawn in the part at `anchor` lands on the canvas (no layout: canvas = root).
+        func spot(_ anchor: PropAnchor) -> CGPoint {
+            let layer = parts.first { $0.anchor == anchor }?.layer
+            return r.rootLayer.convert(CGPoint(x: 100, y: 100), from: layer)
+        }
+        func moved(_ a: CGPoint, _ b: CGPoint, by d: CGVector) -> Bool {
+            abs(b.x - a.x - d.dx) < 1e-6 && abs(b.y - a.y - d.dy) < 1e-6
+        }
+        let scene = spot(.scene), head = spot(.head), paw = spot(.leftPaw)
+        #expect(moved(scene, CGPoint(x: 100, y: 100), by: .zero))
+
+        pose.pawL.target = pose.pawL.target + CGPoint(x: 10, y: -5)
+        r.apply(pose)
+        #expect(moved(paw, spot(.leftPaw), by: CGVector(dx: 10, dy: -5)))
+        #expect(moved(head, spot(.head), by: .zero))
+        #expect(moved(scene, spot(.scene), by: .zero))
+
+        pose.headOffset = CGVector(dx: 3, dy: 2)
+        r.apply(pose)
+        #expect(moved(head, spot(.head), by: CGVector(dx: 3, dy: 2)))
+        #expect(moved(scene, spot(.scene), by: .zero))
     }
 }

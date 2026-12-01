@@ -24,13 +24,13 @@ private func layer(_ name: String) -> LayerSpec { LayerSpec(name: name) { _, _ i
 private let nook = Mode("nook")
 private let nookBox = PropID("nookBox")
 private let chirp = Activity(name: "chirp", weight: 1, sleepyWeight: 1, clip: stubClip("chirp"))
-private struct NookBoxSource: PropSource {
-    var props: [PropID] { [nookBox] }
-    func props(_ facts: BrainFacts, at t: TimeInterval) -> [PropState] { [] }
+private struct NookBox: Prop {
+    var id: PropID { nookBox }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? { nil }
+    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { NookBoxDrawing() }
 }
 @MainActor private final class NookBoxDrawing: PropDrawing {
-    let back: CALayer = CALayer()
-    var front: CALayer? { nil }
+    let parts = [PropPart(anchor: .scene, layer: CALayer())]
     func apply(_ pose: PropPose) {}
 }
 
@@ -41,8 +41,7 @@ private func nookModule(reversed: Bool) -> TestModule {
             { $0.add(ModeSpec(id: nook, parent: .awake)) },
             { $0.add(Transition(to: nook, when: PointerInRightEdge(), priority: .ambient - 50)) },
             { $0.add(chirp) },
-            { $0.add(prop: PropSpec(id: nookBox) { _ in NookBoxDrawing() }) },
-            { $0.add(propSource: NookBoxSource()) },
+            { $0.add(prop: NookBox()) },
             { $0.add(layer: layer("nookBase")) },
             { $0.add(layer: layer("nookDip"), after: "nookBase") },
         ]
@@ -62,7 +61,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(reversed.owner(of: nook) == ModuleID("nook"))
         #expect(reversed.owner(of: chirp) == ModuleID("nook"))
         #expect(reversed.modes.transitions.first { $0.to == nook }?.owner == ModuleID("nook"))
-        #expect(reversed.owners.propSources == [ModuleID("nook")])
+        #expect(reversed.owners.props == [ModuleID("nook")])
     }
 
     @Test func allProblemsAreReportedTogether() {
@@ -103,7 +102,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(std.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(std.modes.transitions.filter { $0.owner == .popcorn }.map(\.to) == [.watchingVideo])
         #expect(std.owners.reactions == [.core, .core, .core])
-        #expect(std.owners.propSources == [.popcorn])
+        #expect(std.owners.props == [.popcorn])
     }
 
     /// A mode's entries become transitions owned by the module that registered the mode.
@@ -119,14 +118,14 @@ private func nookModule(reversed: Bool) -> TestModule {
     /// `adding(…)` keeps the modules and who owns what; the parts it adds are core's.
     @Test func addingKeepsOwnersAndGivesNewPartsToCore() {
         let added = BehaviorCatalog.standard.adding(reaction: NudgeEveryTick())
-            .adding(prop: PropSpec(id: nookBox) { _ in NookBoxDrawing() }).adding(propSource: NookBoxSource())
+            .adding(prop: NookBox())
             .adding(chirp)
         #expect(added.modules.map(\.id) == [.core, .popcorn])
         #expect(added.owner(of: Mode.watchingVideo) == .popcorn)
         #expect(added.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(added.owner(of: chirp) == .core)
         #expect(added.owners.reactions == [.core, .core, .core, .core])
-        #expect(added.owners.propSources == [.popcorn, .core])
+        #expect(added.owners.props == [.popcorn, .core])
     }
 
     /// Today's catalog, part for part: the builder reproduces every order that affects behavior.
@@ -141,7 +140,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         ])
         #expect(std.reactions.map { "\(type(of: $0))" } == ["EnterTapRule", "DeleteSpreeRule", "LandingRule"])
         #expect(std.clips.count == 19)
-        #expect(std.props.keys.map(\.name) == ["popcornBucket"])
+        #expect(std.props.map(\.id.name) == ["popcornBucket"])
         #expect(std.modes.specs.map(\.id) == ModeTree.standard.specs.map(\.id) + [.watchingVideo])
         #expect(std.modes.transitions.map(\.priority) == (ModeTree.standard.transitions.map(\.priority) + [.rest + 20]).sorted(by: >))
     }

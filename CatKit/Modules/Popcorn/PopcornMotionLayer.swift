@@ -6,8 +6,6 @@ import Foundation
 struct PopcornMotionLayer: AnimationLayer {
     /// How far the refill drops the bucket (out of sight behind the keyboard).
     static let refillDrop: CGFloat = 42
-    /// The kernel sits on top of the paw.
-    static let heldOffset = CGVector(dx: -0.5, dy: -4)
 
     /// How far into the refill (0…1) the bucket is out of sight; matches the clip's "bottom" marker.
     private static let bottom = 0.45
@@ -39,10 +37,7 @@ struct PopcornMotionLayer: AnimationLayer {
         if r >= Self.bottom { emptyHeap = false }   // the bucket's own curve reaches the bottom even if the clip was cut
         if emptyHeap { p.fill = 0 }   // it goes down empty and comes back full
         if pieceOnHeap { p.fill = min(1, p.fill + 1 / Double(Popcorn.capacity)) }
-        if holding {
-            let paw = frame.pose.pawL.target
-            p.held = CGPoint(x: paw.x + Self.heldOffset.dx, y: paw.y + Self.heldOffset.dy)
-        }
+        p.holding = holding
         frame.pose.props[i] = p
     }
 

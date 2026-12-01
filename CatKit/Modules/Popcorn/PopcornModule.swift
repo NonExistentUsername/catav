@@ -19,8 +19,7 @@ public struct PopcornModule: BehaviorModule {
         catalog.add(.eatPopcorn)
         catalog.add(.refillPopcorn)
         catalog.add(projection: PopcornProjection())
-        catalog.add(prop: .popcornBucket)
-        catalog.add(propSource: PopcornBucketSource())
+        catalog.add(prop: PopcornBucket())
         catalog.add(layer: LayerSpec(name: "popcornMotion") { _, _ in PopcornMotionLayer() }, after: "props")
     }
 }

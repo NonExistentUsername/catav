@@ -15,8 +15,7 @@ public struct CatalogBuilder {
     private var anchored: [(layer: LayerSpec, anchor: String, after: Bool)] = []
     private var projections: [any Projection] = []
     private var reactions: [any ReactionRule] = []
-    private var propSources: [any PropSource] = []
-    private var props: [PropSpec] = []
+    private var props: [any Prop] = []
     private var owners = BehaviorCatalog.Owners()
 
     private init() {}
@@ -64,11 +63,10 @@ public struct CatalogBuilder {
     /// A layer applied just after the layer named `name`, which any module may add.
     public mutating func add(layer: LayerSpec, after name: String) { anchored.append((layer: layer, anchor: name, after: true)) }
 
-    public mutating func add(prop: PropSpec) { props.append(prop) }
-
-    public mutating func add(propSource: some PropSource) {
-        propSources.append(propSource)
-        owners.propSources.append(module)
+    /// A prop (reported after those registered before it).
+    public mutating func add(prop: some Prop) {
+        props.append(prop)
+        owners.props.append(module)
     }
 
     /// The catalog of `modules`. Stops with every problem listed if they don't fit together.
@@ -79,7 +77,7 @@ public struct CatalogBuilder {
         }
         return BehaviorCatalog(modules: modules, modes: tree, activities: b.activities, clips: b.clips,
                                layers: b.layers, projections: b.projections, reactions: b.reactions,
-                               propSources: b.propSources, props: b.props, owners: b.owners)
+                               props: b.props, owners: b.owners)
     }
 
     /// Everything wrong with `modules` together; empty when they build.
@@ -121,7 +119,7 @@ public struct CatalogBuilder {
         let tree = treeProblems.isEmpty ? ModeTree(specs: b.modes, transitions: transitions, owners: b.owners.modes) : nil
         problems += treeProblems
         problems += BehaviorCatalog.problems(modes: tree, activities: b.activities, clips: b.clips, layers: b.layers,
-                                             reactions: b.reactions, propSources: b.propSources, props: b.props)
+                                             reactions: b.reactions, props: b.props)
         return (b, tree, problems)
     }
 }

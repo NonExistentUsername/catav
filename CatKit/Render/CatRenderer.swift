@@ -54,8 +54,9 @@ public final class CatRenderer {
     private let fx: CALayer
     /// Where props come from, and the ones drawn so far (created on first sight).
     private let catalog: BehaviorCatalog
-    private let propsBack: CALayer
-    private let propsFront: CALayer
+    /// A container per anchor: scene parts between the body and the keyboard, head parts on top of
+    /// the head, paw parts above the paws (moved with each paw from its rest position).
+    private let propsScene: CALayer, propsHead: CALayer, propsPawL: CALayer, propsPawR: CALayer
     private var propDrawings: [PropID: any PropDrawing] = [:]
     private var lastZ: CFTimeInterval = 0
     private var zIndex = 0
@@ -184,8 +185,8 @@ public final class CatRenderer {
         bodyGroup.addSublayer(chest)
         bodyGroup.addSublayer(bodyVolume)
         canvas.addSublayer(bodyGroup)
-        propsBack = LayerKit.group(c)
-        canvas.addSublayer(propsBack)
+        propsScene = LayerKit.group(c)
+        canvas.addSublayer(propsScene)
 
         accessories = AccessoryLayers(layout: layout)
         bodyGroup.addSublayer(accessories.neck)
@@ -320,6 +321,8 @@ public final class CatRenderer {
         headGroup.addSublayer(whiskersL)
         headGroup.addSublayer(whiskersR)
         headGroup.addSublayer(accessories.head)
+        propsHead = LayerKit.group(c)
+        headGroup.addSublayer(propsHead)
         canvas.addSublayer(headGroup)
 
         // Forelegs: each a gradient (shoulder shade → fur) masked by leg + paw, plus a dark
@@ -355,8 +358,10 @@ public final class CatRenderer {
         }
         canvas.addSublayer(armsGroup)
 
-        propsFront = LayerKit.group(c)
-        canvas.addSublayer(propsFront)
+        propsPawL = LayerKit.group(c)
+        propsPawR = LayerKit.group(c)
+        canvas.addSublayer(propsPawL)
+        canvas.addSublayer(propsPawR)
         fx = LayerKit.group(c)
         canvas.addSublayer(fx)
 
@@ -483,7 +488,7 @@ public final class CatRenderer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        applyProps(pose.props)
+        applyProps(pose)
 
         // Body: lean, lift, breathing, curl.
         var bt = LayerKit.scale(1 + 0.012 * pose.breath + pose.bodySquash * 0.06,
@@ -865,34 +870,43 @@ public final class CatRenderer {
 
     // MARK: - Props
 
-    /// The back layer of a prop's drawing, if it has been drawn (tests).
-    func propLayer(_ id: PropID) -> CALayer? { propDrawings[id]?.back }
+    /// A prop's drawing, if it has been drawn (tests).
+    func propDrawing(_ id: PropID) -> (any PropDrawing)? { propDrawings[id] }
 
-    private func applyProps(_ props: [PropPose]) {
+    private func applyProps(_ pose: Pose) {
+        let props = pose.props
         guard !props.isEmpty || !propDrawings.isEmpty else { return }
+        let dl = pose.pawL.target - layout.restPawL, dr = pose.pawR.target - layout.restPawR
+        propsPawL.transform = LayerKit.translation(dl.x, dl.y)
+        propsPawR.transform = LayerKit.translation(dr.x, dr.y)
         for p in props {
             let drawing: any PropDrawing
             if let d = propDrawings[p.id] {
                 drawing = d
-            } else if let spec = catalog.props[p.id] {
-                drawing = spec.make(layout)
-                LayerKit.setContentsScale(drawing.back, contentsScale)
-                propsBack.addSublayer(drawing.back)
-                if let front = drawing.front {
-                    LayerKit.setContentsScale(front, contentsScale)
-                    propsFront.addSublayer(front)
+            } else if let prop = catalog.props.first(where: { $0.id == p.id }) {
+                drawing = prop.makeDrawing(layout)
+                for part in drawing.parts {
+                    LayerKit.setContentsScale(part.layer, contentsScale)
+                    container(part.anchor).addSublayer(part.layer)
                 }
                 propDrawings[p.id] = drawing
             } else {
                 continue
             }
-            drawing.back.isHidden = false
-            drawing.front?.isHidden = false
+            for part in drawing.parts { part.layer.isHidden = false }
             drawing.apply(p)
         }
         for (id, d) in propDrawings where !props.contains(where: { $0.id == id }) {
-            d.back.isHidden = true
-            d.front?.isHidden = true
+            for part in d.parts { part.layer.isHidden = true }
+        }
+    }
+
+    private func container(_ anchor: PropAnchor) -> CALayer {
+        switch anchor {
+        case .scene: propsScene
+        case .head: propsHead
+        case .leftPaw: propsPawL
+        case .rightPaw: propsPawR
         }
     }
 

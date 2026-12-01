@@ -16,10 +16,8 @@ public struct BehaviorCatalog: Sendable {
     public let projections: [any Projection]
     /// The reaction rules, in the order the brain asks them.
     public let reactions: [any ReactionRule]
-    /// What decides, from facts, which props are beside the cat.
-    public let propSources: [any PropSource]
-    /// How each prop is drawn.
-    public let props: [PropID: PropSpec]
+    /// The objects the cat can have, in the order the brain reports them.
+    public let props: [any Prop]
     /// Which module registered each part.
     let owners: Owners
 
@@ -30,26 +28,25 @@ public struct BehaviorCatalog: Sendable {
         var activities: [String: ModuleID] = [:]
         /// Parallel to `reactions`.
         var reactions: [ModuleID] = []
-        /// Parallel to `propSources`.
-        var propSources: [ModuleID] = []
+        /// Parallel to `props`.
+        var props: [ModuleID] = []
     }
 
     /// A catalog from parts rather than modules; every part belongs to core.
     public init(modes: ModeTree, activities: [Activity], clips: [ClipSpec], layers: [LayerSpec] = LayerSpec.standard,
                 projections: [any Projection] = BehaviorCatalog.standardProjections,
                 reactions: [any ReactionRule] = BehaviorCatalog.standardReactions,
-                propSources: [any PropSource] = [], props: [PropSpec] = []) {
+                props: [any Prop] = []) {
         self.init(modules: [], modes: modes, activities: activities, clips: clips, layers: layers,
-                  projections: projections, reactions: reactions, propSources: propSources, props: props,
-                  owners: Owners(reactions: reactions.map { _ in .core }, propSources: propSources.map { _ in .core }))
+                  projections: projections, reactions: reactions, props: props,
+                  owners: Owners(reactions: reactions.map { _ in .core }, props: props.map { _ in .core }))
     }
 
     /// Checks the parts, then assembles them.
     init(modules: [any BehaviorModule], modes: ModeTree, activities: [Activity], clips: [ClipSpec], layers: [LayerSpec],
-         projections: [any Projection], reactions: [any ReactionRule], propSources: [any PropSource], props: [PropSpec],
-         owners: Owners) {
+         projections: [any Projection], reactions: [any ReactionRule], props: [any Prop], owners: Owners) {
         let problems = Self.problems(modes: modes, activities: activities, clips: clips, layers: layers,
-                                     reactions: reactions, propSources: propSources, props: props)
+                                     reactions: reactions, props: props)
         precondition(problems.isEmpty, "Invalid behavior catalog: \(problems.joined(separator: "; "))")
         self.modules = modules
         self.modes = modes
@@ -58,8 +55,7 @@ public struct BehaviorCatalog: Sendable {
         self.layers = layers
         self.projections = projections
         self.reactions = reactions
-        self.propSources = propSources
-        self.props = Dictionary(uniqueKeysWithValues: props.map { ($0.id, $0) })
+        self.props = props
         self.owners = owners
     }
 
@@ -73,13 +69,12 @@ public struct BehaviorCatalog: Sendable {
     /// Parts added through `adding(…)` belong to core.
     private func rebuilt(modes: ModeTree? = nil, activities: [Activity]? = nil, clips: [ClipSpec]? = nil,
                          layers: [LayerSpec]? = nil, projections: [any Projection]? = nil,
-                         reactions: [any ReactionRule]? = nil, propSources: [any PropSource]? = nil,
-                         props: [PropSpec]? = nil, owners: Owners? = nil) -> BehaviorCatalog {
+                         reactions: [any ReactionRule]? = nil, props: [any Prop]? = nil,
+                         owners: Owners? = nil) -> BehaviorCatalog {
         BehaviorCatalog(modules: modules, modes: modes ?? self.modes, activities: activities ?? self.activities,
                         clips: clips ?? Array(self.clips.values), layers: layers ?? self.layers,
                         projections: projections ?? self.projections, reactions: reactions ?? self.reactions,
-                        propSources: propSources ?? self.propSources, props: props ?? Array(self.props.values),
-                        owners: owners ?? self.owners)
+                        props: props ?? self.props, owners: owners ?? self.owners)
     }
 
     /// This catalog with a different mode tree.
@@ -117,22 +112,19 @@ public struct BehaviorCatalog: Sendable {
         return rebuilt(clips: Array(self.clips.values) + clips, reactions: reactions + [reaction], owners: owners)
     }
 
-    /// This catalog with one more prop source.
-    public func adding(propSource: some PropSource) -> BehaviorCatalog {
+    /// This catalog with one more prop (reported after the existing ones).
+    public func adding(prop: some Prop) -> BehaviorCatalog {
         var owners = self.owners
-        owners.propSources.append(.core)
-        return rebuilt(propSources: propSources + [propSource], owners: owners)
+        owners.props.append(.core)
+        return rebuilt(props: props + [prop], owners: owners)
     }
-
-    /// This catalog with one more prop drawing.
-    public func adding(prop: PropSpec) -> BehaviorCatalog { rebuilt(props: Array(props.values) + [prop]) }
 
     /// Everything wrong with a catalog definition; empty when it is valid. With no `modes` (a tree
     /// that couldn't be built), the modes' clips go unchecked.
     public static func problems(modes: ModeTree?, activities: [Activity], clips: [ClipSpec],
                                 layers: [LayerSpec] = LayerSpec.standard,
                                 reactions: [any ReactionRule] = BehaviorCatalog.standardReactions,
-                                propSources: [any PropSource] = [], props: [PropSpec] = []) -> [String] {
+                                props: [any Prop] = []) -> [String] {
         var out: [String] = []
         var ids = Set<ClipID>()
         for c in clips where !ids.insert(c.id).inserted { out.append("duplicate clip \(c.id)") }
@@ -161,9 +153,6 @@ public struct BehaviorCatalog: Sendable {
         for l in layers where !layerNames.insert(l.name).inserted { out.append("duplicate layer \(l.name)") }
         var propIDs = Set<PropID>()
         for p in props where !propIDs.insert(p.id).inserted { out.append("duplicate prop \(p.id)") }
-        for source in propSources {
-            for id in source.props where !propIDs.contains(id) { out.append("prop source \(type(of: source)): unknown prop \(id)") }
-        }
         return out
     }
 }

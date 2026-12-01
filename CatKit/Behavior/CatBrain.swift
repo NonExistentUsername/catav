@@ -33,7 +33,7 @@ public struct BrainOutput: Sendable, Equatable {
     public var purring: Bool
     /// What the brain decided this tick, and why; empty unless tracing.
     public var decisions: [Decision] = []
-    /// Objects beside the cat this tick (from the catalog's prop sources).
+    /// Objects beside the cat this tick (from the catalog's props).
     public var props: [PropState] = []
 }
 
@@ -82,7 +82,8 @@ public final class CatBrain {
     private var projections: [any Projection]
     /// The catalog's reaction rules, asked in order.
     private let reactions: [any ReactionRule]
-    private let propSources: [any PropSource]
+    /// The catalog's props, asked in order (no allocation on a tick when none is shown).
+    private let props: [any Prop]
     private var keyMirror: KeyMirror
     private var activityEngine: ActivityEngine
     private var pendingGestures: [Gesture] = []
@@ -97,7 +98,7 @@ public final class CatBrain {
         facts = BrainFacts(config: config, start: start)
         projections = catalog.projections
         reactions = catalog.reactions
-        propSources = catalog.propSources
+        props = catalog.props
         keyMirror = KeyMirror(geometry: geometry)
         activityEngine = ActivityEngine(seed: seed, activities: catalog.activities)
     }
@@ -153,14 +154,7 @@ public final class CatBrain {
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
                            inZone: inZone && state.showsFocus, purring: state.purrs, decisions: pendingDecisions,
-                           props: props(at: t))
-    }
-
-    /// The props beside the cat this tick (no allocation when there are none).
-    private func props(at t: TimeInterval) -> [PropState] {
-        var out: [PropState] = []
-        for source in propSources { out += source.props(facts, at: t) }
-        return out
+                           props: props.compactMap { $0.state(facts, at: t) })
     }
 
     /// A rule's gesture: played if admitted, otherwise held back (and traced either way).
