@@ -36,7 +36,8 @@ bench: gen
 	@$(XCB) -scheme Catav -configuration Release ENABLE_TESTABILITY=YES build-for-testing > build/bench-build.log 2>&1 || (grep -E "error:" build/bench-build.log | head -40; echo "** BENCH BUILD FAILED **"; exit 65)
 	@CATAV_BENCH=1 xcrun xctest $(DERIVED)/Build/Products/Release/CatKitTests.xctest > build/bench.log 2>&1; \
 	  grep "BENCH" build/bench.log; \
-	  if grep -q "Test fiveHundredExtraBehaviorsStayWithinTheFrameBudget() passed" build/bench.log && grep -q "Test christmasPropsStayWithinTheEnergyBudget() passed" build/bench.log; then echo "** BENCH OK **"; else echo "** BENCH FAILED **"; exit 1; fi
+	  if grep -q "Test fiveHundredExtraBehaviorsStayWithinTheFrameBudget() passed" build/bench.log && grep -q "Test christmasPropsStayWithinTheEnergyBudget() passed" build/bench.log \
+	     && grep -q "Test newYearPropsStayWithinTheEnergyBudget() passed" build/bench.log; then echo "** BENCH OK **"; else echo "** BENCH FAILED **"; exit 1; fi
 
 # Records the behavior golden master (CatKitTests/BehaviorGolden/Fixtures). Only on a known-good baseline.
 # Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,

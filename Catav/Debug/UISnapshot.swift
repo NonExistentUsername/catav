@@ -18,7 +18,7 @@ enum UISnapshot {
             ("settings-cat", AnyView(CatSettings(settings: model.settings).frame(width: 560)), nil),
             ("settings-behavior", AnyView(BehaviorSettings(settings: model.settings).frame(width: 560)), nil),
             // The whole scrolling form, every feature's section (the window shows about the first 600 points).
-            ("settings-behavior-full", AnyView(BehaviorSettings(settings: model.settings, height: 1700).frame(width: 560)), CGSize(width: 560, height: 1700)),
+            ("settings-behavior-full", AnyView(BehaviorSettings(settings: model.settings, height: 2400).frame(width: 560)), CGSize(width: 560, height: 2400)),
             ("settings-privacy", AnyView(PrivacySettings(model: model).frame(width: 560)), nil),
             ("settings-about", AnyView(AboutSettings().frame(width: 560)), nil),
         ]

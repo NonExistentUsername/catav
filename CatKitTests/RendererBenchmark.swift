@@ -30,6 +30,42 @@ import Testing
         return best
     }
 
+    /// New Year at its busiest: the garland chasing, the last seconds' countdown, the 12-burst finale
+    /// and confetti (Dec 31 from 23:59:58, 20 s), against the same cat with New Year off.
+    @MainActor static func newYearMicroseconds(on: Bool, frames: Int = 600, runs: Int = 5) -> Double {
+        var config = BrainConfig()
+        config.sleepDelay = 900
+        config.modules[NewYearModule.when] = 2
+        config.modules[NewYearModule.lightMode] = 4
+        config.modules.set(.newYear, on: on)
+        let cat = Cat(geometry: .make(.ansi), config: config, seed: 42, start: 0)
+        cat.receive(LocalTime(month: 12, day: 31, secondsIntoDay: 86400 - 2, southern: false), at: 0)
+        let poses = (0..<frames).map { cat.step(dt: 1.0 / 30, now: Double($0) / 30).pose }
+        var best = Double.infinity
+        for _ in 0..<runs {
+            let r = CatRenderer(geometry: .make(.ansi), theme: .ink)
+            r.apply(poses[0])
+            let clock = ContinuousClock()
+            let start = clock.now
+            for p in poses {
+                CATransaction.begin()
+                r.apply(p)
+                CATransaction.commit()
+            }
+            let d = clock.now - start
+            best = min(best, (Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18) / Double(frames) * 1e6)
+        }
+        return best
+    }
+
+    @MainActor @Test(.enabled(if: ScaleBenchmark.enabled))
+    func newYearPropsStayWithinTheEnergyBudget() {
+        let plain = Self.newYearMicroseconds(on: false)
+        let festive = Self.newYearMicroseconds(on: true)
+        print(String(format: "BENCH renderer New Year finale %.1f µs/frame vs %.1f without (+%.1f)", festive, plain, festive - plain))
+        #expect(festive - plain < 333)
+    }
+
     @MainActor @Test(.enabled(if: ScaleBenchmark.enabled))
     func christmasPropsStayWithinTheEnergyBudget() {
         let plain = Self.microsecondsPerFrame(christmas: false)
