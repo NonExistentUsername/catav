@@ -34,6 +34,8 @@ final class TestCat {
     func send(_ stimulus: any Stimulus, at t: TimeInterval) { schedule([(t, .stimulus(stimulus))]) }
     func nap(at t: TimeInterval) { schedule([(t, .nap)]) }
     func play(_ activity: Activity, at t: TimeInterval) { schedule([(t, .force(activity))]) }
+    /// The person changes the settings (a module switch or option).
+    func set(_ config: BrainConfig, at t: TimeInterval) { schedule([(t, .config(config))]) }
 
     /// Ticks the brain and animator at `fps` up to and including `end`, applying what was scheduled.
     @discardableResult

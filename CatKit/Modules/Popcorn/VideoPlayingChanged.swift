@@ -6,8 +6,3 @@ public struct VideoPlayingChanged: Stimulus, Equatable {
     public var on: Bool
     public init(on: Bool) { self.on = on }
 }
-
-/// The person turned popcorn off in Settings: the viewing session ends now, no 20 s grace.
-public struct PopcornSwitchedOff: Stimulus, Equatable {
-    public init() {}
-}

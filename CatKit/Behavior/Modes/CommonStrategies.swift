@@ -8,7 +8,8 @@ public struct NoLifecycle: ModeLifecycle {
 
 // MARK: - Idle activities
 
-/// Starts a weighted-random activity whenever the cat is free and the next one is due.
+/// Starts a weighted-random activity whenever the cat is free and the next one is due. With nothing
+/// to pick (Idle life off) the clock stays as it is, so one starts as soon as there is.
 public struct SpontaneousActivities: ActivityStrategy {
     /// Prefer sleepy activities (more yawns) regardless of bedtime.
     public var alwaysSleepy: Bool
@@ -16,8 +17,8 @@ public struct SpontaneousActivities: ActivityStrategy {
     public var cancelsCurrentActivity: Bool { false }
 
     public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
-        guard t >= clock.activityUntil, t >= clock.nextActivityAt else { return nil }
-        let a = picker.next(sleepy: alwaysSleepy || facts.bedtime)
+        guard t >= clock.activityUntil, t >= clock.nextActivityAt,
+              let a = picker.next(sleepy: alwaysSleepy || facts.bedtime) else { return nil }
         clock.activityUntil = t + a.duration
         clock.nextActivityAt = clock.activityUntil + picker.interval(bedtime: facts.bedtime)
         return a
@@ -51,10 +52,13 @@ public struct LookAtLastKey: GazeStrategy {
     public func gaze(_ facts: BrainFacts) -> Gaze { facts.lastGazeTarget.map(Gaze.keyboard) ?? .none }
 }
 
-/// Follows the mouse pointer.
+/// Follows the mouse pointer; with Idle life off, looks ahead.
 public struct FollowPointer: GazeStrategy {
     public init() {}
-    public func gaze(_ facts: BrainFacts) -> Gaze { facts.lastPointer.map(Gaze.pointer) ?? .none }
+    public func gaze(_ facts: BrainFacts) -> Gaze {
+        guard facts.config.modules.isOn(IdleLifeModule()) else { return .none }
+        return facts.lastPointer.map(Gaze.pointer) ?? .none
+    }
 }
 
 /// Looks out of the screen at the person.

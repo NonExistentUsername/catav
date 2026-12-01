@@ -131,8 +131,6 @@ public struct BehaviorCatalog: Sendable {
         var names = Set<String>()
         for a in activities where !names.insert(a.name).inserted { out.append("duplicate activity \(a.name)") }
         if activities.isEmpty { out.append("no activities") }
-        if !activities.contains(where: { $0.weight > 0 }) { out.append("no activity can be picked while awake (all weights 0)") }
-        if !activities.contains(where: { $0.sleepyWeight > 0 }) { out.append("no activity can be picked when sleepy (all sleepy weights 0)") }
         for a in activities where !ids.contains(a.clip) { out.append("activity \(a.name): unknown clip \(a.clip)") }
         for rule in reactions {
             for g in rule.gestures where !ids.contains(g.clip) {

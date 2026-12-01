@@ -18,6 +18,8 @@ enum GoldenEvent: Sendable {
     case grab(Bool)
     case reduceMotion(Bool)
     case stimulus(any Stimulus)
+    /// The person changes a setting (a module switch or option).
+    case config(BrainConfig)
 }
 
 /// A scripted scene played through `CatBrain` + `CatAnimator` with fixed seeds.
@@ -179,6 +181,7 @@ enum GoldenRunner {
         case .grab(let on): cat.anticipatingGrab = on
         case .reduceMotion(let on): cat.reduceMotion = on
         case .stimulus(let s): cat.receive(s, at: t)
+        case .config(let c): cat.brain.config = c
         }
     }
 

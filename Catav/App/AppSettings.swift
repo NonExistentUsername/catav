@@ -76,6 +76,7 @@ final class AppSettings {
         c.sleepDelay = sleepDelay
         c.reactionsEnabled = reactionsEnabled
         c.breakReminder = breakRemindersEnabled ? breakInterval : nil
+        c.modules.set(.popcorn, on: popcornWhileWatching)
         c.mirroringPaused = mirroringPaused
         return c
     }

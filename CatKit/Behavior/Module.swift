@@ -20,10 +20,13 @@ public protocol BehaviorModule: Sendable {
     /// Whether the person can turn it off (false only for core).
     var switchable: Bool { get }
     var enabledByDefault: Bool { get }
+    /// Its options, in the order Settings shows them; their values reach the cat in `BrainConfig.modules`.
+    var settings: [SettingSpec] { get }
     func register(into catalog: inout CatalogBuilder)
 }
 
 public extension BehaviorModule {
     var switchable: Bool { true }
     var enabledByDefault: Bool { true }
+    var settings: [SettingSpec] { [] }
 }

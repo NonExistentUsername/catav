@@ -29,8 +29,9 @@ public struct Popcorn: Fact, Equatable {
     public var fill: Double { Double(piecesLeft) / Double(Self.capacity) }
 }
 
-/// Keeps the `Popcorn` fact: starts a session on the first video, ends it after a long gap, at
-/// once for a clip shorter than the settle delay, and at once when popcorn is switched off.
+/// Keeps the `Popcorn` fact: starts a session on the first video, ends it after a long gap, and at
+/// once for a clip shorter than the settle delay. It keeps running while popcorn is switched off
+/// (the switch takes the mood and the bucket away), so switching back on resumes the session.
 public struct PopcornProjection: Projection {
     /// When the current gap ends the session; kept here so idle ticks don't read the fact.
     private var sessionEndsAt: TimeInterval?
@@ -38,11 +39,6 @@ public struct PopcornProjection: Projection {
     public init() {}
 
     public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
-        if stimulus is PopcornSwitchedOff {
-            facts[Popcorn.self] = .initial
-            sessionEndsAt = nil
-            return
-        }
         if let s = stimulus as? ActivityStarted {
             snack(s.activity, &facts, at: t)
             return

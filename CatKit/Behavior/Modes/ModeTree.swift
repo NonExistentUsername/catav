@@ -126,10 +126,13 @@ public struct ModeTree: Sendable {
         resolvedModes[state]?.path.contains(ancestor) ?? (ancestor == root)
     }
 
-    /// The highest-priority transition that applies to `current` and whose condition holds, if any.
-    public func winningTransition(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Transition? {
+    /// The highest-priority transition that applies to `current` and whose condition holds, if any,
+    /// skipping those owned by a module in `off`.
+    public func winningTransition(current: Mode, facts: BrainFacts, at t: TimeInterval,
+                                  off: Set<ModuleID> = []) -> Transition? {
         for i in applicable[current] ?? applicable[root]! where transitions[i].when.holds(facts, at: t) {
-            return transitions[i]
+            // Conditions only read, so checking ownership after them costs one lookup, at the winner.
+            if off.isEmpty || !off.contains(transitions[i].owner) { return transitions[i] }
         }
         return nil
     }

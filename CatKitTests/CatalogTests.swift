@@ -121,11 +121,16 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
 
     // MARK: Review fixes
 
-    @Test func catalogProblemsDetectNothingToPick() {
+    @Test func aCatalogWithNothingToPickIsValid() {   // Ruling R5: like Idle life switched off
         let clips = Array(std.clips.values)
-        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: [.wave], clips: clips).isEmpty)
-        let awakeOnly = Activity(name: "a", weight: 1, sleepyWeight: 0, clip: Activity.groom.clipSpec)
-        #expect(!BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: [awakeOnly], clips: clips).isEmpty)
+        #expect(BehaviorCatalog.problems(modes: BehaviorCatalog.standard.modes, activities: [.wave], clips: clips).isEmpty)
+        #expect(CatalogBuilder.problems([CoreModule()]).isEmpty)
+        let cat = TestCat(catalog: CatalogBuilder.build([CoreModule()]), fps: 5)
+        cat.run(until: 120)
+        #expect(cat.startedActivities.isEmpty)
+        var picker = ActivityPicker(seed: 1, activities: [.wave])
+        let picked = picker.next(sleepy: false)
+        #expect(picked == nil)
     }
 
     @Test func catalogProblemsDetectMissingGestureClips() {

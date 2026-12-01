@@ -88,10 +88,13 @@ import Testing
         #expect(!cat.frames.contains { bucket($0) != nil || $0.output.mode == .watchingVideo })
     }
 
-    @Test func switchingPopcornOffEndsTheSessionNow() {   // Final review: it took 20 s
+    @Test func switchingPopcornOffTakesTheBucketAwayNow() {   // Final review: it took 20 s
         let cat = TestCat(fps: 10)
         cat.send(VideoPlayingChanged(on: true), at: 0)
-        cat.send(PopcornSwitchedOff(), at: 40)
+        var off = BrainConfig()
+        off.modules.set(.popcorn, on: false)
+        cat.set(off, at: 40)
+        cat.send(VideoPlayingChanged(on: false), at: 40)   // as the app does when popcorn turns off
         cat.run(until: 41)
         #expect(bucket(frame(cat, at: 39.9)) != nil)
         #expect(bucket(frame(cat, at: 40.1)) == nil)

@@ -163,9 +163,9 @@ final class AppModel {
     private func pollVideo() {
         if settings.popcornWhileWatching != popcornEnabled {
             popcornEnabled = settings.popcornWhileWatching
-            if !popcornEnabled {   // ends the session now: the bucket goes, the cat stops snacking
+            if !popcornEnabled {   // the switch (in the config) took the bucket away at once; this lets a stale session end
                 videoPlaying = false
-                window?.catView.receive(PopcornSwitchedOff())
+                window?.catView.receive(VideoPlayingChanged(on: false))
             }
         }
         let catOnScreen = window.map { !$0.catView.isPaused } ?? false

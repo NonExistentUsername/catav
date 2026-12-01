@@ -12,12 +12,31 @@ public enum Gaze: Sendable, Equatable {
 }
 
 public struct BrainConfig: Sendable, Equatable {
-    public var sleepDelay: TimeInterval = 120
-    public var reactionsEnabled = true
-    /// Continuous typing before a break nudge; `nil` = off.
-    public var breakReminder: TimeInterval?
+    /// The module switches and option values; empty = everything at its default.
+    public var modules = ModuleSettings()
     public var mirroringPaused = false
     public init() {}
+
+    /// Sleep › "Fall asleep after".
+    public var sleepDelay: TimeInterval {
+        get { modules[SleepModule.fallAsleepAfter] }
+        set { modules[SleepModule.fallAsleepAfter] = newValue }
+    }
+
+    /// The Reactions switch.
+    public var reactionsEnabled: Bool {
+        get { modules.isOn(ReactionsModule()) }
+        set { modules.set(.reactions, on: newValue) }
+    }
+
+    /// Continuous typing before a break nudge; `nil` = off. The Break reminders switch and its "Every".
+    public var breakReminder: TimeInterval? {
+        get { modules.isOn(BreakRemindersModule()) ? modules[BreakRemindersModule.every] : nil }
+        set {
+            modules.set(.breakReminders, on: newValue != nil)
+            if let newValue { modules[BreakRemindersModule.every] = newValue }
+        }
+    }
 }
 
 public struct BrainOutput: Sendable, Equatable {
@@ -52,7 +71,10 @@ public final class CatBrain {
 
     public var config: BrainConfig {
         get { facts.config }
-        set { facts.config = newValue }
+        set {
+            facts.config = newValue
+            applySwitches()
+        }
     }
     public private(set) var mode: Mode = .idle
     /// The modes and transitions this brain runs.
@@ -80,10 +102,12 @@ public final class CatBrain {
     private(set) var facts: BrainFacts
     /// The catalog's projections, with their own state (each brain keeps its own copy).
     private var projections: [any Projection]
-    /// The catalog's reaction rules, asked in order.
-    private let reactions: [any ReactionRule]
-    /// The catalog's props, asked in order (no allocation on a tick when none is shown).
-    private let props: [any Prop]
+    /// The switchable modules that are off: their transitions are skipped (set with the config).
+    private var off: Set<ModuleID> = []
+    /// The catalog's reaction rules of modules that are on, asked in order.
+    private var reactions: [any ReactionRule] = []
+    /// The catalog's props of modules that are on, asked in order (no allocation on a tick when none is shown).
+    private var props: [any Prop] = []
     private var keyMirror: KeyMirror
     private var activityEngine: ActivityEngine
     private var pendingGestures: [Gesture] = []
@@ -97,10 +121,19 @@ public final class CatBrain {
         state = Strategies(catalog.modes.resolved(.idle))
         facts = BrainFacts(config: config, start: start)
         projections = catalog.projections
-        reactions = catalog.reactions
-        props = catalog.props
         keyMirror = KeyMirror(geometry: geometry)
         activityEngine = ActivityEngine(seed: seed, activities: catalog.activities)
+        applySwitches()
+    }
+
+    /// Switches filter what starts, never what's in progress: an off module's moods aren't entered
+    /// (a cat in one leaves), its activities aren't picked, its rules are silent and its props go.
+    /// Its projections keep running, so turning it back on resumes where it was.
+    private func applySwitches() {
+        off = Set(catalog.modules.filter { $0.switchable && !config.modules.isOn($0) }.map(\.id))
+        reactions = zip(catalog.reactions, catalog.owners.reactions).filter { !off.contains($1) }.map(\.0)
+        props = zip(catalog.props, catalog.owners.props).filter { !off.contains($1) }.map(\.0)
+        activityEngine.excluded = Set(catalog.activities.filter { off.contains(catalog.owner(of: $0)) })
     }
 
     public var geometry: KeyboardGeometry {
@@ -125,7 +158,7 @@ public final class CatBrain {
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
         for i in projections.indices { projections[i].tick(&facts, at: t) }
-        let winner = catalog.modes.winningTransition(current: mode, facts: facts, at: t)
+        let winner = catalog.modes.winningTransition(current: mode, facts: facts, at: t, off: off)
         var next = winner?.to ?? mode
         if next != mode, let winner {
             note(.modeChanged(from: mode, to: next, priority: winner.priority, condition: winner.when.name))

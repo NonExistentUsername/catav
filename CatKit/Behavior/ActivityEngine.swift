@@ -8,6 +8,12 @@ struct ActivityEngine: Sendable {
 
     init(seed: UInt64, activities: [Activity]) { picker = ActivityPicker(seed: seed, activities: activities) }
 
+    /// Activities the picker leaves out (their module is off). A requested one still plays.
+    var excluded: Set<Activity> {
+        get { picker.excluded }
+        set { picker.excluded = newValue }
+    }
+
     mutating func receive(_ stimulus: any Stimulus) {
         if let request = stimulus as? ActivityRequested { forced = request.activity }
     }

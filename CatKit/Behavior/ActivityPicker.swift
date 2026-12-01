@@ -19,6 +19,8 @@ public struct ActivityPicker: Sendable {
     private var last: Activity?
     /// Candidates in a fixed order (the order affects which one a given random draw picks).
     private let activities: [Activity]
+    /// Never picked (their module is off); usually none.
+    var excluded: Set<Activity> = []
 
     public init(seed: UInt64, activities: [Activity] = BehaviorCatalog.standard.activities) {
         rng = SplitMix64(seed: seed)
@@ -27,11 +29,14 @@ public struct ActivityPicker: Sendable {
 
     private func weight(_ a: Activity, sleepy: Bool) -> Double { sleepy ? a.sleepyWeight : a.weight }
 
-    /// `sleepy` is true when drowsy or at bedtime (more yawns).
-    public mutating func next(sleepy: Bool) -> Activity {
-        var candidates = activities.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
-        // Only one thing to do: doing it again beats doing nothing (or crashing).
-        if candidates.isEmpty { candidates = activities.filter { weight($0, sleepy: sleepy) > 0 } }
+    /// `sleepy` is true when drowsy or at bedtime (more yawns). Nil when nothing can be picked (Idle
+    /// life is off); then no random draw is made.
+    public mutating func next(sleepy: Bool) -> Activity? {
+        let pickable = activities.filter { weight($0, sleepy: sleepy) > 0 && !excluded.contains($0) }
+        var candidates = pickable.filter { $0 != last }
+        // Only one thing to do: doing it again beats doing nothing.
+        if candidates.isEmpty { candidates = pickable }
+        guard !candidates.isEmpty else { return nil }
         let total = candidates.reduce(0) { $0 + weight($1, sleepy: sleepy) }
         var pick = Double.random(in: 0..<total, using: &rng)
         for a in candidates {
@@ -39,7 +44,7 @@ public struct ActivityPicker: Sendable {
             if pick < 0 { last = a; return a }
         }
         last = candidates.last
-        return candidates.last ?? activities[0]
+        return last
     }
 
     /// Seconds until the next activity: 8–25 s, halved at bedtime.
