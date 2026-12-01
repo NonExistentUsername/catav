@@ -56,3 +56,68 @@ func newYearFacts(month: Int?, day: Int = 1, time: Double = 43200, at: TimeInter
         #expect(abs(s - 0.2) < 1e-9)
     }
 }
+
+@Suite struct GarlandTests {
+    private func b(_ mode: Int, _ bulb: Int, _ t: TimeInterval) -> Double {
+        GarlandLights.brightness(mode: mode, bulb: bulb, count: 60, t: t)
+    }
+
+    @Test func steadyIsConstant() {
+        for t in stride(from: 0.0, to: 20, by: 0.37) { for i in [0, 7, 59] { #expect(b(1, i, t) == 1) } }
+    }
+
+    @Test func chaseStepsOneBulbEvery300ms() {
+        #expect(b(4, 0, 0.05) == 1)
+        #expect(b(4, 1, 0.05) < 0.5)
+        #expect(b(4, 1, 0.35) == 1)
+        #expect(b(4, 0, 0.35) < 0.5)
+        #expect(b(4, 3, 0.05) == 1)   // one in three
+    }
+
+    @Test func alternatingSwapsEvery600ms() {
+        #expect(b(6, 0, 0.1) == 1 && b(6, 1, 0.1) < 0.5)
+        #expect(b(6, 1, 0.7) == 1 && b(6, 0, 0.7) < 0.5)
+    }
+
+    @Test func slowFadeBreathesTogether() {
+        var seen: Set<Int> = []
+        for t in stride(from: 0.0, to: 4, by: 0.25) {
+            #expect(b(3, 0, t) == b(3, 31, t))
+            seen.insert(Int(b(3, 0, t) * 10))
+        }
+        #expect(seen.count >= 5)
+    }
+
+    @Test func modesStayInRange() {
+        for m in 0...7 { for i in 0..<60 { for t in stride(from: 0.0, to: 61, by: 0.53) {
+            let v = b(m, i, t)
+            #expect(v >= 0.15 && v <= 1)
+        } } }
+    }
+
+    @Test func combinationChangesEvery30s() {
+        // In each 30 s block it follows one of the seven modes, and the next block another one.
+        let first = (0..<60).map { b(0, $0, 10) }, firstSteady = (0..<60).map { b(1, $0, 10) }
+        #expect(first == firstSteady)
+        let second = (0..<60).map { b(0, $0, 40) }, secondTwinkle = (0..<60).map { b(2, $0, 40) }
+        #expect(second == secondTwinkle)
+    }
+
+    @MainActor @Test func garlandFollowsTheKeyboard() {   // Review Focus 4
+        for layout in [PhysicalLayout.ansi, .iso, .jis] {
+            let scene = PropScene(layout: .standard, geometry: .make(layout))
+            let d = GarlandDrawing(scene: scene)
+            #expect(d.routeBounds.contains(scene.keyboard.insetBy(dx: 2.5, dy: 2.5)))
+            #expect(d.bulbCount > 40)
+        }
+    }
+
+    @Test func garlandShowsInWindowAndHidesWithItsToggle() {
+        func has(_ f: BrainFacts) -> Bool { Garland().state(f, at: 0) != nil }
+        #expect(has(newYearFacts(month: 12, day: 28)))
+        #expect(!has(newYearFacts(month: 12, day: 20)))
+        #expect(!has(newYearFacts(month: 12, day: 28) { $0.modules[NewYearModule.garlands] = false }))
+        let v = Garland().variant(newYearFacts(month: 12, day: 28) { $0.modules[NewYearModule.colors] = 4; $0.modules[NewYearModule.lightMode] = 6 }, at: 0)
+        #expect(v == 46)
+    }
+}

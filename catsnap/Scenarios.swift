@@ -128,6 +128,12 @@ enum Scenarios {
             c.sleepDelay = 900
             c.modules[ChristmasModule.when] = 2
             return Scenario(name: name, captures: [599.5, 599.9] + stride(600.05, 600.65, 0.075), fps: 30, config: c)
+        case "newYearGarland", "newYearGarlandWarm":   // Dec 28: classic chase, or warm white twinkle
+            var c = BrainConfig()
+            c.modules[NewYearModule.colors] = name == "newYearGarland" ? 0 : 1
+            c.modules[NewYearModule.lightMode] = name == "newYearGarland" ? 4 : 2
+            return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 28))],
+                            captures: [0.5, 0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.55], fps: 30, config: c)
         case "popcornEnd":   // the video stops; 20 s later the bucket slides away
             return Scenario(name: name, events: [(0.5, .video(true)), (5, .video(false))],
                             captures: stride(24.8, 25.6, 0.1), fps: 30)
