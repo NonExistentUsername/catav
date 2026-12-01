@@ -168,6 +168,7 @@ final class CatWindowController {
         let grabbable = (inside && option) || host.isDragging
         if panel.ignoresMouseEvents == grabbable {
             panel.ignoresMouseEvents = !grabbable
+            catView.setGrabbable(grabbable)
             if grabbable { NSCursor.openHand.set() } else if !host.isDragging { NSCursor.arrow.set() }
         }
     }

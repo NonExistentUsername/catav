@@ -10,6 +10,8 @@ public struct CatAnimator {
     public let layout: CatLayout
     public var geometry: KeyboardGeometry
     public var reduceMotion = false
+    /// ⌥ is held over the cat: ears perk up in anticipation of being picked up.
+    public var anticipatingGrab = false
     /// Keys currently shown pressed on the cat's keyboard.
     public private(set) var pressedKeys: [KeyCode] = []
     /// One-shot: keys a paw landed on during the last `step`.
@@ -109,7 +111,10 @@ public struct CatAnimator {
         if mood == .petting, t - moodSince > 2.5, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
 
         // 1. Mood pose, smoothed.
-        let (base, freePaws) = basePose()
+        var (base, freePaws) = basePose()
+        if anticipatingGrab, mood != .asleep, mood != .dragged {
+            base.earL -= 0.3; base.earR -= 0.3; base.eyeOpen = max(base.eyeOpen, 1.1); base.pupil = max(base.pupil, 0.7)
+        }
         var p = Pose(layout: layout)
         let asleep = mood == .asleep
         for (i, k) in Self.smoothedChannels.enumerated() {

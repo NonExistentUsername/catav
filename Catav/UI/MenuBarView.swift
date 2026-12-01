@@ -62,7 +62,8 @@ struct MenuBarView: View {
     private var todayTiles: some View {
         HStack(spacing: 8) {
             StatTile(label: "Keys Today", value: Format.count(model.today.keys))
-            StatTile(label: "WPM", value: Format.wpm(model.currentWPM ?? model.today.averageWPM))
+            StatTile(label: "WPM", value: Format.wpm(model.currentWPM ?? model.today.averageWPM),
+                     detail: model.today.averageWPM.map { "avg \(Int($0.rounded()))" })
             StatTile(label: "Day Streak", value: "\(model.streak)")
         }
     }
@@ -135,10 +136,15 @@ private struct WeekChart: View {
 private struct StatTile: View {
     let label: LocalizedStringKey
     let value: String
+    var detail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 4) {
+                Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+                if let detail { Text(detail).font(.caption2).foregroundStyle(.tertiary).monospacedDigit().lineLimit(1) }
+            }
             Text(value)
                 .font(.system(.title2, design: .rounded).weight(.semibold))
                 .monospacedDigit()

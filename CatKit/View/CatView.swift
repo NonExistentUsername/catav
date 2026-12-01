@@ -130,6 +130,10 @@ public final class CatView: NSView {
             if let text = popupLabel(for: e) { popupText[canonical] = (text, now) } else { popupText[canonical] = nil }
         }
         brain.key(e)
+        // Don't make the first key after a nap wait for a slow frame.
+        if let link, clock == .live, link.preferredFrameRateRange.maximum < 60 {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        }
     }
 
     /// Releases held modifiers the system reports as up (lost key-ups).
@@ -142,6 +146,8 @@ public final class CatView: NSView {
     public func secureInput(_ on: Bool) { brain.secureInput(on) }
     public func nap() { brain.napNow(at: now) }
     public func dragBegan() { brain.dragBegan() }
+    /// ⌥ held over the cat (it can be picked up): ears perk.
+    public func setGrabbable(_ on: Bool) { animator.anticipatingGrab = on }
     public func dragEnded() { brain.dragEnded() }
     public func play(_ action: IdleAction) { brain.force(action) }
 
