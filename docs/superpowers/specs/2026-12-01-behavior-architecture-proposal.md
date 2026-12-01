@@ -275,7 +275,7 @@ Each tick runs a fixed, documented pipeline: projections → maintenance → **M
 | **3. Senses and facts** | Typed facts, projections, stimuli; `Cat.receive`; pure conditions plus maintenance systems; `CatBrain` splits into engines; `CatView` thins | Identical, except decision D1 |
 | **4. Priorities** | Priority bands on one transition table (§15) | Identical |
 | **5. Budget, trace, scale** | Attention budget, decision trace, scale benchmark; arbiter deferred (§16) | New capability; existing scenes unchanged |
-| **6. First new situation** | One pilot module end to end (recommended: AppAwareness, which needs no permission) | New behavior, by design |
+| **6. First new situation** | Popcorn while watching video, end to end as one module, plus the props extension point ([popcorn design](2026-12-01-popcorn-design.md)); it replaced the AppAwareness pilot at the user's request | New behavior, by design |
 
 Phases 1 to 4 are refactors with no visible change. Phases 5 and 6 are the first visible additions.
 
