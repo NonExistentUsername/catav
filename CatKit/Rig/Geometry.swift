@@ -38,12 +38,3 @@ public extension CGVector {
     let x = clamp(t, 0, 1)
     return x * x * (3 - 2 * x)
 }
-
-@inlinable public func easeOutCubic(_ t: CGFloat) -> CGFloat {
-    let x = 1 - clamp(t, 0, 1)
-    return 1 - x * x * x
-}
-
-@inlinable public func easeInOutSine(_ t: CGFloat) -> CGFloat {
-    -(cos(.pi * clamp(t, 0, 1)) - 1) / 2
-}

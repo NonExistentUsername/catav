@@ -477,7 +477,7 @@ public final class CatRenderer {
         var bt = LayerKit.scale(1 + 0.012 * pose.breath + pose.bodySquash * 0.06,
                                 1 + 0.022 * pose.breath - pose.bodySquash * 0.18, about: layout.bodyBase)
         bt = CATransform3DConcat(bt, LayerKit.rotation(layout.leanAngle(pose.bodyLean), about: layout.bodyBase))
-        bt = CATransform3DConcat(bt, LayerKit.translation(pose.bodyLean * 0.25 + pose.purr, pose.bodyLift))
+        bt = CATransform3DConcat(bt, LayerKit.translation(pose.bodyLean * 0.25, pose.bodyLift))
         bodyGroup.transform = bt
         rimBody.transform = bt
 
@@ -498,7 +498,7 @@ public final class CatRenderer {
 
         // Head.
         var ht = LayerKit.rotation(pose.headTilt, about: layout.headPivot)
-        ht = CATransform3DConcat(ht, LayerKit.translation(pose.headOffset.dx + pose.purr * 0.5, pose.headOffset.dy))
+        ht = CATransform3DConcat(ht, LayerKit.translation(pose.headOffset.dx, pose.headOffset.dy))
         headGroup.transform = ht
         rimHeadGroup.transform = ht
         // Ears rotate within a natural range; flattened ears drop and spread ("airplane ears").

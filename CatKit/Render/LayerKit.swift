@@ -61,23 +61,6 @@ enum LayerKit {
         if let m = layer.mask { setContentsScale(m, s) }
     }
 
-    /// Smooth curve through points (Catmull-Rom converted to cubic Béziers).
-    static func smoothPath(through pts: [CGPoint]) -> CGPath {
-        let path = CGMutablePath()
-        guard let first = pts.first else { return path }
-        path.move(to: first)
-        guard pts.count > 2 else {
-            if pts.count == 2 { path.addLine(to: pts[1]) }
-            return path
-        }
-        for i in 0..<(pts.count - 1) {
-            let p0 = pts[max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[min(i + 2, pts.count - 1)]
-            let c1 = p1 + (p2 - p0) * (1.0 / 6), c2 = p2 - (p3 - p1) * (1.0 / 6)
-            path.addCurve(to: p2, control1: c1, control2: c2)
-        }
-        return path
-    }
-
     static let flipY = CATransform3DMakeScale(1, -1, 1)
 
     /// Places a text layer so it reads upright inside the flipped (y-down) canvas.

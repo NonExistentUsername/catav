@@ -6,7 +6,7 @@ import Foundation
 public enum PoseChannel: Hashable, Sendable {
     case bodyLean, bodyLift, bodySquash, headX, headY, headTilt, earL, earR
     case eyeOpen, pupil, gazeX, gazeY, mouthOpen, tongue, whiskers, shoulderLift
-    case tailBase, tailCurl, pawLWeight, pawRWeight, lidTilt, eyeSmile, pawScale
+    case tailBase, tailCurl, pawLWeight, pawRWeight, eyeSmile, pawScale
 }
 
 public struct ClipKey: Sendable {

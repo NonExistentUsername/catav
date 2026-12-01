@@ -25,7 +25,7 @@ public struct Spring: Sendable, Equatable {
         velocity = eydt * (velocity - j1 * y * dt)
     }
 
-    /// Adds an instantaneous push (used for ear twitches and purr shivers).
+    /// Adds an instantaneous push (used for the tail flick on each keystroke).
     public mutating func kick(_ impulse: CGFloat) { velocity += impulse }
 }
 

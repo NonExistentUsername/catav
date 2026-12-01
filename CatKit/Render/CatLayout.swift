@@ -24,7 +24,6 @@ public struct CatLayout: Sendable, Equatable {
     public var upperArmWidth: CGFloat = 13
     public var pawEndWidth: CGFloat = 10
 
-    public var headCenter = CGPoint(x: 100, y: 62)
     public var headPivot = CGPoint(x: 100, y: 86)
     public var eyeL = CGPoint(x: 87, y: 63)
     public var eyeR = CGPoint(x: 113, y: 63)
@@ -67,7 +66,6 @@ public struct CatLayout: Sendable, Equatable {
     }
 
     public func shoulder(_ paw: Paw) -> CGPoint { paw == .left ? shoulderL : shoulderR }
-    public func restPaw(_ paw: Paw) -> CGPoint { paw == .left ? restPawL : restPawR }
     public func eye(_ paw: Paw) -> CGPoint { paw == .left ? eyeL : eyeR }
 
     /// The body leans by rotating about its base (plus a small shift) instead of sliding sideways.

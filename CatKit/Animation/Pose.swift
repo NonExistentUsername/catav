@@ -25,8 +25,6 @@ public struct Pose: Sendable, Equatable {
     public var bodySquash: CGFloat = 0
     /// Breathing phase scaled by amplitude, roughly −1…1.
     public var breath: CGFloat = 0
-    /// Purr vibration offset (canvas units).
-    public var purr: CGFloat = 0
 
     public var headOffset: CGVector = .zero
     public var headTilt: CGFloat = 0
@@ -75,7 +73,7 @@ public struct Pose: Sendable, Equatable {
 
     /// Scalar channels that blend linearly.
     nonisolated(unsafe) static let scalarChannels: [WritableKeyPath<Pose, CGFloat>] = [
-        \.bodyLean, \.bodyLift, \.bodySquash, \.breath, \.purr,
+        \.bodyLean, \.bodyLift, \.bodySquash, \.breath,
         \.headOffset.dx, \.headOffset.dy, \.headTilt, \.earL, \.earR,
         \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers, \.lidTilt, \.eyeSmile, \.pawScale,
         \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck,

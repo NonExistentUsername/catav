@@ -51,7 +51,7 @@ public struct CatAnimator {
     }
 
     nonisolated(unsafe) private static let smoothedChannels: [WritableKeyPath<Pose, CGFloat>] = Pose.scalarChannels.filter {
-        $0 != \Pose.breath && $0 != \Pose.purr && $0 != \Pose.gaze.dx && $0 != \Pose.gaze.dy
+        $0 != \Pose.breath && $0 != \Pose.gaze.dx && $0 != \Pose.gaze.dy
     }
 
     private var arms: [Paw: Arm]
@@ -151,7 +151,6 @@ public struct CatAnimator {
         p.breath = breathAmp * sin(2 * .pi * CGFloat(t) / (asleep ? 4.3 : 3.0))
         // Purr is carried by sound and a whisker tremble, never by shaking the whole body
         // (a 24 Hz jitter beats against the display refresh).
-        p.purr = 0
         if mood == .petting { p.whiskers += (reduceMotion ? 0.15 : 0.35) * sin(2 * .pi * 18 * CGFloat(t)) }
 
         // Eyes dart quickly; the head follows them slowly.
@@ -446,7 +445,6 @@ public struct CatAnimator {
             case .shoulderLift: p.shoulderLift += v
             case .tailBase: p.tailBase += v
             case .tailCurl: p.tailCurl += v
-            case .lidTilt: p.lidTilt += v
             case .eyeSmile: p.eyeSmile += v
             case .pawScale: p.pawScale += v
             case .pawLWeight, .pawRWeight: break
