@@ -64,7 +64,7 @@ struct SnackMotionLayer: AnimationLayer {
         if r >= Self.bottom { emptyCup = false }   // the cup's own curve reaches the bottom even if the clip was cut
         if emptyCup { p.fill = 0 }   // it goes down empty and comes back full
         if pieceInCup { p.fill = min(1, p.fill + 1 / Double(Popcorn.capacity)) }
-        p.holding = holding
+        p.holding = holding && p.leaving == 0   // a cup that's going away is set down first
         frame.pose.props[i] = p
     }
 

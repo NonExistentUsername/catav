@@ -15,4 +15,15 @@ public struct LocalTime: Stimulus, Equatable {
         self.secondsIntoDay = secondsIntoDay
         self.southern = southern
     }
+
+    /// The Gregorian month, day and time of day at `date` in `timeZone` (whatever calendar the Mac
+    /// itself shows), and whether `region` is south of the equator.
+    public static func make(at date: Date, timeZone: TimeZone, region: String?) -> LocalTime {
+        var calendar = Foundation.Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let c = calendar.dateComponents([.month, .day, .hour, .minute, .second, .nanosecond], from: date)
+        let seconds = Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0)) + Double(c.nanosecond ?? 0) / 1e9
+        return LocalTime(month: c.month ?? 0, day: c.day ?? 0, secondsIntoDay: seconds,
+                         southern: Hemisphere.isSouthern(region: region))
+    }
 }

@@ -115,7 +115,7 @@ enum Scenarios {
                             theme: name == "headphonesThemed" ? CatTheme(accessory: .headphones) : nil)
         case "tea":   // a winter date: the mug pops in, then the first sip (the video covers the sip)
             return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 15)), (0.5, .video(true))],
-                            captures: [3.2, 3.5, 3.6, 3.7, 3.8, 4.2] + stride(30.5, 32.4, 0.15), fps: 30)
+                            captures: [3.2, 3.5, 3.6, 3.7, 3.8, 4.2] + stride(30.5, 32.7, 0.15), fps: 30)
         case "teaRefill":   // a refill: down behind the keyboard, back up full
             return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 15)), (0.5, .video(true)),
                                                  (6, .play(.refillTea))],

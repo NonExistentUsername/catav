@@ -197,10 +197,7 @@ final class AppModel {
 
     /// The local date and time as numbers, for seasonal touches.
     private static func localTime(_ date: Date) -> LocalTime {
-        let c = Foundation.Calendar.current.dateComponents([.month, .day, .hour, .minute, .second, .nanosecond], from: date)
-        let seconds = Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0)) + Double(c.nanosecond ?? 0) / 1e9
-        return LocalTime(month: c.month ?? 0, day: c.day ?? 0, secondsIntoDay: seconds,
-                         southern: Hemisphere.isSouthern(region: Locale.current.region?.identifier))
+        LocalTime.make(at: date, timeZone: .current, region: Locale.current.region?.identifier)
     }
 
     private static func modifiers(_ f: CGEventFlags) -> ModifierSet {

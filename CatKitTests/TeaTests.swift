@@ -79,9 +79,10 @@ import Testing
         let cat = teaCat()
         cat.run(until: 33)
         let start = cat.frames.first { $0.output.startedActivity == .sipTea }!.t
-        let during = cat.frames.filter { $0.t > start + 0.5 && $0.t < start + 1.35 }
+        // "grab" at 0.58 s, "down" at 1.88 s (markers arrive a frame late).
+        let during = cat.frames.filter { $0.t > start + 0.7 && $0.t < start + 1.8 }
         #expect(!during.isEmpty && during.allSatisfy { mug($0)?.holding == true })
-        #expect(cat.frames.filter { $0.t > start + 1.55 && $0.t < start + 1.8 }.allSatisfy { mug($0)?.holding == false })
+        #expect(cat.frames.filter { $0.t > start + 1.98 && $0.t < start + 2.1 }.allSatisfy { mug($0)?.holding == false })
     }
 
     @Test func aSipCutShortPutsTheMugDown() {   // Review Focus 4
@@ -100,5 +101,58 @@ import Testing
         let before = d.wisps.first?.path
         d.apply(PropPose(id: .teaMug, fill: 1, shown: 1, drop: 0, clock: 1.3))
         #expect(before != nil && d.wisps.first?.path != before)
+    }
+}
+
+@Suite struct TeaReviewFixTests {
+    private func mug(_ f: TestCat.Frame) -> PropPose? { f.pose.props.first { $0.id == .teaMug } }
+    private func teaCat(fps: Double = 60) -> TestCat {
+        var c = BrainConfig()
+        c.modules[PopcornModule.snack] = 2
+        let cat = TestCat(config: c, fps: fps)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        return cat
+    }
+    /// Where the mug is drawn: on the desk, or carried by the paw from its grip point.
+    private func mugCenter(_ f: TestCat.Frame) -> CGPoint {
+        let rest = CGPoint(x: TeaMugDrawing.cx, y: 100)
+        guard mug(f)?.holding == true else { return rest }
+        let paw = f.pose.pawL.target
+        return CGPoint(x: rest.x + paw.x - TeaMugDrawing.grip.x, y: rest.y + paw.y - TeaMugDrawing.grip.y)
+    }
+
+    /// Final review: the mug hopped ~5 units when taken and ~16 when set down (the paw lags its target).
+    @Test func mugDoesNotJumpWhenTakenOrSetDown() {
+        let cat = teaCat()
+        cat.run(until: 33)
+        var worst: CGFloat = 0
+        for (a, b) in zip(cat.frames, cat.frames.dropFirst()) where mug(a)?.holding != mug(b)?.holding {
+            let pa = mugCenter(a), pb = mugCenter(b)
+            worst = max(worst, hypot(pb.x - pa.x, pb.y - pa.y))
+        }
+        #expect(worst < 1.5)
+    }
+
+    /// Final review: a session ending (or popcorn switched off) mid-sip left the mug riding the paw, then vanishing.
+    @Test func aLeavingMugIsNeverHeld() {
+        let probe = teaCat(fps: 30)
+        probe.run(until: 31)
+        let start = probe.frames.first { $0.output.startedActivity == .sipTea }!.t
+        let cat = teaCat(fps: 30)
+        var off = BrainConfig()
+        off.modules[PopcornModule.snack] = 2
+        off.modules.set(.popcorn, on: false)
+        cat.set(off, at: start + 0.8)
+        cat.run(until: start + 2)
+        #expect(!cat.frames.contains { (mug($0)?.leaving ?? 0) > 0 && mug($0)?.holding == true })
+    }
+
+    /// Final review: the app read the month from the Mac's own calendar (Persian, Islamic … gave wrong months).
+    @Test func localTimeIsGregorian() {
+        var components = DateComponents()
+        components.year = 2026; components.month = 12; components.day = 15; components.hour = 12
+        let date = Foundation.Calendar(identifier: .gregorian).date(from: components)!
+        let t = LocalTime.make(at: date, timeZone: .current, region: "IR")
+        #expect(t.month == 12 && t.day == 15 && !t.southern)
     }
 }

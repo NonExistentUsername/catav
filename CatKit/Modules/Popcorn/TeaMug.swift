@@ -20,11 +20,11 @@ public struct TeaMug: Prop {
 /// on the desk (scene) and in the left paw while a sip holds it. Colors are fixed across themes.
 @MainActor
 final class TeaMugDrawing: PropDrawing {
-    static let cx: CGFloat = 45, rimY: CGFloat = 90, rx: CGFloat = 8.6, ry: CGFloat = 2.1, baseY: CGFloat = 113
+    nonisolated static let cx: CGFloat = 45, rimY: CGFloat = 90, rx: CGFloat = 8.6, ry: CGFloat = 2.1, baseY: CGFloat = 113
     /// Pop-in scales about the base, at the keyboard's edge.
     static let anchor = CGPoint(x: cx, y: 108)
     /// Where the paw grips the mug (the sip clip's reach point).
-    static let grip = CGPoint(x: 53, y: 98)
+    nonisolated static let grip = CGPoint(x: 53, y: 98)
 
     let parts: [PropPart]
     private let rest: Mug
