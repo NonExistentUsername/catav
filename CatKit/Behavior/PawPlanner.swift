@@ -28,7 +28,7 @@ public struct PawPlanner: Sendable {
 
     public mutating func keyDown(_ code: KeyCode) -> PawAssignment? {
         if let cap = geometry.cap(for: code) {
-            let target = CGPoint(x: cap.rect.midX, y: cap.rect.minY + min(0.25, cap.rect.height / 2))
+            let target = CGPoint(x: cap.rect.midX, y: cap.rect.minY + min(0.12, cap.rect.height / 2))
             switch cap.role {
             case .modifier(let kind, let side):
                 let own: Paw = side == .left ? .left : .right

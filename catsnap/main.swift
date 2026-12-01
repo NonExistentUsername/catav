@@ -1,2 +1,145 @@
+import AppKit
 import CatKit
-print("catsnap")
+import ImageIO
+import UniformTypeIdentifiers
+
+// catsnap — renders the cat in scripted scenarios to PNG frames and a contact sheet.
+// Usage: catsnap --scenario typing [--out build/snaps] [--size 360] [--theme ink:gold:none:spaceGray] [--bg wallpaper|light|dark]
+
+@MainActor
+struct Snap {
+    var scenario = "typing"
+    var out = "build/snaps"
+    var size: CGFloat = 360
+    var theme = CatTheme.ink
+    var background = "wallpaper"
+
+    init(args: [String]) {
+        var i = 1
+        while i < args.count {
+            let v = i + 1 < args.count ? args[i + 1] : ""
+            switch args[i] {
+            case "--scenario": scenario = v; i += 1
+            case "--out": out = v; i += 1
+            case "--size": size = CGFloat(Double(v) ?? 360); i += 1
+            case "--bg": background = v; i += 1
+            case "--theme":
+                let p = v.split(separator: ":").map(String.init)
+                theme = CatTheme(fur: p.count > 0 ? FurColor(rawValue: p[0]) ?? .ink : .ink,
+                                 eyes: p.count > 1 ? EyeColor(rawValue: p[1]) ?? .gold : .gold,
+                                 accessory: p.count > 2 ? Accessory(rawValue: p[2]) ?? .none : .none,
+                                 keyboard: p.count > 3 ? KeyboardFinish(rawValue: p[3]) ?? .spaceGray : .spaceGray)
+                i += 1
+            default: break
+            }
+            i += 1
+        }
+    }
+
+    func makeView(_ theme: CatTheme, config: BrainConfig = BrainConfig()) -> CatView {
+        let v = CatView(geometry: .make(.ansi), theme: theme, config: config, clock: .manual)
+        v.frame = CGRect(x: 0, y: 0, width: size, height: size * 172 / 200)
+        v.layoutSubtreeIfNeeded()
+        return v
+    }
+
+    func run() throws {
+        try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        if scenario == "gallery" {
+            var frames: [(String, CGImage)] = []
+            for (label, theme) in Scenarios.galleryThemes() {
+                let v = makeView(theme)
+                var t = 0.0
+                for e in (Scenarios.key(.f, "f", at: 0.6) + Scenarios.key(.j, "j", at: 0.75)).sorted(by: { $0.t < $1.t }) {
+                    v.advance(by: max(0, e.t - t), fps: 60); t = e.t; e.ev.apply(v)
+                }
+                v.advance(by: 0.04, fps: 60)
+                if let img = v.snapshot(scale: 2) { frames.append((label, img)) }
+            }
+            try writeSheet(frames, name: "gallery")
+            return
+        }
+        guard let sc = Scenarios.named(scenario) else {
+            FileHandle.standardError.write(Data("Unknown scenario \(scenario)\n".utf8))
+            exit(2)
+        }
+        let v = makeView(sc.theme ?? theme, config: sc.config)
+        var events = sc.events.sorted { $0.t < $1.t }
+        var t = 0.0
+        var frames: [(String, CGImage)] = []
+        for capture in sc.captures {
+            while let e = events.first, e.t <= capture {
+                v.advance(by: max(0, e.t - t), fps: sc.fps); t = max(t, e.t)
+                e.ev.apply(v); events.removeFirst()
+            }
+            v.advance(by: max(0, capture - t), fps: sc.fps); t = max(t, capture)
+            if let img = v.snapshot(scale: 2) { frames.append((String(format: "%.2fs · %@", capture, describe(v.mood)), img)) }
+        }
+        for (i, f) in frames.enumerated() {
+            try writePNG(f.1, to: "\(out)/\(safe(scenario))-\(String(format: "%02d", i + 1)).png")
+        }
+        try writeSheet(frames, name: safe(scenario))
+    }
+
+    private func describe(_ m: CatMood) -> String { String(describing: m) }
+    private func safe(_ s: String) -> String { s.replacingOccurrences(of: ":", with: "-") }
+
+    func writePNG(_ image: CGImage, to path: String) throws {
+        let url = URL(fileURLWithPath: path) as CFURL
+        guard let dest = CGImageDestinationCreateWithURL(url, UTType.png.identifier as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dest, image, nil)
+        CGImageDestinationFinalize(dest)
+    }
+
+    func drawBackground(_ ctx: CGContext, _ rect: CGRect) {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let colors: [CGColor]
+        switch background {
+        case "light": colors = [CGColor(gray: 0.96, alpha: 1), CGColor(gray: 0.9, alpha: 1)]
+        case "dark": colors = [CGColor(gray: 0.16, alpha: 1), CGColor(gray: 0.1, alpha: 1)]
+        default:
+            colors = [CGColor(red: 0.27, green: 0.37, blue: 0.62, alpha: 1), CGColor(red: 0.47, green: 0.36, blue: 0.66, alpha: 1),
+                      CGColor(red: 0.85, green: 0.52, blue: 0.5, alpha: 1)]
+        }
+        let g = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: nil)!
+        ctx.saveGState()
+        ctx.clip(to: rect)
+        ctx.drawLinearGradient(g, start: CGPoint(x: rect.minX, y: rect.maxY), end: CGPoint(x: rect.maxX, y: rect.minY), options: [])
+        ctx.restoreGState()
+    }
+
+    func writeSheet(_ frames: [(String, CGImage)], name: String) throws {
+        guard let first = frames.first?.1 else { return }
+        let cols = min(4, frames.count), rows = (frames.count + cols - 1) / cols
+        let cw = first.width, ch = first.height + 44, pad = 16
+        let W = cols * cw + (cols + 1) * pad, H = rows * ch + (rows + 1) * pad
+        let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: 0.12, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        let nsctx = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (i, (label, img)) in frames.enumerated() {
+            let c = i % cols, r = i / cols
+            let x = pad + c * (cw + pad)
+            let y = H - pad - (r + 1) * ch - r * pad
+            let cell = CGRect(x: x, y: y + 44, width: cw, height: img.height)
+            drawBackground(ctx, cell)
+            ctx.draw(img, in: cell)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = nsctx
+            (label as NSString).draw(at: CGPoint(x: x + 6, y: y + 12), withAttributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 22, weight: .medium), .foregroundColor: NSColor(white: 0.85, alpha: 1),
+            ])
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        if let img = ctx.makeImage() { try writePNG(img, to: "\(out)/\(name)-sheet.png") }
+        print("wrote \(out)/\(name)-sheet.png (\(frames.count) frames)")
+    }
+}
+
+MainActor.assumeIsolated {
+    do { try Snap(args: CommandLine.arguments).run() } catch {
+        FileHandle.standardError.write(Data("catsnap: \(error)\n".utf8))
+        exit(1)
+    }
+}

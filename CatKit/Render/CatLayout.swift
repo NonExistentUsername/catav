@@ -7,18 +7,18 @@ public struct CatLayout: Sendable, Equatable {
 
     /// Where the keys live. Height follows the keyboard geometry, foreshortened by `perspective`
     /// so the keyboard reads as lying on the desk in front of the cat.
-    public var keyAreaOrigin = CGPoint(x: 22, y: 117)
+    public var keyAreaOrigin = CGPoint(x: 22, y: 113)
     public var keyAreaWidth: CGFloat = 156
-    public var perspective: CGFloat = 0.72
+    public var perspective: CGFloat = 0.62
     public var keyboardPadding: CGFloat = 5
 
-    public var shoulderL = CGPoint(x: 85, y: 104)
-    public var shoulderR = CGPoint(x: 115, y: 104)
-    public var restPawL = CGPoint(x: 83, y: 118)
-    public var restPawR = CGPoint(x: 117, y: 118)
-    public var upperArm: CGFloat = 14
-    public var lowerArm: CGFloat = 15
-    public var maxStretch: CGFloat = 2.2
+    public var shoulderL = CGPoint(x: 86, y: 100)
+    public var shoulderR = CGPoint(x: 114, y: 100)
+    public var restPawL = CGPoint(x: 82, y: 120.5)
+    public var restPawR = CGPoint(x: 118, y: 120.5)
+    public var upperArm: CGFloat = 10
+    public var lowerArm: CGFloat = 11
+    public var maxStretch: CGFloat = 3.2
 
     public var headCenter = CGPoint(x: 100, y: 62)
     public var headPivot = CGPoint(x: 100, y: 86)

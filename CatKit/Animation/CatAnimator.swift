@@ -58,6 +58,8 @@ public struct CatAnimator {
     private var gazeTarget: CGPoint = .zero
     private var lean = Spring(value: 0, halfLife: 0.09)
     private var leanTarget: CGFloat = 0
+    private var reach = Spring(value: 0, halfLife: 0.1)
+    private var reachTarget: CGFloat = 0
     private var tail: TailChain
     private var tailFlick = Spring(value: 0, halfLife: 0.12)
     private var now: TimeInterval = 0
@@ -142,6 +144,9 @@ public struct CatAnimator {
         lean.target = t - lastTypingAt < 0.6 ? leanTarget : 0
         lean.step(dtf)
         p.bodyLean += lean.value
+        reach.target = t - lastTypingAt < 0.6 ? reachTarget : 0
+        reach.step(dtf)
+        p.bodyLift += reach.value
 
         // Whole-head displacement follows the body.
         p.headOffset.dx += p.bodyLean
@@ -214,7 +219,8 @@ public struct CatAnimator {
             let goal = layout.canvasPoint(keyboardPoint: target, geometry: geometry)
             var arm = arms[paw]!
             lastTypingAt = now
-            leanTarget = clamp((goal.x - 100) * 0.18, -12, 12)
+            leanTarget = clamp((goal.x - 100) * 0.2, -13, 13)
+            reachTarget = clamp((goal.y - 124) * 0.35, 0, 7)
             if arm.currentCode == code, !arm.moving, let kv = keys[code], kv.releaseAt == nil || hold {
                 // Key repeat: the paw stays on the key and trembles.
                 arm.tremble = 1
@@ -289,7 +295,7 @@ public struct CatAnimator {
             b.eyeOpen = 0.5; b.headOffset.dy = 2.5; b.earL = 0.15; b.earR = 0.15; b.pupil = 0.55
         case .asleep:
             b.eyeOpen = 0; b.headOffset.dy = 15; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
-            b.earL = 0.32; b.earR = 0.28; b.tailBase = 0.55; b.tailCurl = 1.1; b.pupil = 0.6
+            b.earL = 0.32; b.earR = 0.28; b.tailBase = 0.2; b.tailCurl = -1.3; b.pupil = 0.6
             paws = [.left: CGPoint(x: 91, y: 116), .right: CGPoint(x: 109, y: 116)]
         case .petting:
             b.eyeOpen = 0.28; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
