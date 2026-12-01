@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean golden-record
+.PHONY: gen build test run stop install snap sign-setup clean golden-record bench
 
 gen:
 	@xcodegen generate --quiet
@@ -29,6 +29,14 @@ test: gen
 	@xcrun xctest $(DERIVED)/Build/Products/Debug/CatKitTests.xctest $(if $(FILTER),-XCTest $(FILTER),) > build/test.log 2>&1; s=$$?; \
 	  grep -E "✘|recorded an issue|Test run with|error:" build/test.log | tail -60; \
 	  if [ $$s -eq 0 ]; then echo "** TEST SUCCEEDED **"; else echo "** TEST FAILED **"; fi; exit $$s
+
+# Release benchmark: the standard cat vs one with 500 extra modes, transitions and rules (budget < 50 µs/frame).
+bench: gen
+	@mkdir -p build
+	@$(XCB) -scheme Catav -configuration Release ENABLE_TESTABILITY=YES build-for-testing > build/bench-build.log 2>&1 || (grep -E "error:" build/bench-build.log | head -40; echo "** BENCH BUILD FAILED **"; exit 65)
+	@CATAV_BENCH=1 xcrun xctest $(DERIVED)/Build/Products/Release/CatKitTests.xctest > build/bench.log 2>&1; \
+	  grep "BENCH" build/bench.log; \
+	  if grep -q "fiveHundredExtraBehaviorsStayWithinTheFrameBudget().*recorded an issue" build/bench.log; then echo "** BENCH FAILED **"; exit 1; else echo "** BENCH OK **"; fi
 
 # Records the behavior golden master (CatKitTests/BehaviorGolden/Fixtures). Only on a known-good baseline.
 golden-record:
