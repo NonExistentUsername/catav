@@ -31,6 +31,8 @@ public struct BrainOutput: Sendable, Equatable {
     public var gaze: Gaze
     public var inZone: Bool
     public var purring: Bool
+    /// What the brain decided this tick, and why; empty unless tracing.
+    public var decisions: [Decision] = []
 }
 
 /// The cat's behavior: turns stimuli and time into a mode and one-shot events.
@@ -81,6 +83,9 @@ public final class CatBrain {
     private var keyMirror: KeyMirror
     private var activityEngine: ActivityEngine
     private var pendingGestures: [Gesture] = []
+    private var pendingDecisions: [Decision] = []
+    /// Records each tick's decisions in `BrainOutput.decisions` ("why did the cat do that?").
+    public var tracing = false
 
     public init(geometry: KeyboardGeometry, config: BrainConfig, seed: UInt64, start: TimeInterval,
                 catalog: BehaviorCatalog = .standard) {
@@ -104,7 +109,7 @@ public final class CatBrain {
     /// against the facts as they were (a landing needs a drag in progress; Secure Input releases holds
     /// only as it turns on); then each projection updates the facts, in catalog order.
     public func receive(_ stimulus: any Stimulus, at t: TimeInterval) {
-        for rule in reactions { if let g = rule.react(to: stimulus, facts, at: t), admits(g, at: t) { queue(g) } }
+        for rule in reactions { if let g = rule.react(to: stimulus, facts, at: t) { offer(g, by: rule, at: t) } }
         keyMirror.receive(stimulus, &facts)
         activityEngine.receive(stimulus)
         for i in projections.indices { projections[i].receive(stimulus, &facts, at: t) }
@@ -115,31 +120,56 @@ public final class CatBrain {
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
         for i in projections.indices { projections[i].tick(&facts, at: t) }
-        var next = catalog.modes.select(current: mode, facts: facts, at: t)
-        if next != mode {
+        let winner = catalog.modes.winningTransition(current: mode, facts: facts, at: t)
+        var next = winner?.to ?? mode
+        if next != mode, let winner {
+            note(.modeChanged(from: mode, to: next, priority: winner.priority, condition: Self.name(of: winner.when)))
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
             state = Strategies(catalog.modes.resolved(next))
             perform(state.lifecycle.didEnter(from: mode, &facts, at: t), at: t)
         }
         if state.activities.cancelsCurrentActivity { facts.activity.activityUntil = -.infinity }
 
-        let (redirected, started) = activityEngine.tick(state.lifecycle, state.activities, &facts, at: t)
-        if let redirected { next = redirected; state = Strategies(catalog.modes.resolved(next)) }
+        let (redirected, started, requested) = activityEngine.tick(state.lifecycle, state.activities, &facts, at: t)
+        if let redirected, let started {
+            note(.redirected(to: redirected, by: started))
+            next = redirected
+            state = Strategies(catalog.modes.resolved(next))
+        }
+        if let started { note(.activityStarted(started, requested: requested)) }
 
         mode = next
         let inZone = config.reactionsEnabled && facts.metrics.inZone(at: t)
-        for rule in reactions { if let g = rule.tick(facts, at: t), admits(g, at: t) { queue(g) } }
+        for rule in reactions { if let g = rule.tick(facts, at: t) { offer(g, by: rule, at: t) } }
 
-        defer { pendingGestures.removeAll() }
+        defer { pendingGestures.removeAll(); pendingDecisions.removeAll() }
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
-                           inZone: inZone && state.showsFocus, purring: state.purrs)
+                           inZone: inZone && state.showsFocus, purring: state.purrs, decisions: pendingDecisions)
     }
 
+    /// A rule's gesture: played if admitted, otherwise held back (and traced either way).
+    private func offer(_ g: Gesture, by rule: any ReactionRule, at t: TimeInterval) {
+        if let reason = holdReason(g, at: t) {
+            note(.gestureHeldBack(g, by: Self.name(of: rule), reason: reason))
+        } else {
+            note(.gesturePlayed(g, by: Self.name(of: rule)))
+            queue(g)
+        }
+    }
+
+    /// Records a decision; the autoclosure keeps tracing free when it's off.
+    private func note(_ decision: @autoclosure () -> Decision) {
+        if tracing { pendingDecisions.append(decision()) }
+    }
+
+    private static func name(of value: Any) -> String { String(describing: type(of: value)) }
+
     /// Ambient reactions wait while the person types and spend from the attention budget.
-    private func admits(_ g: Gesture, at t: TimeInterval) -> Bool {
-        guard g.priority <= .ambient else { return true }
-        return t - facts.lastKeyAt >= Self.typingWindow && facts.attention.spend(at: t)
+    private func holdReason(_ g: Gesture, at t: TimeInterval) -> HoldReason? {
+        guard g.priority <= .ambient else { return nil }
+        if t - facts.lastKeyAt < Self.typingWindow { return .typing }
+        return facts.attention.spend(at: t) ? nil : .budget
     }
 
     private func queue(_ g: Gesture) {
@@ -152,7 +182,9 @@ public final class CatBrain {
     private func perform(_ effects: [BrainEffect], at t: TimeInterval) {
         for effect in effects {
             switch effect {
-            case .gestureFirst(let r): pendingGestures.insert(r, at: 0)
+            case .gestureFirst(let r):
+                note(.gesturePlayed(r, by: "lifecycle"))
+                pendingGestures.insert(r, at: 0)
             case .cancelCurrentActivity: facts.activity.activityUntil = -.infinity
             case .releaseAllHolds: keyMirror.releaseAllHolds()
             case .rescheduleActivities: facts.activity.nextActivityAt = t + activityEngine.interval(bedtime: facts.bedtime)

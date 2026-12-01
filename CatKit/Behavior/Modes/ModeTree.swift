@@ -87,12 +87,17 @@ public struct ModeTree: Sendable {
         resolvedModes[state]?.path.contains(ancestor) ?? (ancestor == root)
     }
 
-    /// The mode to be in now: the first applicable transition whose condition holds, else `current`.
-    public func select(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Mode {
+    /// The highest-priority transition that applies to `current` and whose condition holds, if any.
+    public func winningTransition(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Transition? {
         for i in applicable[current] ?? applicable[root]! where transitions[i].when.holds(facts, at: t) {
-            return transitions[i].to
+            return transitions[i]
         }
-        return current
+        return nil
+    }
+
+    /// The mode to be in now: the winning transition's target, else `current`.
+    public func select(current: Mode, facts: BrainFacts, at t: TimeInterval) -> Mode {
+        winningTransition(current: current, facts: facts, at: t)?.to ?? current
     }
 
     /// This tree with one more mode.

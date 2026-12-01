@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 // catsnap — renders the cat in scripted scenarios to PNG frames and a contact sheet.
 // Usage: catsnap --scenario typing [--out build/snaps] [--size 360] [--theme ink:gold:none:spaceGray] [--bg wallpaper|light|dark]
 //                [--video]   (also writes <scenario>.mp4 at 30 fps; needs ffmpeg)
+//                [--trace]   (prints why the cat did what it did, frame by frame)
 
 @MainActor
 struct Snap {
@@ -15,6 +16,8 @@ struct Snap {
     var theme = CatTheme.ink
     var background = "wallpaper"
     var video = false
+    /// Print why the cat did what it did (`Decision`s), frame by frame.
+    var trace = false
 
     init(args: [String]) {
         var i = 1
@@ -26,6 +29,7 @@ struct Snap {
             case "--size": size = CGFloat(Double(v) ?? 360); i += 1
             case "--bg": background = v; i += 1
             case "--video": video = true
+            case "--trace": trace = true
             case "--theme":
                 let p = v.split(separator: ":").map(String.init)
                 theme = CatTheme(fur: p.count > 0 ? FurColor(rawValue: p[0]) ?? .ink : .ink,
@@ -41,6 +45,10 @@ struct Snap {
 
     func makeView(_ theme: CatTheme, config: BrainConfig = BrainConfig()) -> CatView {
         let v = CatView(geometry: .make(.ansi), theme: theme, config: config, clock: .manual)
+        if trace {
+            v.tracing = true
+            v.onDecision = { t, decision in print(String(format: "%6.2fs  ", t) + decision.description) }
+        }
         v.frame = CGRect(x: 0, y: 0, width: size, height: size * 172 / 200)
         v.layoutSubtreeIfNeeded()
         return v

@@ -38,6 +38,12 @@ public final class Cat {
 
     public func receive(_ stimulus: any Stimulus, at t: TimeInterval) { brain.receive(stimulus, at: t) }
 
+    /// Records why the cat does what it does, in each frame's `output.decisions`.
+    public var tracing: Bool {
+        get { brain.tracing }
+        set { brain.tracing = newValue }
+    }
+
     /// Ticks the brain at `now`, then moves the animator by `dt`.
     public func step(dt: TimeInterval, now: TimeInterval) -> CatFrame {
         let out = brain.tick(at: now)

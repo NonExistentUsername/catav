@@ -17,17 +17,17 @@ struct ActivityEngine: Sendable {
 
     /// The activity that starts this tick, if any, and the mode a requested one redirects to.
     mutating func tick(_ lifecycle: any ModeLifecycle, _ strategy: any ActivityStrategy, _ facts: inout BrainFacts,
-                       at t: TimeInterval) -> (redirected: Mode?, started: Activity?) {
+                       at t: TimeInterval) -> (redirected: Mode?, started: Activity?, requested: Bool) {
         if let f = forced {
             forced = nil
             let redirected = lifecycle.redirect(forced: f, &facts)
             facts.activity.activityUntil = t + f.duration
             facts.activity.nextActivityAt = facts.activity.activityUntil + picker.interval(bedtime: facts.bedtime)
-            return (redirected, f)
+            return (redirected, f, true)
         }
         var clock = facts.activity
         let started = strategy.tick(&clock, picker: &picker, facts: facts, at: t)
         facts.activity = clock
-        return (nil, started)
+        return (nil, started, false)
     }
 }

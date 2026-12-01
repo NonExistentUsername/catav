@@ -18,8 +18,10 @@ final class TestCat {
     private var k = 0
     private(set) var frames: [Frame] = []
 
-    init(catalog: BehaviorCatalog = .standard, config: BrainConfig = BrainConfig(), fps: Double = 30) {
+    init(catalog: BehaviorCatalog = .standard, config: BrainConfig = BrainConfig(), fps: Double = 30,
+         tracing: Bool = false) {
         cat = Cat(geometry: .make(.ansi), config: config, seed: 42, start: 0, catalog: catalog)
+        cat.tracing = tracing
         self.fps = fps
     }
 

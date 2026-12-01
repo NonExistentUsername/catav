@@ -59,6 +59,12 @@ public final class CatView: NSView {
     /// When false the cat ignores the real mouse pointer (previews).
     public var tracksPointer = true
     public var onPurrChanged: ((Bool) -> Void)?
+    /// Records why the cat does what it does; each decision is passed to `onDecision` with its time.
+    public var tracing: Bool {
+        get { cat.tracing }
+        set { cat.tracing = newValue }
+    }
+    public var onDecision: ((TimeInterval, Decision) -> Void)?
     public var mode: Mode { brain.mode }
     /// The frame rate for `frameRateMode`, looked up when the mode changes.
     private var frameRateMode: Mode?
@@ -196,6 +202,7 @@ public final class CatView: NSView {
 
         let frame = cat.step(dt: dt, now: t)
         let out = frame.output
+        for decision in out.decisions { onDecision?(t, decision) }
         renderer.apply(frame.pose)
 
         let pressed = Set(frame.pressedKeys)
