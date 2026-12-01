@@ -62,15 +62,13 @@ public final class CatView: NSView {
     public var onPurrChanged: ((Bool) -> Void)?
     public var mood: CatMood { brain.mood }
 
-    /// With `art`, the illustrator's cat is drawn and the rig follows its pivots (`CatLayout(art:)`).
     public init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, clock: CatClock,
-                layout: CatLayout = .standard, art: ArtLibrary? = nil) {
-        let layout = art.map { CatLayout(art: $0.manifest) } ?? layout
+                layout: CatLayout = .standard) {
         self.geometry = geometry
         self.theme = theme
         self.clock = clock
         self.catLayout = layout
-        renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout, art: art)
+        renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout)
         let start = clock == .live ? CACurrentMediaTime() : 0
         manualTime = start
         brain = CatBrain(geometry: geometry, config: config, seed: UInt64.random(in: 1...UInt64.max), start: start)

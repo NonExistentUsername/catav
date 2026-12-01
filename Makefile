@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean catart art-template art-placeholder review
+.PHONY: gen build test run stop install snap sign-setup clean
 
 gen:
 	@xcodegen generate --quiet
@@ -47,28 +47,6 @@ snap: gen
 	@mkdir -p build $(SNAPOUT)
 	@$(XCB) -scheme catsnap -configuration Debug build > build/snap-build.log 2>&1 || (grep -E "error:" build/snap-build.log | head -30; exit 1)
 	@$(PRODUCTS)/catsnap --scenario $(SCENARIO) --out $(SNAPOUT) $(SNAPARGS)
-
-catart: gen
-	@mkdir -p build
-	@$(XCB) -scheme catart -configuration Debug build > build/catart-build.log 2>&1 || (grep -E "error:" build/catart-build.log | head -30; exit 1)
-
-# The illustrator's template, generated from the app's layout (commit the result).
-art-template: catart
-	@$(DERIVED)/Build/Products/Debug/catart template --out docs/art/catav-template.svg
-
-# Art review set: in-app pose sheet + videos of every behavior, rendered with the art in $(ART).
-ART ?= build/art-placeholder
-REVIEW_SCENES := typing fallAsleep wake petting secure action:wave action:groom action:yawn action:stretch
-review: gen
-	@mkdir -p build/review
-	@$(XCB) -scheme catsnap -configuration Debug build > build/snap-build.log 2>&1 || (grep -E "error:" build/snap-build.log | head -30; exit 1)
-	@$(PRODUCTS)/catsnap --scenario posesheet --art $(ART) --out build/review
-	@for s in $(REVIEW_SCENES); do $(PRODUCTS)/catsnap --scenario $$s --art $(ART) --video --out build/review || exit 1; done
-
-# Placeholder art bundle for development and review tooling (build/ is git-ignored; never shipped).
-art-placeholder: catart
-	@$(DERIVED)/Build/Products/Debug/catart placeholder --out build/art-placeholder.svg
-	@$(DERIVED)/Build/Products/Debug/catart import build/art-placeholder.svg --out build/art-placeholder
 
 sign-setup:
 	@scripts/setup-signing.sh

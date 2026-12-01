@@ -38,8 +38,8 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 |---|---|
 | `CatKit/` | Everything testable and renderable: keyboard geometry (ANSI/ISO/JIS), arm IK and springs, the behavior "brain", the animator, the Core Animation renderer, `CatView`, stats, placement math |
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
-| `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `gallery`, `action:groom`, …, and `icon`) |
-| `docs/superpowers/` | Design spec and implementation plan |
+| `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `gallery`, `action:groom`, …, and `icon`) |
+| `docs/superpowers/specs/` | The product design spec |
 
 ## Developer switches
 
@@ -50,26 +50,6 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 ```sh
 build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo typing
 ```
-
-## Illustrated art pipeline
-
-The cat can be drawn by an illustrator as rig-ready SVG parts; the app animates them with its own
-skeleton. The package to send them is in `docs/art/` (`illustrator-brief.md`, `catav-template.svg`,
-`references/`).
-
-```sh
-make art-template                       # regenerate docs/art/catav-template.svg from the layout
-make catart                             # build the art tool
-build/DerivedData/Build/Products/Debug/catart import art.svg --out Catav/Resources/CatArt
-make review ART=Catav/Resources/CatArt  # pose sheet + videos of every behavior in build/review/
-```
-
-`catart import` lists every problem in the file at once (missing layers or pivots, forbidden SVG
-features, colors outside the palette) and writes nothing until there are none. While
-`Catav/Resources/CatArt` has no `manifest.json`, the app draws the built-in code-drawn cat.
-`make art-placeholder` builds plain stand-in art in `build/` for development; it must never be copied
-into `Catav/Resources/CatArt` for a release. Coats and accessories without art are hidden in Settings;
-a saved choice returns once its art is imported.
 
 ## Privacy, precisely
 

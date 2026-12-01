@@ -57,8 +57,6 @@ public final class CatRenderer {
     private var contentsScale: CGFloat = 2
     private var displayScale: CGFloat = 0.9
     private weak var lastBubble: CALayer?
-    /// The illustrator's cat, when an art bundle is present; the code-drawn cat otherwise.
-    public private(set) var illustrated: IllustratedCat?
 
     private struct EyeParts {
         let center: CGPoint
@@ -100,7 +98,7 @@ public final class CatRenderer {
         return p
     }()
 
-    public init(geometry: KeyboardGeometry, theme: CatTheme, layout: CatLayout = .standard, art: ArtLibrary? = nil) {
+    public init(geometry: KeyboardGeometry, theme: CatTheme, layout: CatLayout = .standard) {
         self.layout = layout
         self.geometry = geometry
         self.theme = theme
@@ -353,15 +351,6 @@ public final class CatRenderer {
 
         layoutShadows()
         applyPalette()
-        if let art {
-            // Swap the code-drawn cat for the illustrated one; keyboard, shadows, bubbles and z's stay.
-            for l in [rimGradient, tailFill, bodyGroup, headGroup, armsGroup] as [CALayer] { l.removeFromSuperlayer() }
-            let ill = IllustratedCat(library: art, layout: layout)
-            ill.setTheme(theme)
-            canvas.insertSublayer(ill.container, above: shadowGroup)
-            canvas.insertSublayer(ill.pawContainer, above: keyboard.container)
-            illustrated = ill
-        }
         apply(Pose(layout: layout))
     }
 
@@ -379,7 +368,6 @@ public final class CatRenderer {
         canvas.transform = CATransform3DMakeScale(k, -k, 1)
         contentsScale = scale * k
         LayerKit.setContentsScale(canvas, contentsScale)
-        illustrated?.setPixelsPerUnit(contentsScale)
         shadowGroup.rasterizationScale = contentsScale
         // Key labels are specks at Small; keep them quiet at Medium so the pop-up carries the letter.
         keyboard.setLabelOpacity(bounds.width < 160 ? 0 : (bounds.width < 220 ? 0.55 : 1))
@@ -390,7 +378,6 @@ public final class CatRenderer {
         theme = t
         palette = t.palette
         applyPalette()
-        illustrated?.setTheme(t)
     }
 
     public func setGeometry(_ g: KeyboardGeometry) {
@@ -482,11 +469,6 @@ public final class CatRenderer {
     }
 
     public func apply(_ pose: Pose) {
-        if let illustrated {
-            illustrated.apply(pose)
-            updateZzz(pose)
-            return
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -686,8 +668,8 @@ public final class CatRenderer {
 
     // MARK: - Internals
 
-    /// The code-drawn foreleg recedes into depth: drawn from shoulder to paw with a gentle outward
-    /// bow, never folded at a visible elbow (illustrated art uses the real elbow instead).
+    /// The foreleg recedes into depth: drawn from shoulder to paw with a gentle outward bow,
+    /// never folded at a visible elbow.
     private static func bowControl(shoulder s: CGPoint, paw: CGPoint, side: Paw) -> CGPoint {
         let d = paw - s
         let l = d.length

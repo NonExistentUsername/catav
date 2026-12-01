@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// Bone lengths of a foreleg in canvas units. The forearm is its full, un-foreshortened length
-/// (the illustrator draws it straight); near the body it is shortened to show it receding in depth.
+/// Bone lengths of a foreleg in canvas units. The forearm is its full, un-foreshortened length;
+/// near the body it is shortened to show it receding in depth.
 public struct ForelegRig: Sendable, Equatable {
     public var upper: CGFloat
     public var forearm: CGFloat

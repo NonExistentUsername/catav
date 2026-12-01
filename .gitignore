@@ -5,5 +5,4 @@ DerivedData/
 *.xcodeproj/
 xcuserdata/
 .DS_Store
-__pycache__/
 .catav-signing

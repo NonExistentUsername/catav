@@ -188,7 +188,7 @@ final class AppModel {
         cat.bedtime = settings.isBedtime(Date())
         let ws = NSWorkspace.shared
         cat.reduceMotion = ws.accessibilityDisplayShouldReduceMotion
-        var theme = AppArt.resolve(settings.theme)
+        var theme = settings.theme
         theme.increaseContrast = ws.accessibilityDisplayShouldIncreaseContrast
         if cat.theme != theme { cat.theme = theme }
     }

@@ -71,15 +71,4 @@ import Testing
         #expect(stats(img, near: 0x1F1F22).near < inkDark * 0.35)
         #expect(stats(img, near: 0xE39A5E, tol: 10).near > 0.01)
     }
-
-    @Test func illustratedRendersNonEmpty() throws {
-        let art = ArtLibrary(manifest: ArtFixture.manifest, partSVGs: ArtFixture.partSVGs)
-        let v = CatView(geometry: geometry, theme: .ink, config: BrainConfig(), clock: .manual, art: art)
-        v.frame = CGRect(x: 0, y: 0, width: 200, height: 172)
-        v.layoutSubtreeIfNeeded()
-        #expect(v.renderer.illustrated != nil)
-        let img = try #require(v.snapshot(scale: 2))
-        let s = stats(img, near: 0x1E1E21, tol: 10)
-        #expect(s.opaque > 0.1 && s.near > 0.01)
-    }
 }

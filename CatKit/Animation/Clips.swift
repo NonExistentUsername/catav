@@ -6,7 +6,7 @@ import Foundation
 public enum PoseChannel: Hashable, Sendable {
     case bodyLean, bodyLift, bodySquash, headX, headY, headTilt, earL, earR
     case eyeOpen, pupil, gazeX, gazeY, mouthOpen, tongue, whiskers, shoulderLift
-    case tailBase, tailCurl, pawLWeight, pawRWeight, lidTilt, eyeSmile, pawScale, yawn
+    case tailBase, tailCurl, pawLWeight, pawRWeight, lidTilt, eyeSmile, pawScale
 }
 
 public struct ClipKey: Sendable {
@@ -89,7 +89,7 @@ public struct Clip: Sendable {
     // MARK: - Library
 
     /// Paw targets are written as today's points on the standard layout and re-anchored to `layout`
-    /// (rest paws, mouth, eyes), so clips follow wherever the illustrator put the face and paws.
+    /// (rest paws, mouth, eyes), so clips follow the layout's face and paws.
     public static func make(_ id: ClipID, layout l: CatLayout = .standard) -> Clip {
         let a = Anchors(l)
         switch id {
@@ -226,7 +226,7 @@ public struct Clip: Sendable {
         case .stretch:
             return stretchClip(id: id, duration: 2.8, a)
         case .yawn:
-            let wide: [PoseChannel: CGFloat] = [.yawn: 1, .mouthOpen: 1, .eyeOpen: -0.95, .eyeSmile: 0.4, .headY: -4, .earL: 0.45, .earR: 0.45, .whiskers: 0.45]
+            let wide: [PoseChannel: CGFloat] = [.mouthOpen: 1, .eyeOpen: -0.95, .eyeSmile: 0.4, .headY: -4, .earL: 0.45, .earR: 0.45, .whiskers: 0.45]
             return Clip(id: id, duration: 2.5, keys: [
                 ClipKey(0),
                 ClipKey(0.7, [.mouthOpen: 0.6, .eyeOpen: -0.8, .eyeSmile: 0.25, .headY: -2.5, .earL: 0.3, .earR: 0.3, .whiskers: 0.3]),

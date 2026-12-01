@@ -8,8 +8,7 @@ struct CatPreview: NSViewRepresentable {
     var action: IdleAction?
 
     func makeNSView(context: Context) -> CatView {
-        let v = CatView(geometry: .make(LayoutLabels.physicalLayout()), theme: AppArt.resolve(theme), config: BrainConfig(),
-                        clock: .live, art: AppArt.library)
+        let v = CatView(geometry: .make(LayoutLabels.physicalLayout()), theme: theme, config: BrainConfig(), clock: .live)
         if let source = LayoutLabels.current() { v.labels = LayoutLabels.labels(for: source, geometry: v.geometry) }
         v.demoText = demoText
         var c = BrainConfig()
@@ -20,8 +19,7 @@ struct CatPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ v: CatView, context: Context) {
-        let t = AppArt.resolve(theme)
-        if v.theme != t { v.theme = t }
+        if v.theme != theme { v.theme = theme }
         if v.demoText != demoText { v.demoText = demoText }
     }
 

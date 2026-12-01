@@ -17,10 +17,10 @@ public struct CatLayout: Sendable, Equatable {
     /// Paws rest on the keyboard's top bezel ("peeking over the laptop"), keys stay readable.
     public var restPawL = CGPoint(x: 89, y: 110.5)
     public var restPawR = CGPoint(x: 111, y: 110.5)
-    /// Forelegs are drawn shoulder → paw (receding into depth); the visible length is capped.
-    public var maxReach: CGFloat = 50
-    /// Bone lengths for the illustrated forelegs (shoulder → elbow → wrist → paw).
+    /// Bone lengths for the foreleg solver (shoulder → elbow → wrist → paw); its stretch limit caps
+    /// how far a paw can reach.
     public var foreleg: ForelegRig = .standard
+    /// Forelegs are drawn shoulder → paw, receding into depth.
     public var upperArmWidth: CGFloat = 13
     public var pawEndWidth: CGFloat = 10
 

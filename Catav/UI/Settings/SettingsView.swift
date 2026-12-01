@@ -84,8 +84,7 @@ struct CatSettings: View {
                 HStack(alignment: .center) {
                     Text("Fur")
                     Spacer()
-                    SwatchPicker(selection: Binding(get: { AppArt.resolve(settings.theme).fur }, set: { settings.theme.fur = $0 }),
-                                 options: AppArt.coats, name: \.displayName) { fur in
+                    SwatchPicker(selection: $settings.theme.fur, options: FurColor.allCases, name: \.displayName) { fur in
                         Swatch(fur: fur)
                     }
                 }
@@ -104,18 +103,15 @@ struct CatSettings: View {
                     }
                 }
             }
-            if AppArt.accessories.count > 1 {
-                Section("Accessory") {
-                    HStack(spacing: 10) {
-                        let shown = AppArt.resolve(settings.theme)
-                        ForEach(AppArt.accessories, id: \.self) { a in
-                            AccessoryTile(accessory: a, fur: shown.fur, eyes: shown.eyes,
-                                          isSelected: shown.accessory == a) { settings.theme.accessory = a }
-                        }
+            Section("Accessory") {
+                HStack(spacing: 10) {
+                    ForEach(Accessory.allCases, id: \.self) { a in
+                        AccessoryTile(accessory: a, fur: settings.theme.fur, eyes: settings.theme.eyes,
+                                      isSelected: settings.theme.accessory == a) { settings.theme.accessory = a }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
         }
         .formStyle(.grouped)

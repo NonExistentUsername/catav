@@ -131,20 +131,9 @@ public struct CatAnimator {
         // 2. Additive clips.
         clips.removeAll { !$0.clip.loops && t - $0.start > $0.clip.duration }
         var overrides: [Paw: (point: CGPoint, weight: CGFloat)] = [:]
-        var pawStates: [Paw: PawState] = [:]
         for c in clips {
             let s = c.clip.sample(at: t - c.start)
             apply(sample: s, mirror: c.mirror, to: &p, overrides: &overrides)
-            let right: Paw = c.mirror ? .left : .right
-            if (s.values[.pawRWeight] ?? 0) > 0.5 {
-                if c.clip.id == .idle(.wave) { pawStates[right] = .pads }
-                if c.clip.id == .idle(.groom) { pawStates[right] = .groom }
-            }
-        }
-        switch mood {
-        case .coveringEyes: pawStates = [.left: .pads, .right: .pads]
-        case .dragged: pawStates = [.left: .curled, .right: .curled]
-        default: break
         }
 
         // 3. Procedural life.
@@ -192,8 +181,6 @@ public struct CatAnimator {
         p.mouthOpen = clamp(p.mouthOpen, 0, 1)
         p.tongue = clamp(p.tongue, 0, 1)
         p.bodySquash = clamp(p.bodySquash, 0, 1)
-        p.sleepBlend = clamp(p.sleepBlend, 0, 1)
-        p.yawn = clamp(p.yawn, 0, 1)
 
         lean.target = t - lastTypingAt < 0.6 ? leanTarget : 0
         lean.step(dtf)
@@ -254,9 +241,7 @@ public struct CatAnimator {
             arm.hover.target = hoverTarget
             arm.hover.step(dtf)
             let leg = ForelegSolver.solve(shoulder: shoulder, paw: arm.pos, side: paw, rig: layout.foreleg)
-            let state = pawStates[paw] ?? (typing && arm.hover.value > 0.35 ? .curled : .flat)
-            let pp = PawPose(target: leg.paw, shoulder: shoulder, elbow: leg.elbow, wrist: leg.wrist,
-                             press: arm.press.value, state: state, lift: clamp(arm.hover.value, 0, 1))
+            let pp = PawPose(target: leg.paw, shoulder: shoulder, elbow: leg.elbow, press: arm.press.value)
             if paw == .left { p.pawL = pp } else { p.pawR = pp }
             arms[paw] = arm
         }
@@ -370,7 +355,6 @@ public struct CatAnimator {
         case .asleep:
             b.eyeOpen = 0; b.headOffset.dy = 13; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
             b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6; b.tailTuck = 1
-            b.sleepBlend = 1
             // Paws drawn together under the chin (today's (95,109.5)/(105,110.5) on the standard layout).
             paws = [.left: layout.restPawL + CGPoint(x: 6, y: -1), .right: layout.restPawR + CGPoint(x: -6, y: 0)]
         case .petting:
@@ -465,7 +449,6 @@ public struct CatAnimator {
             case .lidTilt: p.lidTilt += v
             case .eyeSmile: p.eyeSmile += v
             case .pawScale: p.pawScale += v
-            case .yawn: p.yawn += v
             case .pawLWeight, .pawRWeight: break
             }
         }

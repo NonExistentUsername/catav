@@ -5,8 +5,7 @@ import UniformTypeIdentifiers
 
 // catsnap — renders the cat in scripted scenarios to PNG frames and a contact sheet.
 // Usage: catsnap --scenario typing [--out build/snaps] [--size 360] [--theme ink:gold:none:spaceGray] [--bg wallpaper|light|dark]
-//                [--art <art bundle dir>] [--video]
-// `--scenario posesheet` renders the eight key poses the illustrator's pose sheet is checked against.
+//                [--video]   (also writes <scenario>.mp4 at 30 fps; needs ffmpeg)
 
 @MainActor
 struct Snap {
@@ -15,7 +14,6 @@ struct Snap {
     var size: CGFloat = 360
     var theme = CatTheme.ink
     var background = "wallpaper"
-    var art: ArtLibrary?
     var video = false
 
     init(args: [String]) {
@@ -27,12 +25,6 @@ struct Snap {
             case "--out": out = v; i += 1
             case "--size": size = CGFloat(Double(v) ?? 360); i += 1
             case "--bg": background = v; i += 1
-            case "--art":
-                do { art = try ArtLibrary(directory: URL(fileURLWithPath: v)) } catch {
-                    FileHandle.standardError.write(Data("catsnap: can't load art at \(v): \(error)\n".utf8))
-                    exit(2)
-                }
-                i += 1
             case "--video": video = true
             case "--theme":
                 let p = v.split(separator: ":").map(String.init)
@@ -48,7 +40,7 @@ struct Snap {
     }
 
     func makeView(_ theme: CatTheme, config: BrainConfig = BrainConfig()) -> CatView {
-        let v = CatView(geometry: .make(.ansi), theme: theme, config: config, clock: .manual, art: art)
+        let v = CatView(geometry: .make(.ansi), theme: theme, config: config, clock: .manual)
         v.frame = CGRect(x: 0, y: 0, width: size, height: size * 172 / 200)
         v.layoutSubtreeIfNeeded()
         return v
@@ -72,20 +64,6 @@ struct Snap {
                 if let img = v.snapshot(scale: 2) { frames.append((label, img)) }
             }
             try writeSheet(frames, name: "gallery")
-            return
-        }
-        if scenario == "posesheet" {
-            var frames: [(String, CGImage)] = []
-            for pose in Scenarios.keyPoses() {
-                let v = makeView(theme, config: pose.config)
-                var t = 0.0
-                for e in pose.events.sorted(by: { $0.t < $1.t }) {
-                    v.advance(by: max(0, e.t - t), fps: 60); t = max(t, e.t); e.ev.apply(v)
-                }
-                v.advance(by: max(0, pose.at - t), fps: 60)
-                if let img = v.snapshot(scale: 2) { frames.append((pose.label, img)) }
-            }
-            try writeSheet(frames, name: "posesheet")
             return
         }
         guard let sc = Scenarios.named(scenario) else {

@@ -42,13 +42,7 @@ targets:
   Catav:
     type: application
     platform: macOS
-    sources:
-      - path: Catav
-        excludes: ["Resources/CatArt/**"]
-      - path: Catav/Resources/CatArt
-        type: folder
-        optional: true
-        buildPhase: resources
+    sources: [Catav]
     dependencies:
       - target: CatKit
       - package: KeyboardShortcuts
@@ -81,15 +75,6 @@ targets:
     settings:
       base:
         PRODUCT_NAME: catsnap
-  catart:
-    type: tool
-    platform: macOS
-    sources: [catart]
-    dependencies:
-      - target: CatKit
-    settings:
-      base:
-        PRODUCT_NAME: catart
 schemes:
   Catav:
     build:
@@ -104,11 +89,5 @@ schemes:
     build:
       targets:
         catsnap: all
-    run:
-      config: Debug
-  catart:
-    build:
-      targets:
-        catart: all
     run:
       config: Debug
