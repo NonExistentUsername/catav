@@ -157,4 +157,19 @@ import Testing
         #expect(!after.isEmpty)
         #expect(after.allSatisfy { f in f.pose.props.first { $0.id == .popcornBucket }?.held == nil })
     }
+
+    @Test func aRefillCutShortKeepsTheHeapEmptyUntilTheBucketIsDown() {
+        let cat = TestCat(fps: 30)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        cat.play(.refillPopcorn, at: 5)
+        cat.run(until: 5.2)
+        let start = cat.frames.first { $0.output.startedActivity == .refillPopcorn }!.t
+        cat.press(0, at: start + 0.1)
+        cat.run(until: start + 1.2)
+        func fill(_ f: TestCat.Frame) -> Double? { f.pose.props.first { $0.id == .popcornBucket }?.fill }
+        #expect((fill(frame(cat, at: start - 0.1)) ?? 0) > 0)
+        let down = cat.frames.filter { $0.t >= start && $0.t < start + 0.44 }
+        #expect(!down.isEmpty)
+        #expect(down.allSatisfy { fill($0) == 0 })
+    }
 }

@@ -9,6 +9,8 @@ struct PopcornMotionLayer: AnimationLayer {
     /// The kernel sits on top of the paw.
     static let heldOffset = CGVector(dx: -0.5, dy: -4)
 
+    /// How far into the refill (0…1) the bucket is out of sight; matches the clip's "bottom" marker.
+    private static let bottom = 0.45
     private var refillStart: TimeInterval = -.infinity
     /// A bite is under way and the paw has not yet taken its piece from the heap.
     private var pieceOnHeap = false
@@ -24,7 +26,7 @@ struct PopcornMotionLayer: AnimationLayer {
         case .marker(.eatPopcorn, "eat"): holding = false
         case .ended(.eatPopcorn, _): pieceOnHeap = false; holding = false
         case .started(.refillPopcorn): refillStart = ctx.now; emptyHeap = true
-        case .marker(.refillPopcorn, "bottom"), .ended(.refillPopcorn, _): emptyHeap = false
+        case .marker(.refillPopcorn, "bottom"): emptyHeap = false   // a cut refill keeps the bucket dropping: see apply
         default: break
         }
     }
@@ -34,6 +36,7 @@ struct PopcornMotionLayer: AnimationLayer {
         var p = frame.pose.props[i]
         let r = (ctx.now - refillStart) / Activity.refillPopcorn.duration
         if r >= 0, r < 1 { p.drop += Self.refillDrop * Self.refillCurve(CGFloat(r), bounce: !ctx.reduceMotion) }
+        if r >= Self.bottom { emptyHeap = false }   // the bucket's own curve reaches the bottom even if the clip was cut
         if emptyHeap { p.fill = 0 }   // it goes down empty and comes back full
         if pieceOnHeap { p.fill = min(1, p.fill + 1 / Double(Popcorn.capacity)) }
         if holding {
