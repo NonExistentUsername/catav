@@ -24,14 +24,15 @@ final class FallingSnowDrawing: PropDrawing {
     let parts: [PropPart]
     /// Behind the cat (tests read its path).
     let farFlakes: CAShapeLayer
-    private let nearFlakes: CAShapeLayer
+    /// In front of the cat (tests read its path).
+    let nearFlakes: CAShapeLayer
     private let far: [Flake]
     private let near: [Flake]
 
     init(layout: CatLayout) {
         let c = layout.canvas
-        farFlakes = LayerKit.shape(c, fill: Self.color(0xFFFFFF, 0.75), stroke: Self.color(0x9DB2C6, 0.45), width: 0.3)
-        nearFlakes = LayerKit.shape(c, fill: Self.color(0xFFFFFF, 0.95), stroke: Self.color(0x8FA6BC, 0.55), width: 0.35)
+        farFlakes = LayerKit.shape(c, fill: RGBA(0xFFFFFF, 0.75).cgColor, stroke: RGBA(0x9DB2C6, 0.45).cgColor, width: 0.3)
+        nearFlakes = LayerKit.shape(c, fill: RGBA(0xFFFFFF, 0.95).cgColor, stroke: RGBA(0x8FA6BC, 0.55).cgColor, width: 0.35)
         let back = LayerKit.group(c), front = LayerKit.group(c)
         back.addSublayer(farFlakes); front.addSublayer(nearFlakes)
         parts = [PropPart(anchor: .backdrop, layer: back), PropPart(anchor: .foreground, layer: front)]
@@ -53,27 +54,28 @@ final class FallingSnowDrawing: PropDrawing {
     }
 
     func apply(_ pose: PropPose) {
-        farFlakes.path = Self.path(far, at: pose.clock)
-        nearFlakes.path = Self.path(near, at: pose.clock)
+        farFlakes.path = Self.path(far, at: pose.clock, bottom: Self.farBottom)
+        nearFlakes.path = Self.path(near, at: pose.clock, bottom: Self.nearBottom)
         let o = Float(min(1, max(0, pose.shown)) * (1 - pose.leaving))
         for part in parts { part.layer.opacity = o }
     }
 
-    /// Each flake falls at its speed, sways ±2 units, and wraps from the bottom back to the top.
-    private static func path(_ flakes: [Flake], at clock: TimeInterval) -> CGPath {
+    /// Far flakes fall behind the keyboard, which hides them; near ones melt into the drift on its
+    /// top edge (y 108.6) instead of blinking out on the bezel in front of everything.
+    static let farBottom: CGFloat = 112
+    static let nearBottom: CGFloat = 104.5
+
+    /// Each flake falls at its speed, sways ±2 units, and wraps from `bottom` back to the top.
+    private static func path(_ flakes: [Flake], at clock: TimeInterval, bottom: CGFloat) -> CGPath {
         let p = CGMutablePath()
-        let t = CGFloat(clock), span: CGFloat = 116
+        let t = CGFloat(clock), span = bottom + 4
         for f in flakes {
             var y = (f.y + 4 + f.speed * t).truncatingRemainder(dividingBy: span) - 4
             if y < -4 { y += span }
             let x = f.x + 2 * sin(t * 0.7 + f.phase)
-            p.addPath(LayerKit.ellipse(CGPoint(x: x, y: y), f.r, f.r))
+            p.addEllipse(in: CGRect(x: x - f.r, y: y - f.r, width: 2 * f.r, height: 2 * f.r))
         }
         return p
     }
 
-    static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
-        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: a)
-    }
 }

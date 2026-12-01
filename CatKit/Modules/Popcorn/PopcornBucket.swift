@@ -45,7 +45,7 @@ final class PopcornBucketDrawing: PropDrawing {
         held.isHidden = true
         parts = [PropPart(anchor: .scene, layer: bucket), PropPart(anchor: .leftPaw, layer: held)]
 
-        let inside = LayerKit.shape(c, fill: Self.color(0x3B1712))
+        let inside = LayerKit.shape(c, fill: RGBA(0x3B1712).cgColor)
         inside.path = LayerKit.ellipse(CGPoint(x: Self.cx, y: Self.rimY), Self.rx - 0.6, Self.ry - 0.4)
         bucket.addSublayer(inside)
         for stage in 0..<3 {
@@ -85,10 +85,6 @@ final class PopcornBucketDrawing: PropDrawing {
 
     // MARK: - Drawing (the art the user signed off)
 
-    static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
-        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: a)
-    }
 
     static func rimPoint(_ angle: CGFloat) -> CGPoint { CGPoint(x: cx + rx * cos(angle), y: rimY + ry * sin(angle)) }
 
@@ -123,10 +119,10 @@ final class PopcornBucketDrawing: PropDrawing {
         mask.frame = CGRect(origin: .zero, size: c)
         mask.path = wallPath()
         wall.mask = mask
-        let cream = LayerKit.shape(c, fill: color(0xF1E4CB))
+        let cream = LayerKit.shape(c, fill: RGBA(0xF1E4CB).cgColor)
         cream.path = wallPath()
         wall.addSublayer(cream)
-        let stripes = LayerKit.shape(c, fill: color(0xC4433A))
+        let stripes = LayerKit.shape(c, fill: RGBA(0xC4433A).cgColor)
         let sp = CGMutablePath()
         let n = 7
         for k in 0..<n where k % 2 == 0 {
@@ -143,10 +139,10 @@ final class PopcornBucketDrawing: PropDrawing {
         shade.frame = CGRect(origin: .zero, size: c)
         shade.startPoint = CGPoint(x: (cx - rx) / c.width, y: 0.5)
         shade.endPoint = CGPoint(x: (cx + rx) / c.width, y: 0.5)
-        shade.colors = [color(0xFFFFFF, 0.20), color(0xFFFFFF, 0.0), color(0x000000, 0.0), color(0x2A0E0A, 0.38)]
+        shade.colors = [RGBA(0xFFFFFF, 0.20).cgColor, RGBA(0xFFFFFF, 0.0).cgColor, RGBA(0x000000, 0.0).cgColor, RGBA(0x2A0E0A, 0.38).cgColor]
         shade.locations = [0, 0.3, 0.55, 1]
         wall.addSublayer(shade)
-        let under = LayerKit.shape(c, fill: color(0x3A1410, 0.18))
+        let under = LayerKit.shape(c, fill: RGBA(0x3A1410, 0.18).cgColor)
         under.path = LayerKit.ellipse(CGPoint(x: cx, y: rimY + 1.2), rx, ry + 0.4)
         wall.addSublayer(under)
         return wall
@@ -154,10 +150,10 @@ final class PopcornBucketDrawing: PropDrawing {
 
     /// A light band around the opening, slightly shaded on the far right.
     static func rim(_ c: CGSize) -> [CALayer] {
-        let rim = LayerKit.shape(c, stroke: color(0xFBF4E6), width: 1.3)
+        let rim = LayerKit.shape(c, stroke: RGBA(0xFBF4E6).cgColor, width: 1.3)
         rim.path = LayerKit.ellipse(CGPoint(x: cx, y: rimY), rx, ry)
         rim.fillColor = nil
-        let rimShade = LayerKit.shape(c, stroke: color(0x5A3A22, 0.25), width: 1.3)
+        let rimShade = LayerKit.shape(c, stroke: RGBA(0x5A3A22, 0.25).cgColor, width: 1.3)
         let arc = CGMutablePath()
         for k in 0...12 {
             let pt = rimPoint(-0.35 + CGFloat(k) / 12 * 0.9)
@@ -205,14 +201,14 @@ final class PopcornBucketDrawing: PropDrawing {
         let path = CGMutablePath()
         for (dx, dy, rr) in lobes { path.addPath(LayerKit.ellipse(CGPoint(x: center.x + dx, y: center.y + dy), rr, rr * 0.9)) }
         let fill: UInt32 = [0xFFF8EC, 0xF5E9CF, 0xF2D48A][tone]
-        let base = LayerKit.shape(c, fill: color(fill))
+        let base = LayerKit.shape(c, fill: RGBA(fill).cgColor)
         base.path = path
         g.addSublayer(base)
         let light = CAGradientLayer()
         light.frame = CGRect(origin: .zero, size: c)
         light.startPoint = CGPoint(x: (center.x - r) / c.width, y: (center.y - r) / c.height)
         light.endPoint = CGPoint(x: (center.x + r * 0.8) / c.width, y: (center.y + r) / c.height)
-        light.colors = [color(0xFFFFFF, 0.6), color(0xFFFFFF, 0), color(0x7A5424, 0.32)]
+        light.colors = [RGBA(0xFFFFFF, 0.6).cgColor, RGBA(0xFFFFFF, 0).cgColor, RGBA(0x7A5424, 0.32).cgColor]
         light.locations = [0, 0.42, 1]
         let m = CAShapeLayer()
         m.frame = CGRect(origin: .zero, size: c)

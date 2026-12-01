@@ -72,14 +72,14 @@ final class TeaMugDrawing: PropDrawing {
             let cx = TeaMugDrawing.cx, rimY = TeaMugDrawing.rimY, rx = TeaMugDrawing.rx, ry = TeaMugDrawing.ry
 
             // Handle, on the far (left) side: a ceramic loop behind the body's edge.
-            let handle = LayerKit.shape(c, stroke: Self.color(0xE6D9C4), width: 2.6)
+            let handle = LayerKit.shape(c, stroke: RGBA(0xE6D9C4).cgColor, width: 2.6)
             let hp = CGMutablePath()
             hp.move(to: CGPoint(x: cx - rx + 0.5, y: rimY + 4))
             hp.addCurve(to: CGPoint(x: cx - rx + 0.5, y: rimY + 13), control1: CGPoint(x: cx - rx - 7, y: rimY + 3.5),
                         control2: CGPoint(x: cx - rx - 7, y: rimY + 13.5))
             handle.path = hp; handle.fillColor = nil; handle.lineCap = .round
             group.addSublayer(handle)
-            let handleShade = LayerKit.shape(c, stroke: Self.color(0x5A4632, 0.22), width: 1.1)
+            let handleShade = LayerKit.shape(c, stroke: RGBA(0x5A4632, 0.22).cgColor, width: 1.1)
             let hs = CGMutablePath()
             hs.move(to: CGPoint(x: cx - rx - 4.6, y: rimY + 6.5))
             hs.addQuadCurve(to: CGPoint(x: cx - rx - 4.4, y: rimY + 11), control: CGPoint(x: cx - rx - 5.6, y: rimY + 9))
@@ -87,22 +87,22 @@ final class TeaMugDrawing: PropDrawing {
             group.addSublayer(handleShade)
 
             // Inside: the far inner wall, then the tea surface (lower as it runs low).
-            let inside = LayerKit.shape(c, fill: Self.color(0xCFC0A8))
+            let inside = LayerKit.shape(c, fill: RGBA(0xCFC0A8).cgColor)
             inside.path = LayerKit.ellipse(CGPoint(x: cx, y: rimY), rx - 0.5, ry - 0.3)
             group.addSublayer(inside)
-            wallShade = LayerKit.shape(c, fill: Self.color(0x8F7B62))
+            wallShade = LayerKit.shape(c, fill: RGBA(0x8F7B62).cgColor)
             wallShade.path = LayerKit.ellipse(CGPoint(x: cx + 0.8, y: rimY - 0.2), rx - 1.2, ry - 0.6)
             group.addSublayer(wallShade)
-            tea = LayerKit.shape(c, fill: Self.color(0x7A3E17))
+            tea = LayerKit.shape(c, fill: RGBA(0x7A3E17).cgColor)
             group.addSublayer(tea)
-            shine = LayerKit.shape(c, fill: Self.color(0xD08A4A, 0.55))
+            shine = LayerKit.shape(c, fill: RGBA(0xD08A4A, 0.55).cgColor)
             group.addSublayer(shine)
 
             // Body: cream ceramic, a deep red band wrapping the cylinder with a white snowflake, shading.
             let body = LayerKit.group(c)
             let mask = CAShapeLayer(); mask.frame = CGRect(origin: .zero, size: c); mask.path = Self.bodyPath(); body.mask = mask
-            let cream = LayerKit.shape(c, fill: Self.color(0xF3EADB)); cream.path = Self.bodyPath(); body.addSublayer(cream)
-            let band = LayerKit.shape(c, fill: Self.color(0xB5303A))
+            let cream = LayerKit.shape(c, fill: RGBA(0xF3EADB).cgColor); cream.path = Self.bodyPath(); body.addSublayer(cream)
+            let band = LayerKit.shape(c, fill: RGBA(0xB5303A).cgColor)
             let bp = CGMutablePath()
             let bandTop = rimY + 4.2, bandBottom = rimY + 8.8
             for k in 0...32 {
@@ -117,7 +117,7 @@ final class TeaMugDrawing: PropDrawing {
             bp.closeSubpath()
             band.path = bp
             body.addSublayer(band)
-            let flake = LayerKit.shape(c, stroke: Self.color(0xFFF8EE), width: 0.55)
+            let flake = LayerKit.shape(c, stroke: RGBA(0xFFF8EE).cgColor, width: 0.55)
             let fp = CGMutablePath(); let fc = CGPoint(x: cx + 1.5, y: rimY + 6.5 + ry * 0.95)
             for k in 0..<6 {
                 let a = CGFloat(k) * .pi / 3 + .pi / 2
@@ -132,28 +132,28 @@ final class TeaMugDrawing: PropDrawing {
             flake.path = fp; flake.lineCap = .round; body.addSublayer(flake)
             let shade = CAGradientLayer(); shade.frame = CGRect(origin: .zero, size: c)
             shade.startPoint = CGPoint(x: (cx - rx) / c.width, y: 0.5); shade.endPoint = CGPoint(x: (cx + rx) / c.width, y: 0.5)
-            shade.colors = [Self.color(0xFFFFFF, 0.32), Self.color(0xFFFFFF, 0), Self.color(0x000000, 0), Self.color(0x2E2016, 0.34)]
+            shade.colors = [RGBA(0xFFFFFF, 0.32).cgColor, RGBA(0xFFFFFF, 0).cgColor, RGBA(0x000000, 0).cgColor, RGBA(0x2E2016, 0.34).cgColor]
             shade.locations = [0, 0.32, 0.58, 1]
             body.addSublayer(shade)
-            let underRim = LayerKit.shape(c, fill: Self.color(0x4A3424, 0.14))
+            let underRim = LayerKit.shape(c, fill: RGBA(0x4A3424, 0.14).cgColor)
             underRim.path = LayerKit.ellipse(CGPoint(x: cx, y: rimY + 1.1), rx, ry + 0.4)
             body.addSublayer(underRim)
             group.addSublayer(body)
 
             // Rim: a light lip.
-            let rim = LayerKit.shape(c, stroke: Self.color(0xFFFBF4), width: 1.0)
+            let rim = LayerKit.shape(c, stroke: RGBA(0xFFFBF4).cgColor, width: 1.0)
             rim.path = LayerKit.ellipse(CGPoint(x: cx, y: rimY), rx, ry); rim.fillColor = nil
             group.addSublayer(rim)
 
             // Steam: three soft wisps, each fading as it rises.
             var wisps: [CAShapeLayer] = []
             for w in Self.wispShapes {
-                let wisp = LayerKit.shape(c, stroke: Self.color(0xFFFFFF, 0.55), width: w.width)
+                let wisp = LayerKit.shape(c, stroke: RGBA(0xFFFFFF, 0.55).cgColor, width: w.width)
                 wisp.fillColor = nil; wisp.lineCap = .round
                 let top = rimY - 1.5 - w.height
                 let fade = CAGradientLayer(); fade.frame = CGRect(origin: .zero, size: c)
                 fade.startPoint = CGPoint(x: 0.5, y: (rimY - 1) / c.height); fade.endPoint = CGPoint(x: 0.5, y: top / c.height)
-                fade.colors = [Self.color(0xFFFFFF, 1), Self.color(0xFFFFFF, 0)]
+                fade.colors = [RGBA(0xFFFFFF, 1).cgColor, RGBA(0xFFFFFF, 0).cgColor]
                 let holder = LayerKit.group(c); holder.addSublayer(wisp); holder.mask = fade
                 group.addSublayer(holder)
                 wisps.append(wisp)
@@ -185,11 +185,6 @@ final class TeaMugDrawing: PropDrawing {
                 wisp.path = path
                 wisp.opacity = Float(0.8 + 0.2 * sin(phase + 1))
             }
-        }
-
-        static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
-            CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                    blue: CGFloat(hex & 0xFF) / 255, alpha: a)
         }
 
         /// The mug's body: a straight cylinder (the rim oval's near half down to a base of the same width).

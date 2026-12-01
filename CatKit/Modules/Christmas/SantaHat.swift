@@ -36,10 +36,6 @@ final class SantaHatDrawing: PropDrawing {
         hat.opacity = Float(1 - pose.leaving)
     }
 
-    static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
-        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: a)
-    }
 
     static func hat(_ c: CGSize) -> CALayer {
         let g = LayerKit.group(c)
@@ -50,19 +46,19 @@ final class SantaHatDrawing: PropDrawing {
         cone.addQuadCurve(to: CGPoint(x: 128, y: 17), control: CGPoint(x: 126, y: 9))
         cone.addCurve(to: CGPoint(x: 118, y: 35.5), control1: CGPoint(x: 120, y: 18), control2: CGPoint(x: 116, y: 26))
         cone.closeSubpath()
-        let red = LayerKit.shape(c, fill: color(0xC72F38)); red.path = cone; g.addSublayer(red)
+        let red = LayerKit.shape(c, fill: RGBA(0xC72F38).cgColor); red.path = cone; g.addSublayer(red)
         let shade = CAGradientLayer(); shade.frame = CGRect(origin: .zero, size: c)
         shade.startPoint = CGPoint(x: 85 / c.width, y: 15 / c.height); shade.endPoint = CGPoint(x: 125 / c.width, y: 38 / c.height)
-        shade.colors = [color(0xFFFFFF, 0.22), color(0xFFFFFF, 0), color(0x000000, 0), color(0x5A0E14, 0.42)]
+        shade.colors = [RGBA(0xFFFFFF, 0.22).cgColor, RGBA(0xFFFFFF, 0).cgColor, RGBA(0x000000, 0).cgColor, RGBA(0x5A0E14, 0.42).cgColor]
         shade.locations = [0, 0.3, 0.55, 1]
         let m = CAShapeLayer(); m.frame = CGRect(origin: .zero, size: c); m.path = cone; shade.mask = m
         g.addSublayer(shade)
         // A soft fold where the tip droops.
-        let fold = LayerKit.shape(c, stroke: color(0x7E1820, 0.45), width: 0.9)
+        let fold = LayerKit.shape(c, stroke: RGBA(0x7E1820, 0.45).cgColor, width: 0.9)
         let fp = CGMutablePath(); fp.move(to: CGPoint(x: 112, y: 13.5)); fp.addQuadCurve(to: CGPoint(x: 119, y: 20), control: CGPoint(x: 118, y: 14))
         fold.path = fp; fold.fillColor = nil; fold.lineCap = .round; g.addSublayer(fold)
         // Brim: fluffy fur, tilted with the head's top, with a soft shadow under it.
-        let shadow = LayerKit.shape(c, fill: color(0x2A1E1A, 0.28))
+        let shadow = LayerKit.shape(c, fill: RGBA(0x2A1E1A, 0.28).cgColor)
         let sp = CGMutablePath()
         sp.move(to: CGPoint(x: 80, y: 41.5))
         sp.addQuadCurve(to: CGPoint(x: 121, y: 38.5), control: CGPoint(x: 100, y: 37.8))
@@ -72,7 +68,7 @@ final class SantaHatDrawing: PropDrawing {
         shadow.path = sp
         g.addSublayer(shadow)
         // One soft band arched over the head, with a gently tufted edge (not separate balls).
-        let fur = LayerKit.shape(c, fill: color(0xF6F1E8))
+        let fur = LayerKit.shape(c, fill: RGBA(0xF6F1E8).cgColor)
         let furPath = CGMutablePath()
         func edge(_ u: CGFloat, top: Bool) -> CGPoint {
             let x = 80 + 41 * u
@@ -90,12 +86,12 @@ final class SantaHatDrawing: PropDrawing {
         fur.path = furPath; g.addSublayer(fur)
         let furShade = CAGradientLayer(); furShade.frame = CGRect(origin: .zero, size: c)
         furShade.startPoint = CGPoint(x: 0.5, y: 33 / c.height); furShade.endPoint = CGPoint(x: 0.5, y: 42 / c.height)
-        furShade.colors = [color(0xFFFFFF, 0.35), color(0xFFFFFF, 0), color(0x8C8074, 0.35)]
+        furShade.colors = [RGBA(0xFFFFFF, 0.35).cgColor, RGBA(0xFFFFFF, 0).cgColor, RGBA(0x8C8074, 0.35).cgColor]
         furShade.locations = [0, 0.45, 1]
         let fm = CAShapeLayer(); fm.frame = CGRect(origin: .zero, size: c); fm.path = furPath; furShade.mask = fm
         g.addSublayer(furShade)
         // Pom-pom: a few overlapping puffs.
-        let pom = LayerKit.shape(c, fill: color(0xF8F4EC))
+        let pom = LayerKit.shape(c, fill: RGBA(0xF8F4EC).cgColor)
         let pp = CGMutablePath()
         for (dx, dy, r) in [(0.0, 0.0, 4.2), (-2.2, -1.6, 2.8), (2.3, -1.2, 2.7), (1.6, 2.2, 2.6), (-2.0, 1.9, 2.5)] as [(CGFloat, CGFloat, CGFloat)] {
             pp.addPath(LayerKit.ellipse(CGPoint(x: 129 + dx, y: 18 + dy), r, r * 0.95))
@@ -103,7 +99,7 @@ final class SantaHatDrawing: PropDrawing {
         pom.path = pp; g.addSublayer(pom)
         let pomShade = CAGradientLayer(); pomShade.frame = CGRect(origin: .zero, size: c)
         pomShade.startPoint = CGPoint(x: 125 / c.width, y: 13 / c.height); pomShade.endPoint = CGPoint(x: 133 / c.width, y: 23 / c.height)
-        pomShade.colors = [color(0xFFFFFF, 0.5), color(0xFFFFFF, 0), color(0x8A7F74, 0.4)]
+        pomShade.colors = [RGBA(0xFFFFFF, 0.5).cgColor, RGBA(0xFFFFFF, 0).cgColor, RGBA(0x8A7F74, 0.4).cgColor]
         pomShade.locations = [0, 0.45, 1]
         let pm = CAShapeLayer(); pm.frame = CGRect(origin: .zero, size: c); pm.path = pp; pomShade.mask = pm
         g.addSublayer(pomShade)

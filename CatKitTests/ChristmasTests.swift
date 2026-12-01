@@ -109,14 +109,15 @@ import Testing
     }
 
     /// Two identical cats, one with snow: any head tilt difference is the shake-off.
-    private func tiltDifference(typing: Bool) -> [(t: TimeInterval, d: CGFloat)] {
+    private func tiltDifference(typing: Bool, typeFrom: TimeInterval = 595, groomAt: TimeInterval? = nil) -> [(t: TimeInterval, d: CGFloat)] {
         func cat(snow: Bool) -> TestCat {
             var c = BrainConfig()
             c.sleepDelay = 900
             c.modules[ChristmasModule.when] = 2
             c.modules[ChristmasModule.snow] = snow
             let cat = TestCat(config: c, fps: 10)
-            if typing { cat.type("merry christmas and a happy new year", from: 595, every: 0.25) }
+            if typing { cat.type("merry christmas and a happy new year", from: typeFrom, every: 0.25) }
+            if let groomAt { cat.play(.groom, at: groomAt) }
             cat.run(until: 602)
             return cat
         }
@@ -129,5 +130,41 @@ import Testing
         #expect(resting.contains { abs($0.d) > 0.08 })
         let typing = tiltDifference(typing: true).filter { $0.t >= 600 && $0.t <= 601 }
         #expect(typing.allSatisfy { abs($0.d) < 0.03 })
+    }
+
+    @Test func typingStopsAShakeAlreadyRunning() {
+        let d = tiltDifference(typing: true, typeFrom: 600.1).filter { $0.t >= 600.3 && $0.t <= 601 }
+        #expect(d.allSatisfy { abs($0.d) < 0.01 })
+    }
+
+    @Test func noShakeOverAnotherClip() {   // grooming at the reset: the snow just slides off
+        let d = tiltDifference(typing: false, groomAt: 599).filter { $0.t >= 600 && $0.t <= 600.7 }
+        #expect(d.allSatisfy { abs($0.d) < 0.01 })
+    }
+
+    @Test func capsShrinkDuringTheShake() {
+        var c = BrainConfig()
+        c.sleepDelay = 900
+        c.modules[ChristmasModule.when] = 2
+        let cat = TestCat(config: c, fps: 20)
+        cat.run(until: 601.5)
+        let fill = { (t: TimeInterval) in cat.frames.min { abs($0.t - t) < abs($1.t - t) }!.pose.props.first { $0.id == .settledSnow }?.fill ?? -1 }
+        #expect(fill(600.1) > 0.5)                       // still mostly there as the head starts to shake
+        #expect(fill(600.25) < fill(600.1))              // shrinking with it
+        #expect(fill(600.8) < 0.01)                      // gone once the shake is over
+    }
+
+    @MainActor @Test func nearFlakesNeverReachTheKeyboard() {   // they'd blink out on the bezel
+        let d = FallingSnowDrawing(layout: .standard)
+        for k in 0..<300 {
+            d.apply(PropPose(id: .fallingSnow, fill: 1, shown: 1, drop: 0, clock: Double(k) * 0.37))
+            #expect((d.nearFlakes.path?.boundingBoxOfPath.maxY ?? 0) < 108.6)
+        }
+    }
+
+    @MainActor @Test func settledSnowFadesInWithTheOthers() {
+        let d = SettledSnowDrawing(layout: .standard)
+        d.apply(PropPose(id: .settledSnow, fill: 0.5, shown: 0.3, drop: 0, clock: 0))
+        #expect(d.parts.allSatisfy { abs($0.layer.opacity - 0.3) < 0.01 })
     }
 }

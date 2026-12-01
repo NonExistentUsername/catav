@@ -113,7 +113,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(catalog.layers.map(\.name) == BehaviorCatalog.standard.layers.map(\.name) + ["b", "a"])
     }
 
-    @Test func standardIsSevenFeatureModules() {
+    @Test func standardIsTheFeatureModules() {
         let std = BehaviorCatalog.standard
         #expect(std.modules.map(\.id) == [.core, .sleep, .idleLife, .petting, .reactions, .breakReminders, .popcorn, .headphones, .christmas])
         #expect(std.owner(of: Mode.asleep) == .sleep)

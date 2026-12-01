@@ -37,11 +37,11 @@ final class SettledSnowDrawing: PropDrawing {
     init(layout: CatLayout) {
         let c = layout.canvas
         let keyboardPart = LayerKit.group(c)
-        driftShadow = LayerKit.shape(c, fill: Self.color(0x5A6F84, 0.22))
-        drift = LayerKit.shape(c, fill: Self.color(0xFBFDFF))
+        driftShadow = LayerKit.shape(c, fill: RGBA(0x5A6F84, 0.22).cgColor)
+        drift = LayerKit.shape(c, fill: RGBA(0xFBFDFF).cgColor)
         let cool = CAGradientLayer(); cool.frame = CGRect(origin: .zero, size: c)
         cool.startPoint = CGPoint(x: 0.5, y: 0); cool.endPoint = CGPoint(x: 0.5, y: 1)
-        cool.colors = [Self.color(0xFFFFFF, 0), Self.color(0xB9CCDD, 0.35)]
+        cool.colors = [RGBA(0xFFFFFF, 0).cgColor, RGBA(0xB9CCDD, 0.35).cgColor]
         driftMask = CAShapeLayer(); driftMask.frame = CGRect(origin: .zero, size: c); cool.mask = driftMask
         keyboardPart.addSublayer(driftShadow); keyboardPart.addSublayer(drift); keyboardPart.addSublayer(cool)
 
@@ -51,13 +51,13 @@ final class SettledSnowDrawing: PropDrawing {
             var t = CGAffineTransform(translationX: cx, y: cy).rotated(by: tilt).translatedBy(x: -cx, y: -cy)
             let cap = CGPath(ellipseIn: CGRect(x: cx - 3.2, y: cy - 1.8, width: 6.4, height: 3.2), transform: &t)
             let g = LayerKit.group(c)
-            let shadow = LayerKit.shape(c, fill: Self.color(0x5A6F84, 0.22))
+            let shadow = LayerKit.shape(c, fill: RGBA(0x5A6F84, 0.22).cgColor)
             var down = CGAffineTransform(translationX: 0, y: 0.7)
             shadow.path = cap.copy(using: &down)
-            let white = LayerKit.shape(c, fill: Self.color(0xFBFDFF)); white.path = cap
+            let white = LayerKit.shape(c, fill: RGBA(0xFBFDFF).cgColor); white.path = cap
             let capCool = CAGradientLayer(); capCool.frame = CGRect(origin: .zero, size: c)
             capCool.startPoint = CGPoint(x: 0.5, y: 0); capCool.endPoint = CGPoint(x: 0.5, y: 1)
-            capCool.colors = [Self.color(0xFFFFFF, 0), Self.color(0xB9CCDD, 0.35)]
+            capCool.colors = [RGBA(0xFFFFFF, 0).cgColor, RGBA(0xB9CCDD, 0.35).cgColor]
             let m = CAShapeLayer(); m.frame = CGRect(origin: .zero, size: c); m.path = cap; capCool.mask = m
             g.addSublayer(shadow); g.addSublayer(white); g.addSublayer(capCool)
             caps.append((g, CGPoint(x: cx, y: cy + 1.4)))
@@ -83,7 +83,8 @@ final class SettledSnowDrawing: PropDrawing {
         for cap in caps {
             cap.layer.transform = s > 0.001 ? LayerKit.scale(s, s, about: cap.base) : CATransform3DMakeScale(0.0001, 0.0001, 1)
         }
-        for part in parts { part.layer.opacity = Float(1 - pose.leaving) }
+        let o = Float(min(1, max(0, pose.shown)) * (1 - pose.leaving))
+        for part in parts { part.layer.opacity = o }
     }
 
     /// The signed-off drift's bumps, their heights scaled by how much snow has settled.
@@ -104,8 +105,4 @@ final class SettledSnowDrawing: PropDrawing {
         return snow
     }
 
-    static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
-        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: a)
-    }
 }
