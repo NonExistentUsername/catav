@@ -75,3 +75,46 @@ import Testing
         #expect(order.firstIndex { $0 === hat }! > order.firstIndex { $0 === phones }!)
     }
 }
+
+@Suite struct ChristmasMotionTests {
+    @MainActor @Test func snowFalls() {
+        let d = FallingSnowDrawing(layout: .standard)
+        d.apply(PropPose(id: .fallingSnow, fill: 1, shown: 1, drop: 0, clock: 0))
+        let before = d.farFlakes.path
+        d.apply(PropPose(id: .fallingSnow, fill: 1, shown: 1, drop: 0, clock: 1))
+        #expect(before != nil && d.farFlakes.path != before)
+    }
+
+    @MainActor @Test func settledSnowGrows() {
+        let d = SettledSnowDrawing(layout: .standard)
+        d.apply(PropPose(id: .settledSnow, fill: 0.2, shown: 1, drop: 0, clock: 0))
+        d.apply(PropPose(id: .settledSnow, fill: 0.2, shown: 1, drop: 0, clock: 120))
+        let early = d.drift.path?.boundingBoxOfPath.height ?? 0
+        d.apply(PropPose(id: .settledSnow, fill: 0.2, shown: 1, drop: 0, clock: 1200))
+        let full = d.drift.path?.boundingBoxOfPath.height ?? 0
+        #expect(early < full)
+    }
+
+    /// Two identical cats, one with snow: any head tilt difference is the shake-off.
+    private func tiltDifference(typing: Bool) -> [(t: TimeInterval, d: CGFloat)] {
+        func cat(snow: Bool) -> TestCat {
+            var c = BrainConfig()
+            c.sleepDelay = 900
+            c.modules[ChristmasModule.when] = 2
+            c.modules[ChristmasModule.snow] = snow
+            let cat = TestCat(config: c, fps: 10)
+            if typing { cat.type("merry christmas and a happy new year", from: 595, every: 0.25) }
+            cat.run(until: 602)
+            return cat
+        }
+        let a = cat(snow: true), b = cat(snow: false)
+        return zip(a.frames, b.frames).map { ($0.t, $0.pose.headTilt - $1.pose.headTilt) }
+    }
+
+    @Test func shakeOffOnlyWhenResting() {   // Review Focus 4
+        let resting = tiltDifference(typing: false).filter { $0.t >= 600 && $0.t <= 600.7 }
+        #expect(resting.contains { abs($0.d) > 0.08 })
+        let typing = tiltDifference(typing: true).filter { $0.t >= 600 && $0.t <= 601 }
+        #expect(typing.allSatisfy { abs($0.d) < 0.03 })
+    }
+}

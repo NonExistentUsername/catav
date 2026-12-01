@@ -44,5 +44,6 @@ public struct ChristmasModule: BehaviorModule {
         catalog.add(prop: SantaHat())
         catalog.add(prop: FallingSnow())
         catalog.add(prop: SettledSnow())
+        catalog.add(layer: LayerSpec(name: "snowShake") { _, _ in SnowShakeLayer() }, after: "props")
     }
 }

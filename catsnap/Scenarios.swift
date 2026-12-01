@@ -120,6 +120,14 @@ enum Scenarios {
             return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 15)), (0.5, .video(true)),
                                                  (6, .play(.refillTea))],
                             captures: stride(5.9, 7.3, 0.1), fps: 30)
+        case "christmas":   // Christmas Eve: the hat pops on, snow falls and settles
+            return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 24))],
+                            captures: [0.3, 0.45, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0], fps: 30)
+        case "christmasShake":   // the ear caps fill over 10 minutes, then the cat shakes them off
+            var c = BrainConfig()
+            c.sleepDelay = 900
+            c.modules[ChristmasModule.when] = 2
+            return Scenario(name: name, captures: [599.5, 599.9] + stride(600.05, 600.65, 0.075), fps: 30, config: c)
         case "popcornEnd":   // the video stops; 20 s later the bucket slides away
             return Scenario(name: name, events: [(0.5, .video(true)), (5, .video(false))],
                             captures: stride(24.8, 25.6, 0.1), fps: 30)
