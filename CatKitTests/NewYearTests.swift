@@ -121,3 +121,24 @@ func newYearFacts(month: Int?, day: Int = 1, time: Double = 43200, at: TimeInter
         #expect(v == 46)
     }
 }
+
+@Suite struct HolidayScarfTests {
+    @Test func scarfInWindowAndToggle() {
+        func has(_ f: BrainFacts) -> Bool { HolidayScarf().state(f, at: 0) != nil }
+        #expect(has(newYearFacts(month: 1, day: 3)))
+        #expect(!has(newYearFacts(month: 1, day: 9)))
+        #expect(!has(newYearFacts(month: 1, day: 3) { $0.modules[NewYearModule.scarf] = false }))
+    }
+
+    @MainActor @Test func scarfStandsInForABowTie() {   // Review Focus 5
+        let r = CatRenderer(geometry: .make(.ansi), theme: CatTheme(accessory: .bowTie))
+        var pose = Pose()
+        pose.props = [PropPose(id: .holidayScarf, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        #expect(!r.themeNeckShown)
+        #expect(r.propDrawing(.holidayScarf)!.parts.allSatisfy { $0.anchor == .neck })
+        pose.props = []
+        r.apply(pose)
+        #expect(r.themeNeckShown)
+    }
+}

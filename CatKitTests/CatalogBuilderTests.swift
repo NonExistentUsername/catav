@@ -67,7 +67,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(reversed.owner(of: nook) == ModuleID("nook"))
         #expect(reversed.owner(of: chirp) == ModuleID("nook"))
         #expect(reversed.modes.transitions.first { $0.to == nook }?.owner == ModuleID("nook"))
-        #expect(reversed.owners.props == [.popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, ModuleID("nook")])
+        #expect(reversed.owners.props == [.popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, ModuleID("nook")])
     }
 
     @Test func allProblemsAreReportedTogether() {
@@ -126,7 +126,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(std.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(std.modes.transitions.filter { $0.owner == .popcorn }.map(\.to) == [.watchingVideo])
         #expect(std.owners.reactions == [.core, .reactions, .reactions, .headphones])
-        #expect(std.owners.props == [.popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear])
+        #expect(std.owners.props == [.popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear])
         let idle = ["lookAround", "earTwitch", "groom", "stretch", "yawn", "tailCurl", "sitShift", "slowBlink"]
         let names = std.activities.map(\.name)
         #expect(names.filter { idle.contains($0) } == idle)
@@ -159,7 +159,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(added.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(added.owner(of: chirp) == .core)
         #expect(added.owners.reactions == [.core, .reactions, .reactions, .headphones, .core])
-        #expect(added.owners.props == [.popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .core])
+        #expect(added.owners.props == [.popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .core])
     }
 
     /// The switches pair each reaction and prop with its owner: a catalog whose owners don't line up is rejected.
@@ -186,7 +186,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         ])
         #expect(std.reactions.map { "\(type(of: $0))" } == ["LandingRule", "EnterTapRule", "DeleteSpreeRule", "PutOnHeadphonesRule"])
         #expect(std.clips.count == 22)
-        #expect(std.props.map(\.id.name) == ["popcornBucket", "teaMug", "headphones", "santaHat", "fallingSnow", "settledSnow", "garland"])
+        #expect(std.props.map(\.id.name) == ["popcornBucket", "teaMug", "headphones", "santaHat", "fallingSnow", "settledSnow", "garland", "holidayScarf"])
         #expect(std.modes.transitions.map(\.priority) == std.modes.transitions.map(\.priority).sorted(by: >))
     }
 }
