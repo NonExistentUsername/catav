@@ -394,7 +394,10 @@ public final class CatRenderer {
         theme = t
         palette = t.palette
         applyPalette()
-        for d in propDrawings.values { d.retheme(palette) }
+        for d in propDrawings.values {
+            d.retheme(palette)
+            for part in d.parts { LayerKit.setContentsScale(part.layer, contentsScale) }   // redrawn sublayers stay sharp
+        }
     }
 
     public func setGeometry(_ g: KeyboardGeometry) {

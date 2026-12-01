@@ -3,7 +3,7 @@ import CatKit
 
 /// Something that happens to the cat during a scene.
 enum Ev: Sendable {
-    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool)
+    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool), headphones(Bool)
 
     @MainActor func apply(_ v: CatView) {
         switch self {
@@ -13,6 +13,7 @@ enum Ev: Sendable {
         case .secure(let on): v.receive(SecureInputChanged(on: on))
         case .activity: v.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0))
         case .video(let on): v.receive(VideoPlayingChanged(on: on))
+        case .headphones(let on): v.receive(HeadphonesChanged(on: on))
         }
     }
 }
@@ -107,6 +108,10 @@ enum Scenarios {
         case "popcornRefill":   // a refill: down behind the keyboard, back up full
             return Scenario(name: name, events: [(0.5, .video(true)), (6, .play(.refillPopcorn))],
                             captures: stride(5.9, 7.3, 0.1), fps: 30)
+        case "headphones", "headphonesThemed":   // on while idle (the put-on gesture), then off (lift and fade)
+            return Scenario(name: name, events: [(1, .headphones(true)), (3, .headphones(false))],
+                            captures: stride(0.9, 2.1, 0.1) + stride(3.0, 3.4, 0.1), fps: 30,
+                            theme: name == "headphonesThemed" ? CatTheme(accessory: .headphones) : nil)
         case "popcornEnd":   // the video stops; 20 s later the bucket slides away
             return Scenario(name: name, events: [(0.5, .video(true)), (5, .video(false))],
                             captures: stride(24.8, 25.6, 0.1), fps: 30)

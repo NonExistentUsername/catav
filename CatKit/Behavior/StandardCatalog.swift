@@ -6,7 +6,7 @@ public extension BehaviorCatalog {
 
     /// The modules the cat ships with, core first.
     static var standardModules: [any BehaviorModule] {
-        [CoreModule(), SleepModule(), IdleLifeModule(), PettingModule(), ReactionsModule(), BreakRemindersModule(), PopcornModule()]
+        [CoreModule(), SleepModule(), IdleLifeModule(), PettingModule(), ReactionsModule(), BreakRemindersModule(), PopcornModule(), HeadphonesModule()]
     }
 
     /// The core senses: keyboard, pointer, system (idle times, Secure Input, bedtime) and requests

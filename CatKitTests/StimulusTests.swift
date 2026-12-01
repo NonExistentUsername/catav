@@ -34,6 +34,7 @@ private struct RecordingProjection: Projection {
             DragEnded(),
             ActivityRequested(activity: .wave),
             VideoPlayingChanged(on: true),
+            HeadphonesChanged(on: true),
             ActivityStarted(activity: .groom),
         ]
         for s in samples {

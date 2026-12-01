@@ -60,7 +60,7 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
 
     @Test func onlyTodaysClipsMirror() {
         #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [ClipID("lookAround"), ClipID("earTwitch"), ClipID("sitShift")])
-        #expect(std.clips.count == 19)
+        #expect(std.clips.count == 20)   // + putOnHeadphones
     }
 
     @Test func catalogProblemsDetectBrokenReferences() {

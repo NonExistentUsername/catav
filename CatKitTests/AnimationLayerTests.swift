@@ -21,7 +21,7 @@ import Testing
     @Test func standardLayerOrder() {
         #expect(BehaviorCatalog.standard.layers.map(\.name) == [
             "modePose", "clips", "breathing", "earFlicks", "purr", "gaze", "landBump",
-            "blink", "limits", "posture", "tail", "zzz", "paws", "props", "popcornMotion",
+            "blink", "limits", "posture", "tail", "zzz", "paws", "props", "popcornMotion", "headphonesMotion",
         ])
     }
 

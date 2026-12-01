@@ -1,0 +1,44 @@
+import QuartzCore
+
+public extension PropID {
+    static let headphones = PropID("headphones")
+}
+
+/// The theme's headphones on the cat's head while the person wears theirs.
+public struct HeadphonesProp: Prop {
+    public init() {}
+    public var id: PropID { .headphones }
+    public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[HeadphonesWorn.self].on ? 1 : nil }
+    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { HeadphonesDrawing(layout: layout) }
+}
+
+/// One head part, redrawn in the theme's colors. Pops in about the top of the head; leaves by lifting
+/// up and fading.
+@MainActor
+final class HeadphonesDrawing: PropDrawing {
+    /// Pop-in scales about this point (the band's top).
+    static let anchor = CGPoint(x: 100, y: 40)
+    /// How far the headphones lift as they leave.
+    static let lift: CGFloat = 8
+
+    let parts: [PropPart]
+    private let group: CALayer
+    private let canvas: CGSize
+
+    init(layout: CatLayout) {
+        canvas = layout.canvas
+        group = LayerKit.group(layout.canvas)
+        parts = [PropPart(anchor: .head, layer: group)]
+    }
+
+    func retheme(_ palette: CatPalette) {
+        group.sublayers?.forEach { $0.removeFromSuperlayer() }
+        for layer in HeadphonesArt.layers(canvas: canvas, palette: palette) { group.addSublayer(layer) }
+    }
+
+    func apply(_ pose: PropPose) {
+        group.transform = CATransform3DConcat(LayerKit.scale(pose.shown, pose.shown, about: Self.anchor),
+                                              LayerKit.translation(0, -Self.lift * pose.leaving))
+        group.opacity = Float(1 - pose.leaving)
+    }
+}
