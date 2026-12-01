@@ -164,4 +164,27 @@ import Testing
         #expect(SleepModule().settings.map(\.defaultValue) == [.number(120), .bool(true), .number(1380), .number(360)])
         #expect(BreakRemindersModule().settings.map(\.defaultValue) == [.number(3000)])
     }
+
+    @Test func settingShownForOneChoice() {
+        let mode = SettingKey<Double>(ModuleID("probe"), "mode", default: 0)
+        let level = SettingKey<Double>(ModuleID("probe"), "level", default: 0.5)
+        let extra = SettingKey<Bool>(ModuleID("probe"), "extra", default: false)
+        let note = SettingKey<Double>(ModuleID("probe"), "note", default: 1)
+        let specs = [
+            SettingSpec(mode, title: "Mode", kind: .choice([("A", 0), ("B", 1), ("Custom", 2)])),
+            SettingSpec(level, title: "Level", kind: .slider(0...1), shownWhen: mode, equals: 2),
+            SettingSpec(extra, title: "Extra"),
+            SettingSpec(note, title: "Note", kind: .slider(0...1), shownWhen: extra),
+        ]
+        var s = ModuleSettings()
+        #expect(!s.shows(specs[1], in: specs))
+        #expect(!s.shows(specs[3], in: specs))
+        #expect(s.shows(specs[0], in: specs))
+        s[mode] = 2
+        s[extra] = true
+        #expect(s.shows(specs[1], in: specs))
+        #expect(s.shows(specs[3], in: specs))
+        s[mode] = 1
+        #expect(!s.shows(specs[1], in: specs))
+    }
 }

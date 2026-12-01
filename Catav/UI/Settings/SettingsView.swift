@@ -297,10 +297,9 @@ struct BehaviorSettings: View {
         Binding(get: { settings.modules.isOn(module) }, set: { settings.modules.set(module.id, on: $0) })
     }
 
-    /// Shown unless it depends on a toggle of the same module that is off.
+    /// Shown unless it depends on a toggle that is off, or a choice set to something else.
     private func isShown(_ spec: SettingSpec, in module: any BehaviorModule) -> Bool {
-        guard let name = spec.shownWhen, let toggle = module.settings.first(where: { $0.name == name }) else { return true }
-        return bool(toggle).wrappedValue
+        settings.modules.shows(spec, in: module.settings)
     }
 
     private func bool(_ spec: SettingSpec) -> Binding<Bool> {

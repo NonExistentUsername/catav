@@ -8,8 +8,14 @@ public struct CalendarDay: Fact, Equatable {
     public var day = 0
     public var secondsIntoDay: Double = 0
     public var southern = false
+    /// The brain time of the report, so the time of day runs on between reports.
+    public var reportedAt: TimeInterval = 0
 
     public static let initial = CalendarDay()
+
+    /// Seconds into the day at brain time `t`, running on from the last report (past 86400 when a
+    /// report of the new day hasn't come yet).
+    public func secondsIntoDay(at t: TimeInterval) -> Double { secondsIntoDay + max(0, t - reportedAt) }
 
     /// Meteorological winter: December–February in the north, June–August in the south.
     public var isWinter: Bool {
@@ -37,7 +43,7 @@ public struct CalendarProjection: Projection {
     public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
         guard let s = stimulus as? LocalTime else { return }
         facts[CalendarDay.self] = CalendarDay(known: true, month: s.month, day: s.day, secondsIntoDay: s.secondsIntoDay,
-                                              southern: s.southern)
+                                              southern: s.southern, reportedAt: t)
     }
 }
 

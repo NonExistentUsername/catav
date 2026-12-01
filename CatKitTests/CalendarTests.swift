@@ -10,6 +10,16 @@ import Testing
         return f[CalendarDay.self]
     }
 
+    @Test func calendarRunsBetweenReports() {
+        var facts = BrainFacts(config: BrainConfig(), start: 0)
+        var p = CalendarProjection()
+        p.receive(LocalTime(month: 12, day: 31, secondsIntoDay: 43200, southern: false), &facts, at: 10)
+        let day = facts[CalendarDay.self]
+        #expect(day.reportedAt == 10)
+        #expect(abs(day.secondsIntoDay(at: 10.4) - 43200.4) < 1e-9)
+        #expect(abs(day.secondsIntoDay(at: 10) - 43200) < 1e-9)
+    }
+
     @Test func unknownDateIsNotASeason() {   // Review Focus 1
         let d = CalendarDay.initial
         #expect(!d.isWinter)

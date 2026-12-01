@@ -46,6 +46,8 @@ public struct SettingSpec: Sendable {
     public let defaultValue: SettingValue
     /// Shown only while this other option (a toggle of the same module) is on.
     public let shownWhen: String?
+    /// Shown only while this other option (a choice of the same module) has this value.
+    public let shownWhenEquals: (name: String, value: Double)?
 
     /// A toggle.
     public init(_ key: SettingKey<Bool>, title: String, footnote: String? = nil, shownWhen: SettingKey<Bool>? = nil) {
@@ -57,11 +59,19 @@ public struct SettingSpec: Sendable {
     public init(_ key: SettingKey<Double>, title: String, footnote: String? = nil, kind: SettingKind,
                 shownWhen: SettingKey<Bool>? = nil) {
         self.init(module: key.module, name: key.name, storageKey: key.storageKey, title: title, footnote: footnote,
-                  kind: kind, defaultValue: .number(key.defaultValue), shownWhen: shownWhen)
+                  kind: kind, defaultValue: .number(key.defaultValue), shownWhen: shownWhen, equals: nil)
+    }
+
+    /// A choice, slider or time of day shown only while `choice` has `value` (a Custom level, say).
+    public init(_ key: SettingKey<Double>, title: String, footnote: String? = nil, kind: SettingKind,
+                shownWhen choice: SettingKey<Double>, equals value: Double) {
+        self.init(module: key.module, name: key.name, storageKey: key.storageKey, title: title, footnote: footnote,
+                  kind: kind, defaultValue: .number(key.defaultValue), shownWhen: nil, equals: (choice.name, value))
     }
 
     private init(module: ModuleID, name: String, storageKey: String, title: String, footnote: String?,
-                 kind: SettingKind, defaultValue: SettingValue, shownWhen: SettingKey<Bool>?) {
+                 kind: SettingKind, defaultValue: SettingValue, shownWhen: SettingKey<Bool>?,
+                 equals: (name: String, value: Double)? = nil) {
         self.module = module
         self.name = name
         self.storageKey = storageKey
@@ -70,6 +80,7 @@ public struct SettingSpec: Sendable {
         self.kind = kind
         self.defaultValue = defaultValue
         self.shownWhen = shownWhen?.name
+        self.shownWhenEquals = equals
     }
 }
 
@@ -105,6 +116,18 @@ public struct ModuleSettings: Sendable, Equatable {
     public subscript(spec spec: SettingSpec) -> SettingValue {
         get { values[spec.storageKey] ?? spec.defaultValue }
         set { values[spec.storageKey] = newValue }
+    }
+
+    /// Whether Settings shows `spec`, one of `specs` (its module's options): its toggle is on and its
+    /// choice has the value it waits for, if it depends on them.
+    public func shows(_ spec: SettingSpec, in specs: [SettingSpec]) -> Bool {
+        if let name = spec.shownWhen, let toggle = specs.first(where: { $0.name == name }) {
+            guard case .bool(true) = self[spec: toggle] else { return false }
+        }
+        if let w = spec.shownWhenEquals, let choice = specs.first(where: { $0.name == w.name }) {
+            guard case .number(let v) = self[spec: choice], v == w.value else { return false }
+        }
+        return true
     }
 
     /// The explicitly set values: switches keyed by module name, options by `storageKey`.
