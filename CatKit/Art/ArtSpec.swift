@@ -49,8 +49,10 @@ public enum ArtSpec {
     ]
 
     /// Parts whose colors must all be palette tokens (so coats and eye colors can be swapped).
+    /// (Iris and lids too: they recolor with eye color and coat.)
     public static func isTokenOnly(_ part: String) -> Bool {
         let prefixes = ["body", "chest", "head", "ear-", "muzzle", "upperarm-", "forearm-", "paw-", "tail-", "whiskers-"]
+        if part.hasPrefix("eye-"), part.hasSuffix("-iris") || part.contains("-lid-") { return true }
         return prefixes.contains { part.hasPrefix($0) }
     }
 }

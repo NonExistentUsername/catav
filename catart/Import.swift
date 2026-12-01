@@ -17,7 +17,7 @@ func importArt(_ args: [String]) throws -> Int32 {
         return 1
     }
     let out = URL(fileURLWithPath: args[i + 1])
-    try? FileManager.default.removeItem(at: out)
+    try ArtImporter.prepareOutput(out)
     try ArtImporter.write(manifest: manifest, partSVGs: r.partSVGs, to: out)
     print("imported \(manifest.parts.count) parts and \(manifest.pivots.count) pivots into \(out.path)")
     return 0

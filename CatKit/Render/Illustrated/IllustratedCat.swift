@@ -20,6 +20,9 @@ public final class IllustratedCat {
     private var images: [String: CALayer] = [:]
     private var groups: [String: CALayer] = [:]
     private let bodyGroup: CALayer, chestGroup: CALayer, headGroup: CALayer
+    /// Whole-head alternates (sleeping, yawning) are drawn where they end up, ears included, so
+    /// they don't take the awake head's offset and tilt.
+    private let altHeadGroup: CALayer
     private var eyeContent: [String: CALayer] = [:]
     private var lastPawState: [Paw: PawState] = [:]
     private var raisedSide: [String: Bool] = [:]
@@ -36,6 +39,7 @@ public final class IllustratedCat {
         bodyGroup = LayerKit.group(c)
         chestGroup = LayerKit.group(c)
         headGroup = LayerKit.group(c)
+        altHeadGroup = LayerKit.group(c)
 
         func add(_ id: String, to parent: CALayer, ownGroup: Bool = false) {
             guard let part = manifest.part(id) else { return }
@@ -71,7 +75,8 @@ public final class IllustratedCat {
         }
         add("ear-L", to: headGroup, ownGroup: true)
         add("ear-R", to: headGroup, ownGroup: true)
-        for id in ["head", "head-sleep", "head-yawn", "muzzle"] { add(id, to: headGroup) }
+        for id in ["head-sleep", "head-yawn"] { add(id, to: altHeadGroup) }
+        for id in ["head", "muzzle"] { add(id, to: headGroup) }
         for side in ["L", "R"] {
             add("eye-\(side)-socket", to: headGroup)
             let content = LayerKit.group(c)
@@ -94,6 +99,7 @@ public final class IllustratedCat {
         for part in manifest.parts where part.id.hasPrefix("marks-") || part.id.hasPrefix("coat-") || part.id.hasPrefix("acc-") {
             add(part.id, to: host(forOptional: part.id))
         }
+        pawContainer.addSublayer(altHeadGroup)
         pawContainer.addSublayer(headGroup)
         refreshImages()
     }
@@ -144,22 +150,32 @@ public final class IllustratedCat {
         for (paw, side) in [(Paw.left, "L"), (Paw.right, "R")] {
             let pp = pose.paw(paw)
             mapBone("upperarm-\(side)", from: pp.shoulder, to: pp.elbow)
-            let forearmTurn = mapBone("forearm-\(side)", from: pp.elbow, to: pp.wrist)
             let raised = pp.state == .pads || pp.state == .groom || pp.target.y < pp.shoulder.y - 4
             setRaised(raised, side: side)
+            // The paw drawing is centred on the key (or wherever the paw is aimed); the forearm then
+            // runs from the elbow to where that drawing's wrist landed, so leg and paw always meet.
+            var forearmTurn: CGFloat = 0
+            if let e = pivot("pivot-elbow-\(side)"), let w = pivot("pivot-wrist-\(side)") {
+                forearmTurn = angleDiff(atan2(pp.wrist.y - pp.elbow.y, pp.wrist.x - pp.elbow.x), atan2(w.y - e.y, w.x - e.x))
+            }
             // Down on the keys the paw stays mostly upright; raised, it turns with the forearm.
             let pawTurn = raised ? forearmTurn : 0.35 * forearmTurn
             let s = pose.pawScale * layout.depth(atY: pp.target.y)
             let press = clamp(pp.press, 0, 1)
+            var wristNow = pp.wrist
             for state in PawState.allCases {
                 let id = "paw-\(state.rawValue)-\(side)"
-                guard let g = groups[id], let wristDrawn = pivot("pivot-wrist-\(side)") else { continue }
-                var t = LayerKit.translation(-wristDrawn.x, -wristDrawn.y)
+                guard let g = groups[id], let f = manifest.part(id)?.frame else { continue }
+                var t = LayerKit.translation(-f.midX, -f.midY)
                 t = CATransform3DConcat(t, CATransform3DMakeScale(s * (1 + 0.04 * press), s * (1 - 0.06 * press), 1))
                 t = CATransform3DConcat(t, CATransform3DMakeRotation(pawTurn, 0, 0, 1))
-                t = CATransform3DConcat(t, LayerKit.translation(pp.wrist.x, pp.wrist.y))
+                t = CATransform3DConcat(t, LayerKit.translation(pp.target.x, pp.target.y))
                 g.transform = t
+                if state == pp.state, let w = pivot("pivot-wrist-\(side)") {
+                    wristNow = w.applying(CATransform3DGetAffineTransform(t))
+                }
             }
+            mapBone("forearm-\(side)", from: pp.elbow, to: wristNow)
             showPaw(pp.state, side: side, paw: paw)
         }
 
@@ -187,7 +203,8 @@ public final class IllustratedCat {
         images["head-sleep"]?.opacity = Float(altSleep * (1 - altYawn))
         images["head-yawn"]?.opacity = Float(altYawn)
         let face = Float(1 - alt)
-        for id in ["muzzle", "nose", "whiskers-L", "whiskers-R"] { images[id]?.opacity = face }
+        for id in ["muzzle", "nose", "whiskers-L", "whiskers-R", "ear-L", "ear-R"] { images[id]?.opacity = face }
+        altHeadGroup.transform = LayerKit.translation(pose.purr * 0.5, 0)
 
         applyEyes(pose, face: face)
 
@@ -279,6 +296,14 @@ public final class IllustratedCat {
         return turn
     }
 
+    /// a − b, wrapped into (−π, π].
+    private func angleDiff(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+        var d = a - b
+        while d > .pi { d -= 2 * .pi }
+        while d <= -.pi { d += 2 * .pi }
+        return d
+    }
+
     private func bonePivots(_ id: String) -> (CGPoint, CGPoint)? {
         let side = id.hasSuffix("-L") ? "L" : "R"
         if id.hasPrefix("upperarm-") { return pivot("pivot-shoulder-\(side)").flatMap { a in pivot("pivot-elbow-\(side)").map { (a, $0) } } }
@@ -298,7 +323,7 @@ public final class IllustratedCat {
         for id in ids {
             guard let g = groups[id] else { continue }
             g.removeFromSuperlayer()
-            if raised { pawContainer.addSublayer(g) } else { pawContainer.insertSublayer(g, below: headGroup) }
+            if raised { pawContainer.addSublayer(g) } else { pawContainer.insertSublayer(g, below: altHeadGroup) }
         }
     }
 

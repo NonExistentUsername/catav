@@ -27,6 +27,15 @@ public enum PlaceholderArt {
             #"<path d="M\#(f(a.x)),\#(f(a.y)) L\#(f(b.x)),\#(f(b.y))" stroke="\#(stroke)" stroke-width="\#(f(w))" stroke-linecap="round" fill="none"/>"#
         }
 
+        func ears(dy: CGFloat, flat: CGFloat) -> String {
+            [(layout.earPivotL, CGFloat(-1)), (layout.earPivotR, CGFloat(1))].map { b, sx in
+                let base = b + CGPoint(x: 0, y: dy)
+                let tip = base + CGPoint(x: sx * (4 + 10 * flat), y: -20 * (1 - flat * 0.5))
+                let o = base + CGPoint(x: sx * 9, y: 4), i = base + CGPoint(x: -sx * 9, y: 2)
+                return #"<path d="M\#(f(o.x)),\#(f(o.y)) L\#(f(tip.x)),\#(f(tip.y)) L\#(f(i.x)),\#(f(i.y)) Z" fill="\#(hex(.furBase))"/>"#
+            }.joined()
+        }
+
         func content(_ id: String) -> String {
             let side = id.hasSuffix("-L") || id.hasPrefix("eye-L") ? "L" : "R"
             let sx: CGFloat = side == "L" ? -1 : 1
@@ -57,8 +66,11 @@ public enum PlaceholderArt {
                 return #"<path d="M\#(f(o.x)),\#(f(o.y)) L\#(f(tip.x)),\#(f(tip.y)) L\#(f(i.x)),\#(f(i.y)) Z" fill="\#(hex(.furBase))"/>"#
                     + ellipse(b + CGPoint(x: sx * 2, y: -6), 3.5, 7, hex(.earInner))
             case "head": return ellipse(CGPoint(x: 100, y: 62), 38, 32, "url(#furVolume)")
-            case "head-sleep": return ellipse(CGPoint(x: 100, y: 72), 39, 29, "url(#furVolume)")
-            case "head-yawn": return ellipse(CGPoint(x: 100, y: 57), 37, 34, "url(#furVolume)")
+            // Whole-head alternates include the ears and sit where they end up.
+            case "head-sleep": return ears(dy: 14, flat: 0.5) + ellipse(CGPoint(x: 100, y: 76), 39, 29, "url(#furVolume)")
+                + #"<path d="M84,78 Q88,81 92,78 M108,78 Q112,81 116,78" stroke="\#(hex(.eyeLine))" stroke-width="1.2" fill="none"/>"#
+            case "head-yawn": return ears(dy: -3, flat: 0.2) + ellipse(CGPoint(x: 100, y: 59), 37, 34, "url(#furVolume)")
+                + ellipse(CGPoint(x: 100, y: 76), 6, 7, "#2A171C")
             case "muzzle": return ellipse(layout.mouth + CGPoint(x: 0, y: -1), 9, 6, hex(.furLight))
             case "nose": return ellipse(layout.mouth + CGPoint(x: 0, y: -4), 2.6, 1.8, hex(.nose))
             case "mouth-closed":

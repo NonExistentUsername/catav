@@ -13,7 +13,7 @@ public enum ArtPalette {
 
     /// Token colors for a coat and eye color. Coats that need extra art (Snow, Ginger, Calico) are
     /// defined now so each add-on only needs its drawing.
-    public static func values(coat: FurColor, eyes: EyeColor) -> [PaletteToken: RGBA] {
+    public static func values(coat: FurColor, eyes: EyeColor, increaseContrast: Bool = false) -> [PaletteToken: RGBA] {
         let iris: RGBA = switch eyes {
         case .gold: RGBA(0xE9D85A)
         case .green: RGBA(0x9CCF6A)
@@ -39,6 +39,13 @@ public enum ArtPalette {
              .earInner: 0xF2B2A6, .whisker: 0xA9A6A0, .mouthLine: 0x8E8E93, .eyeLine: 0x6E6E73, .toeCrease: 0xCFC7BC]
         }
         for (k, hex) in coatValues { v[k] = RGBA(hex) }
+        if increaseContrast, let rim = v[.furRim], let base = v[.furBase] {
+            // Push the rim light further from the fur (lighter on dark coats, darker on white ones).
+            func push(_ a: CGFloat, _ b: CGFloat) -> CGFloat { min(max(a + (a - b) * 0.8, 0), 1) }
+            var r = rim
+            r.r = push(rim.r, base.r); r.g = push(rim.g, base.g); r.b = push(rim.b, base.b)
+            v[.furRim] = r
+        }
         return v
     }
 

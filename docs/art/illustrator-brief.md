@@ -72,14 +72,22 @@ See `references/`, especially `kitten-front.jpg` and `tabby-front.jpg`.
   - **Your source file** (Figma, Illustrator or Affinity).
 - **Allowed:** filled paths, linear and radial gradients, opacity, and clip paths.
 - **Not allowed:** SVG filters (blur, drop shadow), embedded bitmaps, text, and blend modes. Draw soft shadows as gradient shapes. This keeps every part looking the same in the app as in your file.
-- **Colors:** on every fur part (body, chest, heads, ears, muzzle, legs, paws, tail, whiskers), use **only the palette swatches** (§7), including inside gradients. The app recolors the cat by swapping exactly these values. The one exception is the pink toe pads on `paw-pads-…`. Pupils, eye highlights, the inside of the mouth and the tongue can use any color.
+- **Colors:** on every fur part (body, chest, heads, ears, muzzle, legs, paws, tail, whiskers), and on the irises and eyelids, use **only the palette swatches** (§7), including inside gradients. The app recolors the cat by swapping exactly these values.
+  - **Exceptions:** the pink toe pads on `paw-pads-…`, and the open mouth (inside, tongue, fangs) within `head-yawn`; the fur of `head-yawn` still uses the swatches. Pupils, eye highlights, and the separate mouth and tongue parts can use any color.
+  - **Formats:** hex, `rgb()`, `rgba()` and simple CSS class styles (as Illustrator exports them) are all fine.
 - **Pivots:** keep one marker circle per pivot, with the same ID. Move it to the exact joint in your drawing. The app reads these markers and builds its skeleton from them.
 - **Joints:** wherever two parts rotate against each other (shoulder, elbow, wrist, ear base, neck, tail segments), let each part continue past the joint with a rounded, fur-covered end. No gap or seam should appear when a part rotates up to ±35°.
 - **Alternates:** several parts are alternates of each other, such as the four paw shapes or the eye states. Draw each one in place, overlapping the others. The app shows one at a time.
 
 ## 5. Parts (layer IDs)
 
-`L`/`R` mean the cat's own left and right. The cat's left appears on the right of the picture. Unless noted, draw each part in the resting pose. The template lists the layers back to front.
+**`-L` is the left side of the picture** (the cat's own right side), and **`-R` is the picture's right**. The import check rejects a file with the sides swapped.
+
+Draw the head, face, body and tail in the resting pose. **Draw the legs differently:**
+- each upper arm and forearm hangs **straight down at full length** from the shoulder (as in the template);
+- **every paw drawing (all four shapes) attaches at the wrist**, at the end of that straight forearm, overlapping each other.
+
+The app bends the legs and moves the paws to the keys itself. The resting position of each paw is only marked, with `anchor-paw-rest-…`. The template lists the layers back to front.
 
 **Tail:** `tail-1` … `tail-6`, from root to tip. Draw them straight, with rounded overlapping joints; the app curls the tail by rotating the segments.
 
@@ -99,8 +107,8 @@ See `references/`, especially `kitten-front.jpg` and `tabby-front.jpg`.
 **Head:**
 - `ear-L`, `ear-R`: outer and inner ear together, pivoting at the base.
 - `head`: the head base, with cheeks and fur silhouette.
-- `head-sleep`: the whole head lowered onto the paws (more forehead, less chin), with the eyes closed. The app uses it instead of `head` and the face parts.
-- `head-yawn`: the whole head tipped back with the mouth wide open. It also replaces `head` and the face parts.
+- `head-sleep`: the whole head **including the ears**, lowered onto the paws (more forehead, less chin), with the eyes closed. Draw it **exactly where it ends up** in the sleeping pose; the app doesn't move it further. It replaces `head`, the ears and the face parts.
+- `head-yawn`: the whole head **including the ears**, tipped back with the mouth wide open, drawn where it ends up. It also replaces `head`, the ears and the face parts.
 - `muzzle`, `nose`.
 - `whiskers-L`, `whiskers-R`.
 
@@ -132,7 +140,7 @@ See `references/`, especially `kitten-front.jpg` and `tabby-front.jpg`.
 | `pivot-shoulder-L`, `pivot-shoulder-R` | the shoulder joints (top of `upperarm`) |
 | `pivot-elbow-L`, `pivot-elbow-R` | the elbows (end of `upperarm`, top of `forearm`) |
 | `pivot-wrist-L`, `pivot-wrist-R` | the wrists (end of `forearm`, where every paw drawing attaches) |
-| `anchor-paw-rest-L`, `anchor-paw-rest-R` | the centre of each paw in the resting pose |
+| `anchor-paw-rest-L`, `anchor-paw-rest-R` | where the centre of each paw sits in the resting pose (a marker only; the paw drawings attach at the wrist) |
 | `pivot-tail-1` … `pivot-tail-6` | the start of each tail segment |
 | `pivot-tail-tip` | the tip of the tail |
 

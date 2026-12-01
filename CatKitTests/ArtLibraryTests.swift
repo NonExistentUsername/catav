@@ -56,4 +56,16 @@ import Testing
         #expect(r.fur == .ink && r.accessory == .none && r.eyes == .blue && r.keyboard == .silver)
         #expect(CatTheme(fur: .smoke).resolved(coats: [.ink, .smoke], accessories: [.none]).fur == .smoke)
     }
+
+    @Test func increaseContrastBrightensTheRimOnly() {  // I8
+        let a = ArtPalette.values(coat: .ink, eyes: .gold), b = ArtPalette.values(coat: .ink, eyes: .gold, increaseContrast: true)
+        for t in PaletteToken.allCases where t != .furRim { #expect(a[t] == b[t]) }
+        #expect(b[.furRim]!.r > a[.furRim]!.r + 0.1)
+        let snow = ArtPalette.values(coat: .snow, eyes: .gold, increaseContrast: true)[.furRim]!
+        #expect(snow.r < ArtPalette.values(coat: .snow, eyes: .gold)[.furRim]!.r) // white cat: rim gets darker
+        let l = lib()
+        let x = l.image(part: "tail-1", theme: .ink, pixelsPerUnit: 2)
+        let y = l.image(part: "tail-1", theme: CatTheme(increaseContrast: true), pixelsPerUnit: 2)
+        #expect(x !== y && l.cacheCount == 2)
+    }
 }

@@ -106,7 +106,7 @@ This section is the illustrator brief. It is also saved separately as `docs/art/
 - **Joints.** Wherever two parts rotate against each other (shoulder, elbow, wrist, ear base, neck, tail segments), each part extends past the joint with a rounded, fur-covered end. That way no gap or seam appears through ±35° of rotation.
 
 ### 6.3 Parts list
-Names are the SVG layer IDs, and `L`/`R` are the cat's left and right. Unless noted, each part is drawn in the resting pose.
+Names are the SVG layer IDs. **`-L` is the left of the picture** (the cat's own right side) and `-R` the picture's right; the importer rejects swapped sides. *(Corrected after the final review: an earlier draft said "the cat's left", which is the opposite of the rig.)* The head, body and tail are drawn in the resting pose. The legs hang straight at full length, and every paw drawing attaches at the wrist.
 
 - **Body:**
   - `body` is the torso behind the keyboard.
@@ -117,7 +117,7 @@ Names are the SVG layer IDs, and `L`/`R` are the cat's left and right. Unless no
   - `muzzle` and `nose`.
   - `ear-L` and `ear-R` are each the outer and inner ear together, pivoting at the base.
   - `whiskers-L` and `whiskers-R`.
-  - Two whole-head alternates, because turning one front-facing head can't show them: `head-sleep` (head lowered onto the paws: more forehead, less chin, eyes closed) and `head-yawn` (head tipped back, mouth wide). **[call]**
+  - Two whole-head alternates, because turning one front-facing head can't show them: `head-sleep` (head lowered onto the paws: more forehead, less chin, eyes closed) and `head-yawn` (head tipped back, mouth wide). Each includes the ears and is drawn where it ends up; the app replaces the head, ears and face with it rather than moving it. **[call]**
 - **Eyes**, drawn separately for each side as `eye-L-…` and `eye-R-…`:
   - `socket` is the dark eye shape.
   - `iris` uses the palette token.

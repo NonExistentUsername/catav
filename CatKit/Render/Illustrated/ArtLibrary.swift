@@ -15,6 +15,7 @@ public final class ArtLibrary {
         let eyes: EyeColor
         let pixelsPerUnit: CGFloat
         let flipped: Bool
+        let contrast: Bool
     }
 
     public convenience init(directory: URL) throws {
@@ -45,9 +46,9 @@ public final class ArtLibrary {
     public func image(part: String, theme: CatTheme, pixelsPerUnit: CGFloat, flipped: Bool = false) -> CGImage? {
         guard let p = manifest.part(part), let svg = partSVGs[part] else { return nil }
         let ppu = max((pixelsPerUnit * 4).rounded() / 4, 0.25)
-        let key = Key(part: part, fur: theme.fur, eyes: theme.eyes, pixelsPerUnit: ppu, flipped: flipped)
+        let key = Key(part: part, fur: theme.fur, eyes: theme.eyes, pixelsPerUnit: ppu, flipped: flipped, contrast: theme.increaseContrast)
         if let hit = cache[key] { return hit }
-        let colored = ArtPalette.recolor(svg, to: ArtPalette.values(coat: theme.fur, eyes: theme.eyes))
+        let colored = ArtPalette.recolor(svg, to: ArtPalette.values(coat: theme.fur, eyes: theme.eyes, increaseContrast: theme.increaseContrast))
         let size = CGSize(width: (p.frame.width * ppu).rounded(.up), height: (p.frame.height * ppu).rounded(.up))
         guard let img = SVGRasterizer.image(svg: colored, pixelSize: size, flipped: flipped) else { return nil }
         cache[key] = img
@@ -57,6 +58,8 @@ public final class ArtLibrary {
     /// Drops images for other themes and scales (called when the cat's theme or size changes).
     public func purge(keeping theme: CatTheme, pixelsPerUnit: CGFloat) {
         let ppu = max((pixelsPerUnit * 4).rounded() / 4, 0.25)
-        cache = cache.filter { $0.key.fur == theme.fur && $0.key.eyes == theme.eyes && $0.key.pixelsPerUnit == ppu }
+        cache = cache.filter {
+            $0.key.fur == theme.fur && $0.key.eyes == theme.eyes && $0.key.contrast == theme.increaseContrast && $0.key.pixelsPerUnit == ppu
+        }
     }
 }

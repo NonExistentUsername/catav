@@ -9,6 +9,8 @@ public enum ArtProblem: Sendable, Equatable, CustomStringConvertible {
     case forbidden(element: String, inPart: String?)
     case offPalette(color: String, part: String)
     case unknownID(String, suggestion: String?)
+    case geometry(String)
+    case unsupportedStyle(String)
 
     public var description: String {
         switch self {
@@ -19,6 +21,9 @@ public enum ArtProblem: Sendable, Equatable, CustomStringConvertible {
         case let .forbidden(element, part):
             "\"\(element)\" isn't allowed\(part.map { " (in \"\($0)\")" } ?? ""): use plain shapes and gradients; draw soft shadows as gradient shapes."
         case let .offPalette(color, part): "Layer \"\(part)\" uses \(color), which isn't one of the palette swatches."
+        case .geometry(let why): why
+        case .unsupportedStyle(let rule):
+            "The CSS rule \"\(rule)\" can't be read. Export with presentation attributes, or use simple class rules (.name { fill: … })."
         case let .unknownID(id, suggestion):
             "Unknown layer \"\(id)\"\(suggestion.map { " — did you mean \"\($0)\"?" } ?? ".")"
         }
@@ -36,13 +41,18 @@ public enum ArtImporter {
             return (nil, [:], [.malformed(error.localizedDescription)])
         }
         guard let root = doc.rootElement() else { return (nil, [:], [.malformed("no root element")]) }
+        var problems: [ArtProblem] = []
+        func add(_ p: ArtProblem) { if !problems.contains(p) { problems.append(p) } }
+
+        // Normalize what design tools emit into one form before checking and splitting: CSS class
+        // rules inlined into `style`, and every color written as #RRGGBB (+ an opacity when needed),
+        // so the palette check and the coat/eye recolor see every color.
+        for bad in inlineClassStyles(root) { add(.unsupportedStyle(bad)) }
+        normalizeColors(root)
 
         let all = elements(under: root)
         var byID: [String: XMLElement] = [:]
         for e in all { if let id = id(e), byID[id] == nil { byID[id] = e } }
-
-        var problems: [ArtProblem] = []
-        func add(_ p: ArtProblem) { if !problems.contains(p) { problems.append(p) } }
 
         for id in ArtSpec.requiredParts where byID[id] == nil { add(.missingPart(id)) }
         for id in ArtSpec.pivots where byID[id] == nil { add(.missingPivot(id)) }
@@ -72,13 +82,21 @@ public enum ArtImporter {
             }
         }
 
-        // Palette: every color in a fur part must be a token (pad pink on `paw-pads-*` is allowed).
+        // Palette: every color in a fur, iris or lid part must be a token. Exceptions: pad pink on
+        // `paw-pads-*`, and the open mouth inside `head-yawn` (which must still use the fur tokens).
+        // Layers nested inside a part (another part, a pivot marker) are checked as themselves.
         let tokens = Set(ArtPalette.canonical.values.map(\.hex))
+        let furTokens = Set([PaletteToken.furBase, .furLight, .furShadow].map { ArtPalette.canonical[$0]!.hex })
         let partIDs = all.compactMap(id).filter(isPart)
-        for pid in partIDs where ArtSpec.isTokenOnly(pid) && !pid.hasPrefix("paw-pads") {
+        for pid in partIDs where ArtSpec.isTokenOnly(pid) {
             guard let el = byID[pid] else { continue }
             var colors: [String] = []
-            for x in [el] + elements(under: el) { colors += self.colors(of: x, byID: byID) }
+            for x in [el] + elements(under: el, skippingLayers: true) { colors += self.colors(of: x, byID: byID) }
+            if pid.hasPrefix("paw-pads") { continue }
+            if pid == "head-yawn" {
+                if colors.allSatisfy({ !furTokens.contains($0) }) { add(.offPalette(color: colors.first ?? "none", part: pid)) }
+                continue
+            }
             for c in Set(colors).sorted() where !tokens.contains(c) { add(.offPalette(color: c, part: pid)) }
         }
         guard problems.isEmpty else { return (nil, [:], problems) }
@@ -109,7 +127,50 @@ public enum ArtImporter {
             pivots[pv] = CGPoint(x: c.x / k, y: c.y / k)
         }
         guard problems.isEmpty else { return (nil, [:], problems) }
-        return (ArtManifest(parts: parts, pivots: pivots), partSVGs, [])
+        let manifest = ArtManifest(parts: parts, pivots: pivots)
+        for g in geometryProblems(manifest) { add(g) }
+        guard problems.isEmpty else { return (nil, [:], problems) }
+        return (manifest, partSVGs, [])
+    }
+
+    /// Sanity checks that catch a drawing that would import but break in the rig: mirrored sides,
+    /// bones that don't reach their joints, paws drawn away from the wrist.
+    static func geometryProblems(_ m: ArtManifest) -> [ArtProblem] {
+        var out: [ArtProblem] = []
+        let mid = CatLayout.standard.canvas.width / 2
+        func side(_ id: String) -> String? {
+            if id.hasSuffix("-L") || id.contains("-L-") { return "L" }
+            if id.hasSuffix("-R") || id.contains("-R-") { return "R" }
+            return nil
+        }
+        var located: [(String, CGPoint)] = m.parts.map { ($0.id, CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        located += m.pivots.map { ($0.key, $0.value) }
+        for (id, p) in located.sorted(by: { $0.0 < $1.0 }) {
+            guard let s = side(id) else { continue }
+            if (s == "L" && p.x >= mid) || (s == "R" && p.x <= mid) {
+                out.append(.geometry("\"\(id)\" is on the \(s == "L" ? "right" : "left") of the picture. -L layers belong on the picture's left (the cat's own right side), -R on the picture's right."))
+            }
+        }
+        func bone(_ part: String, _ a: String, _ b: String) {
+            guard let f = m.part(part)?.frame.insetBy(dx: -2, dy: -2), let pa = m.pivots[a], let pb = m.pivots[b] else { return }
+            if !f.contains(pa) || !f.contains(pb) {
+                out.append(.geometry("\"\(part)\" must run from \"\(a)\" to \"\(b)\": draw the bone between those two markers (or move the markers onto its ends)."))
+            }
+        }
+        for s in ["L", "R"] {
+            bone("upperarm-\(s)", "pivot-shoulder-\(s)", "pivot-elbow-\(s)")
+            bone("forearm-\(s)", "pivot-elbow-\(s)", "pivot-wrist-\(s)")
+            guard let wrist = m.pivots["pivot-wrist-\(s)"] else { continue }
+            for state in PawState.allCases {
+                let id = "paw-\(state.rawValue)-\(s)"
+                guard let f = m.part(id)?.frame else { continue }
+                if wrist.distance(to: CGPoint(x: f.midX, y: f.midY)) > max(f.width, f.height) + 2 {
+                    out.append(.geometry("\"\(id)\" is drawn away from \"pivot-wrist-\(s)\". Every paw drawing attaches at the wrist, at the end of the straight forearm."))
+                }
+            }
+        }
+        for i in 1...6 { bone("tail-\(i)", "pivot-tail-\(i)", i < 6 ? "pivot-tail-\(i + 1)" : "pivot-tail-tip") }
+        return out
     }
 
     public static func write(manifest: ArtManifest, partSVGs: [String: String], to dir: URL) throws {
@@ -120,6 +181,22 @@ public enum ArtImporter {
         try enc.encode(manifest).write(to: dir.appending(path: "manifest.json"))
         for (id, svg) in partSVGs {
             try svg.write(to: dir.appending(path: "parts/\(fileName(id)).svg"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Clears an existing art bundle at `dir` (manifest and parts only). Refuses a folder that holds
+    /// anything else, so a mistyped `--out` can never wipe unrelated files.
+    public static func prepareOutput(_ dir: URL) throws {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        let bundleItems: Set<String> = ["manifest.json", "parts", "README.md", ".DS_Store"]
+        let foreign = items.filter { !bundleItems.contains($0) }
+        guard foreign.isEmpty else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey:
+                "\(dir.path) isn't an art bundle (it contains \(foreign.sorted().prefix(3).joined(separator: ", "))); refusing to overwrite it."])
+        }
+        for name in ["manifest.json", "parts"] where items.contains(name) {
+            try fm.removeItem(at: dir.appending(path: name))
         }
     }
 
@@ -152,15 +229,113 @@ public enum ArtImporter {
         id.lowercased().replacingOccurrences(of: #"[\s_]+"#, with: "-", options: .regularExpression)
     }
 
-    /// Every element below `e`, in document order.
-    private static func elements(under e: XMLElement) -> [XMLElement] {
+    /// Every element below `e`, in document order. With `skippingLayers`, subtrees rooted at another
+    /// part, pivot or template layer are left out.
+    private static func elements(under e: XMLElement, skippingLayers: Bool = false) -> [XMLElement] {
         var out: [XMLElement] = []
         for c in e.children ?? [] {
             guard let ce = c as? XMLElement else { continue }
+            if skippingLayers, let i = id(ce), isLayer(i) { continue }
             out.append(ce)
-            out += elements(under: ce)
+            out += elements(under: ce, skippingLayers: skippingLayers)
         }
         return out
+    }
+
+    // MARK: - Normalization
+
+    /// Inlines simple class rules (`.a, .b { fill: … }`) from `<style>` elements into each element's
+    /// `style` (class rules first, so an existing inline style still wins), then removes the
+    /// `<style>` elements. Returns rules that couldn't be read.
+    private static func inlineClassStyles(_ root: XMLElement) -> [String] {
+        var unsupported: [String] = []
+        var rules: [(classes: [String], decls: String)] = []
+        for st in elements(under: root) where st.localName == "style" {
+            let css = (st.stringValue ?? "").replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+            for m in css.matches(of: /([^{}]+)\{([^{}]*)\}/) {
+                let selectors = m.1.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if selectors.allSatisfy({ $0.wholeMatch(of: /\.[A-Za-z_][\w-]*/) != nil }) {
+                    rules.append((selectors.map { String($0.dropFirst()) }, String(m.2).trimmingCharacters(in: .whitespacesAndNewlines)))
+                } else {
+                    unsupported.append(String(m.1).trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+            }
+            st.detach()
+        }
+        guard !rules.isEmpty else { return unsupported }
+        for e in elements(under: root) {
+            guard let cls = e.attribute(forName: "class")?.stringValue else { continue }
+            let mine = Set(cls.split(separator: " ").map(String.init))
+            let decls = rules.filter { !mine.isDisjoint(with: $0.classes) }.map(\.decls).joined(separator: ";")
+            guard !decls.isEmpty else { continue }
+            let existing = e.attribute(forName: "style")?.stringValue ?? ""
+            setAttr(e, "style", existing.isEmpty ? decls : decls + ";" + existing)
+            e.removeAttribute(forName: "class")
+        }
+        return unsupported
+    }
+
+    /// Rewrites `fill`, `stroke` and `stop-color` (attributes and `style` declarations) to #RRGGBB,
+    /// moving any alpha into the matching opacity property.
+    private static func normalizeColors(_ root: XMLElement) {
+        let props = ["fill": "fill-opacity", "stroke": "stroke-opacity", "stop-color": "stop-opacity"]
+        for e in [root] + elements(under: root) {
+            for (prop, opacityProp) in props {
+                guard let v = e.attribute(forName: prop)?.stringValue, let (hex, alpha) = parseColor(v) else { continue }
+                setAttr(e, prop, hex)
+                if alpha < 1, e.attribute(forName: opacityProp) == nil { setAttr(e, opacityProp, num(CGFloat(alpha))) }
+            }
+            guard let style = e.attribute(forName: "style")?.stringValue else { continue }
+            var decls: [String] = []
+            for d in style.split(separator: ";") {
+                let kv = d.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard kv.count == 2 else { continue }
+                if let opacityProp = props[kv[0]], let (hex, alpha) = parseColor(kv[1]) {
+                    decls.append("\(kv[0]):\(hex)")
+                    if alpha < 1 { decls.append("\(opacityProp):\(num(CGFloat(alpha)))") }
+                } else {
+                    decls.append("\(kv[0]):\(kv[1])")
+                }
+            }
+            setAttr(e, "style", decls.joined(separator: ";"))
+        }
+    }
+
+    private static let namedColors: [String: String] = [
+        "black": "#000000", "white": "#FFFFFF", "gray": "#808080", "grey": "#808080", "silver": "#C0C0C0",
+        "red": "#FF0000", "maroon": "#800000", "orange": "#FFA500", "yellow": "#FFFF00", "olive": "#808000",
+        "lime": "#00FF00", "green": "#008000", "aqua": "#00FFFF", "cyan": "#00FFFF", "teal": "#008080",
+        "blue": "#0000FF", "navy": "#000080", "fuchsia": "#FF00FF", "magenta": "#FF00FF", "purple": "#800080",
+        "pink": "#FFC0CB", "brown": "#A52A2A",
+    ]
+
+    /// `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()` (numbers or percentages) and common
+    /// color names → (#RRGGBB, alpha). `nil` for anything else (none, url(…), currentColor, …).
+    static func parseColor(_ raw: String) -> (String, Double)? {
+        let v = raw.trimmingCharacters(in: .whitespaces)
+        if let named = namedColors[v.lowercased()] { return (named, 1) }
+        if v.hasPrefix("#") {
+            let h = Array(v.dropFirst())
+            guard h.allSatisfy(\.isHexDigit) else { return nil }
+            func byte(_ s: String) -> Int { Int(s, radix: 16) ?? 0 }
+            switch h.count {
+            case 3, 4:
+                let rgb = "#" + h.prefix(3).map { "\($0)\($0)" }.joined().uppercased()
+                return (rgb, h.count == 4 ? Double(byte("\(h[3])\(h[3])")) / 255 : 1)
+            case 6, 8:
+                let rgb = "#" + String(h.prefix(6)).uppercased()
+                return (rgb, h.count == 8 ? Double(byte(String(h[6...7]))) / 255 : 1)
+            default: return nil
+            }
+        }
+        guard let m = v.lowercased().wholeMatch(of: /rgba?\(\s*([^,\s]+)\s*,\s*([^,\s]+)\s*,\s*([^,\s)]+)\s*(?:,\s*([^)\s]+)\s*)?\)/) else { return nil }
+        func channel(_ s: Substring) -> Int {
+            s.hasSuffix("%") ? Int(((Double(s.dropLast()) ?? 0) * 2.55).rounded()) : Int((Double(s) ?? 0).rounded())
+        }
+        let (r, g, b) = (min(max(channel(m.1), 0), 255), min(max(channel(m.2), 0), 255), min(max(channel(m.3), 0), 255))
+        var alpha = 1.0
+        if let a = m.4 { alpha = a.hasSuffix("%") ? (Double(a.dropLast()) ?? 100) / 100 : (Double(a) ?? 1) }
+        return (String(format: "#%02X%02X%02X", r, g, b), min(max(alpha, 0), 1))
     }
 
     private static func inside(_ e: XMLElement, where test: (XMLElement) -> Bool) -> Bool {
@@ -203,20 +378,14 @@ public enum ArtImporter {
                 if let href = (g.attribute(forName: "href") ?? g.attribute(forName: "xlink:href"))?.stringValue,
                    href.hasPrefix("#"), let g2 = byID[String(href.dropFirst())] { grads.append(g2) }
                 for gr in grads { for s in elements(under: gr) { out += colors(of: s, byID: [:]) } }
-            } else if let hex = normalizeHex(v) {
+            } else if let (hex, _) = parseColor(v) {
                 out.append(hex)
+            } else if !["none", "transparent", "currentcolor", "inherit", ""].contains(v.trimmingCharacters(in: .whitespaces).lowercased()),
+                      !v.contains("url(") {
+                out.append(v.trimmingCharacters(in: .whitespaces)) // unreadable color: report it rather than miss it
             }
         }
         return out
-    }
-
-    private static func normalizeHex(_ v: String) -> String? {
-        let t = v.trimmingCharacters(in: .whitespaces)
-        guard t.hasPrefix("#") else { return nil }
-        let h = t.dropFirst()
-        if h.count == 6, h.allSatisfy(\.isHexDigit) { return "#" + h.uppercased() }
-        if h.count == 3, h.allSatisfy(\.isHexDigit) { return "#" + h.map { "\($0)\($0)" }.joined().uppercased() }
-        return nil
     }
 
     private static func viewBox(_ root: XMLElement) -> CGRect? {

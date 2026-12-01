@@ -26,7 +26,7 @@ import Testing
         let c = make(); var p = Pose()
         p.pawL.elbow = CGPoint(x: 74, y: 112); p.pawL.wrist = CGPoint(x: 70, y: 132); c.apply(p)
         #expect(c.mappedPivots("forearm-L").0.distance(to: p.pawL.elbow) < 0.05)
-        #expect(c.mappedPivots("forearm-L").1.distance(to: p.pawL.wrist) < 0.05)
+        // The far end follows the paw drawing's wrist (see pawCentreLandsOnTheKeyAndTheForearmMeetsIt).
     }
 
     @Test func sleepBlendCrossfadesHeadAndBody() {
@@ -79,5 +79,38 @@ import Testing
         let m = CATransform3DGetAffineTransform(paw.superlayer!.transform)
         let centre = CGPoint(x: paw.frame.midX, y: paw.frame.midY).applying(m)
         #expect(centre.y < p.pawR.wrist.y)
+    }
+
+    // MARK: Final-review fixes
+
+    private func mapped(_ part: String, _ point: CGPoint) -> CGPoint {
+        point.applying(CATransform3DGetAffineTransform(make().layer(part)!.superlayer!.transform))
+    }
+
+    @Test func pawCentreLandsOnTheKeyAndTheForearmMeetsIt() { // I2
+        let c = make()
+        for (target, elbow, wrist) in [(CGPoint(x: 47, y: 131), CGPoint(x: 70, y: 112), CGPoint(x: 51, y: 127)),
+                                       (CGPoint(x: 98, y: 139), CGPoint(x: 80, y: 113), CGPoint(x: 96, y: 134)),
+                                       (CGPoint(x: 90, y: 118), CGPoint(x: 78, y: 110), CGPoint(x: 88, y: 113))] {
+            var p = Pose(); p.pawL.target = target; p.pawL.elbow = elbow; p.pawL.wrist = wrist; p.pawL.state = .flat
+            c.apply(p)
+            let frame = ArtFixture.manifest.part("paw-flat-L")!.frame
+            let m = CATransform3DGetAffineTransform(c.layer("paw-flat-L")!.superlayer!.transform)
+            let centre = CGPoint(x: frame.midX, y: frame.midY).applying(m)
+            #expect(centre.distance(to: target) < 0.05, "paw centre \(centre) vs key \(target)")
+            let pawWrist = ArtFixture.manifest.pivots["pivot-wrist-L"]!.applying(m)
+            #expect(c.mappedPivots("forearm-L").1.distance(to: pawWrist) < 0.05, "forearm end vs paw wrist")
+        }
+    }
+
+    @Test func sleepingHeadStaysWhereItWasDrawn() {   // I3
+        let c = make(); var p = Pose()
+        p.sleepBlend = 1; p.headOffset = CGVector(dx: 0, dy: 13); p.headTilt = -0.12
+        c.apply(p)
+        let frame = ArtFixture.manifest.part("head-sleep")!.frame
+        let m = CATransform3DGetAffineTransform(c.layer("head-sleep")!.superlayer!.transform)
+        let centre = CGPoint(x: frame.midX, y: frame.midY)
+        #expect(centre.applying(m).distance(to: centre) < 0.6)
+        #expect(c.layer("ear-L")!.opacity < 0.01 && c.layer("ear-R")!.opacity < 0.01)
     }
 }
