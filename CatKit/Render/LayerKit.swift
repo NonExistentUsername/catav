@@ -109,11 +109,18 @@ enum LayerKit {
             left.append(p + n * w)
             right.append(p - n * w)
         }
+        // Round cap at the shoulder end: a half circle from the right edge back to the left edge.
+        var cap: [CGPoint] = []
+        let start = (left[0] - a), r = startWidth / 2
+        let a0 = atan2(start.y, start.x)
+        for k in 1..<8 {
+            let ang = a0 + .pi + .pi * CGFloat(k) / 8
+            cap.append(a + CGPoint(x: cos(ang), y: sin(ang)) * r)
+        }
         let path = CGMutablePath()
-        path.addLines(between: left + right.reversed())
+        path.addLines(between: left + right.reversed() + cap)
         path.closeSubpath()
-        // round cap at the shoulder end, merged so no seam is stroked
-        return path.union(ellipse(a, startWidth / 2, startWidth / 2))
+        return path
     }
 
     /// Quadratic curve from `a` to `c` that passes through `b` at its midpoint.

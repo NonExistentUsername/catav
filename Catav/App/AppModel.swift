@@ -1,0 +1,208 @@
+import AppKit
+import CatKit
+import Observation
+import QuartzCore
+
+/// Root state: wires keyboard input, activity, stats and settings to the floating cat.
+@MainActor
+@Observable
+final class AppModel {
+    let settings = AppSettings()
+    let permission = PermissionManager()
+    @ObservationIgnored let stats = StatsStore(fileURL: StatsStore.defaultURL)
+    @ObservationIgnored let keyboard = KeyboardMonitor()
+    @ObservationIgnored let layout = KeyboardLayoutProvider()
+    @ObservationIgnored let activity = ActivityMonitor()
+    @ObservationIgnored private(set) var window: CatWindowController?
+    @ObservationIgnored private var metrics = TypingMetrics()
+    @ObservationIgnored private var timers: [Timer] = []
+    @ObservationIgnored private var demo: DemoDriver?
+
+    // Published for the menu bar UI.
+    private(set) var today = DayStats(day: "")
+    private(set) var week: [DayStats] = []
+    private(set) var streak = 0
+    private(set) var recap: WeeklyRecap?
+    private(set) var currentWPM: Double?
+    private(set) var secureInputApp: String?
+    private(set) var secureInputOn = false
+
+    func start() {
+        try? stats.load()
+        refreshStats()
+
+        let w = CatWindowController(model: self)
+        window = w
+        keyboard.onEvent = { [weak self] e in self?.handle(e) }
+        permission.onGranted = { [weak self] in self?.keyboard.start() ?? false }
+        if permission.state == .granted, !keyboard.start() {
+            permission.startPolling()
+        } else if permission.state != .granted {
+            permission.startPolling()
+        }
+        layout.onChange = { [weak self] in
+            guard let self, let cat = self.window?.catView else { return }
+            if cat.geometry.layout != self.layout.geometry.layout { cat.geometry = self.layout.geometry }
+            cat.labels = self.layout.labels
+        }
+
+        if settings.catVisible { w.show(animated: true) }
+        startTimers()
+        startDemoIfRequested()
+        observeSettings()
+        applyEnvironment()
+    }
+
+    func stop() {
+        try? stats.save()
+        keyboard.stop()
+    }
+
+    // MARK: Input
+
+    func handle(_ e: KeyEvent) {
+        window?.catView.handle(e)
+        guard e.kind == .down, !e.isRepeat else { return }
+        stats.recordKey(at: Date(), producesCharacter: e.producesCharacter)
+        var timed = e
+        timed.time = CACurrentMediaTime()
+        metrics.record(timed)
+    }
+
+    // MARK: Actions
+
+    func toggleCat() { window?.toggle() }
+
+    func setCatVisible(_ visible: Bool) {
+        guard visible != settings.catVisible else { return }
+        window?.toggle()
+    }
+
+    func napNow() { window?.catView.nap() }
+
+    func resetStats() {
+        stats.reset()
+        refreshStats()
+    }
+
+    // MARK: Internals
+
+    private func startTimers() {
+        timers.append(Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollActivity() }
+        })
+        timers.append(Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sampleTyping() }
+        })
+        timers.append(Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                try? self.stats.save()
+                self.applyEnvironment()
+            }
+        })
+    }
+
+    private func pollActivity() {
+        activity.poll()
+        let cat = window?.catView
+        cat?.activity(anyInput: activity.secondsSinceAnyInput, keyboard: activity.secondsSinceKeyboard)
+        cat?.secureInput(activity.secureInputOn)
+        if secureInputOn != activity.secureInputOn { secureInputOn = activity.secureInputOn }
+        if secureInputApp != activity.secureInputAppName { secureInputApp = activity.secureInputAppName }
+    }
+
+    private var lastWPMSample: TimeInterval = 0
+
+    private func sampleTyping() {
+        let now = CACurrentMediaTime()
+        let wpm = metrics.wpm(at: now)
+        currentWPM = wpm
+        if let wpm, now - lastWPMSample >= 5 {
+            lastWPMSample = now
+            stats.recordWPM(wpm, at: Date())
+        }
+        refreshStats()
+    }
+
+    func refreshStats() {
+        let now = Date()
+        today = stats.today(now)
+        week = stats.week(endingOn: now)
+        streak = stats.streak(asOf: now)
+        recap = stats.recap(for: now)
+    }
+
+    /// Bedtime, Reduce Motion and Increase Contrast follow the system and the clock.
+    func applyEnvironment() {
+        guard let cat = window?.catView else { return }
+        cat.bedtime = settings.isBedtime(Date())
+        let ws = NSWorkspace.shared
+        cat.reduceMotion = ws.accessibilityDisplayShouldReduceMotion
+        var theme = settings.theme
+        theme.increaseContrast = ws.accessibilityDisplayShouldIncreaseContrast
+        if cat.theme != theme { cat.theme = theme }
+    }
+
+    private func observeSettings() {
+        withObservationTracking {
+            _ = settings.theme; _ = settings.size; _ = settings.showKeyPopups; _ = settings.sleepDelay
+            _ = settings.reactionsEnabled; _ = settings.breakRemindersEnabled; _ = settings.breakInterval
+            _ = settings.mirroringPaused; _ = settings.hideFromCapture; _ = settings.bedtimeEnabled
+            _ = settings.bedtimeStart; _ = settings.bedtimeEnd
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.window?.applySettings()
+                    self.applyEnvironment()
+                    self.observeSettings()
+                }
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.applyEnvironment() } }
+    }
+
+    private func startDemoIfRequested() {
+        guard let mode = UserDefaults.standard.string(forKey: "CatavDemo") else { return }
+        switch mode {
+        case "sleep":
+            var c = settings.brainConfig
+            c.sleepDelay = 20
+            window?.catView.config = c
+        default:
+            demo = DemoDriver { [weak self] e in self?.handle(e) }
+            demo?.start()
+        }
+    }
+}
+
+/// Debug aid (`-CatavDemo typing`): types a loop of text at ~80 WPM through the real input path.
+@MainActor
+final class DemoDriver {
+    private let emit: (KeyEvent) -> Void
+    private var timer: Timer?
+    private var index = 0
+    private let text = Array("the quick brown fox jumps over the lazy dog. pack my box with five dozen liquor jugs. ")
+
+    init(emit: @escaping (KeyEvent) -> Void) { self.emit = emit }
+
+    func start() {
+        timer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.step() }
+        }
+    }
+
+    private func step() {
+        let ch = text[index % text.count]
+        index += 1
+        guard let code = DemoKeys.code(for: ch) else { return }
+        let s = String(ch)
+        emit(KeyEvent(kind: .down, code: code, characters: s, time: 0))
+        Timer.scheduledTimer(withTimeInterval: 0.07, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.emit(KeyEvent(kind: .up, code: code, characters: s, time: 0)) }
+        }
+    }
+}

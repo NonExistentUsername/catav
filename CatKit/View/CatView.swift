@@ -186,7 +186,7 @@ public final class CatView: NSView {
         guard let link else { return }
         let range: CAFrameRateRange = switch mood {
         case .asleep: CAFrameRateRange(minimum: 10, maximum: 20, preferred: 15)
-        case .typing, .petting, .dragged, .coveringEyes: CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+        case .typing, .petting, .dragged, .coveringEyes: CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         default: CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
         }
         if link.preferredFrameRateRange != range { link.preferredFrameRateRange = range }
