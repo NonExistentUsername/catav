@@ -362,7 +362,36 @@ Same rule: **keep it simple.** These are Claude's calls within the approved desi
   1. Refactor with one shared random stream, so the golden master proves parity.
   2. Apply D2 as the last step: each layer that draws random numbers gets its own seeded stream, and the golden traces are deliberately re-recorded once. Brain outputs (mode, activities, gestures, paw commands, gaze) must be unchanged by that re-record; only pose values may move.
 
-## 14. Non-goals and anti-goals
+## 14. Phase 3 in detail (senses, facts, reactions)
+
+Same rule: **keep it simple.** These are Claude's calls within the approved design. **[call]**
+
+- **One door in.**
+  - `CatBrain.receive(_ stimulus: any Stimulus, at:)` replaces the brain's twelve input methods.
+  - A stimulus is a small value type: `KeyInput`, `PointerMoved`, `ActivityReport`, `SecureInputChanged`, `BedtimeChanged`, `NapRequested`, `ModifiersReported`, `TransientInputReset`, `DragBegan`, `DragEnded`, `ActivityRequested`.
+  - A new sense adds its own stimulus type; nothing else changes.
+- **Privacy by construction.** `KeyInput` carries the key code, kind, modifiers and a "types text" flag, never the characters. Characters stay in the view, which needs them for the key pop-up. A test fails if any core stimulus has a `String` field.
+- **Facts.**
+  - The core facts stay typed fields of `BrainFacts`. They're read every tick, and fields are fast and allocation-free. This departs from §5.2's all-dynamic blackboard.
+  - Modules add their own facts through an open, typed bag: `facts[FrontApp.self]`, with the same "type is the key" pattern as traits.
+- **Projections** keep facts up to date: one per sense, each a small value type, listed in the catalog.
+  - A projection's `receive` reads stimuli. Its `tick` does the time-only upkeep: nap expiry, and the break timer.
+  - The core four are keyboard, pointer, system (idle times, Secure Input, bedtime) and requests (nap, drag, a requested activity).
+  - Projections, reaction rules and engines see the facts as they were **before** a stimulus, then the projections update them. This is how "a drag that ends makes a landing" can check that a drag was in progress.
+- **Conditions are pure.**
+  - `TransitionGuard` becomes `Condition`, with `holds(_ facts: BrainFacts, at:) -> Bool` (no `inout`).
+  - Nap expiry and the break timer move into projection upkeep that runs every tick, before the mode is chosen.
+  - **D1:** the break timer now keeps running while the cat is carried or petted. No golden scenario combines a break reminder with dragging or petting, so the recordings should not change. Any change is investigated, not re-recorded blindly.
+- **Reaction rules are listed in the catalog.**
+  - A rule answers "which gesture, if any, for this stimulus?" and "…this tick?". Both default to none.
+  - The core rules are Return nod, delete-spree ears and landing.
+  - Each rule declares the gestures it can play, and so does each mode lifecycle (asleep's startle and gentle wake), so the catalog can check their clips. `CatBrain.emittedGestures` goes away.
+- **The brain splits.** `KeyMirror` (paw commands and held keys) and `ActivityEngine` (requested and spontaneous activities) become their own types. `CatBrain` only orchestrates: receive, tick, mode changes, output.
+- **The `Cat` aggregate.** `Cat` owns the brain and the animator, with `receive` and `step(dt:now:) -> CatFrame`. The view, `TestCat` and the golden runner all use it, so the brain → animator wiring exists once.
+  - `CatView` keeps only presentation and its keyboard entry point (key pop-ups need the characters). Every other input becomes `receive(_ stimulus)`.
+- **Golden fixtures must stay byte-identical** through this phase; D1 is expected to be invisible in them.
+
+## 15. Non-goals and anti-goals
 
 - **Non-goals:**
   - no new behaviors during phases 1 to 4;
