@@ -1,6 +1,11 @@
 import Foundation
 
-/// A viewing session and the popcorn bucket's state. A session starts with the first video and
+/// What the cat snacks on during a viewing session.
+public enum Snack: Sendable, Equatable {
+    case popcorn, tea
+}
+
+/// A viewing session and the popcorn bucket's (or tea mug's) state. A session starts with the first video and
 /// survives gaps (autoplay, ads, next-episode countdowns) of up to `Popcorn.gapAllowed`.
 public struct Popcorn: Fact, Equatable {
     public static let capacity = 15
@@ -17,6 +22,8 @@ public struct Popcorn: Fact, Equatable {
     /// Bites this session (the pace slows as it grows).
     public var bites = 0
     public var nextSnackAt: TimeInterval = .infinity
+    /// Chosen when the session starts and kept until it ends.
+    public var snack: Snack = .popcorn
 
     public static let initial = Popcorn()
 
@@ -50,6 +57,8 @@ public struct PopcornProjection: Projection {
                 p = .initial
                 p.sessionSince = t
                 p.nextSnackAt = t + Popcorn.firstBiteAfter
+                let choice = facts.config.modules[PopcornModule.snack]
+                p.snack = choice == 2 || (choice == 0 && facts[CalendarDay.self].isWinter) ? .tea : .popcorn
             }
             p.videoOn = true
             sessionEndsAt = nil
@@ -70,13 +79,13 @@ public struct PopcornProjection: Projection {
         var p = facts[Popcorn.self]
         guard let session = p.sessionSince else { return }
         switch activity {
-        case .eatPopcorn:
+        case .eatPopcorn, .sipTea:
             p.piecesLeft -= 1
             p.bites += 1
             let pause = p.piecesLeft == 0 ? 2 : Self.interval(
                 afterBites: p.bites, jitter: Self.jitter(bites: p.bites, session: session))
             p.nextSnackAt = t + activity.duration + pause
-        case .refillPopcorn:
+        case .refillPopcorn, .refillTea:
             p.piecesLeft = Popcorn.capacity
             p.nextSnackAt = t + activity.duration + 2
         default: return

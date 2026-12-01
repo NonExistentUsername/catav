@@ -11,7 +11,7 @@ public struct PopcornBucket: Prop {
     public var id: PropID { .popcornBucket }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         let p = facts[Popcorn.self]
-        return p.settled(at: t) ? p.fill : nil
+        return p.settled(at: t) && p.snack == .popcorn ? p.fill : nil
     }
     @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { PopcornBucketDrawing(layout: layout) }
 }

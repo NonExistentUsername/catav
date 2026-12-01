@@ -10,7 +10,12 @@ public struct PopcornSnacking: ActivityStrategy {
                      at t: TimeInterval) -> Activity? {
         let p = facts[Popcorn.self]
         guard p.sessionSince != nil, t >= p.nextSnackAt, t >= clock.activityUntil else { return nil }
-        let a: Activity = p.piecesLeft == 0 ? .refillPopcorn : .eatPopcorn
+        let a: Activity = switch (p.snack, p.piecesLeft == 0) {
+        case (.popcorn, false): .eatPopcorn
+        case (.popcorn, true): .refillPopcorn
+        case (.tea, false): .sipTea
+        case (.tea, true): .refillTea
+        }
         clock.activityUntil = t + a.duration
         clock.nextActivityAt = clock.activityUntil + 8
         return a

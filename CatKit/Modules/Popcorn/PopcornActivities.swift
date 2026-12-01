@@ -25,15 +25,20 @@ public extension Activity {
 
     /// A quick peek into the empty bucket while it goes down for a refill and comes back full.
     static let refillPopcorn = Activity(name: "refillPopcorn", weight: 0, sleepyWeight: 0, wakes: false,
-                                        clip: ClipSpec("refillPopcorn") { a in
-        let peek: [PoseChannel: CGFloat] = [.headX: -2.2, .headY: 2.2, .headTilt: -0.08, .gazeX: -0.85, .gazeY: 0.8,
-                                            .bodyLean: -0.25, .earL: -0.2, .earR: -0.2]
-        return Clip(duration: 1.0, keys: [
-            ClipKey(0),
-            ClipKey(0.22, peek),
-            ClipKey(0.6, peek),
-            ClipKey(0.78, [.headY: -0.8, .eyeOpen: 0.12, .earL: -0.25, .earR: -0.25]),
-            ClipKey(1.0),
-        ], markers: [ClipMarker(name: "bottom", at: 0.45)])
-    })
+                                        clip: refillClip("refillPopcorn"))
+
+    /// The quick peek a refill plays (popcorn and tea share it); the cup is out of sight at "bottom".
+    static func refillClip(_ name: String) -> ClipSpec {
+        ClipSpec(name) { a in
+            let peek: [PoseChannel: CGFloat] = [.headX: -2.2, .headY: 2.2, .headTilt: -0.08, .gazeX: -0.85, .gazeY: 0.8,
+                                                .bodyLean: -0.25, .earL: -0.2, .earR: -0.2]
+            return Clip(duration: 1.0, keys: [
+                ClipKey(0),
+                ClipKey(0.22, peek),
+                ClipKey(0.6, peek),
+                ClipKey(0.78, [.headY: -0.8, .eyeOpen: 0.12, .earL: -0.25, .earR: -0.25]),
+                ClipKey(1.0),
+            ], markers: [ClipMarker(name: "bottom", at: 0.45)])
+        }
+    }
 }

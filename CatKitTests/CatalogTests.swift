@@ -24,7 +24,8 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
             ("stretch", 2.8, 1, 1, true), ("yawn", 2.5, 1, 3, true), ("tailCurl", 2.4, 2, 2, true),
             ("sitShift", 1.6, 2, 2, true), ("slowBlink", 1.8, 2, 2, true),
         ]
-        let today = std.activities.filter { $0.name != "eatPopcorn" && $0.name != "refillPopcorn" }   // before popcorn
+        let snacks: Set<String> = ["eatPopcorn", "refillPopcorn", "sipTea", "refillTea"]
+        let today = std.activities.filter { !snacks.contains($0.name) }   // before popcorn and tea
         #expect(today.count == expected.count)
         for (a, e) in zip(today, expected) {
             #expect(a.name == e.0 && a.duration == e.1 && a.weight == e.2 && a.sleepyWeight == e.3 && a.wakes == e.4)
@@ -60,7 +61,7 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
 
     @Test func onlyTodaysClipsMirror() {
         #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [ClipID("lookAround"), ClipID("earTwitch"), ClipID("sitShift")])
-        #expect(std.clips.count == 20)   // + putOnHeadphones
+        #expect(std.clips.count == 22)   // + putOnHeadphones, sipTea, refillTea
     }
 
     @Test func catalogProblemsDetectBrokenReferences() {
