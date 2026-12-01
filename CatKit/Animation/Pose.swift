@@ -60,6 +60,8 @@ public struct Pose: Sendable, Equatable {
     public var tailTuck: CGFloat = 0
 
     public var zzz = false
+    /// Objects beside the cat this frame (see `PropsLayer`).
+    public var props: [PropPose] = []
     public var coverEyes: CGFloat = 0
 
     public init(layout: CatLayout = .standard) {
@@ -94,6 +96,7 @@ public struct Pose: Sendable, Equatable {
             out.tailAngles = t < 0.5 ? a.tailAngles : b.tailAngles
         }
         out.zzz = t < 0.5 ? a.zzz : b.zzz
+        out.props = t < 0.5 ? a.props : b.props
         return out
     }
 }

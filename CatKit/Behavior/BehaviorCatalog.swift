@@ -14,12 +14,17 @@ public struct BehaviorCatalog: Sendable {
     public let projections: [any Projection]
     /// The reaction rules, in the order the brain asks them.
     public let reactions: [any ReactionRule]
+    /// What decides, from facts, which props are beside the cat.
+    public let propSources: [any PropSource]
+    /// How each prop is drawn.
+    public let props: [PropID: PropSpec]
 
     public init(modes: ModeTree, activities: [Activity], clips: [ClipSpec], layers: [LayerSpec] = LayerSpec.standard,
                 projections: [any Projection] = BehaviorCatalog.standardProjections,
-                reactions: [any ReactionRule] = BehaviorCatalog.standardReactions) {
+                reactions: [any ReactionRule] = BehaviorCatalog.standardReactions,
+                propSources: [any PropSource] = [], props: [PropSpec] = []) {
         let problems = Self.problems(modes: modes, activities: activities, clips: clips, layers: layers,
-                                     reactions: reactions)
+                                     reactions: reactions, propSources: propSources, props: props)
         precondition(problems.isEmpty, "Invalid behavior catalog: \(problems.joined(separator: "; "))")
         self.modes = modes
         self.activities = activities
@@ -27,18 +32,27 @@ public struct BehaviorCatalog: Sendable {
         self.layers = layers
         self.projections = projections
         self.reactions = reactions
+        self.propSources = propSources
+        self.props = Dictionary(uniqueKeysWithValues: props.map { ($0.id, $0) })
+    }
+
+    /// This catalog with some parts replaced; everything else carried over.
+    private func rebuilt(modes: ModeTree? = nil, activities: [Activity]? = nil, clips: [ClipSpec]? = nil,
+                         layers: [LayerSpec]? = nil, projections: [any Projection]? = nil,
+                         reactions: [any ReactionRule]? = nil, propSources: [any PropSource]? = nil,
+                         props: [PropSpec]? = nil) -> BehaviorCatalog {
+        BehaviorCatalog(modes: modes ?? self.modes, activities: activities ?? self.activities,
+                        clips: clips ?? Array(self.clips.values), layers: layers ?? self.layers,
+                        projections: projections ?? self.projections, reactions: reactions ?? self.reactions,
+                        propSources: propSources ?? self.propSources, props: props ?? Array(self.props.values))
     }
 
     /// This catalog with a different mode tree.
-    public func with(modes: ModeTree) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values), layers: layers,
-                        projections: projections, reactions: reactions)
-    }
+    public func with(modes: ModeTree) -> BehaviorCatalog { rebuilt(modes: modes) }
 
     /// This catalog with one more activity (picked after the existing ones) and its clip.
     public func adding(_ activity: Activity, clip: ClipSpec) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities + [activity], clips: Array(clips.values) + [clip], layers: layers,
-                        projections: projections, reactions: reactions)
+        rebuilt(activities: activities + [activity], clips: Array(clips.values) + [clip])
     }
 
     /// This catalog with `layer` applied just before the layer named `name`.
@@ -46,27 +60,37 @@ public struct BehaviorCatalog: Sendable {
         guard let i = layers.firstIndex(where: { $0.name == name }) else { preconditionFailure("No animation layer named \(name)") }
         var layers = self.layers
         layers.insert(layer, at: i)
-        return BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values), layers: layers,
-                               projections: projections, reactions: reactions)
+        return rebuilt(layers: layers)
+    }
+
+    /// This catalog with `layer` applied just after the layer named `name`.
+    public func adding(layer: LayerSpec, after name: String) -> BehaviorCatalog {
+        guard let i = layers.firstIndex(where: { $0.name == name }) else { preconditionFailure("No animation layer named \(name)") }
+        var layers = self.layers
+        layers.insert(layer, at: i + 1)
+        return rebuilt(layers: layers)
     }
 
     /// This catalog with one more projection (reached after the existing ones).
-    public func adding(projection: some Projection) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities, clips: Array(clips.values), layers: layers,
-                        projections: projections + [projection], reactions: reactions)
-    }
+    public func adding(projection: some Projection) -> BehaviorCatalog { rebuilt(projections: projections + [projection]) }
 
     /// This catalog with one more reaction rule (asked after the existing ones) and the clips of
     /// any new gestures it plays.
     public func adding(reaction: some ReactionRule, clips: [ClipSpec] = []) -> BehaviorCatalog {
-        BehaviorCatalog(modes: modes, activities: activities, clips: Array(self.clips.values) + clips, layers: layers,
-                        projections: projections, reactions: reactions + [reaction])
+        rebuilt(clips: Array(self.clips.values) + clips, reactions: reactions + [reaction])
     }
+
+    /// This catalog with one more prop source.
+    public func adding(propSource: some PropSource) -> BehaviorCatalog { rebuilt(propSources: propSources + [propSource]) }
+
+    /// This catalog with one more prop drawing.
+    public func adding(prop: PropSpec) -> BehaviorCatalog { rebuilt(props: Array(props.values) + [prop]) }
 
     /// Everything wrong with a catalog definition; empty when it is valid.
     public static func problems(modes: ModeTree, activities: [Activity], clips: [ClipSpec],
                                 layers: [LayerSpec] = LayerSpec.standard,
-                                reactions: [any ReactionRule] = BehaviorCatalog.standardReactions) -> [String] {
+                                reactions: [any ReactionRule] = BehaviorCatalog.standardReactions,
+                                propSources: [any PropSource] = [], props: [PropSpec] = []) -> [String] {
         var out: [String] = []
         var ids = Set<ClipID>()
         for c in clips where !ids.insert(c.id).inserted { out.append("duplicate clip \(c.id)") }
@@ -94,6 +118,11 @@ public struct BehaviorCatalog: Sendable {
         }
         var layerNames = Set<String>()
         for l in layers where !layerNames.insert(l.name).inserted { out.append("duplicate layer \(l.name)") }
+        var propIDs = Set<PropID>()
+        for p in props where !propIDs.insert(p.id).inserted { out.append("duplicate prop \(p.id)") }
+        for source in propSources {
+            for id in source.props where !propIDs.contains(id) { out.append("prop source \(type(of: source)): unknown prop \(id)") }
+        }
         return out
     }
 }

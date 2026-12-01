@@ -110,5 +110,6 @@ public struct LayerSpec: Sendable {
         LayerSpec(name: "tail") { layout, _ in TailLayer(layout: layout) },
         LayerSpec(name: "zzz") { _, _ in ZzzLayer() },
         LayerSpec(name: "paws") { layout, _ in PawsLayer(layout: layout) },
+        LayerSpec(name: "props") { _, _ in PropsLayer() },
     ]
 }

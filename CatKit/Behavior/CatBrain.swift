@@ -33,6 +33,8 @@ public struct BrainOutput: Sendable, Equatable {
     public var purring: Bool
     /// What the brain decided this tick, and why; empty unless tracing.
     public var decisions: [Decision] = []
+    /// Objects beside the cat this tick (from the catalog's prop sources).
+    public var props: [PropState] = []
 }
 
 /// The cat's behavior: turns stimuli and time into a mode and one-shot events.
@@ -80,6 +82,7 @@ public final class CatBrain {
     private var projections: [any Projection]
     /// The catalog's reaction rules, asked in order.
     private let reactions: [any ReactionRule]
+    private let propSources: [any PropSource]
     private var keyMirror: KeyMirror
     private var activityEngine: ActivityEngine
     private var pendingGestures: [Gesture] = []
@@ -94,6 +97,7 @@ public final class CatBrain {
         facts = BrainFacts(config: config, start: start)
         projections = catalog.projections
         reactions = catalog.reactions
+        propSources = catalog.propSources
         keyMirror = KeyMirror(geometry: geometry)
         activityEngine = ActivityEngine(seed: seed, activities: catalog.activities)
     }
@@ -145,7 +149,8 @@ public final class CatBrain {
         defer { pendingGestures.removeAll(); pendingDecisions.removeAll() }
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
-                           inZone: inZone && state.showsFocus, purring: state.purrs, decisions: pendingDecisions)
+                           inZone: inZone && state.showsFocus, purring: state.purrs, decisions: pendingDecisions,
+                           props: propSources.isEmpty ? [] : propSources.flatMap { $0.props(facts, at: t) })
     }
 
     /// A rule's gesture: played if admitted, otherwise held back (and traced either way).

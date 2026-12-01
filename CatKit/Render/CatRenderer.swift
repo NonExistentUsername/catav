@@ -52,6 +52,11 @@ public final class CatRenderer {
     private let armsGroup: CALayer
     private var arms: [Paw: ArmParts] = [:]
     private let fx: CALayer
+    /// Where props come from, and the ones drawn so far (created on first sight).
+    private let catalog: BehaviorCatalog
+    private let propsBack: CALayer
+    private let propsFront: CALayer
+    private var propDrawings: [PropID: any PropDrawing] = [:]
     private var lastZ: CFTimeInterval = 0
     private var zIndex = 0
     private var contentsScale: CGFloat = 2
@@ -98,8 +103,10 @@ public final class CatRenderer {
         return p
     }()
 
-    public init(geometry: KeyboardGeometry, theme: CatTheme, layout: CatLayout = .standard) {
+    public init(geometry: KeyboardGeometry, theme: CatTheme, layout: CatLayout = .standard,
+                catalog: BehaviorCatalog = .standard) {
         self.layout = layout
+        self.catalog = catalog
         self.geometry = geometry
         self.theme = theme
         palette = theme.palette
@@ -177,6 +184,8 @@ public final class CatRenderer {
         bodyGroup.addSublayer(chest)
         bodyGroup.addSublayer(bodyVolume)
         canvas.addSublayer(bodyGroup)
+        propsBack = LayerKit.group(c)
+        canvas.addSublayer(propsBack)
 
         accessories = AccessoryLayers(layout: layout)
         bodyGroup.addSublayer(accessories.neck)
@@ -346,6 +355,8 @@ public final class CatRenderer {
         }
         canvas.addSublayer(armsGroup)
 
+        propsFront = LayerKit.group(c)
+        canvas.addSublayer(propsFront)
         fx = LayerKit.group(c)
         canvas.addSublayer(fx)
 
@@ -472,6 +483,7 @@ public final class CatRenderer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        applyProps(pose.props)
 
         // Body: lean, lift, breathing, curl.
         var bt = LayerKit.scale(1 + 0.012 * pose.breath + pose.bodySquash * 0.06,
@@ -850,4 +862,38 @@ public final class CatRenderer {
         LayerKit.setContentsScale(accessories.head, contentsScale)
         LayerKit.setContentsScale(accessories.neck, contentsScale)
     }
+
+    // MARK: - Props
+
+    /// The back layer of a prop's drawing, if it has been drawn (tests).
+    func propLayer(_ id: PropID) -> CALayer? { propDrawings[id]?.back }
+
+    private func applyProps(_ props: [PropPose]) {
+        guard !props.isEmpty || !propDrawings.isEmpty else { return }
+        for p in props {
+            let drawing: any PropDrawing
+            if let d = propDrawings[p.id] {
+                drawing = d
+            } else if let spec = catalog.props[p.id] {
+                drawing = spec.make(layout)
+                LayerKit.setContentsScale(drawing.back, contentsScale)
+                propsBack.addSublayer(drawing.back)
+                if let front = drawing.front {
+                    LayerKit.setContentsScale(front, contentsScale)
+                    propsFront.addSublayer(front)
+                }
+                propDrawings[p.id] = drawing
+            } else {
+                continue
+            }
+            drawing.back.isHidden = false
+            drawing.front?.isHidden = false
+            drawing.apply(p)
+        }
+        for (id, d) in propDrawings where !props.contains(where: { $0.id == id }) {
+            d.back.isHidden = true
+            d.front?.isHidden = true
+        }
+    }
+
 }

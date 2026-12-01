@@ -1,0 +1,65 @@
+import CoreGraphics
+import Foundation
+
+/// How a prop looks this frame.
+public struct PropPose: Sendable, Equatable {
+    public var id: PropID
+    public var fill: Double
+    /// 0 … 1, with a little overshoot as it pops in.
+    public var shown: CGFloat
+    /// Canvas units downward (slides behind the keyboard).
+    public var drop: CGFloat
+    /// A piece held in the left paw, if any.
+    public var held: CGPoint?
+
+    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, held: CGPoint?) {
+        self.id = id
+        self.fill = fill
+        self.shown = shown
+        self.drop = drop
+        self.held = held
+    }
+}
+
+/// Props pop in when the brain says they're there and slide away when it stops saying so.
+/// Generic: feature-specific prop motion belongs to the feature's own layer, after this one.
+struct PropsLayer: AnimationLayer {
+    static let popIn: TimeInterval = 0.25
+    static let slideAway: TimeInterval = 0.35
+    static let slideDistance: CGFloat = 30
+
+    private var wanted: [PropState] = []
+    private var appeared: [PropID: (since: TimeInterval, fill: Double)] = [:]
+    private var leaving: [PropID: (since: TimeInterval, fill: Double)] = [:]
+
+    mutating func receive(_ output: BrainOutput, _ ctx: inout AnimationContext) { wanted = output.props }
+
+    mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext) {
+        guard !wanted.isEmpty || !appeared.isEmpty || !leaving.isEmpty else { return }
+        let t = ctx.now
+        var poses: [PropPose] = []
+        for p in wanted {
+            leaving[p.id] = nil
+            let since = appeared[p.id]?.since ?? t
+            appeared[p.id] = (since, p.fill)
+            poses.append(PropPose(id: p.id, fill: p.fill, shown: Self.overshoot(CGFloat((t - since) / Self.popIn)), drop: 0, held: nil))
+        }
+        for (id, a) in appeared where !wanted.contains(where: { $0.id == id }) {
+            appeared[id] = nil
+            leaving[id] = (t, a.fill)
+        }
+        for (id, l) in leaving {
+            let u = CGFloat((t - l.since) / Self.slideAway)
+            if u >= 1 { leaving[id] = nil; continue }
+            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: Self.slideDistance * u * u, held: nil))
+        }
+        frame.pose.props = poses
+    }
+
+    /// Ease-out with a small overshoot, settling at 1.
+    static func overshoot(_ u: CGFloat) -> CGFloat {
+        guard u < 1 else { return 1 }
+        let x = max(0, u) - 1
+        return 1 + 2.2 * x * x * x + 1.2 * x * x
+    }
+}

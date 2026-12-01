@@ -76,7 +76,7 @@ public final class CatView: NSView {
         self.theme = theme
         self.clock = clock
         self.catLayout = layout
-        renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout)
+        renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout, catalog: catalog)
         let start = clock == .live ? CACurrentMediaTime() : 0
         manualTime = start
         let seed = clock == .manual ? 42 : UInt64.random(in: 1...UInt64.max)
