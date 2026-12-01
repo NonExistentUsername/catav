@@ -40,6 +40,7 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
 | `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `gallery`, `action:groom`, …, and `icon`) |
 | `CatKit/Behavior/Modes/` | The cat's behavior as a tree of modes: one file per mode (its pose, procedural life, gaze, activities, entry/exit effects, frame rate and menu text), the transition guards, and `StandardTree.swift` (the tree and its ordered transition table) |
+| `CatKit/Animation/Layers/` | The animator as a pipeline of layers, one file per kind of motion (the mode's pose, breathing, blinking, tail, paws, purr, …). `CatAnimator` runs them in the order the catalog lists them |
 | `CatKit/Behavior/Activities/`, `Gestures/` | One file per activity (groom, yawn, …: its weights, duration and animation clip) and per gesture (startle, Return nod, …: its clip). `StandardCatalog.swift` lists everything the cat can do |
 | `CatKitTests/BehaviorGolden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
 | `docs/superpowers/specs/` | The product and behavior-tree design specs |
@@ -49,9 +50,10 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 Each kind of behavior is one new file plus a few list entries. Run `make test` afterwards: `BehaviorCatalog` rejects broken references when it is built, and the golden traces show whether anything that already existed behaves differently.
 
 - **A mode** (a state the cat is in):
-  1. Add a file under `CatKit/Behavior/Modes/`: `extension Mode { static let watching = Mode("watching") }`, plus a `ModeSpec` with a parent in the tree and only what differs from the parent (a `PoseStrategy`, a `LifeProfile`, a gaze, a status text, …).
+  1. Add a file under `CatKit/Behavior/Modes/`: `extension Mode { static let watching = Mode("watching") }`, plus a `ModeSpec` with a parent in the tree. A mode is a list of traits (a `PoseStrategy`, a `LifeProfile`, a gaze, a status text, …), and only the ones that differ from its parent go in the list.
   2. Write its condition as a `TransitionGuard` in `Guards.swift`.
   3. In `StandardTree.swift`, add the spec to `states` and a `Transition` at the right priority (earlier entries win).
+- **A kind of motion** (something new in how the cat moves): add an `AnimationLayer` under `CatKit/Animation/Layers/`. If it varies by mode, give it its own `Trait` with a `standard` value, and read it from the mode in the layer's `enter`. Add the layer to the catalog with `adding(layer:before:)`, naming the layer it should run before; its place in the list is its place in the pipeline. `ExtensibilityTests` shows a new layer and trait plugged in this way.
 - **An activity** (something the cat does by itself): add a file under `CatKit/Behavior/Activities/` with an `Activity` (name, duration, weights, clip) and its `ClipSpec`, then add the activity to `activities` and the clip to `clips` in `StandardCatalog.swift`. Any activity that can be picked at random changes which activity every later random draw picks, so the golden traces will change: check the new behavior, then re-record them on purpose with `make golden-record` and say so in the commit.
 - **A gesture** (a short one-off reaction): add a file under `CatKit/Behavior/Gestures/` with a `Gesture` and its `ClipSpec`, and list the clip in `StandardCatalog.swift`. Until reaction rules arrive, the brain decides when a gesture plays.
 

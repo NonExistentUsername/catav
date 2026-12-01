@@ -17,6 +17,25 @@ struct EarsBackPose: PoseStrategy {
     }
 }
 
+/// Test-only: how far the head dips in a mode.
+struct HeadDip: CatKit.Trait, Equatable {
+    var amount: CGFloat
+    static let standard = HeadDip(amount: 0)
+}
+
+/// Test-only: lowers the head by the mode's `HeadDip`.
+struct HeadDipLayer: AnimationLayer {
+    private var dip: CGFloat = 0
+
+    mutating func enter(_ mode: ResolvedMode, from previous: ResolvedMode, _ ctx: inout AnimationContext) {
+        dip = mode[HeadDip.self].amount
+    }
+
+    mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext) {
+        frame.pose.headOffset.dy += dip
+    }
+}
+
 /// Behavior in the domain's own words, and proof that new behaviors plug in with one definition each.
 @Suite struct ExtensibilityTests {
     @Test func typingThenSilenceReturnsToIdle() {
@@ -66,5 +85,23 @@ struct EarsBackPose: PoseStrategy {
         let i = try #require(frames.firstIndex { $0.output.startedActivity == chirp })
         #expect(frames[i + 15].pose.earL < -0.4)   // 0.5 s into the clip
         #expect(BehaviorCatalog.standard.activities.count == 9)          // the standard catalog is untouched
+    }
+
+    /// A new kind of motion and its own trait: one layer and one trait, no other code changed.
+    @Test func aNewLayerAndTraitPlugIn() {
+        let watching = Mode("watchingCorner")
+        let tree = ModeTree.standard
+            .adding(ModeSpec(id: watching, parent: .awake, traits: [HeadDip(amount: 2)]))
+            .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)
+        let without = BehaviorCatalog.standard.with(modes: tree)
+        let with = without.adding(layer: LayerSpec(name: "headDip") { _, _ in HeadDipLayer() }, before: "paws")
+        let a = TestCat(catalog: with), b = TestCat(catalog: without)
+        a.pointer(CGPoint(x: 190, y: 50), at: 1)
+        b.pointer(CGPoint(x: 190, y: 50), at: 1)
+        a.run(until: 0.5); b.run(until: 0.5)
+        #expect(abs(a.pose.headOffset.dy - b.pose.headOffset.dy) < 1e-9)           // idle: the trait is 0
+        a.run(until: 2); b.run(until: 2)
+        #expect(a.mode == watching)
+        #expect(abs((a.pose.headOffset.dy - b.pose.headOffset.dy) - 2) < 1e-9)     // watchingCorner: dips by 2
     }
 }
