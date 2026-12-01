@@ -105,6 +105,7 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 
 - `make snap SCENARIO=typing SNAPARGS=--trace` prints why the cat did what it did, frame by frame. For example `0.52s  mode idle → typing (500 KeyedRecently)`, `started groom`, or `held back nudge (by NudgeRule): budget`. In code, set `tracing = true` on a `Cat` or `CatView` and read each frame's `output.decisions`.
 - `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 100 µs per frame), and prints a third line for the standard cat with every module setting set explicitly, as the app does. It also times the renderer for an idle cat with and without the Christmas hat and snow (budget: the Christmas props add under 333 µs per frame, one percentage point of a core at 30 fps). Last run on Apple silicon: 17.8 µs per frame without, 21.6 µs with (+3.9 µs). That counts the app's drawing work, not the system's compositing of the layers.
+- `make energy` measures real use: the Release app shows the cat in a floating panel (Large, bottom-left) for 40 s per preset and prints its own CPU and WindowServer's, without touching the installed app or any setting. Last run (MacBook Pro M4, two runs each): idle 2.0 % → 2.2 % with Christmas (hat and snow), asleep 0.8 % → 1.0 %. WindowServer was busy with other apps (≈45 %), too noisy to show the snow's share.
 
 ## Privacy, precisely
 

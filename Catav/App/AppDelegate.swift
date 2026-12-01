@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UISnapshot.run(model: model, directory: dir)
             return
         }
+        if let preset = UserDefaults.standard.string(forKey: "CatavEnergyProbe") {
+            EnergyProbe.run(preset: preset)
+            return
+        }
         model.start()
     }
 

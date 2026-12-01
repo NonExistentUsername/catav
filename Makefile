@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean golden-record bench
+.PHONY: gen build test run stop install snap sign-setup clean golden-record bench energy
 
 gen:
 	@xcodegen generate --quiet
@@ -39,6 +39,16 @@ bench: gen
 	  if grep -q "Test fiveHundredExtraBehaviorsStayWithinTheFrameBudget() passed" build/bench.log && grep -q "Test christmasPropsStayWithinTheEnergyBudget() passed" build/bench.log; then echo "** BENCH OK **"; else echo "** BENCH FAILED **"; exit 1; fi
 
 # Records the behavior golden master (CatKitTests/BehaviorGolden/Fixtures). Only on a known-good baseline.
+# Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,
+# Christmas off and on, idle and asleep, twice each, and prints its own and WindowServer's CPU. Doesn't
+# touch the installed app or any setting. Keep the display awake and the Mac otherwise quiet.
+energy: gen
+	@mkdir -p build
+	@$(XCB) -scheme Catav -configuration Release build > build/energy-build.log 2>&1 || (grep -E "error:" build/energy-build.log | head -40; echo "** ENERGY BUILD FAILED **"; exit 65)
+	@for run in 1 2; do for p in idle idle-christmas asleep asleep-christmas; do \
+	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p 2>/dev/null | grep ENERGY; \
+	done; done
+
 golden-record:
 	@CATAV_RECORD_GOLDEN=1 $(MAKE) test
 
