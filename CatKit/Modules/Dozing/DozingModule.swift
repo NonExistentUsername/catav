@@ -26,5 +26,6 @@ public struct DozingModule: BehaviorModule {
     public func register(into catalog: inout CatalogBuilder) {
         catalog.add(projection: DozeProjection())
         catalog.add(.dozingAtKeys)
+        catalog.add(layer: LayerSpec(name: "dozeBob") { _, _ in DozeBobLayer() }, after: "modePose")
     }
 }

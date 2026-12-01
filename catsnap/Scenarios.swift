@@ -137,6 +137,12 @@ enum Scenarios {
         case "newYearFinale":   // the last seconds of the year and the first of the next
             return Scenario(name: name, events: [(0.1, .clock(month: 12, day: 31, seconds: 86400 - 12))],
                             captures: [2.6, 7.6, 10.6, 12.2, 12.9, 13.6, 15.5, 19], fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 900; return c }())
+        case "dozing":   // after a (shortened) long stretch of typing, nodding off at the keys, then caught napping
+            var c = BrainConfig()
+            c.modules[DozingModule.after] = 60
+            c.breakReminder = nil
+            return Scenario(name: name, events: type(String(repeating: "the quick brown fox ", count: 15), from: 1, every: 0.25),
+                            captures: [58, 61.5, 63, 64.5, 66, 68, 76.6, 77.2], fps: 30, config: c)
         case "newYearMidnight":   // the countdown on the number row, then the finale and the sparkler
             return Scenario(name: name, events: [(0.1, .clock(month: 12, day: 31, seconds: 86400 - 14))],
                             captures: [4.6, 8.1, 13.6, 14.6, 15.4, 16.6, 19, 22.5], fps: 30,

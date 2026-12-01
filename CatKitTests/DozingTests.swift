@@ -75,6 +75,13 @@ import Testing
         #expect(dozing(c, 600...602))
     }
 
+    @Test func headBobsWhileDozing() {
+        let c = cat(spans: [0...1215], until: 1215)
+        let dy = c.frames.filter { $0.t >= 1207 && $0.t <= 1213 && $0.output.mode == .dozingAtKeys }.map(\.pose.headOffset.dy)
+        #expect(dy.count > 20)
+        #expect((dy.max() ?? 0) - (dy.min() ?? 0) >= 1.5)
+    }
+
     @Test func switchOffWakesAtOnce() {
         var off = BrainConfig()
         off.modules[DozingModule.after] = 1200
