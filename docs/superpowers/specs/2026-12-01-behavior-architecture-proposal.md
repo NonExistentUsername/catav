@@ -315,7 +315,54 @@ Guiding rule from the user: **keep it simple.** Prefer plain values to protocols
 - **The scenario test language is `TestCat`.** A small test helper speaks in events and times (press, type, stroke, run until …) and is built on the golden-master runner. New behavior tests use it; existing tests are not migrated.
 - **Golden fixtures must not change in phase 1.** The re-records from D1 and D2 belong to phases 2 and 3.
 
-## 13. Non-goals and anti-goals
+## 13. Phase 2 in detail (traits and layers)
+
+Same rule: **keep it simple.** These are Claude's calls within the approved design. **[call]**
+
+- **Finish the vocabulary** deferred from phase 1:
+  - `StateLifecycle` → `ModeLifecycle`;
+  - `ModeTree(states:)` → `ModeTree(specs:)`;
+  - `actionUntil`/`nextActionAt` → `activityUntil`/`nextActivityAt`;
+  - "action" parameters → "activity".
+- **A trait is a small value type whose type is its key.**
+  - `protocol Trait: Sendable { static var standard: Self { get } }`.
+  - A mode lists only the traits that differ: `ModeSpec(.asleep, parent: .cat, traits: [Breathing(scale: 1.25, period: 4.3, sighs: true), Blinking(false), …])`.
+  - Resolution merges traits **per key** from the root down. An unset trait is its type's `standard`, so the root no longer has to set everything.
+- **Strategy slots become traits too, so there is one way to configure a mode:** `UsesPose(TypingPose())`, `UsesGaze(…)`, `UsesActivities(…)` and `UsesLifecycle(…)`.
+- **The life profile splits into one trait per layer:** `Smoothing`, `AnticipatesGrab`, `Breathing`, `EarFlicks`, `Blinking`, `PurrTremble`, `TailSway`, `Zzz`, `Kneading` and `FreePaws`. `AnimationLifecycle`, `FrameRatePreference` and `StatusText` are traits as well.
+- **Traits are read when a mode begins, never per frame.**
+  - Each animation layer reads its own traits in `enter(_:)`.
+  - The brain caches its five (lifecycle, activities, gaze, purrs, focus) on mode change.
+  - The view caches the frame rate.
+- **The animator becomes a pipeline of 13 small layers.** Each is a value type with its own state, behind `protocol AnimationLayer` with four methods, all defaulting to nothing:
+  - `enter`: a new mode began;
+  - `receive`: what the brain said this frame;
+  - `pawLanded`: a paw landed on a key;
+  - `apply`: add this layer's part to the frame.
+
+  The layers, in order:
+  1. mode pose
+  2. clips
+  3. breathing
+  4. ear flicks
+  5. purr
+  6. gaze
+  7. land bump
+  8. blink
+  9. limits
+  10. posture (lean, reach, head follows body)
+  11. tail
+  12. zzz
+  13. paws
+
+  The animator only orchestrates. It also broadcasts paw landings to every layer: a landing bumps the head and kicks the tail (Observer pattern).
+- **Key lights stay with the paws layer.** This departs from §5.4's "move key visuals out": the paws read whether a key is still lit to decide on the key-repeat tremble, so splitting them would couple two layers more, not less. The layer still publishes `pressedKeys` and `landedKeys` as outputs.
+- **The layer list is in the catalog.** `BehaviorCatalog.layers` is an ordered list of named layer factories, so a module can insert a layer (`adding(layer:before:)`) without touching the animator. Names must be unique.
+- **Order:**
+  1. Refactor with one shared random stream, so the golden master proves parity.
+  2. Apply D2 as the last step: each layer that draws random numbers gets its own seeded stream, and the golden traces are deliberately re-recorded once. Brain outputs (mode, activities, gestures, paw commands, gaze) must be unchanged by that re-record; only pose values may move.
+
+## 14. Non-goals and anti-goals
 
 - **Non-goals:**
   - no new behaviors during phases 1 to 4;
