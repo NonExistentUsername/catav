@@ -26,15 +26,49 @@ import Testing
         var pose = Pose()
         pose.duck = 1
         r.apply(pose)
-        #expect(abs(r.headPosition.y - fresh.y - CatRenderer.duckDistance) < 0.01
-                || abs(fresh.y - r.headPosition.y - CatRenderer.duckDistance) < 0.01)   // root space may be flipped
+        #expect(abs(r.headPosition.y - fresh.y - CatRenderer.duckDistance) < 0.01)   // canvas units, y down
         let top = CatLayout.standard.keyboardBase(.make(.ansi)).minY
         #expect(abs((r.upperMask?.maxY ?? 0) - (top + 1.5)) < 0.01)
-        // Ducked all the way, even the ear tips are below the keyboard's top edge.
-        #expect(CatLayout.standard.earPivotL.y - 30 + CatRenderer.duckDistance > top)
         pose.duck = 0
         r.apply(pose)
         #expect(r.upperMask == nil)
         #expect(r.headPosition == fresh)
+    }
+
+    @MainActor @Test func duckKeepsTheKeyboardShadow() {
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink)
+        var pose = Pose()
+        pose.duck = 0.5
+        r.apply(pose)
+        #expect(!r.keyboardShadowMasked)
+    }
+
+    @MainActor @Test func aSlightDuckDoesntCutTheRestingPaws() {
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink)
+        var pose = Pose()
+        pose.duck = 0.002
+        r.apply(pose)
+        let pawBottom = CatLayout.standard.restPawL.y + 5
+        #expect((r.upperMask?.maxY ?? 0) > pawBottom)
+    }
+
+    @MainActor @Test func cutMatchesTheDisplayScale() {
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink)
+        r.layout(bounds: CGRect(x: 0, y: 0, width: 400, height: 344), scale: 2)
+        var pose = Pose()
+        pose.duck = 1
+        r.apply(pose)
+        #expect(r.cutScale == 4)   // 2 points per canvas unit × 2 pixels per point
+    }
+
+    @MainActor @Test func fullDuckHidesTheSantaHat() {
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink)
+        var pose = Pose()
+        pose.duck = 1
+        pose.props = [PropPose(id: .santaHat, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        let hat = r.propDrawing(.santaHat)!.parts[0].layer
+        let tip = r.canvasPoint(CGPoint(x: 118, y: 8), from: hat)    // the cone's highest point
+        #expect(tip.y > (r.upperMask?.maxY ?? .infinity))
     }
 }

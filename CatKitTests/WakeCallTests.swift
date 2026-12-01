@@ -38,6 +38,15 @@ private struct CallerModule: BehaviorModule {
         #expect(mode(c, at: 31) == .up)
     }
 
+    @Test func anOffModulesWakeCallIsIgnored() {
+        var c = BrainConfig()
+        c.modules.set(.tester, on: false)
+        let brain = CatBrain(geometry: .make(.ansi), config: c, seed: 1, start: 0,
+                             catalog: CatalogBuilder.build(BehaviorCatalog.standardModules + [CallerModule()]))
+        _ = brain.tick(at: 31)
+        #expect(brain.facts.wakeCalls.isEmpty)
+    }
+
     @Test func napNowIgnoresWakeCalls() {   // Review Focus 4 (engine plan)
         let c = cat(napAt: 20)
         #expect(mode(c, at: 31) == .asleep)

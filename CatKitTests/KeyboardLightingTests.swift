@@ -51,11 +51,24 @@ private struct LightProp: Prop {
 
     @Test func backlightGlowsTheLegendsAndTheGaps() {
         let r = renderer()
+        let plain = r.legendColor(.a)
         lit(r, true)
         #expect(r.underglowOpacity > 0)
-        #expect(r.labelShadowOpacity(.a) > 0)
+        #expect(r.legendColor(.a) != plain)
+        #expect(r.underglowHasShadowPath)              // no offscreen shadow pass
+        #expect(r.labelShadowOpacity(.a) == 0)          // legends glow by color, not by shadow
         lit(r, false)
         #expect(r.underglowOpacity == 0)
-        #expect(r.labelShadowOpacity(.a) == 0)
+        #expect(r.legendColor(.a) == plain)
+    }
+
+    @Test func backlightRepaintsOnlyOnVisibleSteps() {   // energy: a fading backlight doesn't repaint every frame
+        let r = renderer()
+        r.setLighting(backlight: 0.5, keys: [:])
+        let n = r.legendRepaints
+        r.setLighting(backlight: 0.505, keys: [:])
+        #expect(r.legendRepaints == n)
+        r.setLighting(backlight: 0.7, keys: [:])
+        #expect(r.legendRepaints > n)
     }
 }

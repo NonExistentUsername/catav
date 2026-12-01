@@ -53,13 +53,17 @@ public final class CatRenderer {
     /// The head, arms and what the paws hold: everything drawn over the keyboard. Cut off at the
     /// keyboard's top edge while the cat ducks behind it.
     private let upper: CALayer
-    private let upperCut = CAShapeLayer()
+    private let upperCut: CAShapeLayer
     /// The shadow, outline, tail and body: drawn behind the keyboard, cut off at its top edge while
     /// the cat ducks so nothing shows below it (the tail can still peek up over it).
     private let lower: CALayer
-    private let lowerCut = CAShapeLayer()
-    /// How far the cat drops when fully ducked: enough to take the ear tips below the keyboard's top edge.
-    static let duckDistance: CGFloat = 94
+    private let lowerCut: CAShapeLayer
+    /// How far the cat drops when fully ducked: enough to take the ear tips, and a Santa hat's tip,
+    /// below the keyboard's top edge.
+    static let duckDistance: CGFloat = 104
+    /// While the cat starts to duck, the cut-off starts this far below the keyboard's top edge (under
+    /// the resting paws) and rises to it, so the paws slip behind the edge instead of being sliced.
+    static let cutStartsBelow: CGFloat = 8
     private var arms: [Paw: ArmParts] = [:]
     private let fx: CALayer
     /// Where props come from, and the ones drawn so far (created on first sight).
@@ -143,9 +147,11 @@ public final class CatRenderer {
         shadowGroup.shouldRasterize = true
         propsBackdrop = LayerKit.group(c)
         canvas.addSublayer(propsBackdrop)
+        canvas.addSublayer(shadowGroup)   // the keyboard's ground shadow: never cut while ducking
         lower = LayerKit.group(c)
         canvas.addSublayer(lower)
-        lower.addSublayer(shadowGroup)
+        upperCut = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
+        lowerCut = LayerKit.shape(c, fill: CGColor(gray: 0, alpha: 1))
 
         // Rim light.
         rimMask = LayerKit.group(c)
@@ -412,6 +418,8 @@ public final class CatRenderer {
         canvas.transform = CATransform3DMakeScale(k, -k, 1)
         contentsScale = scale * k
         LayerKit.setContentsScale(canvas, contentsScale)
+        upperCut.contentsScale = contentsScale   // masks aren't reached while detached
+        lowerCut.contentsScale = contentsScale
         shadowGroup.rasterizationScale = contentsScale
         // Key labels are specks at Small; keep them quiet at Medium so the pop-up carries the letter.
         keyboard.setLabelOpacity(bounds.width < 160 ? 0 : (bounds.width < 220 ? 0.55 : 1))
@@ -911,6 +919,10 @@ public final class CatRenderer {
     var litKeys: [KeyCode: RGBA] { keyboard.lit }
     func keyFill(_ code: KeyCode) -> CGColor? { keyboard.keys[code]?.shape.fillColor }
     var underglowOpacity: Float { keyboard.underglow.isHidden ? 0 : keyboard.underglow.opacity }
+    var underglowHasShadowPath: Bool { keyboard.underglow.shadowPath != nil }
+    func legendColor(_ code: KeyCode) -> CGColor? { keyboard.keys[code]?.label.foregroundColor }
+    var legendRepaints: Int { keyboard.legendRepaints }
+    func setLighting(backlight: CGFloat, keys: [KeyCode: RGBA]) { keyboard.setLighting(backlight: backlight, keys: keys) }
     func labelShadowOpacity(_ code: KeyCode) -> Float { keyboard.keys[code]?.label.shadowOpacity ?? 0 }
 
     /// The cat lowered by `duck` (body, head, arms, paws), with what's drawn over the keyboard cut off
@@ -929,19 +941,33 @@ public final class CatRenderer {
             p[keyPath: paw].shoulder.y += drop
             p[keyPath: paw].elbow.y += drop
         }
-        let top = layout.keyboardBase(geometry).minY + 1.5
+        let rise = min(1, pose.duck / 0.15)
+        let top = layout.keyboardBase(geometry).minY + 1.5 + Self.cutStartsBelow * (1 - rise * rise * (3 - 2 * rise))
         let clip = CGRect(x: -100, y: -200, width: layout.canvas.width + 200, height: top + 200)
         if upperCut.path?.boundingBox != clip {
             upperCut.path = CGPath(rect: clip, transform: nil)
             lowerCut.path = upperCut.path
         }
-        if upper.mask == nil { upper.mask = upperCut; lower.mask = lowerCut }
+        if upper.mask == nil {
+            upperCut.contentsScale = contentsScale
+            lowerCut.contentsScale = contentsScale
+            upper.mask = upperCut
+            lower.mask = lowerCut
+        }
         return p
     }
 
-    /// Where the head's pivot is drawn, in root-layer space; and the cut-off while ducking (tests).
-    var headPosition: CGPoint { rootLayer.convert(layout.headPivot, from: headGroup) }
+    /// Where the head's pivot is drawn, in canvas units; and the cut-off while ducking (tests).
+    var headPosition: CGPoint { canvas.convert(layout.headPivot, from: headGroup) }
     var upperMask: CGRect? { upper.mask == nil ? nil : upperCut.path?.boundingBox }
+    var cutScale: CGFloat { upperCut.contentsScale }
+    func canvasPoint(_ p: CGPoint, from layer: CALayer) -> CGPoint { canvas.convert(p, from: layer) }
+    /// Whether anything above the keyboard's ground shadow masks it (tests).
+    var keyboardShadowMasked: Bool {
+        var l: CALayer? = shadowGroup
+        while let layer = l, layer !== canvas { if layer.mask != nil { return true }; l = layer.superlayer }
+        return false
+    }
 
     /// Whether the theme's own neck accessory (scarf, bow tie) is drawn (tests).
     var themeNeckShown: Bool { !accessories.neck.isHidden }

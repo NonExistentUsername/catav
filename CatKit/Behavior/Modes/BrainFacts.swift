@@ -68,9 +68,10 @@ public struct BrainFacts: Sendable {
     public var lastGazeTarget: CGPoint?
     public var asleepSince: TimeInterval?
     /// Modules that want a sleeping cat up for something of their own (a routine, the New Year
-    /// countdown). A call doesn't pick a mode: it lets the caller's own mode, ranked above `.rest`,
-    /// take over from sleep. Nap Now outranks every call. A module adds its id from its projection
-    /// while it needs the cat (and only while it's on) and removes it after.
+    /// countdown). A call doesn't pick a mode: while any call stands, sleep is held only at `.rest`,
+    /// so the caller's own mode, ranked above it, takes over (as would any other mode above `.rest`
+    /// that holds then). Nap Now outranks every call. A module adds its id from its projection while
+    /// it needs the cat and removes it after; the brain drops the calls of switched-off modules.
     public var wakeCalls: Set<ModuleID> = []
     public var config: BrainConfig
     public var activity: ActivityClock

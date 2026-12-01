@@ -158,6 +158,8 @@ public final class CatBrain {
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
         for i in projections.indices { projections[i].tick(&facts, at: t) }
+        // A switched-off module can't call the cat up, whatever its projection (still running) left.
+        if !off.isEmpty, !facts.wakeCalls.isEmpty { facts.wakeCalls.subtract(off) }
         let winner = catalog.modes.winningTransition(current: mode, facts: facts, at: t, off: off)
         var next = winner?.to ?? mode
         if next != mode, let winner {
