@@ -7,14 +7,37 @@ public struct PropID: Hashable, Sendable, CustomStringConvertible {
     public var description: String { name }
 }
 
-/// A prop the brain says is present this tick, with how full it is (0 empty … 1 full).
+/// A prop the brain says is present this tick, with how full it is (0 empty … 1 full) and which
+/// look it shows (`Prop.variant`).
 public struct PropState: Sendable, Equatable {
     public var id: PropID
     public var fill: Double
+    public var variant: Int
 
-    public init(id: PropID, fill: Double) {
+    public init(id: PropID, fill: Double, variant: Int = 0) {
         self.id = id
         self.fill = fill
+        self.variant = variant
+    }
+}
+
+/// What a prop's drawing is made from: the cat's layout and the keyboard it sits at. A drawing
+/// is made again when the keyboard layout changes (ANSI, ISO, JIS).
+public struct PropScene: Sendable {
+    public let layout: CatLayout
+    public let geometry: KeyboardGeometry
+    /// The keyboard's outline in canvas units (its body, bezel included).
+    public let keyboard: CGRect
+
+    public init(layout: CatLayout, geometry: KeyboardGeometry) {
+        self.layout = layout
+        self.geometry = geometry
+        keyboard = layout.keyboardBase(geometry)
+    }
+
+    /// A key's cap in canvas units, if the keyboard has it.
+    public func keyRect(_ code: KeyCode) -> CGRect? {
+        geometry.cap(for: code).map { layout.canvasRect(keyRect: $0.rect, geometry: geometry) }
     }
 }
 
@@ -43,5 +66,12 @@ public protocol Prop: Sendable {
     /// When it's shown, how full it is (0 empty … 1 full); nil = not shown. Pure: reads facts only.
     /// The brain reports it under `id`.
     func state(_ facts: BrainFacts, at t: TimeInterval) -> Double?
-    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing
+    /// Which look the drawing shows (a color set, a light mode …): the module defines the numbers.
+    /// Read only while the prop is shown.
+    func variant(_ facts: BrainFacts, at t: TimeInterval) -> Int
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing
+}
+
+public extension Prop {
+    func variant(_ facts: BrainFacts, at t: TimeInterval) -> Int { 0 }
 }

@@ -11,7 +11,7 @@ public struct SantaHat: Prop {
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         facts[Christmas.self].activeSince != nil && facts.config.modules[ChristmasModule.hat] ? 1 : nil
     }
-    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { SantaHatDrawing(layout: layout) }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { SantaHatDrawing(layout: scene.layout) }
 }
 
 /// The signed-off Santa hat: a red cone flopping to the right with a fold, a soft arched fur brim

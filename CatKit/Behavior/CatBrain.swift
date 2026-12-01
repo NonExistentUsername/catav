@@ -187,7 +187,9 @@ public final class CatBrain {
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
                            inZone: inZone && state.showsFocus, purring: state.purrs, decisions: pendingDecisions,
-                           props: props.compactMap { p in p.state(facts, at: t).map { PropState(id: p.id, fill: $0) } })
+                           props: props.compactMap { p in
+                               p.state(facts, at: t).map { PropState(id: p.id, fill: $0, variant: p.variant(facts, at: t)) }
+                           })
     }
 
     /// A rule's gesture: played if admitted, otherwise held back (and traced either way).

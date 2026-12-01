@@ -11,7 +11,7 @@ public struct FallingSnow: Prop {
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         facts[Christmas.self].activeSince != nil && facts.config.modules[ChristmasModule.snow] ? 1 : nil
     }
-    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { FallingSnowDrawing(layout: layout) }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { FallingSnowDrawing(layout: scene.layout) }
 }
 
 /// The signed-off snowfall: soft flakes in two depths (small ones behind the cat, a few larger ones in

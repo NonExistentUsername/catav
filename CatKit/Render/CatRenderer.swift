@@ -415,6 +415,9 @@ public final class CatRenderer {
     public func setGeometry(_ g: KeyboardGeometry) {
         geometry = g
         keyboard.setGeometry(g)
+        // Prop drawings were made for the old keyboard: drop them, they're made again next frame.
+        for d in propDrawings.values { for part in d.parts { part.layer.removeFromSuperlayer() } }
+        propDrawings.removeAll()
         layoutShadows()
         LayerKit.setContentsScale(keyboard.container, contentsScale)
     }
@@ -900,7 +903,7 @@ public final class CatRenderer {
             if let d = propDrawings[p.id] {
                 drawing = d
             } else if let order = catalog.props.firstIndex(where: { $0.id == p.id }) {
-                drawing = catalog.props[order].makeDrawing(layout)
+                drawing = catalog.props[order].makeDrawing(PropScene(layout: layout, geometry: geometry))
                 drawing.retheme(theme)
                 for part in drawing.parts {
                     LayerKit.setContentsScale(part.layer, contentsScale)

@@ -27,7 +27,7 @@ private let chirp = Activity(name: "chirp", weight: 1, sleepyWeight: 1, clip: st
 private struct NookBox: Prop {
     var id: PropID { nookBox }
     func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
-    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { NookBoxDrawing() }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { NookBoxDrawing() }
 }
 @MainActor private final class NookBoxDrawing: PropDrawing {
     let parts = [PropPart(anchor: .scene, layer: CALayer())]

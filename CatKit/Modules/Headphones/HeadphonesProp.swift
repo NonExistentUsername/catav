@@ -9,7 +9,7 @@ public struct HeadphonesProp: Prop {
     public init() {}
     public var id: PropID { .headphones }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[HeadphonesWorn.self].on ? 1 : nil }
-    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { HeadphonesDrawing(layout: layout) }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { HeadphonesDrawing(layout: scene.layout) }
 }
 
 /// One head part, drawn in the theme's headphones colors. Pops in about the top of the head; leaves by lifting

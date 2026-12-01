@@ -13,7 +13,7 @@ public struct PopcornBucket: Prop {
         let p = facts[Popcorn.self]
         return p.settled(at: t) && p.snack == .popcorn ? p.fill : nil
     }
-    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { PopcornBucketDrawing(layout: layout) }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { PopcornBucketDrawing(layout: scene.layout) }
 }
 
 /// A striped popcorn bucket in the renderer's visual language: planes separated by value, soft

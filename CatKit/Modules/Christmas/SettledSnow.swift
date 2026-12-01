@@ -15,7 +15,7 @@ public struct SettledSnow: Prop {
         guard let since = facts[Christmas.self].activeSince, facts.config.modules[ChristmasModule.snow] else { return nil }
         return (t - since).truncatingRemainder(dividingBy: Self.earCycle) / Self.earCycle
     }
-    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { SettledSnowDrawing(layout: layout) }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { SettledSnowDrawing(layout: scene.layout) }
 }
 
 /// The signed-off settled snow: a soft bumpy drift along the keyboard's top edge (on the keyboard, under

@@ -16,9 +16,11 @@ public struct PropPose: Sendable, Equatable {
     public var leaving: CGFloat
     /// The animation time, for props that move by themselves (steam, lights, snow).
     public var clock: TimeInterval
+    /// Which look the drawing shows (`Prop.variant`).
+    public var variant: Int
 
     public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, holding: Bool = false, leaving: CGFloat = 0,
-                clock: TimeInterval = 0) {
+                clock: TimeInterval = 0, variant: Int = 0) {
         self.id = id
         self.fill = fill
         self.shown = shown
@@ -26,6 +28,7 @@ public struct PropPose: Sendable, Equatable {
         self.holding = holding
         self.leaving = leaving
         self.clock = clock
+        self.variant = variant
     }
 }
 
@@ -38,8 +41,8 @@ struct PropsLayer: AnimationLayer {
     static let slideDistance: CGFloat = 42
 
     private var wanted: [PropState] = []
-    private var appeared: [PropID: (since: TimeInterval, fill: Double)] = [:]
-    private var leaving: [PropID: (since: TimeInterval, fill: Double)] = [:]
+    private var appeared: [PropID: (since: TimeInterval, fill: Double, variant: Int)] = [:]
+    private var leaving: [PropID: (since: TimeInterval, fill: Double, variant: Int)] = [:]
 
     mutating func receive(_ output: BrainOutput, _ ctx: inout AnimationContext) { wanted = output.props }
 
@@ -50,19 +53,19 @@ struct PropsLayer: AnimationLayer {
         for p in wanted {
             leaving[p.id] = nil
             let since = appeared[p.id]?.since ?? t
-            appeared[p.id] = (since, p.fill)
+            appeared[p.id] = (since, p.fill, p.variant)
             let u = CGFloat((t - since) / Self.popIn)
             poses.append(PropPose(id: p.id, fill: p.fill, shown: ctx.reduceMotion ? Self.easeOut(u) : Self.overshoot(u),
-                                  drop: 0, clock: t))
+                                  drop: 0, clock: t, variant: p.variant))
         }
         for (id, a) in appeared where !wanted.contains(where: { $0.id == id }) {
             appeared[id] = nil
-            leaving[id] = (t, a.fill)
+            leaving[id] = (t, a.fill, a.variant)
         }
         for (id, l) in leaving {
             let u = CGFloat((t - l.since) / Self.slideAway)
             if u >= 1 { leaving[id] = nil; continue }
-            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: 0, leaving: u, clock: t))
+            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: 0, leaving: u, clock: t, variant: l.variant))
         }
         frame.pose.props = poses
     }

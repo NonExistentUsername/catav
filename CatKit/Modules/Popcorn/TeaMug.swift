@@ -12,7 +12,7 @@ public struct TeaMug: Prop {
         let p = facts[Popcorn.self]
         return p.settled(at: t) && p.snack == .tea ? p.fill : nil
     }
-    @MainActor public func makeDrawing(_ layout: CatLayout) -> any PropDrawing { TeaMugDrawing(layout: layout) }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { TeaMugDrawing(layout: scene.layout) }
 }
 
 /// The winter tea mug: the art the user signed off (cream ceramic, a red band that wraps the cylinder,

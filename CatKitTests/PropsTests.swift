@@ -16,7 +16,7 @@ private struct BoxProjection: Projection {
 private struct Box: Prop {
     var id: PropID { testBox }
     func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[BoxWanted.self].on ? 1 : nil }
-    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { BoxDrawing() }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { BoxDrawing() }
 }
 @MainActor private final class BoxDrawing: PropDrawing {
     let parts = [PropPart(anchor: .scene, layer: CAShapeLayer())]
@@ -30,7 +30,7 @@ private let testBoxCopy = PropID("testBoxCopy")
 private struct BoxCopy: Prop {
     var id: PropID { testBoxCopy }
     func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[BoxWanted.self].on ? 0.5 : nil }
-    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { BoxDrawing() }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { BoxDrawing() }
 }
 
 // Test-only prop with one part at each of three anchors; the brain never shows it on its own.
@@ -38,7 +38,7 @@ private let testRig = PropID("testRig")
 private struct Rig: Prop {
     var id: PropID { testRig }
     func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
-    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { RigDrawing() }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { RigDrawing() }
 }
 @MainActor private final class RigDrawing: PropDrawing {
     let parts = [PropAnchor.scene, .head, .leftPaw].map { PropPart(anchor: $0, layer: CALayer()) }
@@ -50,7 +50,7 @@ private let testDepths = PropID("testDepths")
 private struct Depths: Prop {
     var id: PropID { testDepths }
     func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
-    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { DepthsDrawing() }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { DepthsDrawing() }
 }
 @MainActor private final class DepthsDrawing: PropDrawing {
     let parts: [PropPart] = ([.backdrop, .onKeyboard, .foreground, .leftEar, .rightEar, .scene, .head] as [PropAnchor])
@@ -58,8 +58,32 @@ private struct Depths: Prop {
     func apply(_ pose: PropPose) {}
 }
 
+// Test-only prop that remembers the scene its drawing was made from, in look 7.
+private let testScene = PropID("testScene")
+private struct SceneWanted: Fact { var on = false; static let initial = SceneWanted() }
+private struct WantScene: Stimulus {}
+private struct SceneProjection: Projection {
+    mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
+        if stimulus is WantScene { facts[SceneWanted.self].on = true }
+    }
+}
+private struct SceneProp: Prop {
+    var id: PropID { testScene }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[SceneWanted.self].on ? 1 : nil }
+    func variant(_ facts: BrainFacts, at t: TimeInterval) -> Int { 7 }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { SceneDrawing(scene) }
+}
+@MainActor private final class SceneDrawing: PropDrawing {
+    let keyboard: CGRect
+    let oneKey: CGRect?
+    let parts = [PropPart(anchor: .onKeyboard, layer: CALayer())]
+    init(_ scene: PropScene) { keyboard = scene.keyboard; oneKey = scene.keyRect(.one) }
+    func apply(_ pose: PropPose) {}
+}
+
 private func boxCatalog() -> BehaviorCatalog {
     BehaviorCatalog.standard.adding(projection: BoxProjection()).adding(prop: Box()).adding(prop: Rig()).adding(prop: Depths())
+        .adding(projection: SceneProjection()).adding(prop: SceneProp())
 }
 
 private func output(props: [PropState]) -> BrainOutput {
@@ -123,6 +147,30 @@ private func output(props: [PropState]) -> BrainOutput {
         var l = layer
         while let up = l.superlayer, up !== canvas { l = up }
         return canvas.sublayers!.firstIndex { $0 === l }!
+    }
+
+    @MainActor @Test func drawingsSeeTheKeyboard() {   // Review Focus 1 (engine plan)
+        let r = CatRenderer(geometry: .make(.ansi), theme: .ink, catalog: boxCatalog())
+        var pose = Pose()
+        pose.props = [PropPose(id: testScene, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        let first = r.propDrawing(testScene) as! SceneDrawing
+        #expect(first.keyboard == CatLayout.standard.keyboardBase(.make(.ansi)))
+        #expect(first.oneKey != nil)
+        r.setGeometry(.make(.iso))
+        r.apply(pose)
+        let second = r.propDrawing(testScene) as! SceneDrawing
+        #expect(second !== first)
+        #expect(second.keyboard == CatLayout.standard.keyboardBase(.make(.iso)))
+        #expect(first.parts[0].layer.superlayer == nil)
+    }
+
+    @Test func variantReachesTheDrawing() {
+        let cat = TestCat(catalog: boxCatalog())
+        cat.send(WantScene(), at: 0.5)
+        cat.run(until: 1)
+        let pose = cat.frames.last!.pose.props.first { $0.id == testScene }
+        #expect(pose?.variant == 7)
     }
 
     @MainActor @Test func anchorsDrawAtTheirDepth() {
