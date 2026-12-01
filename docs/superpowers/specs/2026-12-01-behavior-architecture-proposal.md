@@ -391,7 +391,33 @@ Same rule: **keep it simple.** These are Claude's calls within the approved desi
   - `CatView` keeps only presentation and its keyboard entry point (key pop-ups need the characters). Every other input becomes `receive(_ stimulus)`.
 - **Golden fixtures must stay byte-identical** through this phase; D1 is expected to be invisible in them.
 
-## 15. Non-goals and anti-goals
+## 15. Phase 4 in detail (priorities)
+
+Same rule: **keep it simple.** Claude's calls, for the user to confirm. **[call]**
+
+- **Priority bands on the one transition table; no per-branch tables (yet).** This departs from §5.3.
+  - **The problem being solved:** a new mode should slot in without anyone counting list positions. Today every test that adds a mode writes `inserting(…, at: 8)`.
+  - **Why bands alone:** they solve that on their own. The table stays one list, read top to bottom in priority order.
+  - **What per-branch tables would cost:** each parent would need a condition meaning "any of my children wants in". For example, `awake` would need covering-or-petting-or-break-or-typing, which duplicates conditions for no gain at today's size.
+  - **When to revisit:** if the table grows past about 50 rows.
+- **`Priority` is a number with named bands; a higher number wins.** The bands are ordered to match today's behavior, which differs from §5.3's first sketch: being carried outranks covering eyes.
+
+  | Band | Value | Meaning |
+  |---|---|---|
+  | `.physical` | 900 | the cat is being handled (carried) |
+  | `.safety` | 800 | privacy and safety (eyes covered at a password) |
+  | `.attention` | 700 | the person engages the cat directly (petting) |
+  | `.wellbeing` | 600 | looking after the person (break nudge) |
+  | `.work` | 500 | typing along |
+  | `.rest` | 400 | sleep |
+  | `.ambient` | 300 | background moods (drowsy; later evening, music…) |
+  | `.fallback` | 100 | idle |
+
+  Offsets place a transition inside a band: `.ambient + 20`. "Stay asleep" is `.safety + 50`: a sleeping cat stays asleep unless it is carried.
+- **Every transition states its priority,** and the tree sorts by it. Two transitions with the same priority are a problem the tree reports when it's built, so the order is never decided by registration order. `adding(transition:)` replaces `inserting(_:at:)`.
+- **Behavior is identical:** the sorted standard table is exactly today's order, and golden fixtures stay byte-identical.
+
+## 16. Non-goals and anti-goals
 
 - **Non-goals:**
   - no new behaviors during phases 1 to 4;
