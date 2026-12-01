@@ -81,9 +81,21 @@ private struct SceneProp: Prop {
     func apply(_ pose: PropPose) {}
 }
 
+// Test-only prop worn at the neck.
+private let testNeck = PropID("testNeck")
+private struct NeckProp: Prop {
+    var id: PropID { testNeck }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
+    @MainActor func makeDrawing(_ scene: PropScene) -> any PropDrawing { NeckDrawing() }
+}
+@MainActor private final class NeckDrawing: PropDrawing {
+    let parts = [PropPart(anchor: .neck, layer: CALayer())]
+    func apply(_ pose: PropPose) {}
+}
+
 private func boxCatalog() -> BehaviorCatalog {
     BehaviorCatalog.standard.adding(projection: BoxProjection()).adding(prop: Box()).adding(prop: Rig()).adding(prop: Depths())
-        .adding(projection: SceneProjection()).adding(prop: SceneProp())
+        .adding(projection: SceneProjection()).adding(prop: SceneProp()).adding(prop: NeckProp())
 }
 
 private func output(props: [PropState]) -> BrainOutput {
@@ -163,6 +175,24 @@ private func output(props: [PropState]) -> BrainOutput {
         #expect(second !== first)
         #expect(second.keyboard == CatLayout.standard.keyboardBase(.make(.iso)))
         #expect(first.parts[0].layer.superlayer == nil)
+    }
+
+    @MainActor @Test func neckPartStandsInForTheThemeAccessory() {   // Review Focus 2 (engine plan)
+        var theme = CatTheme.ink
+        theme.accessory = .scarf
+        let r = CatRenderer(geometry: .make(.ansi), theme: theme, catalog: boxCatalog())
+        #expect(r.themeNeckShown)
+        var pose = Pose()
+        pose.props = [PropPose(id: testNeck, fill: 1, shown: 1, drop: 0)]
+        r.apply(pose)
+        #expect(!r.themeNeckShown)
+        let neck = r.propDrawing(testNeck)!.parts[0].layer
+        #expect(neck.superlayer?.superlayer != nil)            // drawn, in the body group
+        pose.props = []
+        r.apply(pose)
+        #expect(r.themeNeckShown)
+        r.setTheme(theme)                                       // a theme change keeps the rule
+        #expect(r.themeNeckShown)
     }
 
     @Test func variantReachesTheDrawing() {

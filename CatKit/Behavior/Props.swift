@@ -58,6 +58,9 @@ public enum PropAnchor: Sendable {
     case onKeyboard
     /// On an ear, turning with it when it flicks or flattens.
     case leftEar, rightEar
+    /// At the neck, moving with the body. While a neck part is shown it stands in for the theme's
+    /// scarf or bow tie, which is hidden.
+    case neck
 }
 
 /// An object the cat can have: when it's there (from the facts) and how it's drawn.

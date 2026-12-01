@@ -58,7 +58,7 @@ public final class CatRenderer {
     /// the head, paw parts above the paws (moved with each paw from its rest position).
     private let propsScene: CALayer, propsHead: CALayer, propsPawL: CALayer, propsPawR: CALayer
     private let propsBackdrop: CALayer, propsForeground: CALayer, propsOnKeyboard: CALayer
-    private let propsEarL: CALayer, propsEarR: CALayer
+    private let propsEarL: CALayer, propsEarR: CALayer, propsNeck: CALayer
     private var propDrawings: [PropID: any PropDrawing] = [:]
     private var lastZ: CFTimeInterval = 0
     private var zIndex = 0
@@ -194,6 +194,8 @@ public final class CatRenderer {
 
         accessories = AccessoryLayers(layout: layout)
         bodyGroup.addSublayer(accessories.neck)
+        propsNeck = LayerKit.group(c)
+        bodyGroup.addSublayer(propsNeck)
 
         keyboard = KeyboardLayers(geometry: geometry, layout: layout, palette: palette)
         canvas.addSublayer(keyboard.container)
@@ -889,6 +891,9 @@ public final class CatRenderer {
 
     // MARK: - Props
 
+    /// Whether the theme's own neck accessory (scarf, bow tie) is drawn (tests).
+    var themeNeckShown: Bool { !accessories.neck.isHidden }
+
     /// A prop's drawing, if it has been drawn (tests).
     func propDrawing(_ id: PropID) -> (any PropDrawing)? { propDrawings[id] }
 
@@ -919,6 +924,9 @@ public final class CatRenderer {
         for (id, d) in propDrawings where !props.contains(where: { $0.id == id }) {
             for part in d.parts { part.layer.isHidden = true }
         }
+        // Something worn at the neck stands in for the theme's scarf or bow tie.
+        let neckWorn = props.contains { p in propDrawings[p.id]?.parts.contains { $0.anchor == .neck } ?? false }
+        if accessories.neck.isHidden != neckWorn { accessories.neck.isHidden = neckWorn }
     }
 
     private static let propOrderKey = "catavPropOrder"
@@ -945,6 +953,7 @@ public final class CatRenderer {
         case .onKeyboard: propsOnKeyboard
         case .leftEar: propsEarL
         case .rightEar: propsEarR
+        case .neck: propsNeck
         }
     }
 
