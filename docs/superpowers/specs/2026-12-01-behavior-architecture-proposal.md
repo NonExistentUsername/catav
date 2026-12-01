@@ -277,7 +277,7 @@ Each tick runs a fixed, documented pipeline: projections → maintenance → **M
 | **5. Budget, trace, scale** | Attention budget, decision trace, scale benchmark; arbiter deferred (§16) | New capability; existing scenes unchanged |
 | **6. First new situation** | Popcorn while watching video, end to end as one module, plus the props extension point ([popcorn design](2026-12-01-popcorn-design.md)); it replaced the AppAwareness pilot at the user's request | New behavior, by design |
 | **7. Modules** | Behaviors as feature modules: `BehaviorModule`, a catalog builder that checks every part at once, one declaration per mode, activity, gesture and prop, anchored props, clip markers, the `.command` band, and per-module switches and options enforced as filters | Golden traces identical. Deliberate changes: turning popcorn off no longer resets the bucket; Nap Now beats a break nudge; a forced refill during a session refills the bucket; the menu shows "Watching with you" while watching |
-| **8. Settings from modules** | Settings › Behavior generated from the modules' declared switches and options, one section per feature (see the modular-behaviors design) | Planned: new capability; the cat itself unchanged |
+| **8. Settings from modules** | Settings › Behavior generated from the modules' declared switches and options, one section per feature (see the modular-behaviors design) | Done: new capability; the cat itself unchanged. Old settings copied once to the module keys (old keys kept) |
 
 Phases 1 to 4 are refactors with no visible change. Phases 5 and 6 are the first visible additions; phases 7 and 8 make adding a behavior one module.
 

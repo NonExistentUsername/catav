@@ -31,7 +31,8 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 - **Show or hide:** press **⌃⌥⌘C** (you can change it in Settings), or use the menu bar.
 - **Menu bar:** today's keys, typing speed, streak, the week's chart, and a short summary of last week on Mondays. It also has Pause Typing Along, Nap Now, Settings and Quit.
 - **Password fields:** macOS hides your keys from every app. The cat covers its eyes while you type there.
-- **Watching a video:** a few seconds in, a popcorn bucket pops up beside the keyboard and the cat settles in to watch with you, wide awake. After 30 s it starts snacking, slower as the video goes on, and refills the bucket when it runs out. Calls, presentations and keep-awake tools don't count. Turn it off in Settings › Behavior.
+- **Watching a video:** a few seconds in, a popcorn bucket pops up beside the keyboard and the cat settles in to watch with you, wide awake. After 30 s it starts snacking, slower as the video goes on, and refills the bucket when it runs out. Calls, presentations and keep-awake tools don't count.
+- **Settings › Behavior:** one section per feature (Sleep, Idle life, Petting, Reactions to typing, Break reminders, Popcorn), each with its switch and, while it's on, its options. A feature that's off takes its effects with it: no Nap Now in the menu without Sleep, no purr without Petting, no video check without Popcorn.
 
 ## Project layout
 
@@ -78,7 +79,7 @@ Add the module to `BehaviorCatalog.standardModules` (`StandardCatalog.swift`). P
 - **A reaction rule**: `catalog.add(reaction:)`; it reads facts and returns a gesture.
 - **A prop** (an object beside the cat): a `Prop` whose `state(facts, at:)` returns how full it is, or nil while it's hidden, and a `PropDrawing` of `parts`, each on a `PropAnchor` (`.scene`, `.head`, `.leftPaw`, `.rightPaw`). Add it with `add(prop:)`.
 - **A layer** (a new kind of motion): an `AnimationLayer`, added with `add(layer:before:)` or `add(layer:after:)`, naming the layer it goes beside. A layer hears clip starts, markers and ends in `clipEvent(_:_:)`; a clip lists `ClipMarker`s (named moments) for it.
-- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`; the example's strategy pauses between zooms unless `fast` is on, and `aModuleReadsItsOption` sets it with `config.modules[ZoomiesModule.fast] = true`.
+- **An option**: a `SettingKey<Bool>` or `SettingKey<Double>` with a default, listed in `settings` as a `SettingSpec` (toggle, choice, slider, time of day). It appears in Settings › Behavior under the module's switch with no UI code, and is stored under `catav.<module>.<key>` (the switch under `catav.<module>.on`; only values the person changed are stored). Read it in a condition or strategy as `facts.config.modules[MyModule.fast]`; the example's strategy pauses between zooms unless `fast` is on, and `aModuleReadsItsOption` sets it with `config.modules[ZoomiesModule.fast] = true`.
 
 Switches are filters. A module's switch (`BrainConfig.modules`, on by default unless `enabledByDefault` is false) hides its modes' entries, activities, rules and props while it is off, and the cat goes on without it; its facts stay as they were, so turning it back on resumes. Only `CoreModule` can't be switched off.
 
