@@ -40,16 +40,22 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
 | `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `gallery`, `action:groom`, …, and `icon`) |
 | `CatKit/Behavior/Modes/` | The cat's behavior as a tree of modes: one file per mode (its pose, procedural life, gaze, activities, entry/exit effects, frame rate and menu text), the transition guards, and `StandardTree.swift` (the tree and its ordered transition table) |
+| `CatKit/Behavior/Activities/`, `Gestures/` | One file per activity (groom, yawn, …: its weights, duration and animation clip) and per gesture (startle, Return nod, …: its clip). `StandardCatalog.swift` lists everything the cat can do |
 | `CatKitTests/BehaviorGolden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
 | `docs/superpowers/specs/` | The product and behavior-tree design specs |
 
 ### Adding a behavior
 
-1. Name it: `extension Mode { static let watching = Mode("watching") }`.
-2. Describe it in its own file under `CatKit/Behavior/Modes/`: a `ModeSpec` with a parent in the tree, plus only the strategies that differ from the parent (a `PoseStrategy`, a `LifeProfile`, a gaze, a status text, …).
-3. Write the condition as a `TransitionGuard` in `Guards.swift`.
-4. In `StandardTree.swift`, add the spec to `states` and a `Transition` at the right priority (earlier entries win).
-5. Run `make test`. The golden traces show whether the existing states still behave exactly as before.
+Each kind of behavior is one new file plus one line in a list. Run `make test` afterwards: the golden traces show whether everything that already existed still behaves exactly as before.
+
+- **A mode** (a state the cat is in):
+  1. Add a file under `CatKit/Behavior/Modes/`: `extension Mode { static let watching = Mode("watching") }`, plus a `ModeSpec` with a parent in the tree and only what differs from the parent (a `PoseStrategy`, a `LifeProfile`, a gaze, a status text, …).
+  2. Write its condition as a `TransitionGuard` in `Guards.swift`.
+  3. In `StandardTree.swift`, add the spec to `states` and a `Transition` at the right priority (earlier entries win).
+- **An activity** (something the cat does by itself): add a file under `CatKit/Behavior/Activities/` with an `Activity` (name, duration, weights, clip) and its `ClipSpec`, then list both in `StandardCatalog.swift`. The list's order affects which one a random draw picks.
+- **A gesture** (a short one-off reaction): add a file under `CatKit/Behavior/Gestures/` with a `Gesture` and its `ClipSpec`, and list the clip in `StandardCatalog.swift`. Until reaction rules arrive, the brain decides when a gesture plays.
+
+Behavior tests read best with `TestCat` (`CatKitTests/Support/`): say what happens and when (`press`, `type`, `stroke`, `pointer`, `nap`, `play`), `run(until:)`, then check `mode`, `gestures`, `startedActivities` or `pose`.
 
 ## Developer switches
 
