@@ -14,14 +14,18 @@ public struct PropPose: Sendable, Equatable {
     /// 0 … 1 while the prop goes away (each drawing leaves its own way: the bucket sinks behind the
     /// keyboard, headphones lift and fade).
     public var leaving: CGFloat
+    /// The animation time, for props that move by themselves (steam, lights, snow).
+    public var clock: TimeInterval
 
-    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, holding: Bool = false, leaving: CGFloat = 0) {
+    public init(id: PropID, fill: Double, shown: CGFloat, drop: CGFloat, holding: Bool = false, leaving: CGFloat = 0,
+                clock: TimeInterval = 0) {
         self.id = id
         self.fill = fill
         self.shown = shown
         self.drop = drop
         self.holding = holding
         self.leaving = leaving
+        self.clock = clock
     }
 }
 
@@ -49,7 +53,7 @@ struct PropsLayer: AnimationLayer {
             appeared[p.id] = (since, p.fill)
             let u = CGFloat((t - since) / Self.popIn)
             poses.append(PropPose(id: p.id, fill: p.fill, shown: ctx.reduceMotion ? Self.easeOut(u) : Self.overshoot(u),
-                                  drop: 0))
+                                  drop: 0, clock: t))
         }
         for (id, a) in appeared where !wanted.contains(where: { $0.id == id }) {
             appeared[id] = nil
@@ -58,7 +62,7 @@ struct PropsLayer: AnimationLayer {
         for (id, l) in leaving {
             let u = CGFloat((t - l.since) / Self.slideAway)
             if u >= 1 { leaving[id] = nil; continue }
-            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: 0, leaving: u))
+            poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: 0, leaving: u, clock: t))
         }
         frame.pose.props = poses
     }

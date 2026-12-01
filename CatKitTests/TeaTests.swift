@@ -64,3 +64,41 @@ import Testing
         #expect(cup(frame(cat, at: 4.5)) == .popcornBucket)
     }
 }
+
+@Suite struct TeaMotionTests {
+    private func mug(_ f: TestCat.Frame) -> PropPose? { f.pose.props.first { $0.id == .teaMug } }
+    private func teaCat() -> TestCat {
+        var c = BrainConfig()
+        c.modules[PopcornModule.snack] = 2
+        let cat = TestCat(config: c, fps: 30)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        return cat
+    }
+
+    @Test func mugIsHeldDuringASip() {
+        let cat = teaCat()
+        cat.run(until: 33)
+        let start = cat.frames.first { $0.output.startedActivity == .sipTea }!.t
+        let during = cat.frames.filter { $0.t > start + 0.5 && $0.t < start + 1.35 }
+        #expect(!during.isEmpty && during.allSatisfy { mug($0)?.holding == true })
+        #expect(cat.frames.filter { $0.t > start + 1.55 && $0.t < start + 1.8 }.allSatisfy { mug($0)?.holding == false })
+    }
+
+    @Test func aSipCutShortPutsTheMugDown() {   // Review Focus 4
+        let probe = teaCat()
+        probe.run(until: 31)
+        let start = probe.frames.first { $0.output.startedActivity == .sipTea }!.t
+        let cat = teaCat()
+        cat.press(.k, at: start + 0.8)
+        cat.run(until: start + 2)
+        #expect(cat.frames.filter { $0.t > start + 0.9 }.allSatisfy { mug($0)?.holding != true })
+    }
+
+    @MainActor @Test func steamDrifts() {
+        let d = TeaMugDrawing(layout: .standard)
+        d.apply(PropPose(id: .teaMug, fill: 1, shown: 1, drop: 0, clock: 0))
+        let before = d.wisps.first?.path
+        d.apply(PropPose(id: .teaMug, fill: 1, shown: 1, drop: 0, clock: 1.3))
+        #expect(before != nil && d.wisps.first?.path != before)
+    }
+}

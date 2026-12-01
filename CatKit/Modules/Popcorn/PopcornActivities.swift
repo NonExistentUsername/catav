@@ -4,7 +4,7 @@ import Foundation
 public extension Activity {
     /// A piece of popcorn: paw into the bucket, up to the mouth, a few chews. Only while watching.
     /// The kernel in the paw is drawn by the bucket (between the clip's "grab" and "eat" markers;
-    /// see `PopcornMotionLayer`).
+    /// see `SnackMotionLayer`).
     static let eatPopcorn = Activity(name: "eatPopcorn", weight: 0, sleepyWeight: 0, wakes: false,
                                      clip: ClipSpec("eatPopcorn") { a in
         let look: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -1.6, .headTilt: -0.05, .gazeX: -0.7, .gazeY: 0.45]

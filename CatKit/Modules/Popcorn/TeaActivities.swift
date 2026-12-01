@@ -7,16 +7,17 @@ public extension Activity {
     static let sipTea = Activity(name: "sipTea", weight: 0, sleepyWeight: 0, wakes: false,
                                  clip: ClipSpec("sipTea") { a in
         let reach: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -1.2, .gazeX: -0.6, .gazeY: 0.4]
-        let lifted: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -1.4, .headY: 1.6, .headTilt: -0.06]
-        let sip: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -1.8, .headY: 2.2, .headTilt: -0.08, .eyeOpen: -0.9,
+        let lifted: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -0.5, .headY: 1.6, .headTilt: -0.04]
+        let sip: [PoseChannel: CGFloat] = [.pawLWeight: 1, .headX: -0.6, .headY: 2.4, .headTilt: -0.05, .eyeOpen: -0.9,
                                            .mouthOpen: 0.15]
         return Clip(duration: 1.8, keys: [
             ClipKey(0),
             ClipKey(0.35, reach, pawL: a.pawL(53, 98)),
             ClipKey(0.4, reach, pawL: a.pawL(53, 98)),
-            ClipKey(0.8, lifted, pawL: a.mouth(90, 86)),
-            ClipKey(0.95, sip, pawL: a.mouth(91, 85)),
-            ClipKey(1.15, sip.merging([.mouthOpen: 0, .eyeSmile: 0.3]) { $1 }, pawL: a.mouth(91, 85)),
+            // The held mug sits 8 left of and 8 above the paw, so these put its rim at the mouth.
+            ClipKey(0.8, lifted, pawL: a.mouth(98, 88)),
+            ClipKey(0.95, sip, pawL: a.mouth(101, 85)),
+            ClipKey(1.15, sip.merging([.mouthOpen: 0, .eyeSmile: 0.3]) { $1 }, pawL: a.mouth(101, 85)),
             ClipKey(1.45, reach, pawL: a.pawL(53, 98)),
             ClipKey(1.6, [.pawLWeight: 0.5, .eyeSmile: 0.35]),
             ClipKey(1.8),

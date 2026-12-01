@@ -3,7 +3,7 @@ import CatKit
 
 /// Something that happens to the cat during a scene.
 enum Ev: Sendable {
-    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool), headphones(Bool)
+    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool), headphones(Bool), localTime(month: Int, day: Int)
 
     @MainActor func apply(_ v: CatView) {
         switch self {
@@ -14,6 +14,7 @@ enum Ev: Sendable {
         case .activity: v.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0))
         case .video(let on): v.receive(VideoPlayingChanged(on: on))
         case .headphones(let on): v.receive(HeadphonesChanged(on: on))
+        case .localTime(let month, let day): v.receive(LocalTime(month: month, day: day, secondsIntoDay: 43200, southern: false))
         }
     }
 }
@@ -112,6 +113,13 @@ enum Scenarios {
             return Scenario(name: name, events: [(1, .headphones(true)), (3, .headphones(false))],
                             captures: stride(0.9, 2.1, 0.1) + stride(3.0, 3.4, 0.1), fps: 30,
                             theme: name == "headphonesThemed" ? CatTheme(accessory: .headphones) : nil)
+        case "tea":   // a winter date: the mug pops in, then the first sip (the video covers the sip)
+            return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 15)), (0.5, .video(true))],
+                            captures: [3.2, 3.5, 3.6, 3.7, 3.8, 4.2] + stride(30.5, 32.4, 0.15), fps: 30)
+        case "teaRefill":   // a refill: down behind the keyboard, back up full
+            return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 15)), (0.5, .video(true)),
+                                                 (6, .play(.refillTea))],
+                            captures: stride(5.9, 7.3, 0.1), fps: 30)
         case "popcornEnd":   // the video stops; 20 s later the bucket slides away
             return Scenario(name: name, events: [(0.5, .video(true)), (5, .video(false))],
                             captures: stride(24.8, 25.6, 0.1), fps: 30)
