@@ -101,6 +101,7 @@ struct ClipLayer: AnimationLayer {
             case .tailCurl: p.tailCurl += v
             case .eyeSmile: p.eyeSmile += v
             case .pawScale: p.pawScale += v
+            case .duck: p.duck += v
             case .pawLWeight, .pawRWeight: break
             }
         }

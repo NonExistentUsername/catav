@@ -50,6 +50,16 @@ public final class CatRenderer {
     private let keyboard: KeyboardLayers
     private let accessories: AccessoryLayers
     private let armsGroup: CALayer
+    /// The head, arms and what the paws hold: everything drawn over the keyboard. Cut off at the
+    /// keyboard's top edge while the cat ducks behind it.
+    private let upper: CALayer
+    private let upperCut = CAShapeLayer()
+    /// The shadow, outline, tail and body: drawn behind the keyboard, cut off at its top edge while
+    /// the cat ducks so nothing shows below it (the tail can still peek up over it).
+    private let lower: CALayer
+    private let lowerCut = CAShapeLayer()
+    /// How far the cat drops when fully ducked: enough to take the ear tips below the keyboard's top edge.
+    static let duckDistance: CGFloat = 94
     private var arms: [Paw: ArmParts] = [:]
     private let fx: CALayer
     /// Where props come from, and the ones drawn so far (created on first sight).
@@ -133,7 +143,9 @@ public final class CatRenderer {
         shadowGroup.shouldRasterize = true
         propsBackdrop = LayerKit.group(c)
         canvas.addSublayer(propsBackdrop)
-        canvas.addSublayer(shadowGroup)
+        lower = LayerKit.group(c)
+        canvas.addSublayer(lower)
+        lower.addSublayer(shadowGroup)
 
         // Rim light.
         rimMask = LayerKit.group(c)
@@ -163,10 +175,10 @@ public final class CatRenderer {
         rimGradient.startPoint = CGPoint(x: 0.15, y: 0)
         rimGradient.endPoint = CGPoint(x: 0.85, y: 1)
         rimGradient.mask = rimMask
-        canvas.addSublayer(rimGradient)
+        lower.addSublayer(rimGradient)
 
         tailFill = LayerKit.shape(c)
-        canvas.addSublayer(tailFill)
+        lower.addSublayer(tailFill)
 
         // Body (behind the keyboard).
         bodyGroup = LayerKit.group(c)
@@ -188,7 +200,7 @@ public final class CatRenderer {
         bodyGroup.addSublayer(bodyPatches)
         bodyGroup.addSublayer(chest)
         bodyGroup.addSublayer(bodyVolume)
-        canvas.addSublayer(bodyGroup)
+        lower.addSublayer(bodyGroup)
         propsScene = LayerKit.group(c)
         canvas.addSublayer(propsScene)
 
@@ -335,7 +347,9 @@ public final class CatRenderer {
         headGroup.addSublayer(accessories.head)
         propsHead = LayerKit.group(c)
         headGroup.addSublayer(propsHead)
-        canvas.addSublayer(headGroup)
+        upper = LayerKit.group(c)
+        canvas.addSublayer(upper)
+        upper.addSublayer(headGroup)
 
         // Forelegs: each a gradient (shoulder shade → fur) masked by leg + paw, plus a dark
         // edge only along the lower side. Ordered by depth so a nearer paw draws on top.
@@ -368,12 +382,12 @@ public final class CatRenderer {
             arms[paw] = ArmParts(container: container, fill: fill, limbMask: limbMask, pawMask: pawMask, edge: edge,
                                  edgeMask: edgeMask, toes: toes)
         }
-        canvas.addSublayer(armsGroup)
+        upper.addSublayer(armsGroup)
 
         propsPawL = LayerKit.group(c)
         propsPawR = LayerKit.group(c)
-        canvas.addSublayer(propsPawL)
-        canvas.addSublayer(propsPawR)
+        upper.addSublayer(propsPawL)
+        upper.addSublayer(propsPawR)
         fx = LayerKit.group(c)
         canvas.addSublayer(fx)
         propsForeground = LayerKit.group(c)
@@ -505,7 +519,8 @@ public final class CatRenderer {
         CATransaction.commit()
     }
 
-    public func apply(_ pose: Pose) {
+    public func apply(_ unducked: Pose) {
+        let pose = ducked(unducked)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -897,6 +912,36 @@ public final class CatRenderer {
     func keyFill(_ code: KeyCode) -> CGColor? { keyboard.keys[code]?.shape.fillColor }
     var underglowOpacity: Float { keyboard.underglow.isHidden ? 0 : keyboard.underglow.opacity }
     func labelShadowOpacity(_ code: KeyCode) -> Float { keyboard.keys[code]?.label.shadowOpacity ?? 0 }
+
+    /// The cat lowered by `duck` (body, head, arms, paws), with what's drawn over the keyboard cut off
+    /// at its top edge while it ducks. Unducked, the pose is untouched and nothing is masked.
+    private func ducked(_ pose: Pose) -> Pose {
+        guard pose.duck > 0.001 else {
+            if upper.mask != nil { upper.mask = nil; lower.mask = nil }
+            return pose
+        }
+        let drop = pose.duck * Self.duckDistance
+        var p = pose
+        p.bodyLift += drop
+        p.headOffset.dy += drop
+        for paw in [\Pose.pawL, \Pose.pawR] {
+            p[keyPath: paw].target.y += drop
+            p[keyPath: paw].shoulder.y += drop
+            p[keyPath: paw].elbow.y += drop
+        }
+        let top = layout.keyboardBase(geometry).minY + 1.5
+        let clip = CGRect(x: -100, y: -200, width: layout.canvas.width + 200, height: top + 200)
+        if upperCut.path?.boundingBox != clip {
+            upperCut.path = CGPath(rect: clip, transform: nil)
+            lowerCut.path = upperCut.path
+        }
+        if upper.mask == nil { upper.mask = upperCut; lower.mask = lowerCut }
+        return p
+    }
+
+    /// Where the head's pivot is drawn, in root-layer space; and the cut-off while ducking (tests).
+    var headPosition: CGPoint { rootLayer.convert(layout.headPivot, from: headGroup) }
+    var upperMask: CGRect? { upper.mask == nil ? nil : upperCut.path?.boundingBox }
 
     /// Whether the theme's own neck accessory (scarf, bow tie) is drawn (tests).
     var themeNeckShown: Bool { !accessories.neck.isHidden }

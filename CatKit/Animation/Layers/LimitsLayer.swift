@@ -6,6 +6,7 @@ import Foundation
 struct LimitsLayer: AnimationLayer {
     mutating func apply(_ frame: inout AnimationFrame, _ ctx: inout AnimationContext) {
         frame.pose.eyeSmile = clamp(frame.pose.eyeSmile, 0, 1)
+        frame.pose.duck = clamp(frame.pose.duck, 0, 1)
         frame.pose.pawScale = max(frame.pose.pawScale, 0.5)
         frame.pose.pupil = clamp(frame.pose.pupil, 0, 1)
         frame.pose.mouthOpen = clamp(frame.pose.mouthOpen, 0, 1)

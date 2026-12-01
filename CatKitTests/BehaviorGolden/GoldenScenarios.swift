@@ -205,7 +205,8 @@ enum GoldenRunner {
         case .none: tok.append("none")
         }
         tok += [out.inZone ? "1" : "0", out.purring ? "1" : "0"]
-        for k in Pose.scalarChannels { tok.append(num(pose[keyPath: k])) }
+        // Channels added after the fixtures were recorded go at the end, only when in use (below).
+        for k in Pose.scalarChannels where k != \Pose.duck { tok.append(num(pose[keyPath: k])) }
         for pp in [pose.pawL, pose.pawR] {
             tok += [num(pp.target.x), num(pp.target.y), num(pp.shoulder.x), num(pp.shoulder.y),
                     num(pp.elbow.x), num(pp.elbow.y), num(pp.press)]
@@ -214,6 +215,7 @@ enum GoldenRunner {
         tok.append(pose.zzz ? "1" : "0")
         tok.append(frame.pressedKeys.isEmpty ? "-" : frame.pressedKeys.map { String($0) }.joined(separator: ","))
         tok.append(frame.landedKeys.isEmpty ? "-" : frame.landedKeys.map { String($0) }.joined(separator: ","))
+        if pose.duck != 0 { tok += ["duck", num(pose.duck)] }
         return tok.joined(separator: " ")
     }
 }

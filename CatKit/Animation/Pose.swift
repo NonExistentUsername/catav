@@ -63,6 +63,8 @@ public struct Pose: Sendable, Equatable {
     /// Objects beside the cat this frame (see `PropsLayer`).
     public var props: [PropPose] = []
     public var coverEyes: CGFloat = 0
+    /// 0…1: the cat ducks down behind the keyboard (1 = out of sight).
+    public var duck: CGFloat = 0
 
     public init(layout: CatLayout = .standard) {
         pawL = PawPose(target: layout.restPawL, shoulder: layout.shoulderL, elbow: layout.shoulderL)
@@ -78,7 +80,7 @@ public struct Pose: Sendable, Equatable {
         \.bodyLean, \.bodyLift, \.bodySquash, \.breath,
         \.headOffset.dx, \.headOffset.dy, \.headTilt, \.earL, \.earR,
         \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers, \.lidTilt, \.eyeSmile, \.pawScale,
-        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck,
+        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck, \.duck,
     ]
 
     public static func lerp(_ a: Pose, _ b: Pose, _ t: CGFloat) -> Pose {
