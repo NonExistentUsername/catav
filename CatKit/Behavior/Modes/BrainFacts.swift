@@ -69,6 +69,8 @@ public struct BrainFacts: Sendable {
     public var asleepSince: TimeInterval?
     public var config: BrainConfig
     public var activity: ActivityClock
+    /// How many ambient reactions the cat may still play (see `AttentionBudget`).
+    public var attention = AttentionBudget()
     public var breaks = BreakReminder()
     /// Typing speed and moods (in the zone, delete spree); timestamps only.
     public var metrics = TypingMetrics()

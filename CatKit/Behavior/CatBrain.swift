@@ -104,7 +104,7 @@ public final class CatBrain {
     /// against the facts as they were (a landing needs a drag in progress; Secure Input releases holds
     /// only as it turns on); then each projection updates the facts, in catalog order.
     public func receive(_ stimulus: any Stimulus, at t: TimeInterval) {
-        for rule in reactions { if let g = rule.react(to: stimulus, facts, at: t) { queue(g) } }
+        for rule in reactions { if let g = rule.react(to: stimulus, facts, at: t), admits(g, at: t) { queue(g) } }
         keyMirror.receive(stimulus, &facts)
         activityEngine.receive(stimulus)
         for i in projections.indices { projections[i].receive(stimulus, &facts, at: t) }
@@ -128,12 +128,18 @@ public final class CatBrain {
 
         mode = next
         let inZone = config.reactionsEnabled && facts.metrics.inZone(at: t)
-        for rule in reactions { if let g = rule.tick(facts, at: t) { queue(g) } }
+        for rule in reactions { if let g = rule.tick(facts, at: t), admits(g, at: t) { queue(g) } }
 
         defer { pendingGestures.removeAll() }
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
                            inZone: inZone && state.showsFocus, purring: state.purrs)
+    }
+
+    /// Ambient reactions wait while the person types and spend from the attention budget.
+    private func admits(_ g: Gesture, at t: TimeInterval) -> Bool {
+        guard g.priority <= .ambient else { return true }
+        return t - facts.lastKeyAt >= Self.typingWindow && facts.attention.spend(at: t)
     }
 
     private func queue(_ g: Gesture) {
