@@ -35,6 +35,7 @@ private struct RecordingProjection: Projection {
             ActivityRequested(activity: .wave),
             VideoPlayingChanged(on: true),
             HeadphonesChanged(on: true),
+            KeyboardBacklightChanged(level: 0.4),
             LocalTime(month: 12, day: 24, secondsIntoDay: 0, southern: false),
             ActivityStarted(activity: .groom),
         ]
