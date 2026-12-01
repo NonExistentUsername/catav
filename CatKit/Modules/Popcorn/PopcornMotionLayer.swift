@@ -21,12 +21,12 @@ struct PopcornMotionLayer: AnimationLayer {
 
     mutating func clipEvent(_ event: ClipEvent, _ ctx: inout AnimationContext) {
         switch event {
-        case .started(.eatPopcorn): pieceOnHeap = true
-        case .marker(.eatPopcorn, "grab"): pieceOnHeap = false; holding = true
-        case .marker(.eatPopcorn, "eat"): holding = false
-        case .ended(.eatPopcorn, _): pieceOnHeap = false; holding = false
-        case .started(.refillPopcorn): refillStart = ctx.now; emptyHeap = true
-        case .marker(.refillPopcorn, "bottom"): emptyHeap = false   // a cut refill keeps the bucket dropping: see apply
+        case .started(Activity.eatPopcorn.clip): pieceOnHeap = true
+        case .marker(Activity.eatPopcorn.clip, "grab"): pieceOnHeap = false; holding = true
+        case .marker(Activity.eatPopcorn.clip, "eat"): holding = false
+        case .ended(Activity.eatPopcorn.clip, _): pieceOnHeap = false; holding = false
+        case .started(Activity.refillPopcorn.clip): refillStart = ctx.now; emptyHeap = true
+        case .marker(Activity.refillPopcorn.clip, "bottom"): emptyHeap = false   // a cut refill keeps the bucket dropping: see apply
         default: break
         }
     }

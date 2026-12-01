@@ -5,7 +5,7 @@ import Testing
 /// Test-only: asks for a gesture on every tick, at a chosen priority.
 struct NudgeEveryTick: ReactionRule {
     var priority: Priority = .ambient
-    var nudge: Gesture { Gesture(name: "nudge", clip: .earTwitch, priority: priority) }
+    var nudge: Gesture { Gesture(name: "nudge", priority: priority, clip: Activity.earTwitch.clipSpec) }
     var gestures: [Gesture] { [nudge] }
     func tick(_ facts: BrainFacts, at t: TimeInterval) -> Gesture? { nudge }
 }

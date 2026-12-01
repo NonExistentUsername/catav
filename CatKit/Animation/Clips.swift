@@ -45,16 +45,16 @@ public struct ClipMarker: Sendable, Equatable {
 
 /// Keyframed motion with smooth (ease-in-out) interpolation between keys.
 public struct Clip: Sendable {
-    public let id: ClipID
+    /// Set by the `ClipSpec` that builds it.
+    public internal(set) var id = ClipID("")
     public let duration: Double
     public let keys: [ClipKey]
     public let loops: Bool
     /// Named moments; they fire as events on non-looping clips only.
     public let markers: [ClipMarker]
 
-    public init(id: ClipID, duration: Double, keys: [ClipKey], loops: Bool, markers: [ClipMarker] = []) {
+    public init(duration: Double, keys: [ClipKey], loops: Bool = false, markers: [ClipMarker] = []) {
         self.markers = markers
-        self.id = id
         self.duration = duration
         self.keys = keys
         self.loops = loops
@@ -101,7 +101,7 @@ public struct Clip: Sendable {
     }
 
     /// Front paws reach toward the viewer; shared by the stretch activity and the break-nudge stretch.
-    static func stretchClip(id: ClipID, duration d: Double, thenSlowBlink: Bool = false, _ a: ClipAnchors) -> Clip {
+    static func stretchClip(duration d: Double, thenSlowBlink: Bool = false, _ a: ClipAnchors) -> Clip {
         // Front paws reach toward the viewer, body sinks, eyes squeeze, a tremble at the peak,
         // then a small shake-off rebound.
         let reach: [PoseChannel: CGFloat] = [.pawLWeight: 1, .pawRWeight: 1, .pawScale: 0.15, .bodySquash: 0.28, .bodyLift: 6,
@@ -127,7 +127,7 @@ public struct Clip: Sendable {
                      ClipKey(d + 2.1, [.eyeOpen: -0.94, .eyeSmile: 0.3]), ClipKey(d + 2.8)]
             duration = d + 2.8
         }
-        return Clip(id: id, duration: duration, keys: keys, loops: false)
+        return Clip(duration: duration, keys: keys)
     }
 }
 
@@ -143,7 +143,7 @@ public struct ClipAnchors: Sendable {
     public func eyeR(_ x: CGFloat, _ y: CGFloat) -> CGPoint { l.eyeR + (CGPoint(x: x, y: y) - s.eyeR) }
 }
 
-/// A registered clip: its id, whether it may play mirrored, and how to build it for a layout.
+/// A registered clip: its name (which becomes the clip's id), whether it may play mirrored, and how to build it for a layout.
 /// Paw targets are written as points on the standard layout and re-anchored with `ClipAnchors`.
 public struct ClipSpec: Sendable {
     public let id: ClipID
@@ -151,11 +151,15 @@ public struct ClipSpec: Sendable {
     public let mirrorsRandomly: Bool
     public let build: @Sendable (ClipAnchors) -> Clip
 
-    public init(_ id: ClipID, mirrorsRandomly: Bool = false, build: @escaping @Sendable (ClipAnchors) -> Clip) {
-        self.id = id
+    public init(_ name: String, mirrorsRandomly: Bool = false, build: @escaping @Sendable (ClipAnchors) -> Clip) {
+        self.id = ClipID(name)
         self.mirrorsRandomly = mirrorsRandomly
         self.build = build
     }
 
-    public func clip(for layout: CatLayout = .standard) -> Clip { build(ClipAnchors(layout)) }
+    public func clip(for layout: CatLayout = .standard) -> Clip {
+        var clip = build(ClipAnchors(layout))
+        clip.id = id
+        return clip
+    }
 }

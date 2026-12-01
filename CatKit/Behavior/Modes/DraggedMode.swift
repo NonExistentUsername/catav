@@ -12,7 +12,8 @@ public extension ModeSpec {
             AnimationLifecycle(clearsActivityClipsOnEnter: true),
             FrameRatePreference.active,
             StatusText(String(localized: "Being carried")),
-        ])
+        ],
+        entries: [Entry(when: IsDragged(), priority: .physical)])
 }
 
 /// Held up: eyes wide, ears out, legs dangling, tail hanging.

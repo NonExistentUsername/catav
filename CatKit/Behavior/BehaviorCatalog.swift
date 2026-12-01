@@ -86,8 +86,8 @@ public struct BehaviorCatalog: Sendable {
     public func with(modes: ModeTree) -> BehaviorCatalog { rebuilt(modes: modes) }
 
     /// This catalog with one more activity (picked after the existing ones) and its clip.
-    public func adding(_ activity: Activity, clip: ClipSpec) -> BehaviorCatalog {
-        rebuilt(activities: activities + [activity], clips: Array(clips.values) + [clip])
+    public func adding(_ activity: Activity) -> BehaviorCatalog {
+        rebuilt(activities: activities + [activity], clips: Array(clips.values) + [activity.clipSpec])
     }
 
     /// This catalog with `layer` applied just before the layer named `name`.
@@ -147,7 +147,6 @@ public struct BehaviorCatalog: Sendable {
                 out.append("reaction \(type(of: rule)): gesture \(g.name): unknown clip \(g.clip)")
             }
         }
-        for c in clips where c.clip().id != c.id { out.append("clip \(c.id) builds a clip named \(c.clip().id)") }
         let resolvedModes = modes.map { tree in tree.specs.map { tree.resolved($0.id) } } ?? []
         for r in resolvedModes {
             let lifecycle = r[AnimationLifecycle.self]

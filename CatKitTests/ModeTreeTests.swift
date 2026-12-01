@@ -34,6 +34,18 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
         #expect(!t.isIn(.awake, .typing) && !t.isIn(.idle, .typing))
     }
 
+    @Test func aModeCarriesItsEntries() {
+        let nook = Mode("nook")
+        let spec = ModeSpec(id: nook, parent: .awake,
+                            entries: [Entry(when: When("Always") { _, _ in true }, priority: .ambient - 50)])
+        let t = ModeTree(specs: Self.specs + [spec], transitions: [Transition(to: .idle, when: TestAlways(), priority: .fallback)])
+        let entry = t.transitions.first { $0.to == nook }
+        #expect(entry?.priority == .ambient - 50)
+        #expect(entry?.from == [.cat])
+        #expect(t.transitions.count == 2)
+        #expect(t.adding(transition: Transition(to: .typing, when: TestNever(), priority: .work)).transitions.count == 3)
+    }
+
     @Test func selectTakesFirstMatchingTransition() {
         let t = tree([Transition(from: [.typing], to: .idle, when: TestAlways(), priority: .work),
                       Transition(to: .typing, when: TestAlways(), priority: .fallback)])

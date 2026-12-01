@@ -13,7 +13,8 @@ public extension ModeSpec {
             AnimationLifecycle(clearsActivityClipsOnEnter: true),
             FrameRatePreference.active,
             StatusText(String(localized: "Typing with you")),
-        ])
+        ],
+        entries: [Entry(when: KeyedRecently(), priority: .work)])
 }
 
 /// Attentive, ears slightly forward; in the zone: ears back, pupils narrow, eyes a little lidded.

@@ -13,12 +13,12 @@ struct StartleAtBedtime: ReactionRule {
 
 /// Test-only: declares a gesture whose clip no catalog has.
 struct GhostRule: ReactionRule {
-    var gestures: [Gesture] { [Gesture(name: "ghost", clip: ClipID("ghost"))] }
+    var gestures: [Gesture] { [Gesture(name: "ghost", clip: stubClip("ghost"))] }
 }
 
 /// Test-only: a lifecycle that can play a gesture whose clip no catalog has.
 struct GhostLifecycle: ModeLifecycle {
-    var gestures: [Gesture] { [Gesture(name: "ghost", clip: ClipID("ghost"))] }
+    var gestures: [Gesture] { [Gesture(name: "ghost", clip: stubClip("ghost"))] }
 }
 
 @Suite struct ReactionTests {

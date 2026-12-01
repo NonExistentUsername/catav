@@ -3,22 +3,13 @@ import Foundation
 
 public extension Activity {
     /// Licks a paw and washes over one ear.
-    static let groom = Activity(name: "groom", duration: 4.6, weight: 2, sleepyWeight: 2, clip: .groom)
-}
-
-public extension ClipID {
-    static let groom = ClipID("groom")
-}
-
-public extension ClipSpec {
-    /// Licks a paw and washes over one ear.
-    static let groom = ClipSpec(.groom) { a in
-        let id = ClipID.groom
+    static let groom = Activity(name: "groom", weight: 2, sleepyWeight: 2,
+                                clip: ClipSpec("groom") { a in
         let mouthPaw = a.mouth(104, 85), lick = a.mouth(104, 83.5)
         let lap: [PoseChannel: CGFloat] = [.pawRWeight: 1, .headTilt: 0.14, .headY: 4, .eyeOpen: -0.9, .tongue: 1]
         let rest: [PoseChannel: CGFloat] = [.pawRWeight: 1, .headTilt: 0.1, .headY: 2.5, .eyeOpen: -0.9]
         let wash: [PoseChannel: CGFloat] = [.pawRWeight: 1, .headTilt: 0.26, .headY: 5, .earR: 0.45, .eyeOpen: -0.9]
-        return Clip(id: id, duration: 4.6, keys: [
+        return Clip(duration: 4.6, keys: [
             ClipKey(0),
             ClipKey(0.2, [.headY: -1]),
             ClipKey(0.65, [.pawRWeight: 1, .headTilt: 0.12, .headY: 3, .eyeOpen: -0.85], pawR: mouthPaw),
@@ -30,6 +21,6 @@ public extension ClipSpec {
             ClipKey(3.35, wash, pawR: a.mouth(121, 63)),
             ClipKey(3.75, [.pawRWeight: 1, .headTilt: 0.1, .headY: 2, .eyeOpen: -0.5], pawR: a.mouth(112, 86)),
             ClipKey(4.6),
-        ], loops: false)
-    }
+        ])
+    })
 }

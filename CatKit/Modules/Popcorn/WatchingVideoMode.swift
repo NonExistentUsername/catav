@@ -16,7 +16,8 @@ public extension ModeSpec {
             UsesActivities(PopcornSnacking()),
             FrameRatePreference.calm,
             StatusText(String(localized: "Watching with you")),
-        ])
+        ],
+        entries: [.watchingVideo])
 }
 
 /// A calm, attentive sit: ears a little forward, pupils wide in the screen's glow.

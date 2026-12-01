@@ -16,9 +16,8 @@ public struct PopcornModule: BehaviorModule {
 
     public func register(into catalog: inout CatalogBuilder) {
         catalog.add(.watchingVideo)
-        catalog.add(Transition(to: .watchingVideo, when: WatchingVideo(), priority: .rest + 20))
-        catalog.add(.eatPopcorn, clip: .eatPopcorn)
-        catalog.add(.refillPopcorn, clip: .refillPopcorn)
+        catalog.add(.eatPopcorn)
+        catalog.add(.refillPopcorn)
         catalog.add(projection: PopcornProjection())
         catalog.add(prop: .popcornBucket)
         catalog.add(propSource: PopcornBucketSource())

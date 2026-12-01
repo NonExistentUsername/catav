@@ -55,7 +55,9 @@ struct InCodeEditor: Condition {
 }
 
 struct GlanceOnSwitch: ReactionRule {
-    static let glance = Gesture(name: "glance", clip: ClipID("glance"))
+    static let glance = Gesture(name: "glance", clip: ClipSpec("glance") { _ in
+        Clip(duration: 0.5, keys: [ClipKey(0), ClipKey(0.25, [.earL: -0.3]), ClipKey(0.5)])
+    })
     var gestures: [Gesture] { [Self.glance] }
     func react(to stimulus: any Stimulus, _ facts: BrainFacts, at t: TimeInterval) -> Gesture? {
         stimulus is AppSwitched ? Self.glance : nil
@@ -102,11 +104,10 @@ struct GlanceOnSwitch: ReactionRule {
 
     /// A new activity: one value and its clip, no other code changed.
     @Test func aNewActivityPlugsIn() throws {
-        let chirp = Activity(name: "chirp", duration: 1, weight: 1000, sleepyWeight: 1000, clip: ClipID("chirp"))
-        let chirpClip = ClipSpec(ClipID("chirp")) { _ in
-            Clip(id: ClipID("chirp"), duration: 1, keys: [ClipKey(0), ClipKey(0.5, [.earL: -0.5]), ClipKey(1)], loops: false)
-        }
-        let cat = TestCat(catalog: .standard.adding(chirp, clip: chirpClip))
+        let chirp = Activity(name: "chirp", weight: 1000, sleepyWeight: 1000, clip: ClipSpec("chirp") { _ in
+            Clip(duration: 1, keys: [ClipKey(0), ClipKey(0.5, [.earL: -0.5]), ClipKey(1)])
+        })
+        let cat = TestCat(catalog: .standard.adding(chirp))
         let frames = cat.run(until: 40)
         let i = try #require(frames.firstIndex { $0.output.startedActivity == chirp })
         #expect(frames[i + 15].pose.earL < -0.4)   // 0.5 s into the clip
@@ -137,12 +138,9 @@ struct GlanceOnSwitch: ReactionRule {
         let tree = ModeTree.standard
             .adding(ModeSpec(id: codeFocus, parent: .awake, traits: []))
             .adding(transition: Transition(to: codeFocus, when: InCodeEditor(), priority: .ambient - 50))
-        let glanceClip = ClipSpec(ClipID("glance")) { _ in
-            Clip(id: ClipID("glance"), duration: 0.5, keys: [ClipKey(0), ClipKey(0.25, [.earL: -0.3]), ClipKey(0.5)], loops: false)
-        }
         let catalog = BehaviorCatalog.standard.with(modes: tree)
             .adding(projection: FrontAppProjection())
-            .adding(reaction: GlanceOnSwitch(), clips: [glanceClip])
+            .adding(reaction: GlanceOnSwitch(), clips: [GlanceOnSwitch.glance.clipSpec])
         let cat = TestCat(catalog: catalog)
         cat.run(until: 1)
         #expect(cat.mode == .idle)

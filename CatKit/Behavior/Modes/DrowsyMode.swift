@@ -9,7 +9,8 @@ public extension ModeSpec {
             UsesActivities(SpontaneousActivities(alwaysSleepy: true)),
             UsesPose(DrowsyPose()),
             StatusText(String(localized: "Getting sleepy")),
-        ])
+        ],
+        entries: [Entry(when: IdleBeyondDrowsyDelay(), priority: .ambient)])
 }
 
 /// Heavy lids, head sinking, ears relaxed.

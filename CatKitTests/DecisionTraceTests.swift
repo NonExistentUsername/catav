@@ -26,6 +26,16 @@ import Testing
         #expect(toTyping == .modeChanged(from: .idle, to: .typing, priority: .work, condition: "KeyedRecently"))
     }
 
+    @Test func oneLineConditionsNameTheTrace() {
+        let nook = Mode("nook")
+        let tree = ModeTree.standard.adding(ModeSpec(
+            id: nook, parent: .awake,
+            entries: [Entry(when: When("Always") { _, _ in true }, priority: .ambient - 50)]))
+        let cat = TestCat(catalog: BehaviorCatalog.standard.with(modes: tree), tracing: true)
+        let decisions = cat.run(until: 1).flatMap(\.output.decisions)
+        #expect(decisions.map(\.description).contains("mode idle → nook (250 Always)"))
+    }
+
     @Test func traceIsEmptyWhenOff() {
         let cat = TestCat()
         cat.type("hi", from: 0.5, every: 0.12)

@@ -23,10 +23,7 @@ private func layer(_ name: String) -> LayerSpec { LayerSpec(name: name) { _, _ i
 // Test-only parts of a small module: a mode and its transition, an activity, a prop and two layers.
 private let nook = Mode("nook")
 private let nookBox = PropID("nookBox")
-private let chirp = Activity(name: "chirp", duration: 1, weight: 1, sleepyWeight: 1, clip: ClipID("chirp"))
-private let chirpClip = ClipSpec(ClipID("chirp")) { _ in
-    Clip(id: ClipID("chirp"), duration: 1, keys: [ClipKey(0), ClipKey(1)], loops: false)
-}
+private let chirp = Activity(name: "chirp", weight: 1, sleepyWeight: 1, clip: stubClip("chirp"))
 private struct NookBoxSource: PropSource {
     var props: [PropID] { [nookBox] }
     func props(_ facts: BrainFacts, at t: TimeInterval) -> [PropState] { [] }
@@ -43,7 +40,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         var steps: [(inout CatalogBuilder) -> Void] = [
             { $0.add(ModeSpec(id: nook, parent: .awake)) },
             { $0.add(Transition(to: nook, when: PointerInRightEdge(), priority: .ambient - 50)) },
-            { $0.add(chirp, clip: chirpClip) },
+            { $0.add(chirp) },
             { $0.add(prop: PropSpec(id: nookBox) { _ in NookBoxDrawing() }) },
             { $0.add(propSource: NookBoxSource()) },
             { $0.add(layer: layer("nookBase")) },
@@ -71,7 +68,7 @@ private func nookModule(reversed: Bool) -> TestModule {
     @Test func allProblemsAreReportedTogether() {
         let broken = TestModule("broken") { catalog in
             catalog.add(layer: layer("stray"), after: "nowhere")
-            catalog.add(.groom, clip: .groom)   // core has it already
+            catalog.add(.groom)   // core has it already
         }
         let problems = CatalogBuilder.problems([CoreModule(), broken])
         #expect(problems.contains { $0.contains("stray") && $0.contains("nowhere") })
@@ -109,11 +106,21 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(std.owners.propSources == [.popcorn])
     }
 
+    /// A mode's entries become transitions owned by the module that registered the mode.
+    @Test func entriesAreOwnedByTheirModesModule() {
+        let cave = Mode("cave")
+        let entry = Entry(when: When("Never") { _, _ in false }, priority: .ambient - 50)
+        let module = TestModule("cave") { $0.add(ModeSpec(id: cave, parent: .awake, entries: [entry])) }
+        let catalog = CatalogBuilder.build([CoreModule(), module])
+        #expect(catalog.modes.transitions.first { $0.to == cave }?.owner == ModuleID("cave"))
+        #expect(catalog.modes.transitions.first { $0.to == .typing }?.owner == .core)
+    }
+
     /// `adding(…)` keeps the modules and who owns what; the parts it adds are core's.
     @Test func addingKeepsOwnersAndGivesNewPartsToCore() {
         let added = BehaviorCatalog.standard.adding(reaction: NudgeEveryTick())
             .adding(prop: PropSpec(id: nookBox) { _ in NookBoxDrawing() }).adding(propSource: NookBoxSource())
-            .adding(chirp, clip: chirpClip)
+            .adding(chirp)
         #expect(added.modules.map(\.id) == [.core, .popcorn])
         #expect(added.owner(of: Mode.watchingVideo) == .popcorn)
         #expect(added.owner(of: Activity.eatPopcorn) == .popcorn)

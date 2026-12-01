@@ -25,18 +25,18 @@ import Testing
     }
 
     @Test func clipsMatchTodayOnStandardLayoutAndFollowAMovedFace() {
-        let std = ClipSpec.groom.clip(for: .standard).sample(at: 0.95)
+        let std = Activity.groom.clipSpec.clip(for: .standard).sample(at: 0.95)
         #expect(std.pawR!.distance(to: CGPoint(x: 104, y: 83.5)) < 0.001) // today's golden value
         var moved = CatLayout.standard
         moved.mouth = moved.mouth + CGPoint(x: 6, y: 4)
-        let m = ClipSpec.groom.clip(for: moved).sample(at: 0.95)
+        let m = Activity.groom.clipSpec.clip(for: moved).sample(at: 0.95)
         #expect(m.pawR!.distance(to: CGPoint(x: 110, y: 87.5)) < 0.001)
     }
 
     // Beyond the brief: other clips keep today's points on the standard layout.
     @Test func waveKneadAndStretchKeepTodaysPoints() {
-        #expect(ClipSpec.wave.clip().sample(at: 0.35).pawR!.distance(to: CGPoint(x: 139, y: 66)) < 0.001)
+        #expect(Activity.wave.clipSpec.clip().sample(at: 0.35).pawR!.distance(to: CGPoint(x: 139, y: 66)) < 0.001)
         #expect(ClipSpec.knead.clip().sample(at: 0).pawL!.distance(to: CGPoint(x: 89, y: 113.5)) < 0.001)
-        #expect(ClipSpec.stretch.clip().sample(at: 2.8 * 0.48).pawR!.distance(to: CGPoint(x: 122, y: 128)) < 0.001)
+        #expect(Activity.stretch.clipSpec.clip().sample(at: 2.8 * 0.48).pawR!.distance(to: CGPoint(x: 122, y: 128)) < 0.001)
     }
 }

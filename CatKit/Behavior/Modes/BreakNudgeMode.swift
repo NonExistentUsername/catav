@@ -9,7 +9,8 @@ public extension ModeSpec {
             UsesPose(BreakNudgePose()),
             AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch),
             StatusText(String(localized: "Time for a stretch")),
-        ])
+        ],
+        entries: [Entry(when: BreakDue(), priority: .wellbeing)])
 }
 
 /// Wide-eyed and alert, looking at the person.
@@ -28,8 +29,7 @@ public extension ClipID {
 
 public extension ClipSpec {
     /// A big stretch and a slow blink: time for a break.
-    static let bigStretch = ClipSpec(.bigStretch) { a in
-        let id = ClipID.bigStretch
-        return Clip.stretchClip(id: id, duration: 2.6, thenSlowBlink: true, a)
+    static let bigStretch = ClipSpec("bigStretch") { a in
+        return Clip.stretchClip(duration: 2.6, thenSlowBlink: true, a)
     }
 }

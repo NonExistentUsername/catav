@@ -15,7 +15,8 @@ public extension ModeSpec {
             AnimationLifecycle(clipsClearedOnExit: [.knead]),
             FrameRatePreference.active,
             StatusText(String(localized: "Purring")),
-        ])
+        ],
+        entries: [Entry(when: StrokeLingers(), priority: .attention)])
 }
 
 /// Eyes squeezed into happy crescents, head tilted into the hand.
@@ -34,9 +35,8 @@ public extension ClipID {
 
 public extension ClipSpec {
     /// Paws knead alternately while being petted (loops).
-    static let knead = ClipSpec(.knead) { a in
-        let id = ClipID.knead
-        return Clip(id: id, duration: 0.9, keys: [
+    static let knead = ClipSpec("knead") { a in
+        return Clip(duration: 0.9, keys: [
             ClipKey(0, [.pawLWeight: 1, .pawRWeight: 1], pawL: a.pawL(89, 113.5), pawR: a.pawR(111, 108.5)),
             ClipKey(0.45, [.pawLWeight: 1, .pawRWeight: 1], pawL: a.pawL(89, 108.5), pawR: a.pawR(111, 113.5)),
             ClipKey(0.9, [.pawLWeight: 1, .pawRWeight: 1], pawL: a.pawL(89, 113.5), pawR: a.pawR(111, 108.5)),

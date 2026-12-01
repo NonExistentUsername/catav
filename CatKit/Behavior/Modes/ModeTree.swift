@@ -1,16 +1,40 @@
 import Foundation
 
+/// "From any of these modes (or their descendants), enter this mode when the condition holds."
+/// A mode lists its entries; the tree turns each into a transition to that mode.
+public struct Entry: Sendable {
+    public var from: Set<Mode>
+    public var when: any Condition
+    /// Higher priorities are tried first; see `Priority` for the bands.
+    public var priority: Priority
+
+    /// `from` defaults to the root: the entry applies in every mode.
+    public init(from: Set<Mode> = [.cat], when: some Condition, priority: Priority) {
+        self.from = from
+        self.when = when
+        self.priority = priority
+    }
+}
+
 /// One node of the behavior tree. Its traits override the same traits of its ancestors, one trait
 /// at a time; traits it doesn't list are inherited, else standard.
 public struct ModeSpec: Sendable {
     public var id: Mode
     public var parent: Mode?
     public var traits: [any Trait]
+    /// When the cat enters this mode.
+    public var entries: [Entry]
 
-    public init(id: Mode, parent: Mode? = nil, traits: [any Trait] = []) {
+    public init(id: Mode, parent: Mode? = nil, traits: [any Trait] = [], entries: [Entry] = []) {
         self.id = id
         self.parent = parent
         self.traits = traits
+        self.entries = entries
+    }
+
+    /// Its entries as transitions to it.
+    var entryTransitions: [Transition] {
+        entries.map { Transition(from: $0.from, to: id, when: $0.when, priority: $0.priority) }
     }
 }
 
@@ -48,19 +72,32 @@ public struct Transition: Sendable {
 /// whose condition holds. The animator, view and menu read the current mode's resolved traits.
 public struct ModeTree: Sendable {
     public let specs: [ModeSpec]
+    /// Every transition, highest priority first: the modes' entries and the explicit ones.
     public let transitions: [Transition]
+    /// The ones given beyond the modes' entries.
+    private let explicit: [Transition]
+    private let owners: [Mode: ModuleID]
 
     private let root: Mode
     private let resolvedModes: [Mode: ResolvedMode]
     /// For each mode, the indexes of transitions whose `from` contains it or an ancestor.
     private let applicable: [Mode: [Int]]
 
-    public init(specs: [ModeSpec], transitions: [Transition]) {
+    /// `transitions` are in addition to each spec's entries.
+    public init(specs: [ModeSpec], transitions: [Transition] = []) {
+        self.init(specs: specs, transitions: transitions, owners: [:])
+    }
+
+    /// A transition's `owner` is the module that registered its target mode, where `owners` knows it.
+    init(specs: [ModeSpec], transitions: [Transition], owners: [Mode: ModuleID]) {
         let problems = Self.problems(specs: specs, transitions: transitions)
         precondition(problems.isEmpty, "Invalid behavior tree: \(problems.joined(separator: "; "))")
         self.specs = specs
+        self.explicit = transitions
+        self.owners = owners
         // Highest priority first; `problems` guarantees no two share one, so the order is total.
-        let transitions = transitions.sorted { $0.priority > $1.priority }
+        var transitions = (transitions + specs.flatMap(\.entryTransitions)).sorted { $0.priority > $1.priority }
+        for i in transitions.indices { if let owner = owners[transitions[i].to] { transitions[i].owner = owner } }
         self.transitions = transitions
 
         let byID = Dictionary(uniqueKeysWithValues: specs.map { ($0.id, $0) })
@@ -104,16 +141,17 @@ public struct ModeTree: Sendable {
 
     /// This tree with one more mode.
     public func adding(_ spec: ModeSpec) -> ModeTree {
-        ModeTree(specs: specs + [spec], transitions: transitions)
+        ModeTree(specs: specs + [spec], transitions: explicit, owners: owners)
     }
 
     /// This tree with one more transition, placed by its priority.
     public func adding(transition: Transition) -> ModeTree {
-        ModeTree(specs: specs, transitions: transitions + [transition])
+        ModeTree(specs: specs, transitions: explicit + [transition], owners: owners)
     }
 
-    /// Everything wrong with a tree definition; empty when it is valid.
-    public static func problems(specs: [ModeSpec], transitions: [Transition]) -> [String] {
+    /// Everything wrong with a tree definition (the specs' entries count as transitions); empty when it is valid.
+    public static func problems(specs: [ModeSpec], transitions explicit: [Transition]) -> [String] {
+        let transitions = explicit + specs.flatMap(\.entryTransitions)
         var out: [String] = []
         var byID: [Mode: ModeSpec] = [:]
         for s in specs {

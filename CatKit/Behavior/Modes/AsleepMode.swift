@@ -19,6 +19,11 @@ public extension ModeSpec {
             AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .settleToSleep),
             FrameRatePreference.sleeping,
             StatusText(String(localized: "Napping")),
+        ],
+        entries: [
+            Entry(from: [.asleep], when: SleepDue(), priority: .safety + 50),   // stays asleep unless carried
+            Entry(when: NapInForce(), priority: .command),   // Nap Now beats every mood
+            Entry(when: SleepDue(), priority: .rest),
         ])
 }
 
@@ -66,13 +71,12 @@ public extension ClipID {
 
 public extension ClipSpec {
     /// Circles down into a curl as the cat falls asleep.
-    static let settleToSleep = ClipSpec(.settleToSleep) { a in
-        let id = ClipID.settleToSleep
-        return Clip(id: id, duration: 1.5, keys: [
+    static let settleToSleep = ClipSpec("settleToSleep") { a in
+        return Clip(duration: 1.5, keys: [
             ClipKey(0),
             ClipKey(0.4, [.bodyLean: -3, .headTilt: -0.08]),
             ClipKey(0.85, [.bodyLean: 2.5, .headTilt: 0.06, .bodyLift: -1]),
             ClipKey(1.5),
-        ], loops: false)
+        ])
     }
 }

@@ -12,19 +12,10 @@ public struct CoreModule: BehaviorModule {
 
     public func register(into catalog: inout CatalogBuilder) {
         for spec in ModeTree.standard.specs { catalog.add(spec) }
-        for transition in ModeTree.standard.transitions { catalog.add(transition) }
-        catalog.add(.lookAround, clip: .lookAround)
-        catalog.add(.earTwitch, clip: .earTwitch)
-        catalog.add(.groom, clip: .groom)
-        catalog.add(.stretch, clip: .stretch)
-        catalog.add(.yawn, clip: .yawn)
-        catalog.add(.tailCurl, clip: .tailCurl)
-        catalog.add(.sitShift, clip: .sitShift)
-        catalog.add(.slowBlink, clip: .slowBlink)
-        catalog.add(.wave, clip: .wave)
-        for clip in [ClipSpec.startle, .gentleWake, .enterTap, .earsFlat, .landing, .settleToSleep, .knead, .bigStretch] {
-            catalog.add(clip: clip)
+        for activity in [Activity.lookAround, .earTwitch, .groom, .stretch, .yawn, .tailCurl, .sitShift, .slowBlink, .wave] {
+            catalog.add(activity)
         }
+        for clip in [ClipSpec.settleToSleep, .knead, .bigStretch] { catalog.add(clip: clip) }
         for layer in LayerSpec.standard { catalog.add(layer: layer) }
         for projection in BehaviorCatalog.standardProjections { catalog.add(projection: projection) }
         for reaction in BehaviorCatalog.standardReactions { catalog.add(reaction: reaction) }

@@ -13,7 +13,8 @@ public extension ModeSpec {
             AnimationLifecycle(clearsActivityClipsOnEnter: true),
             FrameRatePreference.active,
             StatusText(String(localized: "Not looking")),
-        ])
+        ],
+        entries: [Entry(when: SecureInputWatched(), priority: .safety)])
 }
 
 /// Head ducked, ears back, both paws over the eyes, with a small shy fidget.

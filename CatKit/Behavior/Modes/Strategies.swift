@@ -5,7 +5,26 @@ import Foundation
 
 /// The condition of one transition. Pure: it only reads the facts.
 public protocol Condition: Sendable {
+    /// What the decision trace calls it. Defaults to the type's name.
+    var name: String { get }
     func holds(_ facts: BrainFacts, at t: TimeInterval) -> Bool
+}
+
+public extension Condition {
+    var name: String { String(describing: type(of: self)) }
+}
+
+/// A condition in one line: a name for the trace and a closure over the facts.
+public struct When: Condition {
+    public let name: String
+    private let predicate: @Sendable (BrainFacts, TimeInterval) -> Bool
+
+    public init(_ name: String, _ holds: @escaping @Sendable (BrainFacts, TimeInterval) -> Bool) {
+        self.name = name
+        self.predicate = holds
+    }
+
+    public func holds(_ facts: BrainFacts, at t: TimeInterval) -> Bool { predicate(facts, t) }
 }
 
 // MARK: - Brain strategies

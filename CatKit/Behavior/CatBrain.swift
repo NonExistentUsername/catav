@@ -127,7 +127,7 @@ public final class CatBrain {
         let winner = catalog.modes.winningTransition(current: mode, facts: facts, at: t)
         var next = winner?.to ?? mode
         if next != mode, let winner {
-            note(.modeChanged(from: mode, to: next, priority: winner.priority, condition: Self.name(of: winner.when)))
+            note(.modeChanged(from: mode, to: next, priority: winner.priority, condition: winner.when.name))
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
             state = Strategies(catalog.modes.resolved(next))
             perform(state.lifecycle.didEnter(from: mode, &facts, at: t), at: t)

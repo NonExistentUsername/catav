@@ -3,6 +3,9 @@ import Foundation
 import Testing
 @testable import CatKit
 
+/// A two-keyframe clip with nothing in it, for tests that only need a name.
+func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration: 1, keys: [ClipKey(0), ClipKey(1)]) } }
+
 @Suite struct CatalogTests {
     let std = BehaviorCatalog.standard
 
@@ -24,8 +27,28 @@ import Testing
         let core = CatalogBuilder.build([CoreModule()])   // the cat before feature modules
         #expect(core.activities.count == expected.count)
         for (a, e) in zip(core.activities, expected) {
-            #expect(a == Activity(name: e.0, duration: e.1, weight: e.2, sleepyWeight: e.3, wakes: e.4, clip: ClipID(e.0)))
+            #expect(a.name == e.0 && a.duration == e.1 && a.weight == e.2 && a.sleepyWeight == e.3 && a.wakes == e.4)
+            #expect(a.clip == ClipID(e.0))
         }
+    }
+
+    /// An activity is one value: name, numbers and clip together; the builder registers its clip.
+    @Test func anActivityIsOneDeclaration() {
+        let chirp = Activity(name: "chirp", weight: 1, sleepyWeight: 1,
+                             clip: ClipSpec("chirp") { _ in Clip(duration: 0.8, keys: [ClipKey(0), ClipKey(0.8)]) })
+        #expect(chirp.duration == 0.8)
+        #expect(chirp.clip == ClipID("chirp"))
+        #expect(chirp.clipSpec.clip().id == ClipID("chirp"))
+        struct Chirper: BehaviorModule {
+            let activity: Activity
+            var id: ModuleID { ModuleID("chirper") }
+            var title: String { "Chirper" }
+            var summary: String { "Test-only." }
+            func register(into catalog: inout CatalogBuilder) { catalog.add(activity) }
+        }
+        let catalog = CatalogBuilder.build([CoreModule(), Chirper(activity: chirp)])
+        #expect(catalog.activities.contains(chirp))
+        #expect(catalog.clips[ClipID("chirp")] != nil)
     }
 
     @Test func gesturesPlayRegisteredClips() {
@@ -36,17 +59,17 @@ import Testing
     }
 
     @Test func onlyTodaysClipsMirror() {
-        #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [.lookAround, .earTwitch, .sitShift])
+        #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [ClipID("lookAround"), ClipID("earTwitch"), ClipID("sitShift")])
         #expect(CatalogBuilder.build([CoreModule()]).clips.count == 17)
     }
 
     @Test func catalogProblemsDetectBrokenReferences() {
         let clips = Array(std.clips.values)
         let acts = std.activities
-        let orphan = Activity(name: "orphan", duration: 1, weight: 1, sleepyWeight: 1, clip: ClipID("nowhere"))
+        let orphan = Activity(name: "orphan", weight: 1, sleepyWeight: 1, clip: stubClip("nowhere"))
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts + [acts[0]], clips: clips).isEmpty)
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts + [orphan], clips: clips).isEmpty)
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts, clips: clips + [ClipSpec.groom]).isEmpty)
+        #expect(!BehaviorCatalog.problems(modes: .standard, activities: acts, clips: clips + [Activity.groom.clipSpec]).isEmpty)
         let ghostMode = ModeTree.standard.adding(ModeSpec(id: Mode("m"), parent: .awake,
                                                           traits: [AnimationLifecycle(clipOnEnter: ClipID("ghost"))]))
         #expect(!BehaviorCatalog.problems(modes: ghostMode, activities: acts, clips: clips).isEmpty)
@@ -56,7 +79,7 @@ import Testing
     @Test func unknownClipIsIgnored() {
         var a = CatAnimator(geometry: .make(.ansi))
         var b = CatAnimator(geometry: .make(.ansi))
-        let ghost = Gesture(name: "ghost", clip: ClipID("ghost"))
+        let ghost = Gesture(name: "ghost", clip: stubClip("ghost"))
         for k in 0..<10 {
             let t = Double(k) / 30
             let pa = a.step(output(.idle, gestures: k == 2 ? [ghost] : []), dt: 1.0 / 30, now: t)
@@ -83,9 +106,9 @@ import Testing
     }
 
     @Test func pickerUsesCatalogWeights() {
-        let a = Activity(name: "a", duration: 1, weight: 1, sleepyWeight: 1, clip: ClipID("a"))
-        let b = Activity(name: "b", duration: 1, weight: 1, sleepyWeight: 1, clip: ClipID("b"))
-        let z = Activity(name: "z", duration: 1, weight: 0, sleepyWeight: 0, clip: ClipID("z"))
+        let a = Activity(name: "a", weight: 1, sleepyWeight: 1, clip: stubClip("a"))
+        let b = Activity(name: "b", weight: 1, sleepyWeight: 1, clip: stubClip("b"))
+        let z = Activity(name: "z", weight: 0, sleepyWeight: 0, clip: stubClip("z"))
         var picker = ActivityPicker(seed: 3, activities: [a, b, z])
         var last: Activity?
         for _ in 0..<200 {
@@ -101,23 +124,17 @@ import Testing
     @Test func catalogProblemsDetectNothingToPick() {
         let clips = Array(std.clips.values)
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: [.wave], clips: clips).isEmpty)
-        let awakeOnly = Activity(name: "a", duration: 1, weight: 1, sleepyWeight: 0, clip: .groom)
+        let awakeOnly = Activity(name: "a", weight: 1, sleepyWeight: 0, clip: Activity.groom.clipSpec)
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: [awakeOnly], clips: clips).isEmpty)
     }
 
     @Test func catalogProblemsDetectMissingGestureClips() {
-        let withoutStartle = std.clips.values.filter { $0.id != .startle }
+        let withoutStartle = std.clips.values.filter { $0.id != ClipID("startle") }
         #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities, clips: Array(withoutStartle)).isEmpty)
     }
 
-    @Test func catalogProblemsDetectClipIdMismatch() {
-        let mislabelled = ClipSpec(ClipID("a")) { _ in Clip(id: ClipID("b"), duration: 1, keys: [ClipKey(0), ClipKey(1)], loops: false) }
-        #expect(!BehaviorCatalog.problems(modes: .standard, activities: std.activities,
-                                          clips: Array(std.clips.values) + [mislabelled]).isEmpty)
-    }
-
     @Test func pickerRepeatsTheOnlyPickableActivity() {
-        let chirp = Activity(name: "chirp", duration: 1, weight: 1, sleepyWeight: 1, clip: .groom)
+        let chirp = Activity(name: "chirp", weight: 1, sleepyWeight: 1, clip: Activity.groom.clipSpec)
         var picker = ActivityPicker(seed: 5, activities: [chirp, .wave])
         for sleepy in [false, true, false] { #expect(picker.next(sleepy: sleepy) == chirp) }
     }

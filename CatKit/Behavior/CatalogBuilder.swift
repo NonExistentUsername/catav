@@ -21,29 +21,38 @@ public struct CatalogBuilder {
 
     private init() {}
 
+    /// A mode, with its entries; the clips of the gestures its lifecycle plays come along.
     public mutating func add(_ mode: ModeSpec) {
         modes.append(mode)
         owners.modes[mode.id] = module
+        for case let lifecycle as UsesLifecycle in mode.traits { add(gestures: lifecycle.strategy.gestures) }
     }
 
     /// Owned by whichever module registers its target mode.
     public mutating func add(_ transition: Transition) { transitions.append(transition) }
 
-    /// An activity (picked after those registered before it) and its clip.
-    public mutating func add(_ activity: Activity, clip: ClipSpec) {
+    /// An activity (picked after those registered before it), with its clip.
+    public mutating func add(_ activity: Activity) {
         activities.append(activity)
         owners.activities[activity.name] = module
-        clips.append(clip)
+        clips.append(activity.clipSpec)
     }
 
-    /// A clip no activity brings: a gesture's, or one a mode plays.
+    /// A clip no activity or gesture brings: one a mode plays.
     public mutating func add(clip: ClipSpec) { clips.append(clip) }
 
     public mutating func add(projection: some Projection) { projections.append(projection) }
 
+    /// A reaction rule, with the clips of its gestures.
     public mutating func add(reaction: some ReactionRule) {
         reactions.append(reaction)
         owners.reactions.append(module)
+        add(gestures: reaction.gestures)
+    }
+
+    /// The clips of gestures, once each however many rules and modes play them.
+    private mutating func add(gestures: [Gesture]) {
+        for g in gestures where !clips.contains(where: { $0.id == g.clip }) { clips.append(g.clipSpec) }
     }
 
     /// A layer applied after every layer added so far without an anchor.
@@ -76,7 +85,7 @@ public struct CatalogBuilder {
     /// Everything wrong with `modules` together; empty when they build.
     public static func problems(_ modules: [any BehaviorModule]) -> [String] { assemble(modules).problems }
 
-    /// Every module's parts with the layers placed and the transitions owned, the tree (when it
+    /// Every module's parts with the layers placed, the tree (when it
     /// can be built) and every problem.
     private static func assemble(_ modules: [any BehaviorModule]) -> (builder: CatalogBuilder, tree: ModeTree?, problems: [String]) {
         var problems: [String] = []
@@ -103,13 +112,13 @@ public struct CatalogBuilder {
             problems.append("layer \(a.layer.name): no layer \(a.anchor) to go \(a.after ? "after" : "before")")
         }
 
-        for (i, t) in b.transitions.enumerated() {
-            if let owner = b.owners.modes[t.to] { b.transitions[i].owner = owner }
-            else { problems.append("transition to \(t.to): no module registers that mode") }
+        for t in b.transitions where b.owners.modes[t.to] == nil {
+            problems.append("transition to \(t.to): no module registers that mode")
         }
         let transitions = b.transitions.filter { b.owners.modes[$0.to] != nil }
         let treeProblems = ModeTree.problems(specs: b.modes, transitions: transitions)
-        let tree = treeProblems.isEmpty ? ModeTree(specs: b.modes, transitions: transitions) : nil
+        // Each transition, a mode's entry or not, is owned by the module that registered its target.
+        let tree = treeProblems.isEmpty ? ModeTree(specs: b.modes, transitions: transitions, owners: b.owners.modes) : nil
         problems += treeProblems
         problems += BehaviorCatalog.problems(modes: tree, activities: b.activities, clips: b.clips, layers: b.layers,
                                              reactions: b.reactions, propSources: b.propSources, props: b.props)
