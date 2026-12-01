@@ -83,6 +83,24 @@ public struct LifeProfile: Sendable, Equatable {
     public var zzzAfter: TimeInterval?
     /// Ears perk and eyes widen while ⌥ is held over the cat.
     public var anticipatesGrab = true
+
+    public init(breathScale: CGFloat = 1, breathPeriod: CGFloat = 3.0, sleepDetails: Bool = false, blinks: Bool = true,
+                eyeHalfLife: CGFloat = 0.07, bodyHalfLife: CGFloat = 0.14, freePawHalfLife: CGFloat = 0.1,
+                tailSway: CGFloat = 0.11, purrTremble: Bool = false, kneadAfter: TimeInterval? = nil,
+                zzzAfter: TimeInterval? = nil, anticipatesGrab: Bool = true) {
+        self.breathScale = breathScale
+        self.breathPeriod = breathPeriod
+        self.sleepDetails = sleepDetails
+        self.blinks = blinks
+        self.eyeHalfLife = eyeHalfLife
+        self.bodyHalfLife = bodyHalfLife
+        self.freePawHalfLife = freePawHalfLife
+        self.tailSway = tailSway
+        self.purrTremble = purrTremble
+        self.kneadAfter = kneadAfter
+        self.zzzAfter = zzzAfter
+        self.anticipatesGrab = anticipatesGrab
+    }
 }
 
 /// Clips started or cleared when the state is entered or left.
@@ -91,6 +109,12 @@ public struct AnimationLifecycle: Sendable, Equatable {
     public var clearsIdleClipsOnEnter = false
     public var clipOnEnter: ClipID?
     public var clipsClearedOnExit: [ClipID] = []
+
+    public init(clearsIdleClipsOnEnter: Bool = false, clipOnEnter: ClipID? = nil, clipsClearedOnExit: [ClipID] = []) {
+        self.clearsIdleClipsOnEnter = clearsIdleClipsOnEnter
+        self.clipOnEnter = clipOnEnter
+        self.clipsClearedOnExit = clipsClearedOnExit
+    }
 }
 
 // MARK: - Presentation

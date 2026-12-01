@@ -175,4 +175,77 @@ import Testing
         #expect(out.startedAction == .groom)
         #expect(out.reactions.isEmpty)
     }
+
+    // MARK: Animator strategies
+
+    /// Today's `basePose()` values, written out per leaf (now = 1.25 s).
+    static func expectedPose(_ mood: CatMood, inZone: Bool = false) -> (Pose, [Paw: CGPoint]) {
+        let l = CatLayout.standard
+        var b = Pose(layout: l)
+        var paws: [Paw: CGPoint] = [.left: l.restPawL, .right: l.restPawR]
+        switch mood.name {
+        case "typing":
+            b.earL = -0.08; b.earR = -0.08; b.pupil = 0.4; b.headOffset.dy = 1
+            if inZone { b.earL = -0.2; b.earR = -0.2; b.pupil = 0.18; b.whiskers = -0.1; b.lidTilt = -0.08; b.eyeOpen = 0.9 }
+        case "drowsy":
+            b.eyeOpen = 0.55; b.lidTilt = 0.18; b.headOffset.dy = 2.5; b.earL = 0.15; b.earR = 0.15; b.pupil = 0.55
+        case "asleep":
+            b.eyeOpen = 0; b.headOffset.dy = 13; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
+            b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6; b.tailTuck = 1
+            paws = [.left: l.restPawL + CGPoint(x: 6, y: -1), .right: l.restPawR + CGPoint(x: -6, y: 0)]
+        case "petting":
+            b.eyeOpen = 0.3; b.eyeSmile = 0.8; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
+        case "coveringEyes":
+            b.eyeOpen = 0; b.headOffset.dy = 5; b.shoulderLift = -8; b.coverEyes = 1; b.earL = 0.38; b.earR = 0.38
+            b.whiskers = 0.2; b.pawScale = 1.25
+            b.headTilt = 0.03 * CGFloat(sin(2 * .pi * 1.25 / 5))
+            paws = [.left: l.eyeL + CGPoint(x: 1, y: 5), .right: l.eyeR + CGPoint(x: -1, y: 5)]
+        case "breakNudge":
+            b.eyeOpen = 1.12; b.pupil = 0.85; b.earL = -0.15; b.earR = -0.15
+        case "dragged":
+            b.eyeOpen = 1.2; b.pupil = 0.95; b.earL = 0.35; b.earR = 0.35; b.bodyLift = -3
+            b.tailBase = 1.45; b.tailCurl = 0.3; b.whiskers = 0.2
+            paws = [.left: l.shoulderL + CGPoint(x: -3, y: 24), .right: l.shoulderR + CGPoint(x: 3, y: 24)]
+        default: break
+        }
+        return (b, paws)
+    }
+
+    static let leaves: [CatMood] = [.typing, .idle, .drowsy, .asleep, .petting, .coveringEyes, .breakNudge, .dragged]
+
+    @Test func posesMatchTodayForEveryLeaf() {
+        for zone in [false, true] {
+            for leaf in Self.leaves {
+                let ctx = PoseContext(layout: .standard, now: 1.25, inZone: zone)
+                let got = CatBehaviorTree.standard.resolved(leaf).pose.basePose(ctx)
+                let want = Self.expectedPose(leaf, inZone: zone)
+                #expect(got.pose == want.0, "\(leaf) pose (inZone \(zone))")
+                #expect(got.paws == want.1, "\(leaf) paws")
+            }
+        }
+        let zone = CatBehaviorTree.standard.resolved(.typing).pose.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
+        #expect(zone.pupil == 0.18 && zone.eyeOpen == 0.9)
+    }
+
+    @Test func lifeProfilesMatchToday() {
+        let tree = CatBehaviorTree.standard
+        #expect(tree.resolved(.asleep).life == LifeProfile(
+            breathScale: 1.25, breathPeriod: 4.3, sleepDetails: true, blinks: false, eyeHalfLife: 0.25, bodyHalfLife: 0.35,
+            freePawHalfLife: 0.25, tailSway: 0.04, zzzAfter: 1.2, anticipatesGrab: false))
+        #expect(tree.resolved(.petting).life == LifeProfile(breathScale: 1.3, purrTremble: true, kneadAfter: 2.5))
+        #expect(tree.resolved(.coveringEyes).life == LifeProfile(blinks: false))
+        #expect(tree.resolved(.dragged).life == LifeProfile(anticipatesGrab: false))
+        for leaf in [CatMood.idle, .typing, .drowsy, .breakNudge] { #expect(tree.resolved(leaf).life == LifeProfile(), "\(leaf)") }
+    }
+
+    @Test func animationLifecyclesMatchToday() {
+        let tree = CatBehaviorTree.standard
+        for leaf in [CatMood.typing, .coveringEyes, .dragged] {
+            #expect(tree.resolved(leaf).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true), "\(leaf)")
+        }
+        #expect(tree.resolved(.asleep).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .settleToSleep))
+        #expect(tree.resolved(.breakNudge).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch))
+        #expect(tree.resolved(.petting).animation == AnimationLifecycle(clipsClearedOnExit: [.knead]))
+        for leaf in [CatMood.idle, .drowsy] { #expect(tree.resolved(leaf).animation == AnimationLifecycle(), "\(leaf)") }
+    }
 }

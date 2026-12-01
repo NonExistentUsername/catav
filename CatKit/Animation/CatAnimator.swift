@@ -9,6 +9,8 @@ import Foundation
 public struct CatAnimator {
     public let layout: CatLayout
     public var geometry: KeyboardGeometry
+    /// Where each mood's pose, procedural life and entry/exit clips come from.
+    public let tree: CatBehaviorTree
     public var reduceMotion = false
     /// ⌥ is held over the cat: ears perk up in anticipation of being picked up.
     public var anticipatingGrab = false
@@ -76,6 +78,8 @@ public struct CatAnimator {
     private var tailFlick = Spring(value: 0, halfLife: 0.12)
     private var now: TimeInterval = 0
     private var mood: CatMood = .idle
+    /// `mood`'s strategies, looked up when the mood changes.
+    private var state: ResolvedState
     private var moodSince: TimeInterval = 0
     private var inZone = false
     private var lastTypingAt: TimeInterval = -.infinity
@@ -83,9 +87,11 @@ public struct CatAnimator {
     private var nextBlink: TimeInterval = 1.6
     private var blinkStart: TimeInterval = -.infinity
 
-    public init(layout: CatLayout = .standard, geometry: KeyboardGeometry) {
+    public init(layout: CatLayout = .standard, geometry: KeyboardGeometry, tree: CatBehaviorTree = .standard) {
         self.layout = layout
         self.geometry = geometry
+        self.tree = tree
+        state = tree.resolved(.idle)
         let base = Pose(layout: layout)
         pose = base
         smooth = Self.smoothedChannels.map { Spring(value: base[keyPath: $0], halfLife: 0.14) }
@@ -111,18 +117,18 @@ public struct CatAnimator {
         for r in out.reactions { start(clipID(for: r)) }
         for c in out.pawCommands { apply(c) }
         updateGazeTarget(out.gaze)
-        if mood == .petting, t - moodSince > 2.5, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
+        let life = state.life
+        if let after = life.kneadAfter, t - moodSince > after, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
 
         // 1. Mood pose, smoothed.
         var (base, freePaws) = basePose()
-        if anticipatingGrab, mood != .asleep, mood != .dragged {
+        if anticipatingGrab, life.anticipatesGrab {
             base.earL -= 0.3; base.earR -= 0.3; base.eyeOpen = max(base.eyeOpen, 1.1); base.pupil = max(base.pupil, 0.7)
         }
         var p = Pose(layout: layout)
-        let asleep = mood == .asleep
         for (i, k) in Self.smoothedChannels.enumerated() {
             let isEye = k == \Pose.eyeOpen || k == \Pose.pupil
-            smooth[i].halfLife = isEye ? (asleep ? 0.25 : 0.07) : (asleep ? 0.35 : 0.14)
+            smooth[i].halfLife = isEye ? life.eyeHalfLife : life.bodyHalfLife
             smooth[i].target = base[keyPath: k]
             smooth[i].step(dtf)
             p[keyPath: k] = smooth[i].value
@@ -138,9 +144,9 @@ public struct CatAnimator {
 
         // 3. Procedural life.
         let motion: CGFloat = reduceMotion ? 0.5 : 1
-        var breathAmp: CGFloat = (asleep ? 1.25 : 1) * motion * (mood == .petting ? 1.3 : 1)
+        var breathAmp: CGFloat = life.breathScale * motion
         // Asleep: an occasional sigh (one deeper breath) and an ear flick.
-        if asleep {
+        if life.sleepDetails {
             if t >= nextSigh { sighStart = t; nextSigh = t + Double.random(in: 18...26, using: &rng) }
             if t >= nextSleepFlick { sleepFlickStart = t; nextSleepFlick = t + Double.random(in: 8...15, using: &rng) }
             let sighU = (t - sighStart) / 4.3
@@ -148,10 +154,10 @@ public struct CatAnimator {
             let flickU = (t - sleepFlickStart) / 0.25
             if flickU >= 0, flickU < 1 { p.earR += 0.3 * CGFloat(sin(.pi * flickU)) }
         }
-        p.breath = breathAmp * sin(2 * .pi * CGFloat(t) / (asleep ? 4.3 : 3.0))
+        p.breath = breathAmp * sin(2 * .pi * CGFloat(t) / life.breathPeriod)
         // Purr is carried by sound and a whisker tremble, never by shaking the whole body
         // (a 24 Hz jitter beats against the display refresh).
-        if mood == .petting { p.whiskers += (reduceMotion ? 0.15 : 0.35) * sin(2 * .pi * 18 * CGFloat(t)) }
+        if life.purrTremble { p.whiskers += (reduceMotion ? 0.15 : 0.35) * sin(2 * .pi * 18 * CGFloat(t)) }
 
         // Eyes dart quickly; the head follows them slowly.
         gazeSpring.target = gazeTarget
@@ -194,12 +200,12 @@ public struct CatAnimator {
         p.headOffset.dy += p.bodyLift + p.bodySquash * 6 - p.breath * 0.6
 
         tailFlick.step(dtf)
-        let sway = (asleep ? 0.04 : 0.11) * motion * sin(CGFloat(t) / 1.3 * 2)
+        let sway = life.tailSway * motion * sin(CGFloat(t) / 1.3 * 2)
         let lash = inZone ? 0.22 * motion * sin(2 * .pi * CGFloat(t) / 0.9) : 0
         tail.step(baseAngle: p.tailBase + sway + lash + tailFlick.value, curl: p.tailCurl, dt: dtf)
         p.tailAngles = tail.angles
 
-        p.zzz = asleep && t - moodSince > 1.2
+        p.zzz = life.zzzAfter.map { t - moodSince > $0 } ?? false
         p.coverEyes = clamp(p.coverEyes, 0, 1)
 
         // 4. Paws.
@@ -231,7 +237,7 @@ public struct CatAnimator {
                 var desired = freePaws[paw]!
                 if let o = overrides[paw] { desired = .lerp(desired, o.point, clamp(o.weight, 0, 1)) }
                 arm.free.target = desired
-                arm.free.halfLife = asleep ? 0.25 : 0.1
+                arm.free.halfLife = life.freePawHalfLife
                 arm.free.step(dtf)
                 arm.pos = arm.free.value
             }
@@ -327,52 +333,19 @@ public struct CatAnimator {
     // MARK: - Mood
 
     private mutating func moodChanged(to new: CatMood) {
-        let old = mood
+        let old = state
         mood = new
+        state = tree.resolved(new)
         moodSince = now
-        switch new {
-        case .typing, .coveringEyes, .dragged, .asleep, .breakNudge:
+        if state.animation.clearsIdleClipsOnEnter {
             clips.removeAll { if case .idle = $0.clip.id { return true }; return $0.clip.id == .knead }
-        default: break
         }
-        if old == .petting { clips.removeAll { $0.clip.id == .knead } }
-        if new == .asleep { start(.settleToSleep) }
-        if new == .breakNudge { start(.bigStretch) }
+        for id in old.animation.clipsClearedOnExit { clips.removeAll { $0.clip.id == id } }
+        if let clip = state.animation.clipOnEnter { start(clip) }
     }
 
     private func basePose() -> (Pose, [Paw: CGPoint]) {
-        var b = Pose(layout: layout)
-        var paws: [Paw: CGPoint] = [.left: layout.restPawL, .right: layout.restPawR]
-        switch mood {
-        case .typing:
-            b.earL = -0.08; b.earR = -0.08; b.pupil = 0.4; b.headOffset.dy = 1
-            if inZone { b.earL = -0.2; b.earR = -0.2; b.pupil = 0.18; b.whiskers = -0.1; b.lidTilt = -0.08; b.eyeOpen = 0.9 }
-        case .idle:
-            break
-        case .drowsy:
-            b.eyeOpen = 0.55; b.lidTilt = 0.18; b.headOffset.dy = 2.5; b.earL = 0.15; b.earR = 0.15; b.pupil = 0.55
-        case .asleep:
-            b.eyeOpen = 0; b.headOffset.dy = 13; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
-            b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6; b.tailTuck = 1
-            // Paws drawn together under the chin (today's (95,109.5)/(105,110.5) on the standard layout).
-            paws = [.left: layout.restPawL + CGPoint(x: 6, y: -1), .right: layout.restPawR + CGPoint(x: -6, y: 0)]
-        case .petting:
-            b.eyeOpen = 0.3; b.eyeSmile = 0.8; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
-        case .coveringEyes:
-            b.eyeOpen = 0; b.headOffset.dy = 5; b.shoulderLift = -8; b.coverEyes = 1; b.earL = 0.38; b.earR = 0.38
-            b.whiskers = 0.2; b.pawScale = 1.25
-            // A small shy fidget so the pose isn't frozen.
-            b.headTilt = 0.03 * CGFloat(sin(2 * .pi * now / 5))
-            paws = [.left: layout.eyeL + CGPoint(x: 1, y: 5), .right: layout.eyeR + CGPoint(x: -1, y: 5)]
-        case .breakNudge:
-            b.eyeOpen = 1.12; b.pupil = 0.85; b.earL = -0.15; b.earR = -0.15
-        case .dragged:
-            b.eyeOpen = 1.2; b.pupil = 0.95; b.earL = 0.35; b.earR = 0.35; b.bodyLift = -3
-            b.tailBase = 1.45; b.tailCurl = 0.3; b.whiskers = 0.2
-            paws = [.left: layout.shoulderL + CGPoint(x: -3, y: 24), .right: layout.shoulderR + CGPoint(x: 3, y: 24)]
-        default: break
-        }
-        return (b, paws)
+        state.pose.basePose(PoseContext(layout: layout, now: now, inZone: inZone))
     }
 
     private mutating func updateGazeTarget(_ g: Gaze) {
@@ -390,7 +363,7 @@ public struct CatAnimator {
     }
 
     private mutating func blinkFactor(eyes: CGFloat) -> CGFloat {
-        guard mood != .asleep, mood != .coveringEyes, eyes > 0.3 else { return 1 }
+        guard state.life.blinks, eyes > 0.3 else { return 1 }
         if now >= nextBlink, now - blinkStart > 0.2 {
             blinkStart = now
             let double = Double.random(in: 0..<1, using: &rng) < 0.2
