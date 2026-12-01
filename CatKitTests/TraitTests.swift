@@ -10,7 +10,7 @@ import Testing
         ModeSpec(id: .typing, parent: .awake, traits: [Blinking(false)]),
         ModeSpec(id: .idle, parent: .awake),
     ]
-    static let tree = ModeTree(specs: specs, transitions: [Transition(to: .idle, when: TestAlways())])
+    static let tree = ModeTree(specs: specs, transitions: [Transition(to: .idle, when: TestAlways(), priority: .fallback)])
 
     @Test func traitsInheritPerKey() {
         let t = Self.tree

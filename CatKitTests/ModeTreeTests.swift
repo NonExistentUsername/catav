@@ -14,7 +14,7 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
         ModeSpec(id: .typing, parent: .awake, traits: [FrameRatePreference.active]),
         ModeSpec(id: .idle, parent: .awake),
     ]
-    func tree(_ transitions: [Transition] = [Transition(to: .idle, when: TestAlways())]) -> ModeTree {
+    func tree(_ transitions: [Transition] = [Transition(to: .idle, when: TestAlways(), priority: .fallback)]) -> ModeTree {
         ModeTree(specs: Self.specs, transitions: transitions)
     }
     func facts() -> BrainFacts { BrainFacts(config: BrainConfig(), start: 0) }
@@ -35,18 +35,19 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
     }
 
     @Test func selectTakesFirstMatchingTransition() {
-        let t = tree([Transition(from: [.typing], to: .idle, when: TestAlways()), Transition(to: .typing, when: TestAlways())])
+        let t = tree([Transition(from: [.typing], to: .idle, when: TestAlways(), priority: .work),
+                      Transition(to: .typing, when: TestAlways(), priority: .fallback)])
         let f = facts()
         #expect(t.select(current: .typing, facts: f, at: 1) == .idle)
         #expect(t.select(current: .idle, facts: f, at: 1) == .typing)
     }
 
     @Test func selectSkipsTransitionsWhoseFromExcludesCurrentOrAncestors() {
-        let t = tree([Transition(from: [.typing], to: .typing, when: TestAlways()),
-                      Transition(from: [.awake], to: .idle, when: TestAlways())])
+        let t = tree([Transition(from: [.typing], to: .typing, when: TestAlways(), priority: .work),
+                      Transition(from: [.awake], to: .idle, when: TestAlways(), priority: .fallback)])
         let f = facts()
         #expect(t.select(current: .idle, facts: f, at: 1) == .idle)
-        let none = tree([Transition(from: [.typing], to: .typing, when: TestAlways())])
+        let none = tree([Transition(from: [.typing], to: .typing, when: TestAlways(), priority: .work)])
         #expect(none.select(current: .idle, facts: f, at: 1) == .idle) // nothing applies: stay
     }
 
@@ -56,23 +57,47 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
     }
 
     @Test func problemsDetectsMalformedTrees() {        // Review Focus 5
-        let ok = [Transition(to: .idle, when: TestAlways())]
+        let ok = [Transition(to: .idle, when: TestAlways(), priority: .fallback)]
         #expect(ModeTree.problems(specs: Self.specs, transitions: ok).isEmpty)
         #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: .idle, parent: .awake)], transitions: ok).isEmpty)
         #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: .petting, parent: .resting)], transitions: ok).isEmpty)
-        #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(to: .awake, when: TestAlways())]).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(to: .awake, when: TestAlways(), priority: .fallback)]).isEmpty)
         #expect(!ModeTree.problems(specs: Self.specs + [ModeSpec(id: Mode("second root"))], transitions: ok).isEmpty)
-        #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(from: [Mode("ghost")], to: .idle, when: TestAlways())]).isEmpty)
+        #expect(!ModeTree.problems(specs: Self.specs, transitions: [Transition(from: [Mode("ghost")], to: .idle, when: TestAlways(), priority: .fallback)]).isEmpty)
     }
 
     @Test func addingAndInsertingExtendTheTree() {
         let base = tree()
         let extended = base.adding(ModeSpec(id: Mode("corner"), parent: .awake, traits: [StatusText("corner")]))
-            .inserting(Transition(to: Mode("corner"), when: TestAlways()), at: 0)
+            .adding(transition: Transition(to: Mode("corner"), when: TestAlways(), priority: .physical + 50))
         let f = facts()
         #expect(extended.select(current: .idle, facts: f, at: 1) == Mode("corner"))
         #expect(extended.resolved(Mode("corner"))[StatusText.self].text == "corner")
         #expect(base.select(current: .idle, facts: f, at: 1) == .idle)
         #expect(base.resolved(Mode("corner")).path == [.cat])
+    }
+
+    // MARK: Priorities
+
+    @Test func prioritiesDecideNotRegistrationOrder() {
+        let t = tree([Transition(to: .idle, when: TestAlways(), priority: .fallback),
+                      Transition(to: .typing, when: TestAlways(), priority: .work)])
+        #expect(t.select(current: .idle, facts: facts(), at: 1) == .typing)
+        #expect(t.transitions.map(\.to) == [.typing, .idle])
+    }
+
+    @Test func equalPrioritiesAreAProblem() {
+        let problems = ModeTree.problems(specs: Self.specs,
+                                         transitions: [Transition(to: .idle, when: TestAlways(), priority: .work),
+                                                       Transition(to: .typing, when: TestAlways(), priority: .work)])
+        #expect(!problems.isEmpty)
+        #expect(problems.contains { $0.contains("500") })
+    }
+
+    @Test func addingATransitionSlotsInByPriority() {
+        let t = ModeTree.standard.adding(transition: Transition(to: .typing, when: TestNever(), priority: .ambient + 50))
+        #expect(t.transitions.count == 10)
+        #expect(t.transitions[7].priority == .ambient + 50)
+        #expect(t.transitions[6].to == .asleep && t.transitions[8].to == .drowsy)
     }
 }

@@ -17,6 +17,7 @@ import Testing
         #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .petting, .breakNudge, .typing, .asleep, .drowsy, .idle])
         #expect(table[1].from == [.asleep])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || t.from == [.cat] })
+        #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .attention, .wellbeing, .work, .rest, .ambient, .fallback])
     }
 
     @Test func upkeepExpiresANapAfterAKey() {

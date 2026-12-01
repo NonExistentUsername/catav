@@ -86,7 +86,7 @@ struct GlanceOnSwitch: ReactionRule {
         let watching = Mode("watchingCorner")
         let custom = ModeTree.standard
             .adding(ModeSpec(id: watching, parent: .awake, traits: [UsesPose(EarsBackPose()), FrameRatePreference.active, StatusText("Watching")]))
-            .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)   // just before → idle
+            .adding(transition: Transition(to: watching, when: PointerInRightEdge(), priority: .ambient - 50))   // below drowsy, above idle
         let cat = TestCat(catalog: .standard.with(modes: custom))
         cat.run(until: 0)
         #expect(cat.mode == .idle)
@@ -118,7 +118,7 @@ struct GlanceOnSwitch: ReactionRule {
         let watching = Mode("watchingCorner")
         let tree = ModeTree.standard
             .adding(ModeSpec(id: watching, parent: .awake, traits: [HeadDip(amount: 2)]))
-            .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)
+            .adding(transition: Transition(to: watching, when: PointerInRightEdge(), priority: .ambient - 50))
         let without = BehaviorCatalog.standard.with(modes: tree)
         let with = without.adding(layer: LayerSpec(name: "headDip") { _, _ in HeadDipLayer() }, before: "paws")
         let a = TestCat(catalog: with), b = TestCat(catalog: without)
@@ -136,7 +136,7 @@ struct GlanceOnSwitch: ReactionRule {
         let codeFocus = Mode("codeFocus")
         let tree = ModeTree.standard
             .adding(ModeSpec(id: codeFocus, parent: .awake, traits: []))
-            .inserting(Transition(to: codeFocus, when: InCodeEditor()), at: 8)
+            .adding(transition: Transition(to: codeFocus, when: InCodeEditor(), priority: .ambient - 50))
         let glanceClip = ClipSpec(ClipID("glance")) { _ in
             Clip(id: ClipID("glance"), duration: 0.5, keys: [ClipKey(0), ClipKey(0.25, [.earL: -0.3]), ClipKey(0.5)], loops: false)
         }

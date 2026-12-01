@@ -29,18 +29,21 @@ public struct Transition: Sendable {
     public var from: Set<Mode>
     public var to: Mode
     public var when: any Condition
+    /// Higher priorities are tried first; see `Priority` for the bands.
+    public var priority: Priority
 
     /// `from` defaults to the root: the transition applies in every mode.
-    public init(from: Set<Mode> = [.cat], to: Mode, when: some Condition) {
+    public init(from: Set<Mode> = [.cat], to: Mode, when: some Condition, priority: Priority) {
         self.from = from
         self.to = to
         self.when = when
+        self.priority = priority
     }
 }
 
-/// The cat's modes as a tree, and the ordered table of transitions between them.
-/// Each tick the brain takes the first transition that applies to the current mode and whose
-/// condition holds. The animator, view and menu read the current mode's resolved traits.
+/// The cat's modes as a tree, and the table of transitions between them, ordered by priority.
+/// Each tick the brain takes the highest-priority transition that applies to the current mode and
+/// whose condition holds. The animator, view and menu read the current mode's resolved traits.
 public struct ModeTree: Sendable {
     public let specs: [ModeSpec]
     public let transitions: [Transition]
@@ -54,6 +57,8 @@ public struct ModeTree: Sendable {
         let problems = Self.problems(specs: specs, transitions: transitions)
         precondition(problems.isEmpty, "Invalid behavior tree: \(problems.joined(separator: "; "))")
         self.specs = specs
+        // Highest priority first; `problems` guarantees no two share one, so the order is total.
+        let transitions = transitions.sorted { $0.priority > $1.priority }
         self.transitions = transitions
 
         let byID = Dictionary(uniqueKeysWithValues: specs.map { ($0.id, $0) })
@@ -95,11 +100,9 @@ public struct ModeTree: Sendable {
         ModeTree(specs: specs + [spec], transitions: transitions)
     }
 
-    /// This tree with `transition` inserted into the table at `index` (earlier = higher priority).
-    public func inserting(_ transition: Transition, at index: Int) -> ModeTree {
-        var table = transitions
-        table.insert(transition, at: index)
-        return ModeTree(specs: specs, transitions: table)
+    /// This tree with one more transition, placed by its priority.
+    public func adding(transition: Transition) -> ModeTree {
+        ModeTree(specs: specs, transitions: transitions + [transition])
     }
 
     /// Everything wrong with a tree definition; empty when it is valid.
@@ -132,6 +135,14 @@ public struct ModeTree: Sendable {
             if byID[t.to] == nil { out.append("transition \(i): unknown target \(t.to)") }
             else if parents.contains(t.to) { out.append("transition \(i): target \(t.to) is a branch, not a leaf") }
             for f in t.from where byID[f] == nil { out.append("transition \(i): unknown source \(f)") }
+        }
+        var claimed: [Priority: Int] = [:]
+        for (i, t) in transitions.enumerated() {
+            if let other = claimed[t.priority] {
+                out.append("transitions \(other) and \(i) share priority \(t.priority)")
+            } else {
+                claimed[t.priority] = i
+            }
         }
         return out
     }
