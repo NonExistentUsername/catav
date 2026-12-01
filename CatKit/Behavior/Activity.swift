@@ -1,7 +1,7 @@
 import Foundation
 
 /// Something the cat does by itself while resting (grooming, a yawn, a stretch …) or on request.
-/// Each one is a single declaration under `Activities/`: its numbers and its clip together.
+/// Each one is a single declaration, in the folder of the module that registers it: its numbers and its clip together.
 public struct Activity: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     /// How long it occupies the cat, in seconds: its clip's duration.

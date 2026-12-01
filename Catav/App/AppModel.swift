@@ -230,7 +230,7 @@ final class AppModel {
                     self.window?.applySettings()
                     self.applyEnvironment()
                     if !self.settings.purrEnabled { self.purr.stop() }
-                    self.pollVideo()   // turning popcorn off ends the session now
+                    self.pollVideo()   // popcorn off: the switch already hid the bucket and mood; this starts the 20 s gap
                     self.observeSettings()
                 }
             }

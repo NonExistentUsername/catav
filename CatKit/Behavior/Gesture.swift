@@ -1,7 +1,7 @@
 import Foundation
 
 /// A short, one-off animation the cat plays in response to something (a startle, a nod at Return …).
-/// Each one is a single declaration under `Gestures/`: its name and its clip together.
+/// Each one is a single declaration, in the folder of the module that registers it: its name and its clip together.
 public struct Gesture: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     /// Its clip's id.
