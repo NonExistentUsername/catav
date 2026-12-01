@@ -417,7 +417,33 @@ Same rule: **keep it simple.** Claude's calls, for the user to confirm. **[call]
 - **Every transition states its priority,** and the tree sorts by it. Two transitions with the same priority are a problem the tree reports when it's built, so the order is never decided by registration order. `adding(transition:)` replaces `inserting(_:at:)`.
 - **Behavior is identical:** the sorted standard table is exactly today's order, and golden fixtures stay byte-identical.
 
-## 16. Non-goals and anti-goals
+## 16. Phase 5 in detail (attention budget, decision trace, scale)
+
+Same rule: **keep it simple.** Claude's calls, for the user to confirm. **[call]**
+
+- **Defer per-body-part arbitration (§5.3 Arbiter, channels).** This departs from the approved plan.
+  - **Behaviors already stack:** every animation clip is additive, so a gesture on the ears and typing paws already play together.
+  - **What arbitration would add:** a rule that one clip "owns" a body part. That changes today's animation wherever two clips overlap (Return pressed during ears-flat, kneading during a stretch), so the recordings would have to be re-recorded. It also needs cross-fades, or the ears would pop when ownership switches.
+  - **What already limits overlap:** the attention budget below keeps the overlap that would matter (many ambient reactions at once) from happening in the first place.
+  - **When to revisit:** when two real behaviors visibly fight over one body part.
+- **Gestures get a priority** (`Gesture.priority`, default `.work`). The standard gestures stay at `.work`, so nothing standard changes. Future arbitration can use the same field.
+- **The attention budget is "never needy" made code.**
+  - **Which gestures it covers:** those a reaction rule plays at `.ambient` priority or below. Higher bands (work, rest, wellbeing, attention, safety, physical) are never limited, and neither are mode lifecycle gestures or activities. Activities are already spaced 8–25 s apart by their picker.
+  - **Allowance:** at most **3 in a burst, refilled one every 20 s.**
+  - **Typing:** none play while the person is typing (a key within the typing window).
+  - **Held-back gestures are dropped, not queued.**
+  - **Effect on recordings:** every standard gesture is above `.ambient`, so they don't change.
+- **The decision trace answers "why did the cat do that?"**
+  - **What's recorded:** when tracing is on, each tick's `BrainOutput` lists its decisions. These are: a mode change (from, to, the winning transition's priority and condition), an activity started (spontaneous or requested), a gesture played (and which rule or lifecycle played it), and a gesture held back (and why: typing or budget).
+  - **Cost when off:** none; the list is empty.
+  - **Output:** `catsnap --trace` prints the decisions per frame. There is no on-screen overlay yet.
+- **Scale benchmark:** `make bench`, Release only, never part of `make test`.
+  - **The setup:** the standard cat plus 500 extra modes, 500 transitions and 500 reaction rules, built so that none of them fire. That is the worst case: every condition and every rule is checked and fails.
+  - **The budget:** below 50 µs per frame while typing.
+  - **If it's over:** rules and projections get indexed by stimulus type. Not before.
+- **Spec cleanup:** §5.3's first-sketch bands (and `.userDirected`, now `.attention`) and §10's phase-4 row point to §15. `Priority` documents that offsets up to ±50 stay inside a band.
+
+## 17. Non-goals and anti-goals
 
 - **Non-goals:**
   - no new behaviors during phases 1 to 4;
