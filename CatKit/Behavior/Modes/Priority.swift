@@ -1,7 +1,8 @@
-/// How strongly a transition claims the cat: the tree tries transitions from the highest priority
-/// down, and the first whose condition holds wins. Named bands keep modes from different modules in
-/// a sensible order; an offset places one within its band (`.ambient + 20`). No two transitions in a
-/// tree may share a priority.
+/// How strongly a transition (or a gesture) claims the cat: the tree tries transitions from the
+/// highest priority down, and the first whose condition holds wins. Named bands keep behaviors from
+/// different modules in a sensible order; an offset places one within its band (`.ambient + 20`).
+/// Bands are 100 apart: offsets up to ±50 stay inside a band, larger ones read as the next band.
+/// No two transitions in a tree may share a priority.
 public struct Priority: Comparable, Hashable, Sendable, CustomStringConvertible {
     public let value: Int
 

@@ -119,16 +119,9 @@ Each tick runs a fixed, documented pipeline: projections → maintenance → **M
      - awake: attending, typing, resting;
      - attending: covering, petting, break;
      - resting: drowsy, idle.
-   - **Priorities are numbers in named bands, not list positions**, so a module can slot in without editing anyone's list. Ties are an error from `catalog.problems()`. The bands:
+   - **Priorities are numbers in named bands, not list positions**, so a module can slot in without editing anyone's list. Ties are an error.
 
-     | Band | Range | Example |
-     |---|---|---|
-     | `.safety` | 900 | covering eyes at a password |
-     | `.physical` | 800 | carried |
-     | `.userDirected` | 700 | petting |
-     | `.work` | 500 | typing |
-     | `.ambient` | 300 | late evening, music |
-     | `.fallback` | 100 | idle |
+     *Superseded by §15:* phase 4 built priority bands on one table (no per-branch tables), with the bands ordered to match the cat's behavior: `.physical` 900, `.safety` 800, `.attention` 700, `.wellbeing` 600, `.work` 500, `.rest` 400, `.ambient` 300, `.fallback` 100.
 
    - **Traits replace `StateSpec`'s fixed fields.** A mode is `ModeSpec(id:, parent:, traits:)`, a typed bag keyed the same way as facts. Each trait is resolved **per key** up the tree and cached on entry. This fixes whole-struct `LifeProfile` inheritance, and a new layer brings its own `TraitKey` without editing `ModeSpec` (OCP).
    - **Lifecycle effects** stay as today (`didEnter`/`willExit`/`redirect`), as a trait.
@@ -141,12 +134,12 @@ Each tick runs a fixed, documented pipeline: projections → maintenance → **M
    - **The activity.** An `ActivitySpec` has `id`, `clip`, `eligible: Condition`, `weight: (Facts) -> Double` and `cooldown`.
    - **Today's `IdleScheduler`** becomes this engine with the nine actions registered. The weights move from a `switch` into each activity's file.
 4. **KeyMirroring** keeps today's `PawPlanner` and the hold and release logic, extracted from `CatBrain` unchanged. It claims the **paws** channel at `.work` priority while typing.
-5. **Arbiter** (a Mediator):
+5. **Arbiter** (a Mediator). *Deferred in phase 5 (§16): clips are additive, so behaviors already stack; revisit when two real behaviors fight over one body part.*
    - **Who wins.** Every engine emits `Intent`s. Each channel goes to the highest priority; on a tie the newest wins, and the mode is the baseline owner of every channel.
    - **Stacking.** This is what lets behaviors stack: an `earsPerk` gesture takes only `.ears`, so the typing paws continue.
 6. **AttentionBudget**, the "never needy" policy made code:
-   - **Spending.** Ambient reactions and activities spend from a refilling budget (for example 6 per minute), and fast typing shrinks it.
-   - **Exempt.** `.safety` and `.userDirected` don't spend from it.
+   - **Spending.** Ambient reactions spend from a refilling budget, and none play while the person types. *As built (§16): rule gestures at `.ambient` or below, 3 in a burst, one more every 20 s; activities are spaced by their own picker.*
+   - **Exempt.** Everything above `.ambient` (work, rest, wellbeing, `.attention`, safety, physical) and mode lifecycle gestures.
    - **What it prevents.** One place stops 300 behaviors from making the cat hyperactive. It's tested as a property: no stimulus stream breaks it.
 7. **DecisionTrace** (Observer, off by default): every tick can explain itself. For example "mode typing (KeyedWithin 1.5 @ .work); ears → earsPerk (AppActivated, rule appSwitchGlance) beat idle; budget 4/6". It's exposed in `catsnap` and a debug overlay. At this scale, "why did the cat do that?" must stay answerable.
 
@@ -280,8 +273,8 @@ Each tick runs a fixed, documented pipeline: projections → maintenance → **M
 | **1. Registries and DSL** | `ClipID`, gestures and activities become ID structs with one file each; the scenario test DSL arrives | Identical |
 | **2. Traits and layers** | `ModeSpec` plus per-key traits; the animator splits into a pipeline of layers; `KeyVisuals` moves out | Identical (shared random stream) |
 | **3. Senses and facts** | Typed facts, projections, stimuli; `Cat.receive`; pure conditions plus maintenance systems; `CatBrain` splits into engines; `CatView` thins | Identical, except decision D1 |
-| **4. Local tables and priorities** | Per-branch tables with priority bands | Identical |
-| **5. Channels, budget, trace** | Arbiter, AttentionBudget, DecisionTrace | New capability; existing scenes unchanged |
+| **4. Priorities** | Priority bands on one transition table (§15) | Identical |
+| **5. Budget, trace, scale** | Attention budget, decision trace, scale benchmark; arbiter deferred (§16) | New capability; existing scenes unchanged |
 | **6. First new situation** | One pilot module end to end (recommended: AppAwareness, which needs no permission) | New behavior, by design |
 
 Phases 1 to 4 are refactors with no visible change. Phases 5 and 6 are the first visible additions.
