@@ -150,7 +150,14 @@ public final class CatBrain {
         return BrainOutput(mode: next, startedActivity: started, gestures: pendingGestures,
                            pawCommands: keyMirror.drain(), gaze: state.gaze.gaze(facts),
                            inZone: inZone && state.showsFocus, purring: state.purrs, decisions: pendingDecisions,
-                           props: propSources.isEmpty ? [] : propSources.flatMap { $0.props(facts, at: t) })
+                           props: props(at: t))
+    }
+
+    /// The props beside the cat this tick (no allocation when there are none).
+    private func props(at t: TimeInterval) -> [PropState] {
+        var out: [PropState] = []
+        for source in propSources { out += source.props(facts, at: t) }
+        return out
     }
 
     /// A rule's gesture: played if admitted, otherwise held back (and traced either way).

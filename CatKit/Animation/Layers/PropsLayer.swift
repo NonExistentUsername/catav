@@ -26,7 +26,8 @@ public struct PropPose: Sendable, Equatable {
 struct PropsLayer: AnimationLayer {
     static let popIn: TimeInterval = 0.25
     static let slideAway: TimeInterval = 0.35
-    static let slideDistance: CGFloat = 30
+    /// Far enough to sink a prop of the popcorn bucket's height behind the keyboard's top edge.
+    static let slideDistance: CGFloat = 42
 
     private var wanted: [PropState] = []
     private var appeared: [PropID: (since: TimeInterval, fill: Double)] = [:]
@@ -42,7 +43,9 @@ struct PropsLayer: AnimationLayer {
             leaving[p.id] = nil
             let since = appeared[p.id]?.since ?? t
             appeared[p.id] = (since, p.fill)
-            poses.append(PropPose(id: p.id, fill: p.fill, shown: Self.overshoot(CGFloat((t - since) / Self.popIn)), drop: 0, held: nil))
+            let u = CGFloat((t - since) / Self.popIn)
+            poses.append(PropPose(id: p.id, fill: p.fill, shown: ctx.reduceMotion ? Self.easeOut(u) : Self.overshoot(u),
+                                  drop: 0, held: nil))
         }
         for (id, a) in appeared where !wanted.contains(where: { $0.id == id }) {
             appeared[id] = nil
@@ -54,6 +57,12 @@ struct PropsLayer: AnimationLayer {
             poses.append(PropPose(id: id, fill: l.fill, shown: 1, drop: Self.slideDistance * u * u, held: nil))
         }
         frame.pose.props = poses
+    }
+
+    /// Ease-out to 1, no overshoot (Reduce Motion).
+    static func easeOut(_ u: CGFloat) -> CGFloat {
+        let x = min(1, max(0, u))
+        return 1 - (1 - x) * (1 - x)
     }
 
     /// Ease-out with a small overshoot, settling at 1.

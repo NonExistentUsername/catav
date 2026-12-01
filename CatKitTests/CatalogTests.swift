@@ -21,8 +21,9 @@ import Testing
             ("stretch", 2.8, 1, 1, true), ("yawn", 2.5, 1, 3, true), ("tailCurl", 2.4, 2, 2, true),
             ("sitShift", 1.6, 2, 2, true), ("slowBlink", 1.8, 2, 2, true), ("wave", 2.2, 0, 0, false),
         ]
-        #expect(std.activities.count == expected.count)
-        for (a, e) in zip(std.activities, expected) {
+        let core = BehaviorCatalog.core   // the cat before feature modules
+        #expect(core.activities.count == expected.count)
+        for (a, e) in zip(core.activities, expected) {
             #expect(a == Activity(name: e.0, duration: e.1, weight: e.2, sleepyWeight: e.3, wakes: e.4, clip: ClipID(e.0)))
         }
     }
@@ -36,7 +37,7 @@ import Testing
 
     @Test func onlyTodaysClipsMirror() {
         #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [.lookAround, .earTwitch, .sitShift])
-        #expect(std.clips.count == 17)
+        #expect(BehaviorCatalog.core.clips.count == 17)
     }
 
     @Test func catalogProblemsDetectBrokenReferences() {

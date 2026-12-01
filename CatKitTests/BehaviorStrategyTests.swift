@@ -112,23 +112,29 @@ import Testing
         var clock = ActivityClock(nextActivityAt: 5)
         var picker = ActivityPicker(seed: 1)
         let s = SpontaneousActivities(alwaysSleepy: false)
-        #expect(s.tick(&clock, picker: &picker, facts: facts(), at: 4) == nil)
-        let a = try #require(s.tick(&clock, picker: &picker, facts: facts(), at: 5))
+        var f = facts()
+        let early = s.tick(&clock, picker: &picker, facts: &f, at: 4)
+        #expect(early == nil)
+        let a = try #require(s.tick(&clock, picker: &picker, facts: &f, at: 5))
         #expect(clock.activityUntil == 5 + a.duration)
         #expect(clock.nextActivityAt > clock.activityUntil)
-        #expect(s.tick(&clock, picker: &picker, facts: facts(), at: 5.1) == nil) // still playing
+        let again = s.tick(&clock, picker: &picker, facts: &f, at: 5.1)
+        #expect(again == nil) // still playing
     }
 
     @Test func holdOffPushesNextActionOut() {
         var clock = ActivityClock(nextActivityAt: 2)
         var picker = ActivityPicker(seed: 1)
-        #expect(HoldOffActivities(cancelsCurrent: true).tick(&clock, picker: &picker, facts: facts(), at: 3) == nil)
+        var f = facts()
+        let held = HoldOffActivities(cancelsCurrent: true).tick(&clock, picker: &picker, facts: &f, at: 3)
+        #expect(held == nil)
         #expect(clock.nextActivityAt == 7)
         clock.nextActivityAt = 10
-        _ = HoldOffActivities(cancelsCurrent: false).tick(&clock, picker: &picker, facts: facts(), at: 3)
+        _ = HoldOffActivities(cancelsCurrent: false).tick(&clock, picker: &picker, facts: &f, at: 3)
         #expect(clock.nextActivityAt == 10)
         clock.nextActivityAt = 2
-        #expect(PausedActivities().tick(&clock, picker: &picker, facts: facts(), at: 3) == nil)
+        let paused = PausedActivities().tick(&clock, picker: &picker, facts: &f, at: 3)
+        #expect(paused == nil)
         #expect(clock.nextActivityAt == 2)
     }
 

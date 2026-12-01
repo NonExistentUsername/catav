@@ -33,6 +33,7 @@ private struct RecordingProjection: Projection {
             DragBegan(),
             DragEnded(),
             ActivityRequested(activity: .wave),
+            VideoPlayingChanged(on: true),
         ]
         for s in samples {
             let strings = Mirror(reflecting: s).children.filter { $0.value is String }.map { $0.label ?? "?" }

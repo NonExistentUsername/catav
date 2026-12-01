@@ -110,7 +110,7 @@ struct GlanceOnSwitch: ReactionRule {
         let frames = cat.run(until: 40)
         let i = try #require(frames.firstIndex { $0.output.startedActivity == chirp })
         #expect(frames[i + 15].pose.earL < -0.4)   // 0.5 s into the clip
-        #expect(BehaviorCatalog.standard.activities.count == 9)          // the standard catalog is untouched
+        #expect(!BehaviorCatalog.standard.activities.contains(chirp))   // the standard catalog is untouched
     }
 
     /// A new kind of motion and its own trait: one layer and one trait, no other code changed.

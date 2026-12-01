@@ -40,8 +40,9 @@ public extension ModeLifecycle {
 public protocol ActivityStrategy: Sendable {
     /// Ends the current activity every tick the mode is active.
     var cancelsCurrentActivity: Bool { get }
-    /// Called on ticks without a forced activity; returns an activity to start, if any.
-    func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity?
+    /// Called on ticks without a forced activity; returns an activity to start, if any. It may keep
+    /// its own counters in a module fact (popcorn bites); the core facts are the projections' to change.
+    func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: inout BrainFacts, at t: TimeInterval) -> Activity?
 }
 
 /// Where the cat looks.

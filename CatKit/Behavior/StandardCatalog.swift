@@ -1,8 +1,11 @@
 import Foundation
 
 public extension BehaviorCatalog {
-    /// The cat as it ships.
-    static let standard = BehaviorCatalog(
+    /// The cat as it ships: the core cat plus its feature modules.
+    static let standard = PopcornModule.adding(to: core)
+
+    /// The core cat, before feature modules (`Modules/`).
+    static let core = BehaviorCatalog(
         modes: .standard,
         activities: [.lookAround, .earTwitch, .groom, .stretch, .yawn, .tailCurl, .sitShift, .slowBlink, .wave],
         clips: [

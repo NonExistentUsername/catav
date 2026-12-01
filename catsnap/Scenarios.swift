@@ -3,7 +3,7 @@ import CatKit
 
 /// Something that happens to the cat during a scene.
 enum Ev: Sendable {
-    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity
+    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool)
 
     @MainActor func apply(_ v: CatView) {
         switch self {
@@ -12,6 +12,7 @@ enum Ev: Sendable {
         case .pointer(let p): v.pointer(canvas: p)
         case .secure(let on): v.receive(SecureInputChanged(on: on))
         case .activity: v.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0))
+        case .video(let on): v.receive(VideoPlayingChanged(on: on))
         }
     }
 }
@@ -100,6 +101,15 @@ enum Scenarios {
             c.breakReminder = 3
             let ev = Swift.stride(from: 0.5, through: 6.0, by: 0.5).flatMap { key(.a, "a", at: $0) }
             return Scenario(name: name, events: ev, captures: stride(2.5, 8, 0.5), config: c)
+        case "popcorn":   // the bucket pops in, then the first bites (the video covers the bites)
+            return Scenario(name: name, events: [(0.5, .video(true))],
+                            captures: [3.2, 3.5, 3.6, 3.7, 3.8, 4.2] + stride(30.5, 32.1, 0.2), fps: 30)
+        case "popcornRefill":   // a refill: down behind the keyboard, back up full
+            return Scenario(name: name, events: [(0.5, .video(true)), (6, .play(.refillPopcorn))],
+                            captures: stride(5.9, 7.3, 0.1), fps: 30)
+        case "popcornEnd":   // the video stops; 20 s later the bucket slides away
+            return Scenario(name: name, events: [(0.5, .video(true)), (5, .video(false))],
+                            captures: stride(24.8, 25.6, 0.1), fps: 30)
         default:
             return nil
         }
