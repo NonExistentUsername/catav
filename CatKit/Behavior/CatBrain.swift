@@ -1,10 +1,6 @@
 import CoreGraphics
 import Foundation
 
-public enum CatMood: Sendable, Equatable {
-    case typing, idle, drowsy, asleep, petting, coveringEyes, breakNudge, dragged
-}
-
 public enum Reaction: Sendable, Equatable {
     case startle, gentleWake, enterTap, earsFlat, landing
 }
@@ -355,6 +351,7 @@ public final class CatBrain {
         case .petting, .breakNudge: .user
         case .idle, .drowsy: lastPointer.map(Gaze.pointer) ?? .none
         case .asleep, .coveringEyes, .dragged: .none
+        default: lastPointer.map(Gaze.pointer) ?? .none
         }
     }
 }

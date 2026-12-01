@@ -370,6 +370,7 @@ public struct CatAnimator {
             b.eyeOpen = 1.2; b.pupil = 0.95; b.earL = 0.35; b.earR = 0.35; b.bodyLift = -3
             b.tailBase = 1.45; b.tailCurl = 0.3; b.whiskers = 0.2
             paws = [.left: layout.shoulderL + CGPoint(x: -3, y: 24), .right: layout.shoulderR + CGPoint(x: 3, y: 24)]
+        default: break
         }
         return (b, paws)
     }

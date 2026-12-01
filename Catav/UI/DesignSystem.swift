@@ -72,6 +72,7 @@ extension CatMood {
         case .coveringEyes: String(localized: "Not looking")
         case .breakNudge: String(localized: "Time for a stretch")
         case .dragged: String(localized: "Being carried")
+        default: String(localized: "Keeping you company")
         }
     }
 }
