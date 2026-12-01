@@ -33,6 +33,13 @@ The cat celebrates the season with the person, tied to real dates and back every
   - snow slowly settles on the keyboard's top edge and the cat's ears;
   - now and then (rate-limited like other ambient gestures, never while typing) the cat shakes it off.
 - **With headphones:** the hat sits on top and the band tucks under its fur trim. **[call]**
+- **Art, signed off by the user ("oh, got it, continue pls", after the renders):**
+  - a red Santa hat on top of the head, its tip flopping right with a pom-pom, and a soft arched fur brim; the ear tips poke out on both sides;
+  - flakes in two depths with a faint cool rim (far ones behind the cat, a few near ones in front);
+  - a drift along the keyboard's top edge, under the paws;
+  - caps on the ear tips.
+
+  The draft is `CatKit/Render/ChristmasSpike.swift` (uncommitted), with renders in `build/xmas/`.
 
 **New Year** (a feature module)
 - **Garlands** around the keyboard, imitating real light strings: the person picks a color set and a light mode (§4).
