@@ -55,48 +55,31 @@ public final class CatBrain {
     /// Backstop so a brain that isn't being ticked can't grow without bound.
     public static let maxPendingCommands = 64
 
-    public var config: BrainConfig
+    public var config: BrainConfig {
+        get { facts.config }
+        set { facts.config = newValue }
+    }
     public private(set) var mood: CatMood = .idle
+    /// The states and transitions this brain runs.
+    public let tree: CatBehaviorTree
 
+    private var facts: BrainFacts
     private var planner: PawPlanner
     private var metrics = TypingMetrics()
     private var stroke = StrokeDetector()
     private var scheduler: IdleScheduler
-
-    private var now: TimeInterval
-    private var lastKeyAt: TimeInterval
-    private var lastInputAt: TimeInterval
-    private var lastKeyboardAt: TimeInterval = -.infinity
-    private var asleepSince: TimeInterval?
-    private var napAt: TimeInterval?
-    private var secureOn = false
-    private var bedtime = false
-    private var dragged = false
-    private var pettingUntil: TimeInterval = -.infinity
-    private var lastStrokeAt: TimeInterval = -.infinity
-    private var lastPointer: CGPoint?
-    private var lastGazeTarget: CGPoint?
-
-    private var actionUntil: TimeInterval = -.infinity
-    private var nextActionAt: TimeInterval
     private var forced: IdleAction?
-
-    private var sessionStart: TimeInterval?
-    private var nudgeStart: TimeInterval?
-    private var nudgedThisSession = false
 
     private var pendingReactions: [Reaction] = []
     private var pendingCommands: [PawCommand] = []
     private var pressedBy: [KeyCode: Paw] = [:]
 
-    public init(geometry: KeyboardGeometry, config: BrainConfig, seed: UInt64, start: TimeInterval) {
-        self.config = config
+    public init(geometry: KeyboardGeometry, config: BrainConfig, seed: UInt64, start: TimeInterval,
+                tree: CatBehaviorTree = .standard) {
+        self.tree = tree
+        facts = BrainFacts(config: config, start: start)
         planner = PawPlanner(geometry: geometry)
         scheduler = IdleScheduler(seed: seed)
-        now = start
-        lastKeyAt = -.infinity
-        lastInputAt = start
-        nextActionAt = start + 4
     }
 
     public var geometry: KeyboardGeometry {
@@ -130,34 +113,34 @@ public final class CatBrain {
     }
 
     public func pointer(canvasPoint: CGPoint?, overCat: Bool, at t: TimeInterval) {
-        guard let p = canvasPoint else { lastPointer = nil; stroke.reset(); return }
-        if let last = lastPointer, last.distance(to: p) > 1 { lastInputAt = max(lastInputAt, t) }
-        lastPointer = p
+        guard let p = canvasPoint else { facts.lastPointer = nil; stroke.reset(); return }
+        if let last = facts.lastPointer, last.distance(to: p) > 1 { facts.lastInputAt = max(facts.lastInputAt, t) }
+        facts.lastPointer = p
         if stroke.add(point: p, overCat: overCat, at: t) {
-            pettingUntil = t + Self.pettingLinger
-            lastStrokeAt = t
-            lastInputAt = max(lastInputAt, t)
+            facts.pettingUntil = t + Self.pettingLinger
+            facts.lastStrokeAt = t
+            facts.lastInputAt = max(facts.lastInputAt, t)
         }
     }
 
     public func activity(secondsSinceAnyInput: TimeInterval, secondsSinceKeyboard: TimeInterval, at t: TimeInterval) {
-        lastInputAt = max(lastInputAt, t - secondsSinceAnyInput)
-        lastKeyboardAt = max(lastKeyboardAt, t - secondsSinceKeyboard)
+        facts.lastInputAt = max(facts.lastInputAt, t - secondsSinceAnyInput)
+        facts.lastKeyboardAt = max(facts.lastKeyboardAt, t - secondsSinceKeyboard)
     }
 
     public func secureInput(_ on: Bool) {
-        if on, !secureOn { releaseAllHolds() }
-        secureOn = on
+        if on, !facts.secureOn { releaseAllHolds() }
+        facts.secureOn = on
     }
-    public func setBedtime(_ on: Bool) { bedtime = on }
+    public func setBedtime(_ on: Bool) { facts.bedtime = on }
 
-    public func napNow() { napNow(at: now) }
+    public func napNow() { napNow(at: facts.now) }
 
     /// Sleep now and stay asleep until a key press or a stroke — mouse movement doesn't wake
     /// a cat that was asked to nap (the click that asked would otherwise wake it at once).
     public func napNow(at t: TimeInterval) {
-        napAt = max(t, now)
-        actionUntil = -.infinity
+        facts.napAt = max(t, facts.now)
+        facts.idle.actionUntil = -.infinity
     }
 
     /// Releases held modifiers that the system says are no longer down (lost key-ups).
@@ -169,57 +152,57 @@ public final class CatBrain {
         releaseAllHolds()
     }
 
-    public func dragBegan() { dragged = true; lastInputAt = max(lastInputAt, now) }
+    public func dragBegan() { facts.dragged = true; facts.lastInputAt = max(facts.lastInputAt, facts.now) }
 
     public func dragEnded() {
-        guard dragged else { return }
-        dragged = false
-        lastInputAt = max(lastInputAt, now)
+        guard facts.dragged else { return }
+        facts.dragged = false
+        facts.lastInputAt = max(facts.lastInputAt, facts.now)
         pendingReactions.append(.landing)
     }
 
     public func force(_ action: IdleAction) {
         forced = action
-        if action != .wave { lastInputAt = max(lastInputAt, now) }
+        if action != .wave { facts.lastInputAt = max(facts.lastInputAt, facts.now) }
     }
 
     // MARK: Tick
 
     public func tick(at t: TimeInterval) -> BrainOutput {
-        now = max(now, t)
+        facts.now = max(facts.now, t)
         let previous = mood
-        var next = computeMood(at: t)
+        var next = tree.select(current: mood, facts: &facts, at: t)
 
         if previous == .asleep, next != .asleep {
-            let since = asleepSince ?? t
-            pendingReactions.insert(lastKeyAt > since || lastKeyboardAt > since ? .startle : .gentleWake, at: 0)
-            asleepSince = nil
-            nextActionAt = t + scheduler.interval(bedtime: bedtime)
+            let since = facts.asleepSince ?? t
+            pendingReactions.insert(facts.lastKeyAt > since || facts.lastKeyboardAt > since ? .startle : .gentleWake, at: 0)
+            facts.asleepSince = nil
+            facts.idle.nextActionAt = t + scheduler.interval(bedtime: facts.bedtime)
         }
         if next == .asleep, previous != .asleep {
-            asleepSince = t
-            actionUntil = -.infinity
+            facts.asleepSince = t
+            facts.idle.actionUntil = -.infinity
             releaseAllHolds()
         }
-        if next == .typing || next == .coveringEyes || next == .dragged { actionUntil = -.infinity }
+        if next == .typing || next == .coveringEyes || next == .dragged { facts.idle.actionUntil = -.infinity }
 
         var started: IdleAction?
         if let f = forced {
             forced = nil
-            if next == .asleep && f != .wave { next = .idle; asleepSince = nil }
+            if next == .asleep && f != .wave { next = .idle; facts.asleepSince = nil }
             started = f
-            actionUntil = t + f.duration
-            nextActionAt = actionUntil + scheduler.interval(bedtime: bedtime)
+            facts.idle.actionUntil = t + f.duration
+            facts.idle.nextActionAt = facts.idle.actionUntil + scheduler.interval(bedtime: facts.bedtime)
         } else if next == .idle || next == .drowsy {
-            if t >= actionUntil, t >= nextActionAt {
-                let a = scheduler.next(sleepy: next == .drowsy || bedtime)
+            if t >= facts.idle.actionUntil, t >= facts.idle.nextActionAt {
+                let a = scheduler.next(sleepy: next == .drowsy || facts.bedtime)
                 started = a
-                actionUntil = t + a.duration
-                nextActionAt = actionUntil + scheduler.interval(bedtime: bedtime)
+                facts.idle.actionUntil = t + a.duration
+                facts.idle.nextActionAt = facts.idle.actionUntil + scheduler.interval(bedtime: facts.bedtime)
             }
         } else if next != .petting {
             // Not idle: push the next idle action out so we don't fire a backlog later.
-            nextActionAt = max(nextActionAt, t + 4)
+            facts.idle.nextActionAt = max(facts.idle.nextActionAt, t + 4)
         }
 
         mood = next
@@ -242,53 +225,11 @@ public final class CatBrain {
 
     // MARK: Internals
 
-    private func computeMood(at t: TimeInterval) -> CatMood {
-        if dragged { return .dragged }
-        let delayScale = bedtime ? 0.5 : 1
-        let sleepAt = config.sleepDelay * delayScale
-        let drowsyAt = min(60, config.sleepDelay / 2) * delayScale
-        let idleFor = t - lastInputAt
-        let napping = napAt.map { lastKeyAt <= $0 && lastStrokeAt <= $0 && lastKeyboardAt <= $0 } ?? false
-        if !napping { napAt = nil }
-        let asleep = napping || idleFor >= sleepAt
-
-        if mood == .asleep, asleep { return .asleep }
-        if secureOn, t - lastKeyboardAt < Self.coverWindow { return .coveringEyes }
-        if t < pettingUntil { return .petting }
-        if updateBreak(at: t) { return .breakNudge }
-        if t - lastKeyAt < Self.typingWindow { return .typing }
-        if asleep { return .asleep }
-        if idleFor >= drowsyAt { return .drowsy }
-        return .idle
-    }
-
-    private func updateBreak(at t: TimeInterval) -> Bool {
-        guard let limit = config.breakReminder else { nudgeStart = nil; return false }
-        if let start = nudgeStart {
-            if t - start >= Self.breakNudgeLength || t - lastKeyAt >= Self.breakEndPause {
-                nudgeStart = nil
-                sessionStart = nil
-                nudgedThisSession = false
-                return false
-            }
-            return true
-        }
-        if let s = sessionStart, !nudgedThisSession, t - s >= limit, t - lastKeyAt < Self.breakGap {
-            nudgeStart = t
-            nudgedThisSession = true
-            return true
-        }
-        return false
-    }
-
     private func noteKey(at t: TimeInterval, event: KeyEvent) {
-        if sessionStart == nil || t - lastKeyAt >= Self.breakGap {
-            sessionStart = t
-            nudgedThisSession = false
-        }
-        lastKeyAt = max(lastKeyAt, t)
-        lastInputAt = max(lastInputAt, t)
-        lastKeyboardAt = max(lastKeyboardAt, t)
+        facts.breaks.noteKey(at: t, lastKeyAt: facts.lastKeyAt)
+        facts.lastKeyAt = max(facts.lastKeyAt, t)
+        facts.lastInputAt = max(facts.lastInputAt, t)
+        facts.lastKeyboardAt = max(facts.lastKeyboardAt, t)
         metrics.record(event)
         if event.kind == .down, !event.isRepeat, event.code == .return || event.code == .keypadEnter,
            config.reactionsEnabled {
@@ -299,7 +240,7 @@ public final class CatBrain {
     private func press(_ code: KeyCode) {
         guard !config.mirroringPaused, let a = planner.keyDown(code) else { return }
         pressedBy[a.code] = a.paw
-        lastGazeTarget = a.target
+        facts.lastGazeTarget = a.target
         enqueue(.press(a.paw, target: a.target, hold: a.hold, isReturn: a.isReturn, code: a.code))
     }
 
@@ -347,11 +288,11 @@ public final class CatBrain {
 
     private func gaze(for mood: CatMood) -> Gaze {
         switch mood {
-        case .typing: lastGazeTarget.map(Gaze.keyboard) ?? .none
+        case .typing: facts.lastGazeTarget.map(Gaze.keyboard) ?? .none
         case .petting, .breakNudge: .user
-        case .idle, .drowsy: lastPointer.map(Gaze.pointer) ?? .none
+        case .idle, .drowsy: facts.lastPointer.map(Gaze.pointer) ?? .none
         case .asleep, .coveringEyes, .dragged: .none
-        default: lastPointer.map(Gaze.pointer) ?? .none
+        default: facts.lastPointer.map(Gaze.pointer) ?? .none
         }
     }
 }
