@@ -1,5 +1,6 @@
 import AppKit
 import CatKit
+import KeyboardShortcuts
 import Observation
 import QuartzCore
 
@@ -17,6 +18,7 @@ final class AppModel {
     @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private var demo: DemoDriver?
+    @ObservationIgnored let purr = PurrSynth()
 
     // Published for the menu bar UI.
     private(set) var today = DayStats(day: "")
@@ -26,6 +28,7 @@ final class AppModel {
     private(set) var currentWPM: Double?
     private(set) var secureInputApp: String?
     private(set) var secureInputOn = false
+    private(set) var catMood: CatMood = .idle
 
     func start() {
         try? stats.load()
@@ -46,6 +49,14 @@ final class AppModel {
             cat.labels = self.layout.labels
         }
 
+        w.catView.onPurrChanged = { [weak self] purring in
+            guard let self else { return }
+            self.purr.volume = Float(self.settings.purrVolume)
+            if purring, self.settings.purrEnabled { self.purr.start() } else { self.purr.stop() }
+        }
+        KeyboardShortcuts.onKeyUp(for: .toggleCat) { [weak self] in
+            MainActor.assumeIsolated { self?.toggleCat() }
+        }
         if settings.catVisible { w.show(animated: true) }
         startTimers()
         startDemoIfRequested()
@@ -85,6 +96,24 @@ final class AppModel {
         refreshStats()
     }
 
+    /// Representative numbers for UI snapshots (`-CatavSnapshotUI`).
+    func applySnapshotSample() {
+        let cal = Calendar.current
+        let now = Date()
+        let samples = [6240, 9310, 4410, 11870, 8020, 2350, 7480]
+        week = samples.enumerated().map { i, keys in
+            let d = cal.date(byAdding: .day, value: i - 6, to: now)!
+            var s = DayStats(day: Format.todayKey(d))
+            s.keys = keys
+            return s
+        }
+        today = week.last!
+        today.wpmSum = 68 * 3; today.wpmCount = 3
+        streak = 12
+        currentWPM = 72
+        catMood = .typing
+    }
+
     // MARK: Internals
 
     private func startTimers() {
@@ -110,6 +139,7 @@ final class AppModel {
         cat?.secureInput(activity.secureInputOn)
         if secureInputOn != activity.secureInputOn { secureInputOn = activity.secureInputOn }
         if secureInputApp != activity.secureInputAppName { secureInputApp = activity.secureInputAppName }
+        if let mood = cat?.mood, mood != catMood { catMood = mood }
     }
 
     private var lastWPMSample: TimeInterval = 0

@@ -5,11 +5,16 @@ struct CatavApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra("Catav", systemImage: "cat") {
-            Button("Show or Hide Cat") { appDelegate.model.toggleCat() }
-            Button("Nap Now") { appDelegate.model.napNow() }
-            Divider()
-            Button("Quit Catav") { NSApplication.shared.terminate(nil) }
+        MenuBarExtra {
+            MenuBarView(model: appDelegate.model)
+        } label: {
+            Image(nsImage: MenuBarIcon.make())
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            Text("Settings")
+                .frame(width: 400, height: 300)
         }
     }
 }
