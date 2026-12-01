@@ -235,93 +235,92 @@ struct AccessoryTile: View {
 
 // MARK: - Behavior
 
+/// Generated from the feature modules: one section per switchable feature, with its switch and,
+/// while it's on, the options it declares. A new module's options appear here with no UI code.
 struct BehaviorSettings: View {
     @Bindable var settings: AppSettings
 
-    private static let sleepOptions: [TimeInterval] = [30, 60, 120, 180, 300, 600, 900]
-    private static let breakOptions: [TimeInterval] = [25 * 60, 50 * 60, 90 * 60]
+    private let features = BehaviorCatalog.standard.modules.filter(\.switchable)
 
     var body: some View {
         Form {
-            Section {
-                Picker("Fall asleep after", selection: $settings.sleepDelay) {
-                    ForEach(Self.sleepOptions, id: \.self) { Text(Self.duration($0)).tag($0) }
-                }
-                Toggle("Bedtime", isOn: $settings.bedtimeEnabled)
-                if settings.bedtimeEnabled {
-                    LabeledContent("Hours") {
-                        HStack(spacing: 6) {
-                            DatePicker("From", selection: minutes($settings.bedtimeStart), displayedComponents: .hourAndMinute)
-                                .labelsHidden()
-                            Text("to").foregroundStyle(.secondary)
-                            DatePicker("To", selection: minutes($settings.bedtimeEnd), displayedComponents: .hourAndMinute)
-                                .labelsHidden()
+            ForEach(features, id: \.id.name) { module in
+                Section {
+                    Toggle(isOn: isOn(module)) {
+                        Text(module.title)
+                        Text(module.summary)
+                    }
+                    if settings.modules.isOn(module) {
+                        ForEach(module.settings.filter { isShown($0, in: module) }, id: \.storageKey) { spec in
+                            control(for: spec)
+                            if let note = spec.footnote {
+                                Text(note).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
-            } header: {
-                Text("Sleep")
-            } footer: {
-                Text("Any keyboard or mouse activity keeps the cat awake. At bedtime it gets sleepy sooner.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle(isOn: $settings.reactionsEnabled) {
-                    Text("React to how I type")
-                    Text("Ears forward when you're in the zone, flattened after a run of deletes.")
-                }
-                Toggle(isOn: $settings.breakRemindersEnabled) {
-                    Text("Remind me to take breaks")
-                    Text("After long stretches of typing, the cat stretches and looks at you. No notifications.")
-                }
-                if settings.breakRemindersEnabled {
-                    Picker("Every", selection: $settings.breakInterval) {
-                        ForEach(Self.breakOptions, id: \.self) { Text(Self.duration($0)).tag($0) }
-                    }
-                }
-                Toggle(isOn: $settings.popcornWhileWatching) {
-                    Text("Popcorn while I watch videos")
-                    Text("The cat stays awake and snacks beside the keyboard. Calls and presentations don't count.")
-                }
-            }
-            Section {
-                Toggle("Purr when petted", isOn: $settings.purrEnabled)
-                if settings.purrEnabled {
-                    LabeledContent("Volume") {
-                        HStack {
-                            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                            Slider(value: $settings.purrVolume, in: 0.05...1)
-                            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                        }
-                        .frame(width: 220)
-                    }
-                }
-            } header: {
-                Text("Sound")
-            } footer: {
-                Text("Stroke the cat by moving the pointer back and forth over its head.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(height: 520)
+        .frame(height: 610)
     }
 
-    static func duration(_ t: TimeInterval) -> String {
-        Duration.seconds(t).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+    // MARK: - Controls by kind
+
+    @ViewBuilder
+    private func control(for spec: SettingSpec) -> some View {
+        switch spec.kind {
+        case .toggle:
+            Toggle(spec.title, isOn: bool(spec))
+        case .choice(let choices):
+            let current = number(spec).wrappedValue
+            Picker(spec.title, selection: number(spec)) {
+                ForEach(choices, id: \.value) { Text($0.label).tag($0.value) }
+                if !choices.contains(where: { $0.value == current }) {
+                    Text("Custom (\(String(format: "%g", current)))").tag(current)
+                }
+            }
+        case .slider(let range):
+            LabeledContent(spec.title) {
+                Slider(value: number(spec), in: range).frame(width: 220)
+            }
+        case .timeOfDay:
+            DatePicker(spec.title, selection: timeOfDay(spec), displayedComponents: .hourAndMinute)
+        }
     }
 
-    private func minutes(_ binding: Binding<Int>) -> Binding<Date> {
-        Binding(
-            get: { Calendar.current.date(bySettingHour: binding.wrappedValue / 60, minute: binding.wrappedValue % 60, second: 0, of: Date()) ?? Date() },
+    // MARK: - Bindings into the module settings
+
+    private func isOn(_ module: any BehaviorModule) -> Binding<Bool> {
+        Binding(get: { settings.modules.isOn(module) }, set: { settings.modules.set(module.id, on: $0) })
+    }
+
+    /// Shown unless it depends on a toggle of the same module that is off.
+    private func isShown(_ spec: SettingSpec, in module: any BehaviorModule) -> Bool {
+        guard let name = spec.shownWhen, let toggle = module.settings.first(where: { $0.name == name }) else { return true }
+        return bool(toggle).wrappedValue
+    }
+
+    private func bool(_ spec: SettingSpec) -> Binding<Bool> {
+        Binding(get: { if case .bool(let b) = settings.modules[spec: spec] { b } else { false } },
+                set: { settings.modules[spec: spec] = .bool($0) })
+    }
+
+    private func number(_ spec: SettingSpec) -> Binding<Double> {
+        Binding(get: { if case .number(let n) = settings.modules[spec: spec] { n } else { 0 } },
+                set: { settings.modules[spec: spec] = .number($0) })
+    }
+
+    private func timeOfDay(_ spec: SettingSpec) -> Binding<Date> {
+        let minutes = number(spec)
+        return Binding(
+            get: { Calendar.current.date(bySettingHour: Int(minutes.wrappedValue) / 60, minute: Int(minutes.wrappedValue) % 60, second: 0, of: Date()) ?? Date() },
             set: {
                 let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
-                binding.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+                minutes.wrappedValue = Double((c.hour ?? 0) * 60 + (c.minute ?? 0))
             })
     }
 }
-
-// MARK: - Privacy
 
 struct PrivacySettings: View {
     let model: AppModel

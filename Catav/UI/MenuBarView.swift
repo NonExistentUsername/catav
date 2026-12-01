@@ -23,8 +23,10 @@ struct MenuBarView: View {
             Divider().padding(.horizontal, -2)
             VStack(spacing: 0) {
                 ToggleRow(title: "Pause Typing Along", systemImage: "pause.circle", isOn: Bindable(model.settings).mirroringPaused)
-                MenuRow(title: "Nap Now", systemImage: "moon.zzz") { model.napNow() }
-                    .disabled(!model.settings.catVisible)
+                if model.settings.modules.isOn(SleepModule()) {
+                    MenuRow(title: "Nap Now", systemImage: "moon.zzz") { model.napNow() }
+                        .disabled(!model.settings.catVisible)
+                }
             }
             Divider().padding(.horizontal, -2)
             VStack(spacing: 0) {

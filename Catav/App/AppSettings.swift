@@ -29,17 +29,10 @@ final class AppSettings {
     var hideFromCapture: Bool { didSet { defaults.set(hideFromCapture, forKey: "catav.hideFromCapture") } }
     var showKeyPopups: Bool { didSet { defaults.set(showKeyPopups, forKey: "catav.showKeyPopups") } }
     var theme: CatTheme { didSet { store(theme, "catav.theme") } }
-    var sleepDelay: TimeInterval { didSet { defaults.set(sleepDelay, forKey: "catav.sleepDelay") } }
-    var bedtimeEnabled: Bool { didSet { defaults.set(bedtimeEnabled, forKey: "catav.bedtimeEnabled") } }
-    /// Minutes from midnight.
-    var bedtimeStart: Int { didSet { defaults.set(bedtimeStart, forKey: "catav.bedtimeStart") } }
-    var bedtimeEnd: Int { didSet { defaults.set(bedtimeEnd, forKey: "catav.bedtimeEnd") } }
-    var reactionsEnabled: Bool { didSet { defaults.set(reactionsEnabled, forKey: "catav.reactionsEnabled") } }
-    var breakRemindersEnabled: Bool { didSet { defaults.set(breakRemindersEnabled, forKey: "catav.breakRemindersEnabled") } }
-    var breakInterval: TimeInterval { didSet { defaults.set(breakInterval, forKey: "catav.breakInterval") } }
-    var purrEnabled: Bool { didSet { defaults.set(purrEnabled, forKey: "catav.purrEnabled") } }
-    var popcornWhileWatching: Bool { didSet { defaults.set(popcornWhileWatching, forKey: "catav.popcornWhileWatching") } }
-    var purrVolume: Double { didSet { defaults.set(purrVolume, forKey: "catav.purrVolume") } }
+    /// Every feature's switch and options (Settings › Behavior), stored per module.
+    var modules: ModuleSettings {
+        didSet { ModuleSettingsStore.save(modules, to: defaults, modules: BehaviorCatalog.standard.modules) }
+    }
     var mirroringPaused: Bool { didSet { defaults.set(mirroringPaused, forKey: "catav.mirroringPaused") } }
     var catVisible: Bool { didSet { defaults.set(catVisible, forKey: "catav.catVisible") } }
     var onboardingDone: Bool { didSet { defaults.set(onboardingDone, forKey: "catav.onboardingDone") } }
@@ -56,16 +49,8 @@ final class AppSettings {
         hideFromCapture = bool("catav.hideFromCapture", false)
         showKeyPopups = bool("catav.showKeyPopups", true)
         theme = Self.load(defaults, "catav.theme") ?? .ink
-        sleepDelay = double("catav.sleepDelay", 120)
-        bedtimeEnabled = bool("catav.bedtimeEnabled", true)
-        bedtimeStart = int("catav.bedtimeStart", 23 * 60)
-        bedtimeEnd = int("catav.bedtimeEnd", 6 * 60)
-        reactionsEnabled = bool("catav.reactionsEnabled", true)
-        breakRemindersEnabled = bool("catav.breakRemindersEnabled", false)
-        breakInterval = double("catav.breakInterval", 50 * 60)
-        purrEnabled = bool("catav.purrEnabled", false)
-        popcornWhileWatching = bool("catav.popcornWhileWatching", true)
-        purrVolume = double("catav.purrVolume", 0.5)
+        ModuleSettingsStore.migrateLegacyKeys(in: defaults)
+        modules = ModuleSettingsStore.load(from: defaults, modules: BehaviorCatalog.standard.modules)
         mirroringPaused = bool("catav.mirroringPaused", false)
         catVisible = bool("catav.catVisible", true)
         onboardingDone = bool("catav.onboardingDone", false)
@@ -73,19 +58,14 @@ final class AppSettings {
 
     var brainConfig: BrainConfig {
         var c = BrainConfig()
-        c.sleepDelay = sleepDelay
-        c.reactionsEnabled = reactionsEnabled
-        c.breakReminder = breakRemindersEnabled ? breakInterval : nil
-        c.modules.set(.popcorn, on: popcornWhileWatching)
+        c.modules = modules
         c.mirroringPaused = mirroringPaused
         return c
     }
 
     func isBedtime(_ date: Date, calendar: Calendar = .current) -> Bool {
-        guard bedtimeEnabled else { return false }
         let c = calendar.dateComponents([.hour, .minute], from: date)
-        let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        return bedtimeStart <= bedtimeEnd ? (m >= bedtimeStart && m < bedtimeEnd) : (m >= bedtimeStart || m < bedtimeEnd)
+        return SleepModule.isBedtime(modules, minuteOfDay: (c.hour ?? 0) * 60 + (c.minute ?? 0))
     }
 
     private func store<T: Encodable>(_ value: T?, _ key: String) {

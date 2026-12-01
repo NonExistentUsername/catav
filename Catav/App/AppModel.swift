@@ -59,8 +59,8 @@ final class AppModel {
 
         w.catView.onPurrChanged = { [weak self] purring in
             guard let self else { return }
-            self.purr.volume = Float(self.settings.purrVolume)
-            if purring, self.settings.purrEnabled { self.purr.start() } else { self.purr.stop() }
+            self.purr.volume = Float(self.settings.modules[PettingModule.purrVolume])
+            if purring, self.purrAllowed { self.purr.start() } else { self.purr.stop() }
         }
         KeyboardShortcuts.onKeyUp(for: .toggleCat) { [weak self] in
             MainActor.assumeIsolated { self?.toggleCat() }
@@ -100,6 +100,9 @@ final class AppModel {
     }
 
     func napNow() { window?.catView.receive(NapRequested()) }
+
+    /// Petting is on and "Purr when petted" is on.
+    private var purrAllowed: Bool { settings.modules.isOn(PettingModule()) && settings.modules[PettingModule.purr] }
 
     func resetStats() {
         stats.reset()
@@ -161,8 +164,8 @@ final class AppModel {
     /// Popcorn: tells the cat when a video starts or stops. The sensor only runs while the setting is
     /// on and the cat is on screen.
     private func pollVideo() {
-        if settings.popcornWhileWatching != popcornEnabled {
-            popcornEnabled = settings.popcornWhileWatching
+        if settings.modules.isOn(PopcornModule()) != popcornEnabled {
+            popcornEnabled = settings.modules.isOn(PopcornModule())
             if !popcornEnabled {   // the switch (in the config) took the bucket away at once; this lets a stale session end
                 videoPlaying = false
                 window?.catView.receive(VideoPlayingChanged(on: false))
@@ -219,17 +222,15 @@ final class AppModel {
 
     private func observeSettings() {
         withObservationTracking {
-            _ = settings.theme; _ = settings.size; _ = settings.showKeyPopups; _ = settings.sleepDelay
-            _ = settings.reactionsEnabled; _ = settings.breakRemindersEnabled; _ = settings.breakInterval
-            _ = settings.mirroringPaused; _ = settings.hideFromCapture; _ = settings.bedtimeEnabled
-            _ = settings.bedtimeStart; _ = settings.bedtimeEnd; _ = settings.popcornWhileWatching
+            _ = settings.theme; _ = settings.size; _ = settings.showKeyPopups; _ = settings.modules
+            _ = settings.mirroringPaused; _ = settings.hideFromCapture
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.window?.applySettings()
                     self.applyEnvironment()
-                    if !self.settings.purrEnabled { self.purr.stop() }
+                    if !self.purrAllowed { self.purr.stop() } else { self.purr.volume = Float(self.settings.modules[PettingModule.purrVolume]) }
                     self.pollVideo()   // popcorn off: the switch already hid the bucket and mood; this starts the 20 s gap
                     self.observeSettings()
                 }
