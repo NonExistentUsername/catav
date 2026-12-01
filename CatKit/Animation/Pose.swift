@@ -1,18 +1,33 @@
 import CoreGraphics
 
+/// Which drawing the paw shows: flat on a key or the desk, curled while lifted between taps,
+/// pads toward the viewer (waving, covering the eyes), or raised to the mouth for washing.
+public enum PawState: String, Sendable, Equatable, CaseIterable {
+    case flat, curled, pads, groom
+}
+
 public struct PawPose: Sendable, Equatable {
     /// Paw center (canvas units). Already solved by IK, so always reachable from `shoulder`.
     public var target: CGPoint
     public var shoulder: CGPoint
+    /// The real elbow from two-bone IK (shoulder → elbow → wrist).
     public var elbow: CGPoint
+    public var wrist: CGPoint
     /// 0…1, how hard the paw is pressing (renderer squashes the paw).
     public var press: CGFloat = 0
+    public var state: PawState = .flat
+    /// 0…1, how far the paw is lifted off the keys between taps.
+    public var lift: CGFloat = 0
 
-    public init(target: CGPoint, shoulder: CGPoint, elbow: CGPoint, press: CGFloat = 0) {
+    public init(target: CGPoint, shoulder: CGPoint, elbow: CGPoint, wrist: CGPoint? = nil, press: CGFloat = 0,
+                state: PawState = .flat, lift: CGFloat = 0) {
         self.target = target
         self.shoulder = shoulder
         self.elbow = elbow
+        self.wrist = wrist ?? target
         self.press = press
+        self.state = state
+        self.lift = lift
     }
 }
 
@@ -62,6 +77,10 @@ public struct Pose: Sendable, Equatable {
 
     public var zzz = false
     public var coverEyes: CGFloat = 0
+    /// 0…1: sleeping head and body drawings blended in.
+    public var sleepBlend: CGFloat = 0
+    /// 0…1: the yawning head drawing blended in.
+    public var yawn: CGFloat = 0
 
     public init(layout: CatLayout = .standard) {
         pawL = PawPose(target: layout.restPawL, shoulder: layout.shoulderL, elbow: layout.shoulderL)
@@ -77,7 +96,7 @@ public struct Pose: Sendable, Equatable {
         \.bodyLean, \.bodyLift, \.bodySquash, \.breath, \.purr,
         \.headOffset.dx, \.headOffset.dy, \.headTilt, \.earL, \.earR,
         \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers, \.lidTilt, \.eyeSmile, \.pawScale,
-        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck,
+        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck, \.sleepBlend, \.yawn,
     ]
 
     public static func lerp(_ a: Pose, _ b: Pose, _ t: CGFloat) -> Pose {
@@ -85,7 +104,8 @@ public struct Pose: Sendable, Equatable {
         for k in scalarChannels { out[keyPath: k] = CatKit.lerp(a[keyPath: k], b[keyPath: k], t) }
         func mix(_ x: PawPose, _ y: PawPose) -> PawPose {
             PawPose(target: .lerp(x.target, y.target, t), shoulder: .lerp(x.shoulder, y.shoulder, t),
-                    elbow: .lerp(x.elbow, y.elbow, t), press: CatKit.lerp(x.press, y.press, t))
+                    elbow: .lerp(x.elbow, y.elbow, t), wrist: .lerp(x.wrist, y.wrist, t), press: CatKit.lerp(x.press, y.press, t),
+                    state: t < 0.5 ? x.state : y.state, lift: CatKit.lerp(x.lift, y.lift, t))
         }
         out.pawL = mix(a.pawL, b.pawL)
         out.pawR = mix(a.pawR, b.pawR)

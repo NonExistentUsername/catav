@@ -146,8 +146,43 @@ import Testing
         var t = 0.0
         var pose = a.step(output(.typing, commands: [.press(.left, target: CGPoint(x: fn.rect.midX, y: fn.rect.midY), hold: false, isReturn: false, code: .function)]), dt: dt, now: t)
         for _ in 0..<30 { t += dt; pose = a.step(output(.typing), dt: dt, now: t) }
-        let reach = layout.maxReach
+        let reach = layout.foreleg.maxReach
         #expect(!pose.pawL.target.x.isNaN)
         #expect(pose.pawL.target.distance(to: pose.pawL.shoulder) <= reach + 0.01)
+    }
+
+    @Test func pawLiftsCurledBetweenTapsAndLandsFlat() {
+        var a = CatAnimator(layout: layout, geometry: geometry); var t = 0.0
+        func run(_ o: BrainOutput, until end: Double) -> Pose {
+            var p = a.pose; while t < end - 1e-9 { t += dt; p = a.step(o, dt: dt, now: t) }; return p
+        }
+        _ = run(output(.idle), until: 0.5)
+        t += dt; _ = a.step(output(.typing, commands: [.press(.left, target: qTarget(), hold: false, isReturn: false, code: .q)]), dt: dt, now: t)
+        var p = run(output(.typing), until: t + 0.09)
+        #expect(p.pawL.state == .flat && p.pawL.press > 0.5)     // just landed: flat, pressing
+        p = run(output(.typing), until: t + 0.25)
+        #expect(p.pawL.state == .curled && p.pawL.lift > 0.5)    // hovering between taps
+        p = run(output(.idle), until: t + 1.5)
+        #expect(p.pawL.state == .flat && p.pawL.lift < 0.05)     // typing stopped: settles
+    }
+
+    @Test func moodsAndClipsSetPawStates() {
+        func settle(_ o: BrainOutput, _ secs: Double) -> Pose {
+            var a = CatAnimator(layout: layout, geometry: geometry); var p = a.pose; var t = 0.0
+            while t < secs { t += dt; p = a.step(o, dt: dt, now: t) }; return p
+        }
+        func play(_ action: IdleAction, sampleAt s: Double) -> Pose {
+            var a = CatAnimator(layout: layout, geometry: geometry)
+            var p = a.step(output(.idle, action: action), dt: dt, now: dt); var t = dt
+            while t < s { t += dt; p = a.step(output(.idle), dt: dt, now: t) }; return p
+        }
+        let cover = settle(output(.coveringEyes), 1)
+        #expect(cover.pawL.state == .pads && cover.pawR.state == .pads)
+        let dragged = settle(output(.dragged), 1)
+        #expect(dragged.pawL.state == .curled && dragged.pawR.state == .curled)
+        #expect(settle(output(.asleep), 3).sleepBlend > 0.9)
+        #expect(play(.wave, sampleAt: 0.4).pawR.state == .pads)
+        #expect(play(.groom, sampleAt: 1.0).pawR.state == .groom)
+        #expect(play(.yawn, sampleAt: 1.3).yawn > 0.8)            // yawn clip is wide from 1.0 to 1.6 s
     }
 }

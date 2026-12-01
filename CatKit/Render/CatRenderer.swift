@@ -610,7 +610,8 @@ public final class CatRenderer {
             let raised = pp.target.y < pp.shoulder.y - 4
             let endWidth = layout.pawEndWidth * d * min(scale, 1.15)
             parts.container.zPosition = pp.target.y
-            let limb = LayerKit.taperedLimb(from: pp.shoulder, through: pp.elbow, to: pp.target,
+            let control = Self.bowControl(shoulder: pp.shoulder, paw: pp.target, side: paw)
+            let limb = LayerKit.taperedLimb(from: pp.shoulder, through: control, to: pp.target,
                                             startWidth: layout.upperArmWidth, endWidth: endWidth)
             parts.limbMask.path = limb
             var u = (pp.target - pp.shoulder).normalized
@@ -633,7 +634,7 @@ public final class CatRenderer {
                 rx = 6.4 * d * scale * (1 + 0.1 * squash); ry = 4.8 * d * scale * (1 - 0.16 * squash)
                 parts.pawMask.path = LayerKit.ellipse(pp.target, rx, ry)
                 parts.fill.colors = [palette.furShade.cgColor, palette.fur.cgColor]
-                parts.edge.path = LayerKit.limbEdge(from: pp.shoulder, through: pp.elbow, to: pp.target,
+                parts.edge.path = LayerKit.limbEdge(from: pp.shoulder, through: control, to: pp.target,
                                                     startWidth: layout.upperArmWidth, endWidth: endWidth, rx: rx, ry: ry)
                 parts.edge.strokeColor = palette.armEdge.cgColor
                 parts.edge.lineWidth = 1.1
@@ -663,6 +664,17 @@ public final class CatRenderer {
     }
 
     // MARK: - Internals
+
+    /// The code-drawn foreleg recedes into depth: drawn from shoulder to paw with a gentle outward
+    /// bow, never folded at a visible elbow (illustrated art uses the real elbow instead).
+    private static func bowControl(shoulder s: CGPoint, paw: CGPoint, side: Paw) -> CGPoint {
+        let d = paw - s
+        let l = d.length
+        var n = CGPoint(x: -d.y, y: d.x).normalized
+        if (side == .left && n.x > 0) || (side == .right && n.x < 0) { n = n * -1 }
+        let bow = clamp(0.1 * l, 1, 3.5)
+        return CGPoint.lerp(s, paw, 0.5) + n * bow
+    }
 
     private static func earPath(left: Bool, inner: Bool) -> CGPath {
         let s: CGFloat = left ? 1 : -1

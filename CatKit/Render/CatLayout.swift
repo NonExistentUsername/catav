@@ -19,6 +19,8 @@ public struct CatLayout: Sendable, Equatable {
     public var restPawR = CGPoint(x: 111, y: 110.5)
     /// Forelegs are drawn shoulder → paw (receding into depth); the visible length is capped.
     public var maxReach: CGFloat = 50
+    /// Bone lengths for the illustrated forelegs (shoulder → elbow → wrist → paw).
+    public var foreleg: ForelegRig = .standard
     public var upperArmWidth: CGFloat = 13
     public var pawEndWidth: CGFloat = 10
 

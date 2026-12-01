@@ -33,6 +33,9 @@ public struct CatAnimator {
         var free: SpringPoint
         var press = Spring(value: 0, halfLife: 0.05)
         var tremble: CGFloat = 0
+        /// Between taps the paw rises off the key, toes curled (0 = down, 1 = hovering).
+        var hover = Spring(value: 0, halfLife: 0.06)
+        var landedAt: TimeInterval = -.infinity
     }
 
     private struct KeyVisual {
@@ -128,9 +131,20 @@ public struct CatAnimator {
         // 2. Additive clips.
         clips.removeAll { !$0.clip.loops && t - $0.start > $0.clip.duration }
         var overrides: [Paw: (point: CGPoint, weight: CGFloat)] = [:]
+        var pawStates: [Paw: PawState] = [:]
         for c in clips {
             let s = c.clip.sample(at: t - c.start)
             apply(sample: s, mirror: c.mirror, to: &p, overrides: &overrides)
+            let right: Paw = c.mirror ? .left : .right
+            if (s.values[.pawRWeight] ?? 0) > 0.5 {
+                if c.clip.id == .idle(.wave) { pawStates[right] = .pads }
+                if c.clip.id == .idle(.groom) { pawStates[right] = .groom }
+            }
+        }
+        switch mood {
+        case .coveringEyes: pawStates = [.left: .pads, .right: .pads]
+        case .dragged: pawStates = [.left: .curled, .right: .curled]
+        default: break
         }
 
         // 3. Procedural life.
@@ -178,6 +192,8 @@ public struct CatAnimator {
         p.mouthOpen = clamp(p.mouthOpen, 0, 1)
         p.tongue = clamp(p.tongue, 0, 1)
         p.bodySquash = clamp(p.bodySquash, 0, 1)
+        p.sleepBlend = clamp(p.sleepBlend, 0, 1)
+        p.yawn = clamp(p.yawn, 0, 1)
 
         lean.target = t - lastTypingAt < 0.6 ? leanTarget : 0
         lean.step(dtf)
@@ -207,6 +223,7 @@ public struct CatAnimator {
                 y: p.bodyLift + p.shoulderLift + p.bodySquash * 8 - p.breath * 0.4 + 0.8 * landBump[paw]!.value * motion)
             var arm = arms[paw]!
             let typing = arm.moving || arm.holding != nil || t < arm.typingUntil
+            var hoverTarget: CGFloat = 0
             if arm.moving {
                 let u = CGFloat(clamp((t - arm.t0) / arm.dur, 0, 1))
                 arm.pos = .lerp(arm.from, arm.to, smoothstep(u)) - CGPoint(x: 0, y: sin(.pi * u) * arm.lift)
@@ -218,8 +235,11 @@ public struct CatAnimator {
                 }
                 arm.free.value = arm.pos
             } else if typing {
+                // Down on the key for a beat, then lifted (toes curled) until the next tap. A held
+                // key keeps the paw down.
+                hoverTarget = arm.holding == nil && t - arm.landedAt > 0.06 ? 1 : 0
                 arm.tremble *= CGFloat(exp(-Double(dtf) * 14))
-                arm.pos = arm.to + CGPoint(x: 0, y: sin(CGFloat(t) * 90) * arm.tremble * 0.8)
+                arm.pos = arm.to + CGPoint(x: 0, y: sin(CGFloat(t) * 90) * arm.tremble * 0.8 - 6 * arm.hover.value)
                 arm.free.value = arm.pos
             } else {
                 var desired = freePaws[paw]!
@@ -231,8 +251,12 @@ public struct CatAnimator {
             }
             arm.press.target = 0
             arm.press.step(dtf)
-            let (pawAt, control) = Self.foreleg(from: shoulder, to: arm.pos, side: paw, maxReach: layout.maxReach)
-            let pp = PawPose(target: pawAt, shoulder: shoulder, elbow: control, press: arm.press.value)
+            arm.hover.target = hoverTarget
+            arm.hover.step(dtf)
+            let leg = ForelegSolver.solve(shoulder: shoulder, paw: arm.pos, side: paw, rig: layout.foreleg)
+            let state = pawStates[paw] ?? (typing && arm.hover.value > 0.35 ? .curled : .flat)
+            let pp = PawPose(target: leg.paw, shoulder: shoulder, elbow: leg.elbow, wrist: leg.wrist,
+                             press: arm.press.value, state: state, lift: clamp(arm.hover.value, 0, 1))
             if paw == .left { p.pawL = pp } else { p.pawR = pp }
             arms[paw] = arm
         }
@@ -309,6 +333,7 @@ public struct CatAnimator {
         keys[code] = KeyVisual(downAt: now, releaseAt: released ? now + 0.05 : nil, holding: arm.holding == code && !released)
         landedKeys.append(code)
         arm.press.value = 1
+        arm.landedAt = now
         if let paw = arms.first(where: { $0.value.pendingCode == code || $0.value.currentCode == code })?.key {
             landBump[paw]?.value = 1
         }
@@ -345,7 +370,9 @@ public struct CatAnimator {
         case .asleep:
             b.eyeOpen = 0; b.headOffset.dy = 13; b.headTilt = -0.12; b.bodySquash = 0.3; b.bodyLift = 2
             b.earL = 0.32; b.earR = 0.28; b.tailBase = -0.55; b.tailCurl = 0.7; b.pupil = 0.6; b.tailTuck = 1
-            paws = [.left: CGPoint(x: 95, y: 109.5), .right: CGPoint(x: 105, y: 110.5)]
+            b.sleepBlend = 1
+            // Paws drawn together under the chin (today's (95,109.5)/(105,110.5) on the standard layout).
+            paws = [.left: layout.restPawL + CGPoint(x: 6, y: -1), .right: layout.restPawR + CGPoint(x: -6, y: 0)]
         case .petting:
             b.eyeOpen = 0.3; b.eyeSmile = 0.8; b.earL = 0.12; b.earR = 0.12; b.pupil = 0.7; b.headTilt = 0.08
         case .coveringEyes:
@@ -362,20 +389,6 @@ public struct CatAnimator {
             paws = [.left: layout.shoulderL + CGPoint(x: -3, y: 24), .right: layout.shoulderR + CGPoint(x: 3, y: 24)]
         }
         return (b, paws)
-    }
-
-    /// Forelegs recede into depth: drawn from shoulder to paw with a gentle outward bow,
-    /// never folded at a visible elbow, with the visible length capped.
-    static func foreleg(from s: CGPoint, to target: CGPoint, side: Paw, maxReach: CGFloat) -> (paw: CGPoint, control: CGPoint) {
-        var d = target - s
-        let len = d.length
-        if len > maxReach, len > 0 { d = d * (maxReach / len) }
-        let paw = s + d
-        let l = d.length
-        var n = CGPoint(x: -d.y, y: d.x).normalized
-        if (side == .left && n.x > 0) || (side == .right && n.x < 0) { n = n * -1 }
-        let bow = clamp(0.1 * l, 1, 3.5)
-        return (paw, CGPoint.lerp(s, paw, 0.5) + n * bow)
     }
 
     private mutating func updateGazeTarget(_ g: Gaze) {
@@ -413,7 +426,7 @@ public struct CatAnimator {
         case .idle(.earTwitch), .idle(.sitShift), .idle(.lookAround): mirror = Bool.random(using: &rng)
         default: mirror = false
         }
-        clips.append(ActiveClip(clip: .make(id), start: now, mirror: mirror))
+        clips.append(ActiveClip(clip: .make(id, layout: layout), start: now, mirror: mirror))
     }
 
     private func clipID(for r: Reaction) -> ClipID {
@@ -452,6 +465,7 @@ public struct CatAnimator {
             case .lidTilt: p.lidTilt += v
             case .eyeSmile: p.eyeSmile += v
             case .pawScale: p.pawScale += v
+            case .yawn: p.yawn += v
             case .pawLWeight, .pawRWeight: break
             }
         }
