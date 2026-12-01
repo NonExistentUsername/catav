@@ -4,20 +4,30 @@ import Testing
 
 // A catalog far bigger than today's: 500 extra modes, 500 transitions to them and 500 reaction rules,
 // none of which ever fire — so every condition and every rule is checked, and fails, on every frame.
+// Like real ones, the rules do work every tick, and they and the conditions read a module fact that a
+// projection keeps up to date (a set fact is the slower read).
 // Runs only under `make bench` (Release); never part of `make test`, where timing would be noise.
 
 private struct ScaleFact: Fact { var value = 0; static let initial = ScaleFact() }
 private struct ScalePing: Stimulus {}
+
+/// Keeps `ScaleFact` changing every tick, as a real sense would.
+private struct ScaleProjection: Projection {
+    mutating func tick(_ facts: inout BrainFacts, at t: TimeInterval) { facts[ScaleFact.self].value = Int(t * 30) % 7 }
+}
 
 private struct NeverHolds: Condition {
     var index: Int
     func holds(_ facts: BrainFacts, at t: TimeInterval) -> Bool { facts[ScaleFact.self].value == index + 1_000_000 }
 }
 
-private struct ReactsToPingOnly: ReactionRule {
+private struct NeverReacts: ReactionRule {
     var gestures: [Gesture] { [] }
     func react(to stimulus: any Stimulus, _ facts: BrainFacts, at t: TimeInterval) -> Gesture? {
         stimulus is ScalePing ? .startle : nil
+    }
+    func tick(_ facts: BrainFacts, at t: TimeInterval) -> Gesture? {
+        facts[ScaleFact.self].value < 0 ? .startle : nil
     }
 }
 
@@ -33,8 +43,8 @@ private struct ReactsToPingOnly: ReactionRule {
                 Transition(to: modes[$0], when: NeverHolds(index: $0), priority: Priority(1_000 + $0))
             })
         return BehaviorCatalog(modes: tree, activities: std.activities, clips: Array(std.clips.values),
-                               layers: std.layers, projections: std.projections,
-                               reactions: std.reactions + (0..<500).map { _ in ReactsToPingOnly() })
+                               layers: std.layers, projections: std.projections + [ScaleProjection()],
+                               reactions: std.reactions + (0..<500).map { _ in NeverReacts() })
     }
 
     /// Best of `runs`, in µs per frame, for the typing scenario `zone`.

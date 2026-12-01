@@ -167,7 +167,7 @@ public final class CatBrain {
 
     /// Ambient reactions wait while the person types and spend from the attention budget.
     private func holdReason(_ g: Gesture, at t: TimeInterval) -> HoldReason? {
-        guard g.priority <= .ambient else { return nil }
+        guard g.priority < .ambient + 50 else { return nil }   // the whole ambient band (±50) and below
         if t - facts.lastKeyAt < Self.typingWindow { return .typing }
         return facts.attention.spend(at: t) ? nil : .budget
     }

@@ -76,9 +76,10 @@ public struct BrainFacts: Sendable {
     public var metrics = TypingMetrics()
     /// True on the tick a delete spree begins (noticed only while reactions are on).
     public var deleteSpreeBegan = false
-    private var modules: [ObjectIdentifier: any Fact] = [:]
+    @usableFromInline var modules: [ObjectIdentifier: any Fact] = [:]
 
     /// A module's own fact; `F.initial` until it is set.
+    @inlinable
     public subscript<F: Fact>(_ type: F.Type) -> F {
         get { modules[ObjectIdentifier(type)] as? F ?? .initial }
         set { modules[ObjectIdentifier(type)] = newValue }

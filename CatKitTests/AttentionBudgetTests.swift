@@ -44,6 +44,16 @@ func nudgingCat(_ priority: Priority = .ambient, tracing: Bool = false) -> TestC
         #expect(abs(first.t - 11.5) < 1e-9)
     }
 
+    /// The whole ambient band (offsets up to ±50) is budgeted, not just the band's exact value.
+    @Test func theWholeAmbientBandIsBudgeted() {
+        for p in [Priority.ambient + 20, .ambient + 49, .ambient - 20] {
+            let frames = nudgingCat(p).run(until: 61)
+            #expect(frames.filter { $0.output.gestures.contains { $0.name == "nudge" } }.count == 6, "\(p)")
+        }
+        let work = nudgingCat(.work - 50).run(until: 2)
+        #expect(work.filter { $0.output.gestures.contains { $0.name == "nudge" } }.count == 61)
+    }
+
     @Test func onlyAmbientReactionsAreBudgeted() {
         let cat = nudgingCat(.work)
         let frames = cat.run(until: 60)

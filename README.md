@@ -60,7 +60,7 @@ Each kind of behavior is one new file plus a few list entries. Run `make test` a
 - **A gesture** (a short one-off reaction): add a file under `CatKit/Behavior/Gestures/` with a `Gesture` and its `ClipSpec`, and list the clip in `StandardCatalog.swift`. Listing it in a reaction rule's (or a mode lifecycle's) `gestures` gets its clip checked when the catalog is built; it plays when the rule's `react` or `tick` (or the mode's entry or exit) returns it.
 - **A new sense** (something new the cat notices): a `Stimulus` type, a `Projection` that keeps its fact (a `Fact` with an `initial` value, read as `facts[MyFact.self]`), `Condition`s over that fact, and `ReactionRule`s (they only read facts). Add the projection with `adding(projection:)`, each rule with `adding(reaction:clips:)` (the clips of any new gestures it plays), and new modes and transitions with `with(modes:)`. The app's sensor sends the stimulus with `catView.receive(…)`. `ExtensibilityTests.aNewSensePlugsIn` plugs one in end to end.
 
-Reactions at `.ambient` priority (or lower) are rate-limited by the attention budget: none while the person types, at most three in a burst, then one every 20 s. So a large set of behaviors can't make the cat needy.
+Reactions in the ambient band (`.ambient` ± 50) or lower are rate-limited by the attention budget: none while the person types, at most three in a burst, then one every 20 s. So a large set of behaviors can't make the cat needy.
 
 Behavior tests read best with `TestCat` (`CatKitTests/Support/`): say what happens and when (`press`, `type`, `stroke`, `pointer`, `nap`, `play`), `run(until:)`, then check `mode`, `gestures`, `startedActivities` or `pose`.
 

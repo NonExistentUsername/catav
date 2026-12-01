@@ -5,8 +5,8 @@ import Foundation
 public struct Gesture: Hashable, Sendable, CustomStringConvertible {
     public let name: String
     public let clip: ClipID
-    /// How much the gesture matters. A rule's gestures at `.ambient` or below are rate-limited by the
-    /// attention budget, so the cat never gets needy.
+    /// How much the gesture matters. A rule's gestures in the ambient band (`.ambient` ± 50) or below
+    /// are rate-limited by the attention budget, so the cat never gets needy.
     public let priority: Priority
 
     public init(name: String, clip: ClipID, priority: Priority = .work) {
