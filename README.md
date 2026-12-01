@@ -31,7 +31,7 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 - **Show or hide:** press **⌃⌥⌘C** (you can change it in Settings), or use the menu bar.
 - **Menu bar:** today's keys, typing speed, streak, the week's chart, and a short summary of last week on Mondays. It also has Pause Typing Along, Nap Now, Settings and Quit.
 - **Password fields:** macOS hides your keys from every app. The cat covers its eyes while you type there.
-- **Watching a video:** a few seconds in, a popcorn bucket pops up beside the keyboard and the cat settles in to watch with you, wide awake. After 30 s it starts snacking, slower as the video goes on, and refills the bucket when it runs out. Calls and presentations don't count. Turn it off in Settings › Behavior.
+- **Watching a video:** a few seconds in, a popcorn bucket pops up beside the keyboard and the cat settles in to watch with you, wide awake. After 30 s it starts snacking, slower as the video goes on, and refills the bucket when it runs out. Calls, presentations and keep-awake tools don't count. Turn it off in Settings › Behavior.
 
 ## Project layout
 
@@ -89,5 +89,5 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 - Catav uses a **listen-only** event tap for key down, key up and modifier changes. It can't change or block your typing.
 - A keystroke's character is held in memory for at most 0.3 s, and only while the cat is visible and mirroring, to show the little key pop-up. It is then dropped. Keys typed while the cat is hidden or paused are never queued or replayed.
 - The only file written is `~/Library/Application Support/Catav/stats.json`. It holds per-day key counts, active typing seconds and words-per-minute averages. Settings → Privacy can reset it.
-- To notice a video, Catav checks every 2 s, while the cat is on screen, which apps ask macOS to keep the display awake (video players and browsers do while a video plays). Only "a video is playing: yes or no" reaches the cat. No app name, title or screen content is read, kept or sent.
+- To notice a video, Catav checks every 2 s, while the cat is on screen, which apps ask macOS to keep the display awake (video players and browsers do while a video plays). It looks at those apps' identifiers only to leave out calls, presentations and keep-awake tools. Only "a video is playing: yes or no" reaches the cat. No window titles or screen content are read, and nothing is kept or sent.
 - macOS hides keys typed into password fields (Secure Input), so the cat never sees them. A few password prompts aren't protected this way, such as some command-line ones. Use **Pause Typing Along** if you want the cat to keep still.

@@ -19,6 +19,7 @@ final class AppModel {
     @ObservationIgnored private var activityPolls = 0
     /// What the cat was last told about video (it's only told when this changes).
     @ObservationIgnored private var videoPlaying = false
+    @ObservationIgnored private var popcornEnabled = true
     @ObservationIgnored private(set) var window: CatWindowController?
     @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
@@ -160,8 +161,15 @@ final class AppModel {
     /// Popcorn: tells the cat when a video starts or stops. The sensor only runs while the setting is
     /// on and the cat is on screen.
     private func pollVideo() {
+        if settings.popcornWhileWatching != popcornEnabled {
+            popcornEnabled = settings.popcornWhileWatching
+            if !popcornEnabled {   // ends the session now: the bucket goes, the cat stops snacking
+                videoPlaying = false
+                window?.catView.receive(PopcornSwitchedOff())
+            }
+        }
         let catOnScreen = window.map { !$0.catView.isPaused } ?? false
-        let playing = settings.popcornWhileWatching && catOnScreen && videoSensor.poll()
+        let playing = popcornEnabled && catOnScreen && videoSensor.poll()
         guard playing != videoPlaying else { return }
         videoPlaying = playing
         window?.catView.receive(VideoPlayingChanged(on: playing))
@@ -222,7 +230,7 @@ final class AppModel {
                     self.window?.applySettings()
                     self.applyEnvironment()
                     if !self.settings.purrEnabled { self.purr.stop() }
-                    self.pollVideo()   // turning popcorn off takes the bucket away now
+                    self.pollVideo()   // turning popcorn off ends the session now
                     self.observeSettings()
                 }
             }

@@ -71,6 +71,33 @@ import Testing
         #expect(bucket(frame(napper, at: 5)) != nil)
     }
 
+    @Test func napNowWinsOverWatching() {   // Final review: Nap Now was ignored during a video
+        let cat = TestCat(fps: 10)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        cat.nap(at: 10)
+        cat.run(until: 12)
+        #expect(frame(cat, at: 11).output.mode == .asleep)
+        #expect(bucket(frame(cat, at: 11)) != nil)
+    }
+
+    @Test func shortClipsBringNoBucket() {   // Final review: a 2 s clip brought the bucket for ~20 s
+        let cat = TestCat(fps: 10)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        cat.send(VideoPlayingChanged(on: false), at: 2)
+        cat.run(until: 25)
+        #expect(!cat.frames.contains { bucket($0) != nil || $0.output.mode == .watchingVideo })
+    }
+
+    @Test func switchingPopcornOffEndsTheSessionNow() {   // Final review: it took 20 s
+        let cat = TestCat(fps: 10)
+        cat.send(VideoPlayingChanged(on: true), at: 0)
+        cat.send(PopcornSwitchedOff(), at: 40)
+        cat.run(until: 41)
+        #expect(bucket(frame(cat, at: 39.9)) != nil)
+        #expect(bucket(frame(cat, at: 40.1)) == nil)
+        #expect(frame(cat, at: 40.1).output.mode != .watchingVideo)
+    }
+
     @Test func watchingKeepsTheCatAwake() {
         let cat = TestCat(fps: 5)
         cat.send(VideoPlayingChanged(on: true), at: 0)
@@ -112,6 +139,7 @@ import Testing
         let drops = refill.frames.filter { $0.t >= start && $0.t <= start + 1.2 }
             .compactMap { f in f.pose.props.first { $0.id == .popcornBucket }?.drop }
         #expect((drops.max() ?? 0) >= 38)
+        #expect((drops.min() ?? 0) < -1)   // the small bounce above rest as it pops back up
         #expect(abs(drops.last ?? 99) < 0.5)
     }
 }

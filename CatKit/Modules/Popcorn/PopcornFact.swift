@@ -13,8 +13,6 @@ public struct Popcorn: Fact, Equatable {
 
     public var sessionSince: TimeInterval?
     public var videoOn = false
-    /// When the video last stopped, while the session lasts.
-    public var offSince: TimeInterval?
     public var piecesLeft = Popcorn.capacity
     /// Bites this session (the pace slows as it grows).
     public var bites = 0
@@ -31,7 +29,8 @@ public struct Popcorn: Fact, Equatable {
     public var fill: Double { Double(piecesLeft) / Double(Self.capacity) }
 }
 
-/// Keeps the `Popcorn` fact: starts a session on the first video, ends it after a long gap.
+/// Keeps the `Popcorn` fact: starts a session on the first video, ends it after a long gap, at
+/// once for a clip shorter than the settle delay, and at once when popcorn is switched off.
 public struct PopcornProjection: Projection {
     /// When the current gap ends the session; kept here so idle ticks don't read the fact.
     private var sessionEndsAt: TimeInterval?
@@ -39,6 +38,11 @@ public struct PopcornProjection: Projection {
     public init() {}
 
     public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
+        if stimulus is PopcornSwitchedOff {
+            facts[Popcorn.self] = .initial
+            sessionEndsAt = nil
+            return
+        }
         guard let s = stimulus as? VideoPlayingChanged else { return }
         var p = facts[Popcorn.self]
         if s.on {
@@ -48,12 +52,15 @@ public struct PopcornProjection: Projection {
                 p.nextSnackAt = t + Popcorn.firstBiteAfter
             }
             p.videoOn = true
-            p.offSince = nil
             sessionEndsAt = nil
         } else if p.videoOn {
-            p.videoOn = false
-            p.offSince = t
-            sessionEndsAt = t + Popcorn.gapAllowed
+            if !p.settled(at: t) {   // a short clip: no session at all
+                p = .initial
+                sessionEndsAt = nil
+            } else {
+                p.videoOn = false
+                sessionEndsAt = t + Popcorn.gapAllowed
+            }
         }
         facts[Popcorn.self] = p
     }

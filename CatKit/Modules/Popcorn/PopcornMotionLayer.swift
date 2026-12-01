@@ -28,7 +28,7 @@ struct PopcornMotionLayer: AnimationLayer {
         var p = frame.pose.props[i]
         let r = (ctx.now - refillStart) / Activity.refillPopcorn.duration
         if r >= 0, r < 1 {
-            p.drop = max(p.drop, Self.refillDrop * Self.refillCurve(CGFloat(r), bounce: !ctx.reduceMotion))
+            p.drop += Self.refillDrop * Self.refillCurve(CGFloat(r), bounce: !ctx.reduceMotion)
             if r < 0.45 { p.fill = 0 }   // it goes down empty and comes back full
         }
         let e = (ctx.now - eatStart) / Activity.eatPopcorn.duration
