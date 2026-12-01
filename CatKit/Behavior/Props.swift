@@ -32,7 +32,8 @@ public enum PropAnchor: Sendable {
 /// An object the cat can have: when it's there (from the facts) and how it's drawn.
 public protocol Prop: Sendable {
     var id: PropID { get }
-    /// nil = not shown. Pure: reads facts only.
-    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState?
+    /// When it's shown, how full it is (0 empty … 1 full); nil = not shown. Pure: reads facts only.
+    /// The brain reports it under `id`.
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double?
     @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing
 }

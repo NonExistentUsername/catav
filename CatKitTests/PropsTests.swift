@@ -15,9 +15,7 @@ private struct BoxProjection: Projection {
 }
 private struct Box: Prop {
     var id: PropID { testBox }
-    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? {
-        facts[BoxWanted.self].on ? PropState(id: testBox, fill: 1) : nil
-    }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[BoxWanted.self].on ? 1 : nil }
     @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { BoxDrawing() }
 }
 @MainActor private final class BoxDrawing: PropDrawing {
@@ -25,11 +23,19 @@ private struct Box: Prop {
     func apply(_ pose: PropPose) {}
 }
 
+// Test-only prop copied from `Box`, shown at the same time; it must still be reported as itself.
+private let testBoxCopy = PropID("testBoxCopy")
+private struct BoxCopy: Prop {
+    var id: PropID { testBoxCopy }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { facts[BoxWanted.self].on ? 0.5 : nil }
+    @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { BoxDrawing() }
+}
+
 // Test-only prop with one part at each of three anchors; the brain never shows it on its own.
 private let testRig = PropID("testRig")
 private struct Rig: Prop {
     var id: PropID { testRig }
-    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? { nil }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
     @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { RigDrawing() }
 }
 @MainActor private final class RigDrawing: PropDrawing {
@@ -52,6 +58,14 @@ private func output(props: [PropState]) -> BrainOutput {
         #expect(brain.tick(at: 0).props.isEmpty)
         brain.receive(WantBox(on: true), at: 0.1)
         #expect(brain.tick(at: 0.2).props == [PropState(id: testBox, fill: 1)])
+    }
+
+    /// The brain reports each prop under its own id, so one prop can't draw as another.
+    @Test func eachPropIsReportedUnderItsOwnID() {
+        let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0,
+                             catalog: boxCatalog().adding(prop: BoxCopy()))
+        brain.receive(WantBox(on: true), at: 0.1)
+        #expect(brain.tick(at: 0.2).props == [PropState(id: testBox, fill: 1), PropState(id: testBoxCopy, fill: 0.5)])
     }
 
     @Test func propsPopInAndSlideAway() {

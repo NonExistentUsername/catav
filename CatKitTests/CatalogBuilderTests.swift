@@ -26,7 +26,7 @@ private let nookBox = PropID("nookBox")
 private let chirp = Activity(name: "chirp", weight: 1, sleepyWeight: 1, clip: stubClip("chirp"))
 private struct NookBox: Prop {
     var id: PropID { nookBox }
-    func state(_ facts: BrainFacts, at t: TimeInterval) -> PropState? { nil }
+    func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? { nil }
     @MainActor func makeDrawing(_ layout: CatLayout) -> any PropDrawing { NookBoxDrawing() }
 }
 @MainActor private final class NookBoxDrawing: PropDrawing {
