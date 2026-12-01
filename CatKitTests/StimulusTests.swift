@@ -4,12 +4,12 @@ import Testing
 @testable import CatKit
 
 /// A module fact: the type names of the stimuli a test projection saw, in order.
-struct SeenStimuli: Fact {
+private struct SeenStimuli: Fact {
     var names: [String] = []
     static let initial = SeenStimuli()
 }
 
-struct RecordingProjection: Projection {
+private struct RecordingProjection: Projection {
     func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
         facts[SeenStimuli.self].names.append(String(describing: type(of: stimulus)))
     }

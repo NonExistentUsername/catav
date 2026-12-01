@@ -198,7 +198,7 @@ import Testing
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
         try engine.start()
-        nonisolated(unsafe) let e = engine
+        let e = engine
         let peak: Float = await withCheckedContinuation { cont in
             Thread.detachNewThread {
                 let buffer = AVAudioPCMBuffer(pcmFormat: e.manualRenderingFormat, frameCapacity: 512)!

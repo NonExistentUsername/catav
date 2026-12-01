@@ -20,7 +20,7 @@ import Testing
         #expect(table.map(\.priority) == [.physical, .safety + 50, .safety, .attention, .wellbeing, .work, .rest, .ambient, .fallback])
     }
 
-    @Test func upkeepExpiresANapAfterAKey() {
+    @Test func requestsTickExpiresANapAfterAKey() {
         var f = facts { $0.napAt = 5; $0.lastKeyAt = 6 }
         RequestsProjection().tick(&f, at: 7)
         #expect(f.napAt == nil)
@@ -56,7 +56,7 @@ import Testing
         #expect(IdleBeyondDrowsyDelay().holds(short, at: 10))
     }
 
-    @Test func breakDueFollowsTheUpkeptReminder() {
+    @Test func breakDueFollowsTheKeyboardTick() {
         var f = facts { $0.config.breakReminder = 3; $0.breaks.sessionStart = 0; $0.lastKeyAt = 3.5 }
         KeyboardProjection().tick(&f, at: 3.5)
         #expect(BreakDue().holds(f, at: 3.5))

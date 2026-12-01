@@ -288,7 +288,7 @@ Phases 1 to 4 are refactors with no visible change. Phases 5 and 6 are the first
 
 ## 11. Decisions (all four accepted as recommended)
 
-- **D1. Pure conditions.** Making `BreakDue` pure means the break timer runs every tick in every mode (asleep, covering eyes, carried, petted, …); today it runs only when the transition table reaches its check, so it pauses whenever an earlier transition wins. **Recommend:** allow it (more correct), with one deliberate golden re-record in phase 3.
+- **D1. Pure conditions.** Making `BreakDue` pure means the break timer runs every tick in every mode (asleep, covering eyes, carried, petted, …); today it runs only when the transition table reaches its check, so it pauses whenever an earlier transition wins. **Recommend:** allow it (more correct). Built in phase 3: no golden scenario exercised it, so no re-record was needed.
 - **D2. Random streams per layer.** Separate streams change *which* idle blink or sigh comes when, not how anything behaves. **Recommend:** yes, after phase 2, with one deliberate re-record.
 - **D3. Names.** Rename `CatMood` → `Mode`, `StateSpec` → `ModeSpec`, `Reaction` → `Gesture` to match the vocabulary. **Recommend:** yes, in phase 1, while it's cheap.
 - **D4. Pilot situation.** **Recommend:** AppAwareness. Other permission-free candidates: time of day, battery, screen lock. Calendar needs a permission, and camera-in-use probably does. "Music playing" has no reliable public macOS API: now-playing information is behind a private framework.
