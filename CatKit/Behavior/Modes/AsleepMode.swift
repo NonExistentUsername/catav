@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Curled up asleep, after a long idle or on request (Nap Now).
-    static let asleep = StateSpec(
+    static let asleep = ModeSpec(
         id: .asleep, parent: .cat,
         lifecycle: AsleepLifecycle(),
         pose: AsleepPose(),
@@ -16,24 +16,24 @@ public extension StateSpec {
 }
 
 /// Falling asleep lets go of every key and ends the current action; waking shows a startle (if a
-/// key woke it) or a gentle wake, and reschedules idle actions. A forced action other than the wave
-/// wakes the cat to idle without a wake reaction.
+/// key woke it) or a gentle wake, and reschedules activities. A forced action other than the wave
+/// wakes the cat to idle without a wake gesture.
 public struct AsleepLifecycle: StateLifecycle {
     public init() {}
 
-    public func didEnter(from previous: CatMood, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
+    public func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
         facts.asleepSince = t
         return [.cancelCurrentAction, .releaseAllHolds]
     }
 
-    public func willExit(to next: CatMood, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
+    public func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
         let since = facts.asleepSince ?? t
-        let woken: Reaction = facts.lastKeyAt > since || facts.lastKeyboardAt > since ? .startle : .gentleWake
+        let woken: Gesture = facts.lastKeyAt > since || facts.lastKeyboardAt > since ? .startle : .gentleWake
         facts.asleepSince = nil
-        return [.reactFirst(woken), .rescheduleIdleActions]
+        return [.gestureFirst(woken), .rescheduleActivities]
     }
 
-    public func redirect(forced action: IdleAction, _ facts: inout BrainFacts) -> CatMood? {
+    public func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode? {
         guard action != .wave else { return nil }
         facts.asleepSince = nil
         return .idle

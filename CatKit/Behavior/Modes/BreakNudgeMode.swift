@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Stretching to suggest a break after a long typing session.
-    static let breakNudge = StateSpec(
+    static let breakNudge = ModeSpec(
         id: .breakNudge, parent: .attending,
         pose: BreakNudgePose(),
         animation: AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch),

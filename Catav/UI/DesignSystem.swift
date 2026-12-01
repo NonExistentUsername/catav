@@ -61,7 +61,7 @@ enum Format {
     }
 }
 
-extension CatMood {
-    /// The menu's status line for this mood.
-    var statusText: String { CatBehaviorTree.standard.resolved(self).statusText }
+extension Mode {
+    /// The menu's status line for this mode.
+    var statusText: String { ModeTree.standard.resolved(self).statusText }
 }

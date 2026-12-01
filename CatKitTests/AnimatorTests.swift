@@ -8,10 +8,10 @@ import Testing
     let layout = CatLayout.standard
     let dt = 1.0 / 120
 
-    func output(_ mood: CatMood, commands: [PawCommand] = [], reactions: [Reaction] = [],
-                action: IdleAction? = nil, gaze: Gaze = .none) -> BrainOutput {
-        BrainOutput(mood: mood, startedAction: action, reactions: reactions, pawCommands: commands,
-                    gaze: gaze, inZone: false, purring: mood == .petting)
+    func output(_ mode: Mode, commands: [PawCommand] = [], gestures: [Gesture] = [],
+                action: Activity? = nil, gaze: Gaze = .none) -> BrainOutput {
+        BrainOutput(mode: mode, startedActivity: action, gestures: gestures, pawCommands: commands,
+                    gaze: gaze, inZone: false, purring: mode == .petting)
     }
 
     func qTarget() -> CGPoint {

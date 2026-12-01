@@ -13,33 +13,33 @@ public protocol TransitionGuard: Sendable {
 
 /// Side effects a state asks the brain to perform when it is entered or left.
 public enum BrainEffect: Sendable, Equatable {
-    /// Emit a reaction before any other this tick.
-    case reactFirst(Reaction)
+    /// Emit a gesture before any other this tick.
+    case gestureFirst(Gesture)
     case cancelCurrentAction
     case releaseAllHolds
-    case rescheduleIdleActions
+    case rescheduleActivities
 }
 
 /// What happens on entering and leaving a state, and how it treats a forced (requested) action.
 public protocol StateLifecycle: Sendable {
-    func didEnter(from previous: CatMood, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
-    func willExit(to next: CatMood, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
+    func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
+    func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect]
     /// A state to switch to when an action is forced while in this state, if any.
-    func redirect(forced action: IdleAction, _ facts: inout BrainFacts) -> CatMood?
+    func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode?
 }
 
 public extension StateLifecycle {
-    func didEnter(from previous: CatMood, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
-    func willExit(to next: CatMood, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
-    func redirect(forced action: IdleAction, _ facts: inout BrainFacts) -> CatMood? { nil }
+    func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
+    func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] { [] }
+    func redirect(forced action: Activity, _ facts: inout BrainFacts) -> Mode? { nil }
 }
 
-/// When spontaneous idle actions (grooming, yawns, …) may start.
-public protocol IdleActionStrategy: Sendable {
+/// When spontaneous activities (grooming, yawns, …) may start.
+public protocol ActivityStrategy: Sendable {
     /// Ends the current action every tick the state is active.
     var cancelsCurrentAction: Bool { get }
     /// Called on ticks without a forced action; returns an action to start, if any.
-    func tick(_ clock: inout IdleClock, scheduler: inout IdleScheduler, facts: BrainFacts, at t: TimeInterval) -> IdleAction?
+    func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity?
 }
 
 /// Where the cat looks.
@@ -105,7 +105,7 @@ public struct LifeProfile: Sendable, Equatable {
 
 /// Clips started or cleared when the state is entered or left.
 public struct AnimationLifecycle: Sendable, Equatable {
-    /// Entering ends running idle actions and kneading.
+    /// Entering ends running activities and kneading.
     public var clearsIdleClipsOnEnter = false
     public var clipOnEnter: ClipID?
     public var clipsClearedOnExit: [ClipID] = []

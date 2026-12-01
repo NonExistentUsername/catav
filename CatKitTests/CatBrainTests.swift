@@ -19,27 +19,27 @@ import Testing
         return out
     }
 
-    @Test func typingMoodWithinWindow() {
+    @Test func typingModeWithinWindow() {
         let b = brain()
         b.key(down(.q, at: 0))
-        #expect(b.tick(at: 1.0).mood == .typing)
-        #expect(b.tick(at: 1.6).mood == .idle)
+        #expect(b.tick(at: 1.0).mode == .typing)
+        #expect(b.tick(at: 1.6).mode == .idle)
     }
 
     @Test func drowsyThenAsleepWithDefaults() {
         let b = brain()
-        #expect(run(b, 0, 59).last?.mood == .idle)
-        #expect(b.tick(at: 60.5).mood == .drowsy)
-        #expect(b.tick(at: 119).mood == .drowsy)
-        #expect(b.tick(at: 120.5).mood == .asleep)
+        #expect(run(b, 0, 59).last?.mode == .idle)
+        #expect(b.tick(at: 60.5).mode == .drowsy)
+        #expect(b.tick(at: 119).mode == .drowsy)
+        #expect(b.tick(at: 120.5).mode == .asleep)
     }
 
     @Test func shortSleepDelayDrowsyAtHalf() {
         var c = BrainConfig(); c.sleepDelay = 30
         let b = brain(c)
-        #expect(b.tick(at: 14).mood == .idle)
-        #expect(b.tick(at: 15.5).mood == .drowsy)
-        #expect(b.tick(at: 30.5).mood == .asleep)
+        #expect(b.tick(at: 14).mode == .idle)
+        #expect(b.tick(at: 15.5).mode == .drowsy)
+        #expect(b.tick(at: 30.5).mode == .asleep)
     }
 
     @Test func mouseActivityKeepsAwake() {
@@ -47,7 +47,7 @@ import Testing
         var t = 0.0
         while t < 300 {
             b.activity(secondsSinceAnyInput: 5, secondsSinceKeyboard: 1000, at: t)
-            #expect(b.tick(at: t).mood != .asleep)
+            #expect(b.tick(at: t).mode != .asleep)
             t += 10
         }
     }
@@ -55,19 +55,19 @@ import Testing
     @Test func bedtimeHalvesTimings() {
         let b = brain()
         b.setBedtime(true)
-        #expect(b.tick(at: 30.5).mood == .drowsy)
-        #expect(b.tick(at: 60.5).mood == .asleep)
+        #expect(b.tick(at: 30.5).mode == .drowsy)
+        #expect(b.tick(at: 60.5).mode == .asleep)
     }
 
     @Test func keyWhileAsleepStartlesAndTypes() {
         let b = brain()
         run(b, 0, 130)
-        #expect(b.tick(at: 130.1).mood == .asleep)
+        #expect(b.tick(at: 130.1).mode == .asleep)
         b.key(down(.q, at: 130.2))
         let out = b.tick(at: 130.3)
-        #expect(out.reactions.contains(.startle))
+        #expect(out.gestures.contains(.startle))
         #expect(out.pawCommands.contains { if case .press(.left, _, _, _, .q) = $0 { return true }; return false })
-        #expect(out.mood == .typing)
+        #expect(out.mode == .typing)
     }
 
     @Test func pointerMoveWhileAsleepIsGentleWake() {
@@ -76,14 +76,14 @@ import Testing
         b.pointer(canvasPoint: CGPoint(x: 10, y: 10), overCat: false, at: 130.0)
         b.pointer(canvasPoint: CGPoint(x: 40, y: 40), overCat: false, at: 130.2)
         let out = b.tick(at: 130.3)
-        #expect(out.reactions.contains(.gentleWake))
-        #expect(!out.reactions.contains(.startle))
-        #expect(out.mood == .idle)
+        #expect(out.gestures.contains(.gentleWake))
+        #expect(!out.gestures.contains(.startle))
+        #expect(out.mode == .idle)
     }
 
     @Test func idleActionsNeverRepeatBackToBack() {
-        var s = IdleScheduler(seed: 7)
-        var last: IdleAction?
+        var s = ActivityPicker(seed: 7)
+        var last: Activity?
         for i in 0..<200 {
             let a = s.next(sleepy: i % 3 == 0)
             #expect(a != last)
@@ -93,7 +93,7 @@ import Testing
     }
 
     @Test func idleActionIntervalWithinBounds() {
-        var s = IdleScheduler(seed: 9)
+        var s = ActivityPicker(seed: 9)
         for _ in 0..<1000 {
             let normal = s.interval(bedtime: false)
             #expect(normal >= 8 && normal <= 25)
@@ -105,7 +105,7 @@ import Testing
     @Test func idleActionsStartWhileIdle() {
         let b = brain()
         let outs = run(b, 0, 55, step: 0.25)
-        #expect(outs.contains { $0.startedAction != nil })
+        #expect(outs.contains { $0.startedActivity != nil })
     }
 
     @Test func strokeGivesPettingAndPurr() {
@@ -115,7 +115,7 @@ import Testing
             b.pointer(canvasPoint: CGPoint(x: x, y: 60), overCat: true, at: 5 + Double(i) * 0.2)
         }
         let out = b.tick(at: 6)
-        #expect(out.mood == .petting)
+        #expect(out.mode == .petting)
         #expect(out.purring)
     }
 
@@ -123,14 +123,14 @@ import Testing
         let b = brain()
         b.secureInput(true)
         b.activity(secondsSinceAnyInput: 0.5, secondsSinceKeyboard: 0.5, at: 10)
-        #expect(b.tick(at: 10).mood == .coveringEyes)
+        #expect(b.tick(at: 10).mode == .coveringEyes)
     }
 
     @Test func secureInputWithQuietKeyboardDoesNotCover() {
         let b = brain()
         b.secureInput(true)
         b.activity(secondsSinceAnyInput: 4, secondsSinceKeyboard: 4, at: 10)
-        #expect(b.tick(at: 10).mood != .coveringEyes)
+        #expect(b.tick(at: 10).mode != .coveringEyes)
     }
 
     @Test func asleepBeatsCovering() {
@@ -138,11 +138,11 @@ import Testing
         run(b, 0, 130)
         b.secureInput(true)
         b.activity(secondsSinceAnyInput: 300, secondsSinceKeyboard: 300, at: 130.5)
-        #expect(b.tick(at: 130.5).mood == .asleep)
+        #expect(b.tick(at: 130.5).mode == .asleep)
         b.activity(secondsSinceAnyInput: 0.2, secondsSinceKeyboard: 0.2, at: 131)
         let out = b.tick(at: 131)
-        #expect(out.reactions.contains(.startle))
-        #expect(out.mood == .coveringEyes)
+        #expect(out.gestures.contains(.startle))
+        #expect(out.mode == .coveringEyes)
     }
 
     func breakConfig() -> BrainConfig { var c = BrainConfig(); c.breakReminder = 3000; return c }
@@ -152,7 +152,7 @@ import Testing
         var t = 0.0, nudged = false
         while t <= 3100 {
             if Int(t) % 90 == 0 { b.key(down(.a, at: t)) }
-            if b.tick(at: t).mood == .breakNudge { nudged = true; #expect(t >= 3000) }
+            if b.tick(at: t).mode == .breakNudge { nudged = true; #expect(t >= 3000) }
             t += 1
         }
         #expect(nudged)
@@ -163,7 +163,7 @@ import Testing
         var t = 0.0, start: Double?, end: Double?
         while t <= 3200 {
             if Int(t) % 20 == 0 { b.key(down(.a, at: t)) }
-            let m = b.tick(at: t).mood
+            let m = b.tick(at: t).mode
             if m == .breakNudge, start == nil { start = t }
             if let s = start, end == nil, m != .breakNudge { end = t; #expect(t - s <= 31) }
             t += 1
@@ -177,7 +177,7 @@ import Testing
         while t <= 3480 {
             let typing = t <= 2400 || t >= 2580
             if typing, Int(t) % 90 == 0 { b.key(down(.a, at: t)) }
-            if b.tick(at: t).mood == .breakNudge { nudged = true }
+            if b.tick(at: t).mode == .breakNudge { nudged = true }
             t += 1
         }
         #expect(!nudged)
@@ -187,13 +187,13 @@ import Testing
         for enabled in [true, false] {
             var c = BrainConfig(); c.reactionsEnabled = enabled
             let b = brain(c)
-            var reactions: [Reaction] = []
+            var gestures: [Gesture] = []
             for i in 0..<6 {
                 let t = 1 + Double(i) * 0.3
                 b.key(down(.delete, "\u{7f}", at: t))
-                reactions += b.tick(at: t + 0.01).reactions
+                gestures += b.tick(at: t + 0.01).gestures
             }
-            #expect(reactions.contains(.earsFlat) == enabled)
+            #expect(gestures.contains(.earsFlat) == enabled)
         }
     }
 
@@ -201,7 +201,7 @@ import Testing
         let b = brain()
         b.key(down(.return, "\r", at: 1))
         let out = b.tick(at: 1.01)
-        #expect(out.reactions.contains(.enterTap))
+        #expect(out.gestures.contains(.enterTap))
         #expect(out.pawCommands.contains { if case .press(_, _, _, true, .return) = $0 { return true }; return false })
     }
 
@@ -225,11 +225,11 @@ import Testing
         let b = brain()
         let first = b.tick(at: 0)
         let second = b.tick(at: 10_000)
-        #expect(first.mood == .idle)
-        #expect(second.mood == .asleep)
-        #expect(second.startedAction == nil)
+        #expect(first.mode == .idle)
+        #expect(second.mode == .asleep)
+        #expect(second.startedActivity == nil)
         let third = b.tick(at: 10_000.5)
-        #expect(third.startedAction == nil)
+        #expect(third.startedActivity == nil)
     }
 
     @Test func oneShotsAreEmittedOnce() {
@@ -238,32 +238,32 @@ import Testing
         #expect(!b.tick(at: 1.01).pawCommands.isEmpty)
         let again = b.tick(at: 1.02)
         #expect(again.pawCommands.isEmpty)
-        #expect(again.reactions.isEmpty)
+        #expect(again.gestures.isEmpty)
     }
 
     @Test func forceWavePlaysWave() {
         let b = brain()
         _ = b.tick(at: 1)
         b.force(.wave)
-        #expect(b.tick(at: 1.1).startedAction == .wave)
+        #expect(b.tick(at: 1.1).startedActivity == .wave)
     }
 
     @Test func napNowSleepsUntilInput() {
         let b = brain()
         _ = b.tick(at: 1)
         b.napNow()
-        #expect(b.tick(at: 1.5).mood == .asleep)
+        #expect(b.tick(at: 1.5).mode == .asleep)
         b.key(down(.a, at: 2))
-        #expect(b.tick(at: 2.1).mood == .typing)
+        #expect(b.tick(at: 2.1).mode == .typing)
     }
 
     @Test func dragOverridesAndLands() {
         let b = brain()
         b.dragBegan()
-        #expect(b.tick(at: 1).mood == .dragged)
+        #expect(b.tick(at: 1).mode == .dragged)
         b.dragEnded()
         let out = b.tick(at: 2)
-        #expect(out.mood != .dragged)
-        #expect(out.reactions.contains(.landing))
+        #expect(out.mode != .dragged)
+        #expect(out.gestures.contains(.landing))
     }
 }

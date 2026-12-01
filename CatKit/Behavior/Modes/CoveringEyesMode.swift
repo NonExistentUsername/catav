@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Paws over its eyes while the person types into a password field.
-    static let coveringEyes = StateSpec(
+    static let coveringEyes = ModeSpec(
         id: .coveringEyes, parent: .attending,
-        idleActions: HoldOffIdleActions(cancelsCurrent: true),
+        activities: HoldOffActivities(cancelsCurrent: true),
         gaze: LookNowhere(),
         pose: CoveringEyesPose(),
         life: LifeProfile(blinks: false),

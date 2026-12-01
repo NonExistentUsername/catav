@@ -30,7 +30,7 @@ final class AppModel {
     private(set) var currentWPM: Double?
     private(set) var secureInputApp: String?
     private(set) var secureInputOn = false
-    private(set) var catMood: CatMood = .idle
+    private(set) var catMode: Mode = .idle
 
     func start() {
         try? stats.load()
@@ -118,7 +118,7 @@ final class AppModel {
         today.wpmSum = 68 * 3; today.wpmCount = 3
         streak = 12
         currentWPM = 72
-        catMood = .typing
+        catMode = .typing
     }
 
     // MARK: Internals
@@ -146,7 +146,7 @@ final class AppModel {
         cat?.secureInput(activity.secureInputOn)
         if secureInputOn != activity.secureInputOn { secureInputOn = activity.secureInputOn }
         if secureInputApp != activity.secureInputAppName { secureInputApp = activity.secureInputAppName }
-        if let mood = cat?.mood, mood != catMood { catMood = mood }
+        if let mode = cat?.mode, mode != catMode { catMode = mode }
         // Lost modifier key-ups (screen lock, ⌘-Tab into a password field): trust the system state.
         cat?.reconcile(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState)))
     }

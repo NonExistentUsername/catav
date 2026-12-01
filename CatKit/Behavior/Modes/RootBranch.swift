@@ -1,11 +1,11 @@
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// The root: every default a state inherits unless it says otherwise.
-    static let cat = StateSpec(
+    static let cat = ModeSpec(
         id: .cat,
         lifecycle: NoLifecycle(),
-        idleActions: HoldOffIdleActions(cancelsCurrent: false),
+        activities: HoldOffActivities(cancelsCurrent: false),
         gaze: LookNowhere(),
         purrs: false,
         showsFocus: false,

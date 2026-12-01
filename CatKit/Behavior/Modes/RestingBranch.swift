@@ -1,9 +1,9 @@
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Nothing going on: the cat lives its own little life.
-    static let resting = StateSpec(
+    static let resting = ModeSpec(
         id: .resting, parent: .awake,
-        idleActions: SpontaneousIdleActions(alwaysSleepy: false),
+        activities: SpontaneousActivities(alwaysSleepy: false),
         gaze: FollowPointer())
 }

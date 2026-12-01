@@ -44,7 +44,7 @@ import Testing
             if b.tick(at: t).pawCommands.contains(.release(.left, code: .command)) { released = true }
             t += 0.5
         }
-        #expect(b.mood == .asleep)
+        #expect(b.mode == .asleep)
         #expect(released)
     }
 
@@ -53,13 +53,13 @@ import Testing
         let b = brain()
         _ = b.tick(at: 10)
         b.napNow(at: 10.02)
-        #expect(b.tick(at: 10.033).mood == .asleep)
+        #expect(b.tick(at: 10.033).mode == .asleep)
         b.activity(secondsSinceAnyInput: 0.49, secondsSinceKeyboard: 900, at: 10.5)
-        #expect(b.tick(at: 10.6).mood == .asleep)
+        #expect(b.tick(at: 10.6).mode == .asleep)
         b.pointer(canvasPoint: CGPoint(x: 10, y: 10), overCat: false, at: 20)
         b.pointer(canvasPoint: CGPoint(x: 60, y: 30), overCat: false, at: 20.1)
         b.activity(secondsSinceAnyInput: 0, secondsSinceKeyboard: 900, at: 20.2)
-        #expect(b.tick(at: 20.3).mood == .asleep)
+        #expect(b.tick(at: 20.3).mode == .asleep)
     }
 
     @Test func napEndsOnKey() {
@@ -69,8 +69,8 @@ import Testing
         _ = b.tick(at: 11)
         b.key(KeyEvent(kind: .down, code: .a, characters: "a", time: 30))
         let out = b.tick(at: 30.05)
-        #expect(out.mood == .typing)
-        #expect(out.reactions.contains(.startle))
+        #expect(out.mode == .typing)
+        #expect(out.gestures.contains(.startle))
     }
 }
 
@@ -82,7 +82,7 @@ import Testing
         let cap = g.cap(for: .k)!
         let target = CGPoint(x: cap.rect.midX, y: cap.rect.minY + 0.12)
         func out(_ cmds: [PawCommand]) -> BrainOutput {
-            BrainOutput(mood: .typing, startedAction: nil, reactions: [], pawCommands: cmds, gaze: .none, inZone: false, purring: false)
+            BrainOutput(mode: .typing, startedActivity: nil, gestures: [], pawCommands: cmds, gaze: .none, inZone: false, purring: false)
         }
         let dt = 1.0 / 60
         var t = 0.0

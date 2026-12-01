@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Getting sleepy after a while without input.
-    static let drowsy = StateSpec(
+    static let drowsy = ModeSpec(
         id: .drowsy, parent: .resting,
-        idleActions: SpontaneousIdleActions(alwaysSleepy: true),
+        activities: SpontaneousActivities(alwaysSleepy: true),
         pose: DrowsyPose(),
         statusText: String(localized: "Getting sleepy"))
 }

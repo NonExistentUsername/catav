@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Being carried to a new spot.
-    static let dragged = StateSpec(
+    static let dragged = ModeSpec(
         id: .dragged, parent: .cat,
-        idleActions: HoldOffIdleActions(cancelsCurrent: true),
+        activities: HoldOffActivities(cancelsCurrent: true),
         pose: DraggedPose(),
         life: LifeProfile(anticipatesGrab: false),
         animation: AnimationLifecycle(clearsIdleClipsOnEnter: true),

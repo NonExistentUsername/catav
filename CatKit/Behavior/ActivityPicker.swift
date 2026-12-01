@@ -1,6 +1,6 @@
 import Foundation
 
-public enum IdleAction: String, CaseIterable, Sendable {
+public enum Activity: String, CaseIterable, Sendable {
     case lookAround, earTwitch, groom, stretch, yawn, tailCurl, sitShift, slowBlink
     /// Only ever played on request (onboarding hello), never chosen at random.
     case wave
@@ -35,13 +35,13 @@ public struct SplitMix64: RandomNumberGenerator, Sendable {
 }
 
 /// Picks what an idle cat does next: weighted, never the same thing twice in a row.
-public struct IdleScheduler: Sendable {
+public struct ActivityPicker: Sendable {
     private var rng: SplitMix64
-    private var last: IdleAction?
+    private var last: Activity?
 
     public init(seed: UInt64) { rng = SplitMix64(seed: seed) }
 
-    private func weight(_ a: IdleAction, sleepy: Bool) -> Double {
+    private func weight(_ a: Activity, sleepy: Bool) -> Double {
         switch a {
         case .lookAround, .earTwitch: 3
         case .slowBlink, .groom, .tailCurl, .sitShift: 2
@@ -52,8 +52,8 @@ public struct IdleScheduler: Sendable {
     }
 
     /// `sleepy` is true when drowsy or at bedtime (more yawns).
-    public mutating func next(sleepy: Bool) -> IdleAction {
-        let candidates = IdleAction.allCases.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
+    public mutating func next(sleepy: Bool) -> Activity {
+        let candidates = Activity.allCases.filter { $0 != last && weight($0, sleepy: sleepy) > 0 }
         let total = candidates.reduce(0) { $0 + weight($1, sleepy: sleepy) }
         var pick = Double.random(in: 0..<total, using: &rng)
         for a in candidates {
@@ -64,7 +64,7 @@ public struct IdleScheduler: Sendable {
         return candidates.last ?? .lookAround
     }
 
-    /// Seconds until the next idle action: 8–25 s, halved at bedtime.
+    /// Seconds until the next activity: 8–25 s, halved at bedtime.
     public mutating func interval(bedtime: Bool) -> TimeInterval {
         let base = Double.random(in: 8...25, using: &rng)
         return bedtime ? base / 2 : base

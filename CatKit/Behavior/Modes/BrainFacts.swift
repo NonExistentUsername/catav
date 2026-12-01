@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// When the current idle action ends and when the next may start.
-public struct IdleClock: Sendable, Equatable {
+/// When the current activity ends and when the next may start.
+public struct ActivityClock: Sendable, Equatable {
     public var actionUntil: TimeInterval = -.infinity
     public var nextActionAt: TimeInterval
 
@@ -63,13 +63,13 @@ public struct BrainFacts: Sendable {
     public var lastGazeTarget: CGPoint?
     public var asleepSince: TimeInterval?
     public var config: BrainConfig
-    public var idle: IdleClock
+    public var activity: ActivityClock
     public var breaks = BreakReminder()
 
     public init(config: BrainConfig, start: TimeInterval) {
         self.config = config
         now = start
         lastInputAt = start
-        idle = IdleClock(nextActionAt: start + 4)
+        activity = ActivityClock(nextActionAt: start + 4)
     }
 }

@@ -3,7 +3,7 @@ import CatKit
 
 /// Something that happens to the cat during a scene.
 enum Ev: Sendable {
-    case key(KeyEvent), play(IdleAction), pointer(CGPoint), secure(Bool), activity
+    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity
 
     @MainActor func apply(_ v: CatView) {
         switch self {
@@ -52,7 +52,7 @@ enum Scenarios {
     }
 
     static func named(_ name: String) -> Scenario? {
-        if name.hasPrefix("action:"), let a = IdleAction(rawValue: String(name.dropFirst(7))) {
+        if name.hasPrefix("action:"), let a = Activity(rawValue: String(name.dropFirst(7))) {
             let d = a.duration + 0.4
             return Scenario(name: name, events: [(0.3, .play(a))],
                             captures: (0..<12).map { 0.3 + d * Double($0) / 11 })

@@ -23,18 +23,18 @@ struct EarsBackPose: PoseStrategy {
     }
 }
 
-@Suite struct StateTreeTests {
-    static let root = StateSpec(id: .cat, lifecycle: NoLifecycle(), idleActions: PausedIdleActions(), gaze: LookNowhere(),
+@Suite struct ModeTreeTests {
+    static let root = ModeSpec(id: .cat, lifecycle: NoLifecycle(), activities: PausedActivities(), gaze: LookNowhere(),
                                 purrs: false, showsFocus: false, pose: NeutralPose(), life: LifeProfile(),
                                 animation: AnimationLifecycle(), frameRate: .calm, statusText: "root")
     static let states = [
         root,
-        StateSpec(id: .awake, parent: .cat, gaze: LookAtUser()),
-        StateSpec(id: .typing, parent: .awake, frameRate: .active),
-        StateSpec(id: .idle, parent: .awake),
+        ModeSpec(id: .awake, parent: .cat, gaze: LookAtUser()),
+        ModeSpec(id: .typing, parent: .awake, frameRate: .active),
+        ModeSpec(id: .idle, parent: .awake),
     ]
-    func tree(_ transitions: [Transition] = [Transition(to: .idle, when: TestAlways())]) -> CatBehaviorTree {
-        CatBehaviorTree(states: Self.states, transitions: transitions)
+    func tree(_ transitions: [Transition] = [Transition(to: .idle, when: TestAlways())]) -> ModeTree {
+        ModeTree(states: Self.states, transitions: transitions)
     }
     func facts() -> BrainFacts { BrainFacts(config: BrainConfig(), start: 0) }
 
@@ -76,58 +76,58 @@ struct EarsBackPose: PoseStrategy {
         #expect(f.napAt == 1)
     }
 
-    @Test func unknownMoodResolvesToRootDefaults() {   // Review Focus 4
-        let r = tree().resolved(CatMood("nope"))
+    @Test func unknownModeResolvesToRootDefaults() {   // Review Focus 4
+        let r = tree().resolved(Mode("nope"))
         #expect(r.path == [.cat] && r.statusText == "root")
     }
 
     @Test func problemsDetectsMalformedTrees() {        // Review Focus 5
         let ok = [Transition(to: .idle, when: TestAlways())]
-        #expect(CatBehaviorTree.problems(states: Self.states, transitions: ok).isEmpty)
-        #expect(!CatBehaviorTree.problems(states: Self.states + [StateSpec(id: .idle, parent: .awake)], transitions: ok).isEmpty)
-        #expect(!CatBehaviorTree.problems(states: Self.states + [StateSpec(id: .petting, parent: .resting)], transitions: ok).isEmpty)
-        #expect(!CatBehaviorTree.problems(states: Self.states, transitions: [Transition(to: .awake, when: TestAlways())]).isEmpty)
-        #expect(!CatBehaviorTree.problems(states: Self.states + [StateSpec(id: CatMood("second root"))], transitions: ok).isEmpty)
+        #expect(ModeTree.problems(states: Self.states, transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(states: Self.states + [ModeSpec(id: .idle, parent: .awake)], transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(states: Self.states + [ModeSpec(id: .petting, parent: .resting)], transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(states: Self.states, transitions: [Transition(to: .awake, when: TestAlways())]).isEmpty)
+        #expect(!ModeTree.problems(states: Self.states + [ModeSpec(id: Mode("second root"))], transitions: ok).isEmpty)
         var noPose = Self.root
         noPose.pose = nil
-        #expect(!CatBehaviorTree.problems(states: [noPose] + Self.states.dropFirst(), transitions: ok).isEmpty)
-        #expect(!CatBehaviorTree.problems(states: Self.states, transitions: [Transition(from: [CatMood("ghost")], to: .idle, when: TestAlways())]).isEmpty)
+        #expect(!ModeTree.problems(states: [noPose] + Self.states.dropFirst(), transitions: ok).isEmpty)
+        #expect(!ModeTree.problems(states: Self.states, transitions: [Transition(from: [Mode("ghost")], to: .idle, when: TestAlways())]).isEmpty)
     }
 
     @Test func addingAndInsertingExtendTheTree() {
         let base = tree()
-        let extended = base.adding(StateSpec(id: CatMood("corner"), parent: .awake, statusText: "corner"))
-            .inserting(Transition(to: CatMood("corner"), when: TestAlways()), at: 0)
+        let extended = base.adding(ModeSpec(id: Mode("corner"), parent: .awake, statusText: "corner"))
+            .inserting(Transition(to: Mode("corner"), when: TestAlways()), at: 0)
         var f = facts()
-        #expect(extended.select(current: .idle, facts: &f, at: 1) == CatMood("corner"))
-        #expect(extended.resolved(CatMood("corner")).statusText == "corner")
+        #expect(extended.select(current: .idle, facts: &f, at: 1) == Mode("corner"))
+        #expect(extended.resolved(Mode("corner")).statusText == "corner")
         #expect(base.select(current: .idle, facts: &f, at: 1) == .idle)
-        #expect(base.resolved(CatMood("corner")).path == [.cat])
+        #expect(base.resolved(Mode("corner")).path == [.cat])
     }
 
     /// The extensibility proof: a new state, defined here, plugs into the brain, animator and menu
     /// lookups with one spec and one transition — no other code changes.
     @Test func aNewStatePlugsInWithoutTouchingOtherCode() {
-        let watching = CatMood("watchingCorner")
-        let custom = CatBehaviorTree.standard
-            .adding(StateSpec(id: watching, parent: .awake, pose: EarsBackPose(), frameRate: .active, statusText: "Watching"))
+        let watching = Mode("watchingCorner")
+        let custom = ModeTree.standard
+            .adding(ModeSpec(id: watching, parent: .awake, pose: EarsBackPose(), frameRate: .active, statusText: "Watching"))
             .inserting(Transition(to: watching, when: PointerInRightEdge()), at: 8)   // just before → idle
         let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0, tree: custom)
         var animator = CatAnimator(geometry: .make(.ansi), tree: custom)
         var out = brain.tick(at: 0)
         var pose = animator.step(out, dt: 1.0 / 30, now: 0)
-        #expect(out.mood == .idle)
+        #expect(out.mode == .idle)
         for k in 1...60 {
             let t = Double(k) / 30
             if k == 30 { brain.pointer(canvasPoint: CGPoint(x: 190, y: 50), overCat: false, at: t) }
             out = brain.tick(at: t)
             pose = animator.step(out, dt: 1.0 / 30, now: t)
         }
-        #expect(out.mood == watching)
+        #expect(out.mode == watching)
         #expect(abs(pose.earL - -0.6) < 0.05)
-        #expect(custom.resolved(out.mood).statusText == "Watching")
-        #expect(custom.resolved(out.mood).frameRate == .active)
-        #expect(custom.resolved(out.mood).gaze is LookNowhere)          // inherited from the root
-        #expect(CatBehaviorTree.standard.transitions.count == 9)         // the standard tree is untouched
+        #expect(custom.resolved(out.mode).statusText == "Watching")
+        #expect(custom.resolved(out.mode).frameRate == .active)
+        #expect(custom.resolved(out.mode).gaze is LookNowhere)          // inherited from the root
+        #expect(ModeTree.standard.transitions.count == 9)         // the standard tree is untouched
     }
 }

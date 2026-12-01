@@ -8,39 +8,39 @@ public struct NoLifecycle: StateLifecycle {
 
 // MARK: - Idle actions
 
-/// Starts a weighted-random idle action whenever the cat is free and the next one is due.
-public struct SpontaneousIdleActions: IdleActionStrategy {
+/// Starts a weighted-random activity whenever the cat is free and the next one is due.
+public struct SpontaneousActivities: ActivityStrategy {
     /// Prefer sleepy actions (more yawns) regardless of bedtime.
     public var alwaysSleepy: Bool
     public init(alwaysSleepy: Bool) { self.alwaysSleepy = alwaysSleepy }
     public var cancelsCurrentAction: Bool { false }
 
-    public func tick(_ clock: inout IdleClock, scheduler: inout IdleScheduler, facts: BrainFacts, at t: TimeInterval) -> IdleAction? {
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
         guard t >= clock.actionUntil, t >= clock.nextActionAt else { return nil }
-        let a = scheduler.next(sleepy: alwaysSleepy || facts.bedtime)
+        let a = picker.next(sleepy: alwaysSleepy || facts.bedtime)
         clock.actionUntil = t + a.duration
-        clock.nextActionAt = clock.actionUntil + scheduler.interval(bedtime: facts.bedtime)
+        clock.nextActionAt = clock.actionUntil + picker.interval(bedtime: facts.bedtime)
         return a
     }
 }
 
-/// Busy: no idle actions, and the next one is pushed out so a backlog doesn't fire later.
-public struct HoldOffIdleActions: IdleActionStrategy {
+/// Busy: no activities, and the next one is pushed out so a backlog doesn't fire later.
+public struct HoldOffActivities: ActivityStrategy {
     public var cancelsCurrent: Bool
     public init(cancelsCurrent: Bool) { self.cancelsCurrent = cancelsCurrent }
     public var cancelsCurrentAction: Bool { cancelsCurrent }
 
-    public func tick(_ clock: inout IdleClock, scheduler: inout IdleScheduler, facts: BrainFacts, at t: TimeInterval) -> IdleAction? {
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
         clock.nextActionAt = max(clock.nextActionAt, t + 4)
         return nil
     }
 }
 
-/// Neither starts nor postpones idle actions (petting).
-public struct PausedIdleActions: IdleActionStrategy {
+/// Neither starts nor postpones activities (petting).
+public struct PausedActivities: ActivityStrategy {
     public init() {}
     public var cancelsCurrentAction: Bool { false }
-    public func tick(_ clock: inout IdleClock, scheduler: inout IdleScheduler, facts: BrainFacts, at t: TimeInterval) -> IdleAction? { nil }
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? { nil }
 }
 
 // MARK: - Gaze

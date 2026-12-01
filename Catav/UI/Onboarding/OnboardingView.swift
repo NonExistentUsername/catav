@@ -124,7 +124,7 @@ extension StepLayout where Extra == EmptyView {
 private struct Stage: View {
     let theme: CatTheme
     var demoText: String? = nil
-    var action: IdleAction? = nil
+    var action: Activity? = nil
     var width: CGFloat = 420, height: CGFloat = 230, catWidth: CGFloat = 248
 
     var body: some View {

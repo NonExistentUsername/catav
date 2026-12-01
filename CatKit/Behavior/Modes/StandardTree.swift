@@ -1,6 +1,6 @@
 import Foundation
 
-public extension CatBehaviorTree {
+public extension ModeTree {
     /// The cat as it ships.
     ///
     ///     cat
@@ -12,7 +12,7 @@ public extension CatBehaviorTree {
     ///        └─ resting        idle · drowsy
     ///
     /// Transitions are tried top to bottom; the first that applies and holds wins.
-    static let standard = CatBehaviorTree(
+    static let standard = ModeTree(
         states: [
             .cat, .awake, .attending, .resting,
             .dragged, .asleep, .typing, .idle, .drowsy, .petting, .coveringEyes, .breakNudge,

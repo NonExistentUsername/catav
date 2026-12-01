@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Being stroked: purring and kneading.
-    static let petting = StateSpec(
+    static let petting = ModeSpec(
         id: .petting, parent: .attending,
-        idleActions: PausedIdleActions(),
+        activities: PausedActivities(),
         purrs: true,
         pose: PettingPose(),
         life: LifeProfile(breathScale: 1.3, purrTremble: true, kneadAfter: 2.5),

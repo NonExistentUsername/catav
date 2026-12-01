@@ -3,14 +3,14 @@ import Foundation
 
 /// Turns the brain's output into a `Pose` every frame.
 ///
-/// Layers, bottom to top: mood pose (smoothed by springs) → additive keyframed clips →
+/// Layers, bottom to top: mode pose (smoothed by springs) → additive keyframed clips →
 /// procedural life (breathing, blinks, gaze, purr, tail physics) → paws (typing moves or
 /// free springs) solved with two-bone IK.
 public struct CatAnimator {
     public let layout: CatLayout
     public var geometry: KeyboardGeometry
-    /// Where each mood's pose, procedural life and entry/exit clips come from.
-    public let tree: CatBehaviorTree
+    /// Where each mode's pose, procedural life and entry/exit clips come from.
+    public let tree: ModeTree
     public var reduceMotion = false
     /// ⌥ is held over the cat: ears perk up in anticipation of being picked up.
     public var anticipatingGrab = false
@@ -77,17 +77,17 @@ public struct CatAnimator {
     private var tail: TailChain
     private var tailFlick = Spring(value: 0, halfLife: 0.12)
     private var now: TimeInterval = 0
-    private var mood: CatMood = .idle
-    /// `mood`'s strategies, looked up when the mood changes.
-    private var state: ResolvedState
-    private var moodSince: TimeInterval = 0
+    private var mode: Mode = .idle
+    /// `mode`'s strategies, looked up when the mode changes.
+    private var state: ResolvedMode
+    private var modeSince: TimeInterval = 0
     private var inZone = false
     private var lastTypingAt: TimeInterval = -.infinity
     private var rng = SplitMix64(seed: 0xCA7)
     private var nextBlink: TimeInterval = 1.6
     private var blinkStart: TimeInterval = -.infinity
 
-    public init(layout: CatLayout = .standard, geometry: KeyboardGeometry, tree: CatBehaviorTree = .standard) {
+    public init(layout: CatLayout = .standard, geometry: KeyboardGeometry, tree: ModeTree = .standard) {
         self.layout = layout
         self.geometry = geometry
         self.tree = tree
@@ -111,16 +111,16 @@ public struct CatAnimator {
         landedKeys = []
         let dtf = CGFloat(min(max(dt, 0), 0.1))
 
-        if out.mood != mood { moodChanged(to: out.mood) }
+        if out.mode != mode { modeChanged(to: out.mode) }
         inZone = out.inZone
-        if let a = out.startedAction { start(.idle(a)) }
-        for r in out.reactions { start(clipID(for: r)) }
+        if let a = out.startedActivity { start(.idle(a)) }
+        for r in out.gestures { start(clipID(for: r)) }
         for c in out.pawCommands { apply(c) }
         updateGazeTarget(out.gaze)
         let life = state.life
-        if let after = life.kneadAfter, t - moodSince > after, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
+        if let after = life.kneadAfter, t - modeSince > after, !clips.contains(where: { $0.clip.id == .knead }) { start(.knead) }
 
-        // 1. Mood pose, smoothed.
+        // 1. Mode pose, smoothed.
         var (base, freePaws) = basePose()
         if anticipatingGrab, life.anticipatesGrab {
             base.earL -= 0.3; base.earR -= 0.3; base.eyeOpen = max(base.eyeOpen, 1.1); base.pupil = max(base.pupil, 0.7)
@@ -205,7 +205,7 @@ public struct CatAnimator {
         tail.step(baseAngle: p.tailBase + sway + lash + tailFlick.value, curl: p.tailCurl, dt: dtf)
         p.tailAngles = tail.angles
 
-        p.zzz = life.zzzAfter.map { t - moodSince > $0 } ?? false
+        p.zzz = life.zzzAfter.map { t - modeSince > $0 } ?? false
         p.coverEyes = clamp(p.coverEyes, 0, 1)
 
         // 4. Paws.
@@ -330,13 +330,13 @@ public struct CatAnimator {
         tailFlick.kick(reduceMotion ? 0.8 : 2.2)
     }
 
-    // MARK: - Mood
+    // MARK: - Mode
 
-    private mutating func moodChanged(to new: CatMood) {
+    private mutating func modeChanged(to new: Mode) {
         let old = state
-        mood = new
+        mode = new
         state = tree.resolved(new)
-        moodSince = now
+        modeSince = now
         if state.animation.clearsIdleClipsOnEnter {
             clips.removeAll { if case .idle = $0.clip.id { return true }; return $0.clip.id == .knead }
         }
@@ -386,7 +386,7 @@ public struct CatAnimator {
         clips.append(ActiveClip(clip: .make(id, layout: layout), start: now, mirror: mirror))
     }
 
-    private func clipID(for r: Reaction) -> ClipID {
+    private func clipID(for r: Gesture) -> ClipID {
         switch r {
         case .startle: .startle
         case .gentleWake: .gentleWake

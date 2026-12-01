@@ -12,7 +12,7 @@ enum GoldenEvent: Sendable {
     case nap
     case dragBegan
     case dragEnded
-    case force(IdleAction)
+    case force(Activity)
     case reconcile(ModifierSet)
     case resetTransient
     case grab(Bool)
@@ -184,8 +184,8 @@ enum GoldenRunner {
     }
 
     static func line(t: Double, out: BrainOutput, pose: Pose, animator: CatAnimator) -> String {
-        var tok: [String] = [num(t), String(describing: out.mood), out.startedAction?.rawValue ?? "-"]
-        tok.append(out.reactions.isEmpty ? "-" : out.reactions.map { String(describing: $0) }.joined(separator: ","))
+        var tok: [String] = [num(t), String(describing: out.mode), out.startedActivity?.rawValue ?? "-"]
+        tok.append(out.gestures.isEmpty ? "-" : out.gestures.map { String(describing: $0) }.joined(separator: ","))
         if out.pawCommands.isEmpty { tok.append("-") }
         for c in out.pawCommands {
             switch c {

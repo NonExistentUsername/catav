@@ -60,13 +60,13 @@ public final class CatView: NSView {
     /// When false the cat ignores the real mouse pointer (previews).
     public var tracksPointer = true
     public var onPurrChanged: ((Bool) -> Void)?
-    public var mood: CatMood { brain.mood }
-    /// The frame rate for `frameRateMood`, looked up when the mood changes.
-    private var frameRateMood: CatMood?
+    public var mode: Mode { brain.mode }
+    /// The frame rate for `frameRateMode`, looked up when the mode changes.
+    private var frameRateMode: Mode?
     private var frameRange = CAFrameRateRange.default
 
     public init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, clock: CatClock,
-                layout: CatLayout = .standard, tree: CatBehaviorTree = .standard) {
+                layout: CatLayout = .standard, tree: ModeTree = .standard) {
         self.geometry = geometry
         self.theme = theme
         self.clock = clock
@@ -152,7 +152,7 @@ public final class CatView: NSView {
     /// ⌥ held over the cat (it can be picked up): ears perk.
     public func setGrabbable(_ on: Bool) { animator.anticipatingGrab = on }
     public func dragEnded() { brain.dragEnded() }
-    public func play(_ action: IdleAction) { brain.force(action) }
+    public func play(_ action: Activity) { brain.force(action) }
 
     /// Feeds a pointer position in canvas units (manual clock / tests). Live views poll the mouse.
     public func pointer(canvas point: CGPoint?) {
@@ -219,14 +219,14 @@ public final class CatView: NSView {
             lastPurring = out.purring
             onPurrChanged?(out.purring)
         }
-        if clock == .live { adjustFrameRate(for: out.mood) }
+        if clock == .live { adjustFrameRate(for: out.mode) }
     }
 
-    private func adjustFrameRate(for mood: CatMood) {
+    private func adjustFrameRate(for mode: Mode) {
         guard let link else { return }
-        if mood != frameRateMood {
-            frameRateMood = mood
-            let r = brain.tree.resolved(mood).frameRate
+        if mode != frameRateMode {
+            frameRateMode = mode
+            let r = brain.tree.resolved(mode).frameRate
             frameRange = CAFrameRateRange(minimum: r.minimum, maximum: r.maximum, preferred: r.preferred)
         }
         if link.preferredFrameRateRange != frameRange { link.preferredFrameRateRange = frameRange }

@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-public extension StateSpec {
+public extension ModeSpec {
     /// Typing along with the person, key for key.
-    static let typing = StateSpec(
+    static let typing = ModeSpec(
         id: .typing, parent: .awake,
-        idleActions: HoldOffIdleActions(cancelsCurrent: true),
+        activities: HoldOffActivities(cancelsCurrent: true),
         gaze: LookAtLastKey(),
         showsFocus: true,
         pose: TypingPose(),

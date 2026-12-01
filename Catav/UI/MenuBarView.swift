@@ -45,7 +45,7 @@ struct MenuBarView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Catav").font(.headline)
-                Text(model.settings.catVisible ? model.catMood.statusText : String(localized: "Hidden"))
+                Text(model.settings.catVisible ? model.catMode.statusText : String(localized: "Hidden"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .contentTransition(.opacity)

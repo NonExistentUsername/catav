@@ -5,7 +5,7 @@ import SwiftUI
 struct CatPreview: NSViewRepresentable {
     var theme: CatTheme
     var demoText: String? = "hello there"
-    var action: IdleAction?
+    var action: Activity?
 
     func makeNSView(context: Context) -> CatView {
         let v = CatView(geometry: .make(LayoutLabels.physicalLayout()), theme: theme, config: BrainConfig(), clock: .live)

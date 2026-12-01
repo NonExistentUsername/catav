@@ -13,7 +13,7 @@ import Testing
     // MARK: Transitions
 
     @Test func standardTableOrder() {
-        let table = CatBehaviorTree.standard.transitions
+        let table = ModeTree.standard.transitions
         #expect(table.map(\.to) == [.dragged, .asleep, .coveringEyes, .petting, .breakNudge, .typing, .asleep, .drowsy, .idle])
         #expect(table[1].from == [.asleep])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || t.from == [.cat] })
@@ -75,13 +75,13 @@ import Testing
 
     @Test func asleepExitChoosesStartleAfterAKey() {
         var f = facts { $0.asleepSince = 10; $0.lastKeyAt = 12 }
-        #expect(AsleepLifecycle().willExit(to: .typing, &f, at: 13) == [.reactFirst(.startle), .rescheduleIdleActions])
+        #expect(AsleepLifecycle().willExit(to: .typing, &f, at: 13) == [.gestureFirst(.startle), .rescheduleActivities])
         #expect(f.asleepSince == nil)
     }
 
     @Test func asleepExitIsGentleWithoutKeys() {
         var f = facts { $0.asleepSince = 10; $0.lastKeyAt = 2 }
-        #expect(AsleepLifecycle().willExit(to: .idle, &f, at: 13) == [.reactFirst(.gentleWake), .rescheduleIdleActions])
+        #expect(AsleepLifecycle().willExit(to: .idle, &f, at: 13) == [.gestureFirst(.gentleWake), .rescheduleActivities])
     }
 
     @Test func forcedNonWaveWakesToIdle() {
@@ -95,41 +95,41 @@ import Testing
     }
 
     @Test func spontaneousIdleActionsRespectTheClock() throws {
-        var clock = IdleClock(nextActionAt: 5)
-        var scheduler = IdleScheduler(seed: 1)
-        let s = SpontaneousIdleActions(alwaysSleepy: false)
-        #expect(s.tick(&clock, scheduler: &scheduler, facts: facts(), at: 4) == nil)
-        let a = try #require(s.tick(&clock, scheduler: &scheduler, facts: facts(), at: 5))
+        var clock = ActivityClock(nextActionAt: 5)
+        var picker = ActivityPicker(seed: 1)
+        let s = SpontaneousActivities(alwaysSleepy: false)
+        #expect(s.tick(&clock, picker: &picker, facts: facts(), at: 4) == nil)
+        let a = try #require(s.tick(&clock, picker: &picker, facts: facts(), at: 5))
         #expect(clock.actionUntil == 5 + a.duration)
         #expect(clock.nextActionAt > clock.actionUntil)
-        #expect(s.tick(&clock, scheduler: &scheduler, facts: facts(), at: 5.1) == nil) // still playing
+        #expect(s.tick(&clock, picker: &picker, facts: facts(), at: 5.1) == nil) // still playing
     }
 
     @Test func holdOffPushesNextActionOut() {
-        var clock = IdleClock(nextActionAt: 2)
-        var scheduler = IdleScheduler(seed: 1)
-        #expect(HoldOffIdleActions(cancelsCurrent: true).tick(&clock, scheduler: &scheduler, facts: facts(), at: 3) == nil)
+        var clock = ActivityClock(nextActionAt: 2)
+        var picker = ActivityPicker(seed: 1)
+        #expect(HoldOffActivities(cancelsCurrent: true).tick(&clock, picker: &picker, facts: facts(), at: 3) == nil)
         #expect(clock.nextActionAt == 7)
         clock.nextActionAt = 10
-        _ = HoldOffIdleActions(cancelsCurrent: false).tick(&clock, scheduler: &scheduler, facts: facts(), at: 3)
+        _ = HoldOffActivities(cancelsCurrent: false).tick(&clock, picker: &picker, facts: facts(), at: 3)
         #expect(clock.nextActionAt == 10)
         clock.nextActionAt = 2
-        #expect(PausedIdleActions().tick(&clock, scheduler: &scheduler, facts: facts(), at: 3) == nil)
+        #expect(PausedActivities().tick(&clock, picker: &picker, facts: facts(), at: 3) == nil)
         #expect(clock.nextActionAt == 2)
     }
 
-    static func describe(_ s: any IdleActionStrategy) -> String {
+    static func describe(_ s: any ActivityStrategy) -> String {
         switch s {
-        case let h as HoldOffIdleActions: h.cancelsCurrent ? "holdOff+cancel" : "holdOff"
-        case let p as SpontaneousIdleActions: p.alwaysSleepy ? "spontaneous+sleepy" : "spontaneous"
-        case is PausedIdleActions: "paused"
+        case let h as HoldOffActivities: h.cancelsCurrent ? "holdOff+cancel" : "holdOff"
+        case let p as SpontaneousActivities: p.alwaysSleepy ? "spontaneous+sleepy" : "spontaneous"
+        case is PausedActivities: "paused"
         default: "\(type(of: s))"
         }
     }
 
     @Test func resolvedBrainStrategiesMatchToday() {
-        let tree = CatBehaviorTree.standard
-        let expected: [(CatMood, gaze: any GazeStrategy.Type, idle: String, purrs: Bool, focus: Bool, lifecycle: any StateLifecycle.Type)] = [
+        let tree = ModeTree.standard
+        let expected: [(Mode, gaze: any GazeStrategy.Type, idle: String, purrs: Bool, focus: Bool, lifecycle: any StateLifecycle.Type)] = [
             (.typing, LookAtLastKey.self, "holdOff+cancel", false, true, NoLifecycle.self),
             (.idle, FollowPointer.self, "spontaneous", false, false, NoLifecycle.self),
             (.drowsy, FollowPointer.self, "spontaneous+sleepy", false, false, NoLifecycle.self),
@@ -142,8 +142,8 @@ import Testing
         for e in expected {
             let r = tree.resolved(e.0)
             #expect(type(of: r.gaze) == e.gaze, "\(e.0) gaze")
-            #expect(Self.describe(r.idleActions) == e.idle, "\(e.0) idle actions")
-            #expect(r.idleActions.cancelsCurrentAction == e.idle.hasSuffix("+cancel"), "\(e.0) cancels")
+            #expect(Self.describe(r.activities) == e.idle, "\(e.0) idle actions")
+            #expect(r.activities.cancelsCurrentAction == e.idle.hasSuffix("+cancel"), "\(e.0) cancels")
             #expect(r.purrs == e.purrs && r.showsFocus == e.focus, "\(e.0) flags")
             #expect(type(of: r.lifecycle) == e.lifecycle, "\(e.0) lifecycle")
         }
@@ -158,32 +158,32 @@ import Testing
         brain.key(KeyEvent(kind: .flagsChanged(isDown: true), code: .leftShift, modifiers: [.shift], time: 0))
         brain.force(.wave)
         let out = brain.tick(at: 6.0)
-        #expect(out.mood == .asleep)
-        #expect(out.startedAction == .wave)
+        #expect(out.mode == .asleep)
+        #expect(out.startedActivity == .wave)
         #expect(out.pawCommands.contains { if case .release(_, code: .leftShift) = $0 { true } else { false } })
-        #expect(!out.reactions.contains(.startle) && !out.reactions.contains(.gentleWake))
+        #expect(!out.gestures.contains(.startle) && !out.gestures.contains(.gentleWake))
     }
 
     @Test func forcedActionWhileNappingWakesToIdleWithoutReaction() {
         let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0)
         brain.napNow(at: 1)
-        #expect(brain.tick(at: 1).mood == .asleep)
-        #expect(brain.tick(at: 2).mood == .asleep)
+        #expect(brain.tick(at: 1).mode == .asleep)
+        #expect(brain.tick(at: 2).mode == .asleep)
         brain.force(.groom)
         let out = brain.tick(at: 2.1)
-        #expect(out.mood == .idle)
-        #expect(out.startedAction == .groom)
-        #expect(out.reactions.isEmpty)
+        #expect(out.mode == .idle)
+        #expect(out.startedActivity == .groom)
+        #expect(out.gestures.isEmpty)
     }
 
     // MARK: Animator strategies
 
     /// Today's `basePose()` values, written out per leaf (now = 1.25 s).
-    static func expectedPose(_ mood: CatMood, inZone: Bool = false) -> (Pose, [Paw: CGPoint]) {
+    static func expectedPose(_ mode: Mode, inZone: Bool = false) -> (Pose, [Paw: CGPoint]) {
         let l = CatLayout.standard
         var b = Pose(layout: l)
         var paws: [Paw: CGPoint] = [.left: l.restPawL, .right: l.restPawR]
-        switch mood.name {
+        switch mode.name {
         case "typing":
             b.earL = -0.08; b.earR = -0.08; b.pupil = 0.4; b.headOffset.dy = 1
             if inZone { b.earL = -0.2; b.earR = -0.2; b.pupil = 0.18; b.whiskers = -0.1; b.lidTilt = -0.08; b.eyeOpen = 0.9 }
@@ -211,49 +211,49 @@ import Testing
         return (b, paws)
     }
 
-    static let leaves: [CatMood] = [.typing, .idle, .drowsy, .asleep, .petting, .coveringEyes, .breakNudge, .dragged]
+    static let leaves: [Mode] = [.typing, .idle, .drowsy, .asleep, .petting, .coveringEyes, .breakNudge, .dragged]
 
     @Test func posesMatchTodayForEveryLeaf() {
         for zone in [false, true] {
             for leaf in Self.leaves {
                 let ctx = PoseContext(layout: .standard, now: 1.25, inZone: zone)
-                let got = CatBehaviorTree.standard.resolved(leaf).pose.basePose(ctx)
+                let got = ModeTree.standard.resolved(leaf).pose.basePose(ctx)
                 let want = Self.expectedPose(leaf, inZone: zone)
                 #expect(got.pose == want.0, "\(leaf) pose (inZone \(zone))")
                 #expect(got.paws == want.1, "\(leaf) paws")
             }
         }
-        let zone = CatBehaviorTree.standard.resolved(.typing).pose.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
+        let zone = ModeTree.standard.resolved(.typing).pose.basePose(PoseContext(layout: .standard, now: 0, inZone: true)).pose
         #expect(zone.pupil == 0.18 && zone.eyeOpen == 0.9)
     }
 
     @Test func lifeProfilesMatchToday() {
-        let tree = CatBehaviorTree.standard
+        let tree = ModeTree.standard
         #expect(tree.resolved(.asleep).life == LifeProfile(
             breathScale: 1.25, breathPeriod: 4.3, sleepDetails: true, blinks: false, eyeHalfLife: 0.25, bodyHalfLife: 0.35,
             freePawHalfLife: 0.25, tailSway: 0.04, zzzAfter: 1.2, anticipatesGrab: false))
         #expect(tree.resolved(.petting).life == LifeProfile(breathScale: 1.3, purrTremble: true, kneadAfter: 2.5))
         #expect(tree.resolved(.coveringEyes).life == LifeProfile(blinks: false))
         #expect(tree.resolved(.dragged).life == LifeProfile(anticipatesGrab: false))
-        for leaf in [CatMood.idle, .typing, .drowsy, .breakNudge] { #expect(tree.resolved(leaf).life == LifeProfile(), "\(leaf)") }
+        for leaf in [Mode.idle, .typing, .drowsy, .breakNudge] { #expect(tree.resolved(leaf).life == LifeProfile(), "\(leaf)") }
     }
 
     @Test func animationLifecyclesMatchToday() {
-        let tree = CatBehaviorTree.standard
-        for leaf in [CatMood.typing, .coveringEyes, .dragged] {
+        let tree = ModeTree.standard
+        for leaf in [Mode.typing, .coveringEyes, .dragged] {
             #expect(tree.resolved(leaf).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true), "\(leaf)")
         }
         #expect(tree.resolved(.asleep).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .settleToSleep))
         #expect(tree.resolved(.breakNudge).animation == AnimationLifecycle(clearsIdleClipsOnEnter: true, clipOnEnter: .bigStretch))
         #expect(tree.resolved(.petting).animation == AnimationLifecycle(clipsClearedOnExit: [.knead]))
-        for leaf in [CatMood.idle, .drowsy] { #expect(tree.resolved(leaf).animation == AnimationLifecycle(), "\(leaf)") }
+        for leaf in [Mode.idle, .drowsy] { #expect(tree.resolved(leaf).animation == AnimationLifecycle(), "\(leaf)") }
     }
 
     // MARK: View and menu
 
     @Test func frameRatesMatchToday() {
-        let tree = CatBehaviorTree.standard
-        let expected: [CatMood: FrameRatePreference] = [
+        let tree = ModeTree.standard
+        let expected: [Mode: FrameRatePreference] = [
             .asleep: FrameRatePreference(minimum: 8, maximum: 12, preferred: 10),
             .typing: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
             .petting: FrameRatePreference(minimum: 30, maximum: 60, preferred: 60),
@@ -267,8 +267,8 @@ import Testing
     }
 
     @Test func statusTextsMatchToday() {
-        let tree = CatBehaviorTree.standard
-        let expected: [CatMood: String] = [
+        let tree = ModeTree.standard
+        let expected: [Mode: String] = [
             .typing: "Typing with you", .idle: "Keeping you company", .drowsy: "Getting sleepy", .asleep: "Napping",
             .petting: "Purring", .coveringEyes: "Not looking", .breakNudge: "Time for a stretch", .dragged: "Being carried",
         ]

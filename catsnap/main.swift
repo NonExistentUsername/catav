@@ -81,7 +81,7 @@ struct Snap {
                 e.ev.apply(v); events.removeFirst()
             }
             v.advance(by: max(0, capture - t), fps: sc.fps); t = max(t, capture)
-            if let img = v.snapshot(scale: 2) { frames.append((String(format: "%.2fs · %@", capture, describe(v.mood)), img)) }
+            if let img = v.snapshot(scale: 2) { frames.append((String(format: "%.2fs · %@", capture, describe(v.mode)), img)) }
         }
         for (i, f) in frames.enumerated() {
             try writePNG(f.1, to: "\(out)/\(safe(scenario))-\(String(format: "%02d", i + 1)).png")
@@ -135,7 +135,7 @@ struct Snap {
         return ctx.makeImage()
     }
 
-    private func describe(_ m: CatMood) -> String { String(describing: m) }
+    private func describe(_ m: Mode) -> String { String(describing: m) }
     private func safe(_ s: String) -> String { s.replacingOccurrences(of: ":", with: "-") }
 
     func writePNG(_ image: CGImage, to path: String) throws {

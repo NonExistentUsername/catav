@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// A channel a clip can push. Values are *additive* deltas on top of the mood pose,
+/// A channel a clip can push. Values are *additive* deltas on top of the mode pose,
 /// except `pawLWeight`/`pawRWeight`, which blend the paw toward the key's paw point.
 public enum PoseChannel: Hashable, Sendable {
     case bodyLean, bodyLift, bodySquash, headX, headY, headTilt, earL, earR
@@ -24,11 +24,11 @@ public struct ClipKey: Sendable {
 }
 
 public enum ClipID: Sendable, Equatable {
-    case idle(IdleAction)
+    case idle(Activity)
     case startle, gentleWake, enterTap, earsFlat, landing, settleToSleep, knead, bigStretch
 
     public static var all: [ClipID] {
-        IdleAction.allCases.map(ClipID.idle) + [.startle, .gentleWake, .enterTap, .earsFlat, .landing,
+        Activity.allCases.map(ClipID.idle) + [.startle, .gentleWake, .enterTap, .earsFlat, .landing,
                                                 .settleToSleep, .knead, .bigStretch]
     }
 }
@@ -185,7 +185,7 @@ public struct Clip: Sendable {
         return Clip(id: id, duration: duration, keys: keys, loops: false)
     }
 
-    private static func idleClip(_ action: IdleAction, _ a: Anchors) -> Clip {
+    private static func idleClip(_ action: Activity, _ a: Anchors) -> Clip {
         let id = ClipID.idle(action)
         switch action {
         case .lookAround:
