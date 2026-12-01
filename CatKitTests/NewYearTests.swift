@@ -142,3 +142,57 @@ func newYearFacts(month: Int?, day: Int = 1, time: Double = 43200, at: TimeInter
         #expect(r.themeNeckShown)
     }
 }
+
+@Suite struct FireworksTests {
+    @Test func noFireworksBefore18() {
+        let night = FireworksSchedule.night(seed: 1231)
+        #expect(night.first!.time >= -21600)
+        #expect(night.last!.time <= 1800)
+        #expect(Fireworks().state(newYearFacts(month: 12, day: 31, time: 17 * 3600 + 3599), at: 0) == nil)
+    }
+
+    @Test func finaleAtMidnight() {
+        let night = FireworksSchedule.night(seed: 1231)
+        #expect(night.filter { $0.time >= 0 && $0.time <= 10 }.count == 12)
+        #expect(night.filter { $0.time >= -10 && $0.time < 0 }.count <= 2)
+        #expect(night.filter { $0.time < -30 }.count > 200)   // about one a minute from 18:00
+        #expect(zip(night, night.dropFirst()).allSatisfy { $0.time <= $1.time })
+    }
+
+    @Test func scheduleIsTheSameEachRun() {
+        #expect(FireworksSchedule.night(seed: 1231).map(\.time) == FireworksSchedule.night(seed: 1231).map(\.time))
+        #expect(FireworksSchedule.night(seed: 1231).map(\.time) != FireworksSchedule.night(seed: 603).map(\.time))
+    }
+
+    @Test func fireworksPropOnlyThatEvening() {
+        #expect(Fireworks().state(newYearFacts(month: 12, day: 30, time: 72000), at: 0) == nil)
+        #expect(Fireworks().state(newYearFacts(month: 12, day: 31, time: 72000), at: 0) == 7200.0)   // 20:00 is 2 h after 18:00
+    }
+
+    /// A cat on Dec 31 at 20:00 (awake for long), and the first burst after it.
+    private func evening(typing: Bool) -> (cat: TestCat, burst: Burst, at: TimeInterval) {
+        var c = BrainConfig()
+        c.sleepDelay = 3600
+        let cat = TestCat(config: c, fps: 10)
+        cat.send(LocalTime(month: 12, day: 31, secondsIntoDay: 72000, southern: false), at: 0)
+        let burst = FireworksSchedule.night(seed: 1231).first { $0.time > -14400 + 5 }!
+        let at = burst.time + 14400
+        if typing { cat.type(String(repeating: "happy new year ", count: 20), from: at - 6, every: 0.2) }
+        cat.run(until: at + 2)
+        return (cat, burst, at)
+    }
+
+    @Test func catGlancesAtABurst() {
+        let (cat, burst, at) = evening(typing: false)
+        let glances = cat.frames.filter { $0.t >= at - 0.05 && $0.t <= at + 0.6 }.flatMap(\.output.gestures)
+        #expect(glances == [burst.right ? .glanceUpRight : .glanceUpLeft])
+        let before = cat.frames.filter { $0.t > at - 3 && $0.t < at - 0.05 }.flatMap(\.output.gestures)
+        #expect(!before.contains(.glanceUpLeft) && !before.contains(.glanceUpRight))
+    }
+
+    @Test func noGlanceWhileTyping() {   // Review Focus 2
+        let (cat, _, at) = evening(typing: true)
+        let all = cat.frames.filter { $0.t >= at - 0.05 && $0.t <= at + 1 }.flatMap(\.output.gestures)
+        #expect(!all.contains(.glanceUpLeft) && !all.contains(.glanceUpRight))
+    }
+}

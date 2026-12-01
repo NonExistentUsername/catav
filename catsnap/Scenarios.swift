@@ -3,7 +3,8 @@ import CatKit
 
 /// Something that happens to the cat during a scene.
 enum Ev: Sendable {
-    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool), headphones(Bool), localTime(month: Int, day: Int)
+    case key(KeyEvent), play(Activity), pointer(CGPoint), secure(Bool), activity, video(Bool), headphones(Bool), localTime(month: Int, day: Int),
+         clock(month: Int, day: Int, seconds: Double)
 
     @MainActor func apply(_ v: CatView) {
         switch self {
@@ -15,6 +16,7 @@ enum Ev: Sendable {
         case .video(let on): v.receive(VideoPlayingChanged(on: on))
         case .headphones(let on): v.receive(HeadphonesChanged(on: on))
         case .localTime(let month, let day): v.receive(LocalTime(month: month, day: day, secondsIntoDay: 43200, southern: false))
+        case .clock(let month, let day, let seconds): v.receive(LocalTime(month: month, day: day, secondsIntoDay: seconds, southern: false))
         }
     }
 }
@@ -128,6 +130,13 @@ enum Scenarios {
             c.sleepDelay = 900
             c.modules[ChristmasModule.when] = 2
             return Scenario(name: name, captures: [599.5, 599.9] + stride(600.05, 600.65, 0.075), fps: 30, config: c)
+        case "newYearFireworks":   // Dec 31 evening: a burst blooms (at 1.5 s), the cat glances up
+            let b = FireworksSchedule.night(seed: 1231).first { $0.time > -14400 }!
+            return Scenario(name: name, events: [(0.1, .clock(month: 12, day: 31, seconds: 86400 + b.time - 1.4))],
+                            captures: [0.9, 1.3, 1.6, 1.9, 2.3, 2.8, 3.3, 3.9], fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 900; return c }())
+        case "newYearFinale":   // the last seconds of the year and the first of the next
+            return Scenario(name: name, events: [(0.1, .clock(month: 12, day: 31, seconds: 86400 - 12))],
+                            captures: [2.6, 7.6, 10.6, 12.2, 12.9, 13.6, 15.5, 19], fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 900; return c }())
         case "newYearGarland", "newYearGarlandWarm":   // Dec 28: classic chase, or warm white twinkle
             var c = BrainConfig()
             c.modules[NewYearModule.colors] = name == "newYearGarland" ? 0 : 1

@@ -62,5 +62,8 @@ public struct NewYearModule: BehaviorModule {
     public func register(into catalog: inout CatalogBuilder) {
         catalog.add(prop: Garland())
         catalog.add(prop: HolidayScarf())
+        catalog.add(prop: Fireworks())
+        catalog.add(projection: NewYearProjection())
+        catalog.add(reaction: GlanceUpRule())
     }
 }
