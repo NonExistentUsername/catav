@@ -9,7 +9,7 @@ public enum PoseChannel: Hashable, Sendable {
     case tailBase, tailCurl, pawLWeight, pawRWeight, eyeSmile, pawScale
 }
 
-public struct ClipKey: Sendable {
+public struct ClipKey: Sendable, Equatable {
     public var t: Double
     public var values: [PoseChannel: CGFloat]
     public var pawL: CGPoint?
@@ -44,7 +44,7 @@ public struct ClipMarker: Sendable, Equatable {
 }
 
 /// Keyframed motion with smooth (ease-in-out) interpolation between keys.
-public struct Clip: Sendable {
+public struct Clip: Sendable, Equatable {
     /// Set by the `ClipSpec` that builds it.
     public internal(set) var id = ClipID("")
     public let duration: Double

@@ -34,6 +34,12 @@ private struct NookBox: Prop {
     func apply(_ pose: PropPose) {}
 }
 
+/// Test-only: a rule that can play `gesture` (and never does).
+private struct Plays: ReactionRule {
+    let gesture: Gesture
+    var gestures: [Gesture] { [gesture] }
+}
+
 /// The nook module's parts in its natural order, or each part before what it depends on.
 private func nookModule(reversed: Bool) -> TestModule {
     TestModule("nook") { catalog in
@@ -83,6 +89,20 @@ private func nookModule(reversed: Bool) -> TestModule {
         let problems = CatalogBuilder.problems(BehaviorCatalog.standardModules + [stray])
         #expect(problems.count == 1)
         #expect(problems.first?.contains("nook") == true)
+    }
+
+    /// One gesture played by several rules brings its clip once; a different clip under an id already
+    /// taken, another gesture's or an activity's, is a problem.
+    @Test func gestureClipClashesAreReported() {
+        let glance = Gesture(name: "glance", clip: stubClip("glance"))
+        let otherGlance = Gesture(name: "glance", clip: ClipSpec("glance") { _ in Clip(duration: 2, keys: [ClipKey(0), ClipKey(2)]) })
+        let stretch = Gesture(name: "stretch", clip: stubClip("stretch"))   // Idle life's stretch activity has that clip id
+        func problems(_ modules: TestModule...) -> [String] { CatalogBuilder.problems(BehaviorCatalog.standardModules + modules) }
+        #expect(problems(TestModule("a") { $0.add(reaction: Plays(gesture: glance)) },
+                         TestModule("b") { $0.add(reaction: Plays(gesture: glance)) }) == [])
+        #expect(problems(TestModule("a") { $0.add(reaction: Plays(gesture: glance)) },
+                         TestModule("b") { $0.add(reaction: Plays(gesture: otherGlance)) }) == ["duplicate clip glance"])
+        #expect(problems(TestModule("a") { $0.add(reaction: Plays(gesture: stretch)) }) == ["duplicate clip stretch"])
     }
 
     /// Review Focus 4: an anchor resolves once every module has registered, whatever the module order.

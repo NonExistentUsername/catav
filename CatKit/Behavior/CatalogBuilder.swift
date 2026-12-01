@@ -51,9 +51,18 @@ public struct CatalogBuilder {
         add(gestures: reaction.gestures)
     }
 
-    /// The clips of gestures, once each however many rules and modes play them.
+    /// The clips of gestures, once each however many rules and modes play them. A different clip
+    /// under an id already taken (another gesture's, an activity's) is kept too, so the check
+    /// reports it as a duplicate instead of one silently playing the other.
     private mutating func add(gestures: [Gesture]) {
-        for g in gestures where !clips.contains(where: { $0.id == g.clip }) { clips.append(g.clipSpec) }
+        for g in gestures {
+            if let taken = clips.first(where: { $0.id == g.clip }), Self.same(taken, g.clipSpec) { continue }
+            clips.append(g.clipSpec)
+        }
+    }
+
+    private static func same(_ a: ClipSpec, _ b: ClipSpec) -> Bool {
+        a.mirrorsRandomly == b.mirrorsRandomly && a.clip() == b.clip()
     }
 
     /// A layer applied after every layer added so far without an anchor.
