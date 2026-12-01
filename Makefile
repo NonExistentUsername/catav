@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean catart art-template
+.PHONY: gen build test run stop install snap sign-setup clean catart art-template art-placeholder
 
 gen:
 	@xcodegen generate --quiet
@@ -55,6 +55,11 @@ catart: gen
 # The illustrator's template, generated from the app's layout (commit the result).
 art-template: catart
 	@$(DERIVED)/Build/Products/Debug/catart template --out docs/art/catav-template.svg
+
+# Placeholder art bundle for development and review tooling (build/ is git-ignored; never shipped).
+art-placeholder: catart
+	@$(DERIVED)/Build/Products/Debug/catart placeholder --out build/art-placeholder.svg
+	@$(DERIVED)/Build/Products/Debug/catart import build/art-placeholder.svg --out build/art-placeholder
 
 sign-setup:
 	@scripts/setup-signing.sh
