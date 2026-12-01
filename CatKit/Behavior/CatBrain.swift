@@ -188,6 +188,7 @@ public final class CatBrain {
 
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
+        facts.upkeep(at: t)
         var next = catalog.modes.select(current: mode, facts: &facts, at: t)
         if next != mode {
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)

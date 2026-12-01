@@ -3,10 +3,9 @@ import Foundation
 
 // MARK: - Transitions
 
-/// The condition of one transition. May update facts where the behavior needs it (nap expiry,
-/// break-reminder timing), exactly as the transition order reaches it.
-public protocol TransitionGuard: Sendable {
-    func holds(_ facts: inout BrainFacts, at t: TimeInterval) -> Bool
+/// The condition of one transition. Pure: it only reads the facts.
+public protocol Condition: Sendable {
+    func holds(_ facts: BrainFacts, at t: TimeInterval) -> Bool
 }
 
 // MARK: - Brain strategies

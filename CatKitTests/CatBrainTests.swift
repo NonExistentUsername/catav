@@ -147,6 +147,23 @@ import Testing
 
     func breakConfig() -> BrainConfig { var c = BrainConfig(); c.breakReminder = 3000; return c }
 
+    @Test func breakTimerKeepsRunningWhileCarried() {   // D1
+        var c = BrainConfig(); c.breakReminder = 3
+        let b = brain(c)
+        for i in 1...4 {
+            let t = Double(i) * 0.5
+            b.key(down(.a, at: t))
+            b.key(KeyEvent(kind: .up, code: .a, characters: "a", time: t + 0.01))
+            _ = b.tick(at: t + 0.02)
+        }
+        _ = b.tick(at: 2.4)
+        b.dragBegan()
+        var t = 2.5
+        while t <= 40.0 + 1e-9 { _ = b.tick(at: t); t += 0.1 }
+        b.dragEnded()
+        #expect(b.tick(at: 40.1).mode != .breakNudge)
+    }
+
     @Test func breakNudgeAfterFiftyMinutesContinuous() {
         let b = brain(breakConfig())
         var t = 0.0, nudged = false

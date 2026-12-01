@@ -3,11 +3,8 @@ import Foundation
 import Testing
 @testable import CatKit
 
-struct TestAlways: TransitionGuard { func holds(_ facts: inout BrainFacts, at t: TimeInterval) -> Bool { true } }
-struct TestNever: TransitionGuard { func holds(_ facts: inout BrainFacts, at t: TimeInterval) -> Bool { false } }
-struct SetNapThenFail: TransitionGuard {
-    func holds(_ facts: inout BrainFacts, at t: TimeInterval) -> Bool { facts.napAt = 1; return false }
-}
+struct TestAlways: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval) -> Bool { true } }
+struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval) -> Bool { false } }
 
 @Suite struct ModeTreeTests {
     static let root = ModeSpec(id: .cat, traits: [UsesActivities(PausedActivities()), StatusText("root")])
@@ -51,13 +48,6 @@ struct SetNapThenFail: TransitionGuard {
         #expect(t.select(current: .idle, facts: &f, at: 1) == .idle)
         let none = tree([Transition(from: [.typing], to: .typing, when: TestAlways())])
         #expect(none.select(current: .idle, facts: &f, at: 1) == .idle) // nothing applies: stay
-    }
-
-    @Test func guardsSeeAndMutateFacts() {
-        let t = tree([Transition(to: .typing, when: SetNapThenFail()), Transition(to: .idle, when: TestAlways())])
-        var f = facts()
-        #expect(t.select(current: .typing, facts: &f, at: 1) == .idle)
-        #expect(f.napAt == 1)
     }
 
     @Test func unknownModeResolvesToRootDefaults() {   // Review Focus 4

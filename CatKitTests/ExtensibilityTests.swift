@@ -4,8 +4,8 @@ import Testing
 @testable import CatKit
 
 /// Test-only: the pointer is near the canvas's right edge.
-struct PointerInRightEdge: TransitionGuard {
-    func holds(_ f: inout BrainFacts, at t: TimeInterval) -> Bool { (f.lastPointer?.x ?? 0) > 180 }
+struct PointerInRightEdge: Condition {
+    func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { (f.lastPointer?.x ?? 0) > 180 }
 }
 
 /// Test-only: ears laid well back.

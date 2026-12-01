@@ -46,8 +46,12 @@ public struct BreakReminder: Sendable, Equatable {
     }
 }
 
-/// Everything the brain knows about the world and itself. Transition guards and brain strategies
-/// read it (and, where today's behavior requires, update it).
+/// A typed fact a module keeps on `BrainFacts` without editing it.
+public protocol Fact: Sendable {
+    static var initial: Self { get }
+}
+
+/// Everything the brain knows about the world and itself. Conditions and brain strategies read it.
 public struct BrainFacts: Sendable {
     public var now: TimeInterval
     public var lastKeyAt: TimeInterval = -.infinity
@@ -65,6 +69,20 @@ public struct BrainFacts: Sendable {
     public var config: BrainConfig
     public var activity: ActivityClock
     public var breaks = BreakReminder()
+    private var modules: [ObjectIdentifier: any Fact] = [:]
+
+    /// A module's own fact; `F.initial` until it is set.
+    public subscript<F: Fact>(_ type: F.Type) -> F {
+        get { modules[ObjectIdentifier(type)] as? F ?? .initial }
+        set { modules[ObjectIdentifier(type)] = newValue }
+    }
+
+    /// Time-driven bookkeeping that runs every tick before the mode is chosen: a nap request ends
+    /// once a key, a keyboard event or a stroke follows it, and the break reminder's timers advance.
+    public mutating func upkeep(at t: TimeInterval) {
+        if let nap = napAt, lastKeyAt > nap || lastStrokeAt > nap || lastKeyboardAt > nap { napAt = nil }
+        _ = breaks.update(at: t, lastKeyAt: lastKeyAt, limit: config.breakReminder)
+    }
 
     public init(config: BrainConfig, start: TimeInterval) {
         self.config = config

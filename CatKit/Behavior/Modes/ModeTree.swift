@@ -28,10 +28,10 @@ public struct ResolvedMode: Sendable {
 public struct Transition: Sendable {
     public var from: Set<Mode>
     public var to: Mode
-    public var when: any TransitionGuard
+    public var when: any Condition
 
     /// `from` defaults to the root: the transition applies in every mode.
-    public init(from: Set<Mode> = [.cat], to: Mode, when: some TransitionGuard) {
+    public init(from: Set<Mode> = [.cat], to: Mode, when: some Condition) {
         self.from = from
         self.to = to
         self.when = when
@@ -83,9 +83,9 @@ public struct ModeTree: Sendable {
     }
 
     /// The mode to be in now: the first applicable transition whose guard holds, else `current`.
-    /// Guards run in table order and may update `facts`, so only the ones reached are evaluated.
+    /// Conditions are pure.
     public func select(current: Mode, facts: inout BrainFacts, at t: TimeInterval) -> Mode {
-        for i in applicable[current] ?? applicable[root]! where transitions[i].when.holds(&facts, at: t) {
+        for i in applicable[current] ?? applicable[root]! where transitions[i].when.holds(facts, at: t) {
             return transitions[i].to
         }
         return current
