@@ -9,6 +9,15 @@ public struct SleepDue: Condition {
     }
 }
 
+/// A sleeping cat stays asleep: Nap Now is in force, or sleep is due and no module calls it up
+/// (`BrainFacts.wakeCalls`).
+public struct StaysAsleep: Condition {
+    public init() {}
+    public func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool {
+        f.napAt != nil || (f.wakeCalls.isEmpty && SleepDue().holds(f, at: t))
+    }
+}
+
 /// Nap Now is in force (an expired request is cleared by `RequestsProjection.tick`).
 public struct NapInForce: Condition {
     public init() {}
