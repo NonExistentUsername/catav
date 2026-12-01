@@ -28,7 +28,7 @@ final class CatWindowController {
         catView.autoresizingMask = [.width, .height]
         host.addSubview(catView)
         panel.contentView = host
-        host.onDragBegan = { [weak self] in self?.catView.dragBegan() }
+        host.onDragBegan = { [weak self] in self?.catView.receive(DragBegan()) }
         host.onDragEnded = { [weak self] in self?.dragEnded() }
         applySettings()
         restorePosition()
@@ -155,7 +155,7 @@ final class CatWindowController {
         }
         model.settings.displayID = screen.displayID
         model.settings.anchor = Placement.anchor(for: clamped, on: screen.visibleFrame, displayID: screen.displayID)
-        catView.dragEnded()
+        catView.receive(DragEnded())
     }
 
     static func visibleFrames() -> [UInt32: CGRect] {

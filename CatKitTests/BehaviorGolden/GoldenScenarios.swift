@@ -167,17 +167,17 @@ enum GoldenRunner {
 
     static func apply(_ e: GoldenEvent, at t: Double, brain: CatBrain, animator: inout CatAnimator) {
         switch e {
-        case .key(let k): brain.key(k)
-        case let .pointer(p, overCat): brain.pointer(canvasPoint: p, overCat: overCat, at: t)
-        case let .activity(any, keyboard): brain.activity(secondsSinceAnyInput: any, secondsSinceKeyboard: keyboard, at: t)
-        case .secure(let on): brain.secureInput(on)
-        case .bedtime(let on): brain.setBedtime(on)
-        case .nap: brain.napNow(at: t)
-        case .dragBegan: brain.dragBegan()
-        case .dragEnded: brain.dragEnded()
-        case .force(let a): brain.force(a)
-        case .reconcile(let m): brain.reconcile(modifiers: m)
-        case .resetTransient: brain.resetTransientInput()
+        case .key(let k): brain.receive(KeyInput(k), at: k.time)
+        case let .pointer(p, overCat): brain.receive(PointerMoved(point: p, overCat: overCat), at: t)
+        case let .activity(any, keyboard): brain.receive(ActivityReport(sinceAnyInput: any, sinceKeyboard: keyboard), at: t)
+        case .secure(let on): brain.receive(SecureInputChanged(on: on), at: t)
+        case .bedtime(let on): brain.receive(BedtimeChanged(on: on), at: t)
+        case .nap: brain.receive(NapRequested(), at: t)
+        case .dragBegan: brain.receive(DragBegan(), at: t)
+        case .dragEnded: brain.receive(DragEnded(), at: t)
+        case .force(let a): brain.receive(ActivityRequested(activity: a), at: t)
+        case .reconcile(let m): brain.receive(ModifiersReported(modifiers: m), at: t)
+        case .resetTransient: brain.receive(TransientInputReset(), at: t)
         case .grab(let on): animator.anticipatingGrab = on
         case .reduceMotion(let on): animator.reduceMotion = on
         }

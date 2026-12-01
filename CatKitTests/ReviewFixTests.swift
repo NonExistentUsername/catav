@@ -12,16 +12,16 @@ import Testing
     // C2 backstop: a brain that isn't ticking must not grow without bound.
     @Test func pendingCommandsAreCapped() {
         let b = brain()
-        for i in 0..<20_000 { b.key(KeyEvent(kind: .down, code: .a, characters: "a", time: Double(i) * 0.001)) }
+        for i in 0..<20_000 { b.receive(KeyInput(kind: .down, code: .a, typesText: true), at: Double(i) * 0.001) }
         #expect(b.tick(at: 30).pawCommands.count <= CatBrain.maxPendingCommands)
     }
 
     // I2: a modifier whose key-up was lost is released by the next event's real modifier state.
     @Test func lostModifierKeyUpIsReconciledOnNextKey() {
         let b = brain()
-        b.key(KeyEvent(kind: .flagsChanged(isDown: true), code: .command, modifiers: [.command], time: 1))
+        b.receive(KeyInput(kind: .flagsChanged(isDown: true), code: .command, modifiers: [.command]), at: 1)
         _ = b.tick(at: 1.01)
-        b.key(KeyEvent(kind: .down, code: .a, characters: "a", modifiers: [], time: 5))
+        b.receive(KeyInput(kind: .down, code: .a, typesText: true), at: 5)
         let out = b.tick(at: 5.01)
         #expect(out.pawCommands.contains(.release(.left, code: .command)))
         #expect(out.pawCommands.contains { if case .press(.left, _, _, _, .a) = $0 { return true }; return false })
@@ -29,15 +29,15 @@ import Testing
 
     @Test func reconcileModifiersReleasesStaleHolds() {
         let b = brain()
-        b.key(KeyEvent(kind: .flagsChanged(isDown: true), code: .rightShift, modifiers: [.shift], time: 1))
+        b.receive(KeyInput(kind: .flagsChanged(isDown: true), code: .rightShift, modifiers: [.shift]), at: 1)
         _ = b.tick(at: 1.01)
-        b.reconcile(modifiers: [])
+        b.receive(ModifiersReported(modifiers: []), at: 1.01)
         #expect(b.tick(at: 1.5).pawCommands.contains(.release(.right, code: .rightShift)))
     }
 
     @Test func holdsReleasedWhenFallingAsleep() {
         let b = brain()
-        b.key(KeyEvent(kind: .flagsChanged(isDown: true), code: .command, modifiers: [.command], time: 1))
+        b.receive(KeyInput(kind: .flagsChanged(isDown: true), code: .command, modifiers: [.command]), at: 1)
         var released = false
         var t = 1.01
         while t < 400 {
@@ -52,22 +52,22 @@ import Testing
     @Test func napNowSurvivesTriggeringClickAndMouseMoves() {
         let b = brain()
         _ = b.tick(at: 10)
-        b.napNow(at: 10.02)
+        b.receive(NapRequested(), at: 10.02)
         #expect(b.tick(at: 10.033).mode == .asleep)
-        b.activity(secondsSinceAnyInput: 0.49, secondsSinceKeyboard: 900, at: 10.5)
+        b.receive(ActivityReport(sinceAnyInput: 0.49, sinceKeyboard: 900), at: 10.5)
         #expect(b.tick(at: 10.6).mode == .asleep)
-        b.pointer(canvasPoint: CGPoint(x: 10, y: 10), overCat: false, at: 20)
-        b.pointer(canvasPoint: CGPoint(x: 60, y: 30), overCat: false, at: 20.1)
-        b.activity(secondsSinceAnyInput: 0, secondsSinceKeyboard: 900, at: 20.2)
+        b.receive(PointerMoved(point: CGPoint(x: 10, y: 10), overCat: false), at: 20)
+        b.receive(PointerMoved(point: CGPoint(x: 60, y: 30), overCat: false), at: 20.1)
+        b.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 900), at: 20.2)
         #expect(b.tick(at: 20.3).mode == .asleep)
     }
 
     @Test func napEndsOnKey() {
         let b = brain()
         _ = b.tick(at: 10)
-        b.napNow(at: 10)
+        b.receive(NapRequested(), at: 10)
         _ = b.tick(at: 11)
-        b.key(KeyEvent(kind: .down, code: .a, characters: "a", time: 30))
+        b.receive(KeyInput(kind: .down, code: .a, typesText: true), at: 30)
         let out = b.tick(at: 30.05)
         #expect(out.mode == .typing)
         #expect(out.gestures.contains(.startle))

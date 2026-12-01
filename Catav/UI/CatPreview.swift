@@ -14,7 +14,7 @@ struct CatPreview: NSViewRepresentable {
         var c = BrainConfig()
         c.sleepDelay = 15 * 60
         v.config = c
-        if let activity { v.play(activity) }
+        if let activity { v.receive(ActivityRequested(activity: activity)) }
         return v
     }
 

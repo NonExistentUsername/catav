@@ -9,7 +9,7 @@ public struct IsDragged: Condition {
 }
 
 /// Asleep is due: Nap Now is in force, or no input for the sleep delay (halved at bedtime).
-/// (An expired nap request is cleared by `BrainFacts.upkeep`.)
+/// (An expired nap request is cleared by `RequestsProjection.tick`.)
 public struct SleepDue: Condition {
     public init() {}
     public func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool {
@@ -31,7 +31,7 @@ public struct StrokeLingers: Condition {
     public func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { t < f.pettingUntil }
 }
 
-/// The break reminder is due or showing (its timers advance in `BrainFacts.upkeep`).
+/// The break reminder is due or showing (its timers advance in `KeyboardProjection.tick`).
 public struct BreakDue: Condition {
     public init() {}
     public func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool {

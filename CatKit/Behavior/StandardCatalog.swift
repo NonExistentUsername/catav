@@ -10,5 +10,12 @@ public extension BehaviorCatalog {
             .startle, .gentleWake, .enterTap, .earsFlat, .landing,
             .settleToSleep, .knead, .bigStretch,
         ],
-        layers: LayerSpec.standard)
+        layers: LayerSpec.standard,
+        projections: standardProjections)
+
+    /// The core senses: keyboard, pointer, system (idle times, Secure Input, bedtime) and requests
+    /// (nap, drag, a requested activity).
+    static let standardProjections: [any Projection] = [
+        KeyboardProjection(), PointerProjection(), SystemProjection(), RequestsProjection(),
+    ]
 }

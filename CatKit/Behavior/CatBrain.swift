@@ -39,7 +39,7 @@ public struct BrainOutput: Sendable, Equatable {
     public var purring: Bool
 }
 
-/// The cat's behavior: turns input and time into a mode and one-shot events.
+/// The cat's behavior: turns stimuli and time into a mode and one-shot events.
 /// Pure logic with explicit time, so it can be tested with a fake clock.
 public final class CatBrain {
     public static let typingWindow: TimeInterval = 1.5
@@ -80,10 +80,11 @@ public final class CatBrain {
         }
     }
 
-    private var facts: BrainFacts
+    /// Read-only outside the brain (tests check what projections stored).
+    private(set) var facts: BrainFacts
+    /// The catalog's projections, with their own state (each brain keeps its own copy).
+    private var projections: [any Projection]
     private var planner: PawPlanner
-    private var metrics = TypingMetrics()
-    private var stroke = StrokeDetector()
     private var picker: ActivityPicker
     private var forced: Activity?
 
@@ -96,6 +97,7 @@ public final class CatBrain {
         self.catalog = catalog
         state = Strategies(catalog.modes.resolved(.idle))
         facts = BrainFacts(config: config, start: start)
+        projections = catalog.projections
         planner = PawPlanner(geometry: geometry)
         picker = ActivityPicker(seed: seed, activities: catalog.activities)
     }
@@ -107,88 +109,39 @@ public final class CatBrain {
 
     // MARK: Inputs
 
-    public func key(_ e: KeyEvent) {
-        let t = e.time
-        reconcile(modifiers: e.modifiers, except: e.code)
-        switch e.kind {
-        case .down:
-            noteKey(at: t, event: e)
-            press(e.code)
-        case .flagsChanged(let isDown):
-            if e.code == .capsLock {
-                noteKey(at: t, event: e)
-                press(e.code)
-                release(e.code)
-            } else if isDown {
-                noteKey(at: t, event: e)
-                press(e.code)
-            } else {
-                release(e.code)
+    /// The one door in. The brain's own parts see the stimulus first, against the facts as they
+    /// were (a landing needs a drag in progress; Secure Input releases holds only as it turns on);
+    /// then each projection updates the facts, in catalog order.
+    public func receive(_ stimulus: any Stimulus, at t: TimeInterval) {
+        switch stimulus {
+        case let key as KeyInput:
+            mirror(key)
+            if key.kind == .down, !key.isRepeat, key.code == .return || key.code == .keypadEnter,
+               config.reactionsEnabled {
+                pendingGestures.append(.enterTap)
             }
-        case .up:
-            release(e.code)
+        case let reported as ModifiersReported:
+            reconcile(modifiers: reported.modifiers, except: nil)
+        case is TransientInputReset:
+            pendingCommands.removeAll()
+            releaseAllHolds()
+        case let secure as SecureInputChanged:
+            if secure.on, !facts.secureOn { releaseAllHolds() }
+        case is DragEnded:
+            if facts.dragged { pendingGestures.append(.landing) }
+        case let request as ActivityRequested:
+            forced = request.activity
+        default:
+            break
         }
-    }
-
-    public func pointer(canvasPoint: CGPoint?, overCat: Bool, at t: TimeInterval) {
-        guard let p = canvasPoint else { facts.lastPointer = nil; stroke.reset(); return }
-        if let last = facts.lastPointer, last.distance(to: p) > 1 { facts.lastInputAt = max(facts.lastInputAt, t) }
-        facts.lastPointer = p
-        if stroke.add(point: p, overCat: overCat, at: t) {
-            facts.pettingUntil = t + Self.pettingLinger
-            facts.lastStrokeAt = t
-            facts.lastInputAt = max(facts.lastInputAt, t)
-        }
-    }
-
-    public func activity(secondsSinceAnyInput: TimeInterval, secondsSinceKeyboard: TimeInterval, at t: TimeInterval) {
-        facts.lastInputAt = max(facts.lastInputAt, t - secondsSinceAnyInput)
-        facts.lastKeyboardAt = max(facts.lastKeyboardAt, t - secondsSinceKeyboard)
-    }
-
-    public func secureInput(_ on: Bool) {
-        if on, !facts.secureOn { releaseAllHolds() }
-        facts.secureOn = on
-    }
-    public func setBedtime(_ on: Bool) { facts.bedtime = on }
-
-    public func napNow() { napNow(at: facts.now) }
-
-    /// Sleep now and stay asleep until a key press or a stroke — mouse movement doesn't wake
-    /// a cat that was asked to nap (the click that asked would otherwise wake it at once).
-    public func napNow(at t: TimeInterval) {
-        facts.napAt = max(t, facts.now)
-        facts.activity.activityUntil = -.infinity
-    }
-
-    /// Releases held modifiers that the system says are no longer down (lost key-ups).
-    public func reconcile(modifiers: ModifierSet) { reconcile(modifiers: modifiers, except: nil) }
-
-    /// Drops queued paw commands and releases every hold (used when the view pauses or hides).
-    public func resetTransientInput() {
-        pendingCommands.removeAll()
-        releaseAllHolds()
-    }
-
-    public func dragBegan() { facts.dragged = true; facts.lastInputAt = max(facts.lastInputAt, facts.now) }
-
-    public func dragEnded() {
-        guard facts.dragged else { return }
-        facts.dragged = false
-        facts.lastInputAt = max(facts.lastInputAt, facts.now)
-        pendingGestures.append(.landing)
-    }
-
-    public func force(_ activity: Activity) {
-        forced = activity
-        if activity.wakes { facts.lastInputAt = max(facts.lastInputAt, facts.now) }
+        for i in projections.indices { projections[i].receive(stimulus, &facts, at: t) }
     }
 
     // MARK: Tick
 
     public func tick(at t: TimeInterval) -> BrainOutput {
         facts.now = max(facts.now, t)
-        facts.upkeep(at: t)
+        for i in projections.indices { projections[i].tick(&facts, at: t) }
         var next = catalog.modes.select(current: mode, facts: &facts, at: t)
         if next != mode {
             perform(state.lifecycle.willExit(to: next, &facts, at: t), at: t)
@@ -214,8 +167,8 @@ public final class CatBrain {
         }
 
         mode = next
-        let inZone = config.reactionsEnabled && metrics.inZone(at: t)
-        if config.reactionsEnabled, metrics.deleteSpree(at: t) { pendingGestures.append(.earsFlat) }
+        let inZone = config.reactionsEnabled && facts.metrics.inZone(at: t)
+        if config.reactionsEnabled, facts.metrics.deleteSpree(at: t) { pendingGestures.append(.earsFlat) }
 
         let out = BrainOutput(
             mode: next,
@@ -244,15 +197,23 @@ public final class CatBrain {
 
     // MARK: Internals
 
-    private func noteKey(at t: TimeInterval, event: KeyEvent) {
-        facts.breaks.noteKey(at: t, lastKeyAt: facts.lastKeyAt)
-        facts.lastKeyAt = max(facts.lastKeyAt, t)
-        facts.lastInputAt = max(facts.lastInputAt, t)
-        facts.lastKeyboardAt = max(facts.lastKeyboardAt, t)
-        metrics.record(event)
-        if event.kind == .down, !event.isRepeat, event.code == .return || event.code == .keypadEnter,
-           config.reactionsEnabled {
-            pendingGestures.append(.enterTap)
+    /// Paw commands for a key: first releases held modifiers its flags say are up.
+    private func mirror(_ key: KeyInput) {
+        reconcile(modifiers: key.modifiers, except: key.code)
+        switch key.kind {
+        case .down:
+            press(key.code)
+        case .flagsChanged(let isDown):
+            if key.code == .capsLock {
+                press(key.code)
+                release(key.code)
+            } else if isDown {
+                press(key.code)
+            } else {
+                release(key.code)
+            }
+        case .up:
+            release(key.code)
         }
     }
 

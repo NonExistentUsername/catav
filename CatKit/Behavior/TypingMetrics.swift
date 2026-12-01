@@ -18,15 +18,15 @@ public struct TypingMetrics: Sendable {
 
     public init() {}
 
-    public mutating func record(_ e: KeyEvent) {
-        if e.producesCharacter, !e.isRepeat {
-            charTimes.append(e.time)
-            trim(&charTimes, before: e.time - Self.window)
-        } else if e.isDelete {
-            if let last = deleteTimes.last, e.time - last > Self.spreeWindow { spreeFired = false }
+    public mutating func record(_ key: KeyInput, at t: TimeInterval) {
+        if key.typesText, !key.isRepeat {
+            charTimes.append(t)
+            trim(&charTimes, before: t - Self.window)
+        } else if key.isDelete {
+            if let last = deleteTimes.last, t - last > Self.spreeWindow { spreeFired = false }
             if deleteTimes.isEmpty { spreeFired = false }
-            deleteTimes.append(e.time)
-            trim(&deleteTimes, before: e.time - Self.spreeWindow)
+            deleteTimes.append(t)
+            trim(&deleteTimes, before: t - Self.spreeWindow)
         }
     }
 

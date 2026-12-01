@@ -21,11 +21,11 @@ import Testing
 
     @Test func upkeepExpiresANapAfterAKey() {
         var f = facts { $0.napAt = 5; $0.lastKeyAt = 6 }
-        f.upkeep(at: 7)
+        RequestsProjection().tick(&f, at: 7)
         #expect(f.napAt == nil)
         #expect(!SleepDue().holds(f, at: 7))
         var napping = facts { $0.napAt = 5 }
-        napping.upkeep(at: 7)
+        RequestsProjection().tick(&napping, at: 7)
         #expect(napping.napAt == 5)
         #expect(SleepDue().holds(napping, at: 7))
     }
@@ -57,15 +57,15 @@ import Testing
 
     @Test func breakDueFollowsTheUpkeptReminder() {
         var f = facts { $0.config.breakReminder = 3; $0.breaks.sessionStart = 0; $0.lastKeyAt = 3.5 }
-        f.upkeep(at: 3.5)
+        KeyboardProjection().tick(&f, at: 3.5)
         #expect(BreakDue().holds(f, at: 3.5))
-        f.upkeep(at: 20)
+        KeyboardProjection().tick(&f, at: 20)
         #expect(BreakDue().holds(f, at: 20))
-        f.upkeep(at: 40)
+        KeyboardProjection().tick(&f, at: 40)
         #expect(!BreakDue().holds(f, at: 40))
         #expect(f.breaks.sessionStart == nil && f.breaks.nudgeStart == nil)
         var off = facts { $0.breaks.sessionStart = 0; $0.lastKeyAt = 3.5 }
-        off.upkeep(at: 3.5)
+        KeyboardProjection().tick(&off, at: 3.5)
         #expect(!BreakDue().holds(off, at: 3.5))
     }
 
@@ -168,8 +168,8 @@ import Testing
         var config = BrainConfig()
         config.sleepDelay = 6
         let brain = CatBrain(geometry: .make(.ansi), config: config, seed: 42, start: 0)
-        brain.key(KeyEvent(kind: .flagsChanged(isDown: true), code: .leftShift, modifiers: [.shift], time: 0))
-        brain.force(.wave)
+        brain.receive(KeyInput(kind: .flagsChanged(isDown: true), code: .leftShift, modifiers: [.shift]), at: 0)
+        brain.receive(ActivityRequested(activity: .wave), at: 0)
         let out = brain.tick(at: 6.0)
         #expect(out.mode == .asleep)
         #expect(out.startedActivity == .wave)
@@ -179,10 +179,10 @@ import Testing
 
     @Test func forcedActionWhileNappingWakesToIdleWithoutReaction() {
         let brain = CatBrain(geometry: .make(.ansi), config: BrainConfig(), seed: 42, start: 0)
-        brain.napNow(at: 1)
+        brain.receive(NapRequested(), at: 1)
         #expect(brain.tick(at: 1).mode == .asleep)
         #expect(brain.tick(at: 2).mode == .asleep)
-        brain.force(.groom)
+        brain.receive(ActivityRequested(activity: .groom), at: 2)
         let out = brain.tick(at: 2.1)
         #expect(out.mode == .idle)
         #expect(out.startedActivity == .groom)

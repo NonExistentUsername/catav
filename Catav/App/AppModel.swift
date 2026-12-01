@@ -42,7 +42,7 @@ final class AppModel {
         permission.onGranted = { [weak self] in self?.keyboard.start() ?? false }
         permission.onRevoked = { [weak self] in
             self?.keyboard.stop()
-            self?.window?.catView.reconcile(modifiers: [])
+            self?.window?.catView.receive(ModifiersReported(modifiers: []))
         }
         if permission.state == .granted, !keyboard.start() { permission.markNeedsRelaunch() }
         permission.startPolling(interval: permission.state == .granted ? 3 : 1)
@@ -82,9 +82,7 @@ final class AppModel {
         window?.catView.handle(e)
         guard e.kind == .down, !e.isRepeat else { return }
         stats.recordKey(at: Date(), producesCharacter: e.producesCharacter)
-        var timed = e
-        timed.time = CACurrentMediaTime()
-        metrics.record(timed)
+        metrics.record(KeyInput(e), at: CACurrentMediaTime())
     }
 
     // MARK: Actions
@@ -96,7 +94,7 @@ final class AppModel {
         window?.toggle()
     }
 
-    func napNow() { window?.catView.nap() }
+    func napNow() { window?.catView.receive(NapRequested()) }
 
     func resetStats() {
         stats.reset()
@@ -142,13 +140,13 @@ final class AppModel {
     private func pollActivity() {
         activity.poll()
         let cat = window?.catView
-        cat?.activity(anyInput: activity.secondsSinceAnyInput, keyboard: activity.secondsSinceKeyboard)
-        cat?.secureInput(activity.secureInputOn)
+        cat?.receive(ActivityReport(sinceAnyInput: activity.secondsSinceAnyInput, sinceKeyboard: activity.secondsSinceKeyboard))
+        cat?.receive(SecureInputChanged(on: activity.secureInputOn))
         if secureInputOn != activity.secureInputOn { secureInputOn = activity.secureInputOn }
         if secureInputApp != activity.secureInputAppName { secureInputApp = activity.secureInputAppName }
         if let mode = cat?.mode, mode != catMode { catMode = mode }
         // Lost modifier key-ups (screen lock, ⌘-Tab into a password field): trust the system state.
-        cat?.reconcile(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState)))
+        cat?.receive(ModifiersReported(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState))))
     }
 
     private var lastWPMSample: TimeInterval = 0

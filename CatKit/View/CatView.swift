@@ -43,7 +43,7 @@ public final class CatView: NSView {
     }
     public var showPopups = true
     public var reduceMotion = false { didSet { animator.reduceMotion = reduceMotion } }
-    public var bedtime = false { didSet { brain.setBedtime(bedtime) } }
+    public var bedtime = false { didSet { receive(BedtimeChanged(on: bedtime)) } }
     /// While paused (hidden, covered, screen asleep) keys only count as activity: nothing is
     /// queued and no characters are kept, so nothing typed meanwhile is replayed later.
     public var isPaused = false {
@@ -51,7 +51,7 @@ public final class CatView: NSView {
             link?.isPaused = isPaused
             if isPaused, !oldValue {
                 popupText.removeAll()
-                brain.resetTransientInput()
+                receive(TransientInputReset())
             }
         }
     }
@@ -121,42 +121,33 @@ public final class CatView: NSView {
 
     // MARK: - Inputs
 
-    public func handle(_ event: KeyEvent) {
-        var e = event
-        e.time = now
+    /// Sends what the cat senses to its brain, at the view's current time.
+    public func receive(_ stimulus: any Stimulus) { brain.receive(stimulus, at: now) }
+
+    /// The keyboard entry point: the characters stay here, for the key pop-up; the brain gets a
+    /// `KeyInput` without them.
+    public func handle(_ e: KeyEvent) {
         if isPaused {
-            brain.activity(secondsSinceAnyInput: 0, secondsSinceKeyboard: 0, at: now)
+            receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0))
             return
         }
         if !brain.config.mirroringPaused, e.kind == .down || e.kind == .flagsChanged(isDown: true) {
             let canonical = geometry.cap(for: e.code)?.code ?? e.code
             if let text = popupLabel(for: e) { popupText[canonical] = (text, now) } else { popupText[canonical] = nil }
         }
-        brain.key(e)
         // Don't make the first key after a nap wait for a slow frame.
         if let link, clock == .live, link.preferredFrameRateRange.maximum < 60 {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         }
+        receive(KeyInput(e))
     }
 
-    /// Releases held modifiers the system reports as up (lost key-ups).
-    public func reconcile(modifiers: ModifierSet) { brain.reconcile(modifiers: modifiers) }
-
-    public func activity(anyInput: TimeInterval, keyboard: TimeInterval) {
-        brain.activity(secondsSinceAnyInput: anyInput, secondsSinceKeyboard: keyboard, at: now)
-    }
-
-    public func secureInput(_ on: Bool) { brain.secureInput(on) }
-    public func nap() { brain.napNow(at: now) }
-    public func dragBegan() { brain.dragBegan() }
     /// ⌥ held over the cat (it can be picked up): ears perk.
     public func setGrabbable(_ on: Bool) { animator.anticipatingGrab = on }
-    public func dragEnded() { brain.dragEnded() }
-    public func play(_ activity: Activity) { brain.force(activity) }
 
     /// Feeds a pointer position in canvas units (manual clock / tests). Live views poll the mouse.
     public func pointer(canvas point: CGPoint?) {
-        brain.pointer(canvasPoint: point, overCat: point.map(isOverCat) ?? false, at: now)
+        receive(PointerMoved(point: point, overCat: point.map(isOverCat) ?? false))
     }
 
     // MARK: - Manual clock
@@ -240,7 +231,7 @@ public final class CatView: NSView {
         let k = bounds.width / catLayout.canvas.width
         guard k > 0 else { return }
         let canvasPoint = CGPoint(x: local.x / k, y: (bounds.height - local.y) / k)
-        brain.pointer(canvasPoint: canvasPoint, overCat: isOverCat(canvasPoint), at: t)
+        brain.receive(PointerMoved(point: canvasPoint, overCat: isOverCat(canvasPoint)), at: t)
     }
 
     private func isOverCat(_ p: CGPoint) -> Bool {
@@ -280,7 +271,7 @@ public final class CatView: NSView {
         while let first = demoQueue.first, first.at <= t {
             demoQueue.removeFirst()
             handle(first.event)
-            brain.activity(secondsSinceAnyInput: 0, secondsSinceKeyboard: 0, at: t)
+            brain.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0), at: t)
         }
     }
 }

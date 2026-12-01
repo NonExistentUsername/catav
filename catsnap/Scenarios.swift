@@ -8,10 +8,10 @@ enum Ev: Sendable {
     @MainActor func apply(_ v: CatView) {
         switch self {
         case .key(let e): v.handle(e)
-        case .play(let a): v.play(a)
+        case .play(let a): v.receive(ActivityRequested(activity: a))
         case .pointer(let p): v.pointer(canvas: p)
-        case .secure(let on): v.secureInput(on)
-        case .activity: v.activity(anyInput: 0, keyboard: 0)
+        case .secure(let on): v.receive(SecureInputChanged(on: on))
+        case .activity: v.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0))
         }
     }
 }
