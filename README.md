@@ -29,7 +29,7 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 - **Move the cat:** hold **⌥ Option** and drag it. It remembers its corner on each display.
 - **Pet the cat:** move the pointer back and forth over its head. Turn on *Purr when petted* in Settings for sound.
 - **Show or hide:** press **⌃⌥⌘C** (you can change it in Settings), or use the menu bar.
-- **Menu bar:** today's keys, typing speed, streak, the week's chart, and a short summary of last week on Mondays. It also has Pause Key Mirroring, Nap Now, Settings and Quit.
+- **Menu bar:** today's keys, typing speed, streak, the week's chart, and a short summary of last week on Mondays. It also has Pause Typing Along, Nap Now, Settings and Quit.
 - **Password fields:** macOS hides your keys from every app. The cat covers its eyes while you type there.
 
 ## Project layout
@@ -56,4 +56,4 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 - Catav uses a **listen-only** event tap for key down, key up and modifier changes. It can't change or block your typing.
 - A keystroke's character is held in memory for at most 0.3 s, and only while the cat is visible and mirroring, to show the little key pop-up. It is then dropped. Keys typed while the cat is hidden or paused are never queued or replayed.
 - The only file written is `~/Library/Application Support/Catav/stats.json`. It holds per-day key counts, active typing seconds and words-per-minute averages. Settings → Privacy can reset it.
-- macOS hides keys typed into password fields (Secure Input), so the cat never sees them. A few password prompts aren't protected this way, such as some command-line ones. Use **Pause Key Mirroring** if you want the cat to keep still.
+- macOS hides keys typed into password fields (Secure Input), so the cat never sees them. A few password prompts aren't protected this way, such as some command-line ones. Use **Pause Typing Along** if you want the cat to keep still.

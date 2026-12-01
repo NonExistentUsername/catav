@@ -5,11 +5,19 @@ import ServiceManagement
 import SwiftUI
 
 extension Color {
-    /// The cat's eye gold. Brighter in dark mode, deeper in light mode for legible contrast.
+    /// The cat's eye gold for text and symbols: bright in dark mode, a deeper orange-gold in light
+    /// mode for legible contrast (no green cast).
     static let catavGold = Color(nsColor: NSColor(name: "catavGold") { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 0.914, green: 0.847, blue: 0.353, alpha: 1)
-            : NSColor(srgbRed: 0.722, green: 0.565, blue: 0.102, alpha: 1)
+            : NSColor(srgbRed: 0.769, green: 0.541, blue: 0.0, alpha: 1)
+    })
+
+    /// Gold for filled marks (chart bars): #E0A800 light / #E9D85A dark.
+    static let catavGoldFill = Color(nsColor: NSColor(name: "catavGoldFill") { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.914, green: 0.847, blue: 0.353, alpha: 1)
+            : NSColor(srgbRed: 0.878, green: 0.659, blue: 0.0, alpha: 1)
     })
 }
 

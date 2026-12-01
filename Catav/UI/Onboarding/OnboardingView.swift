@@ -14,7 +14,7 @@ struct OnboardingView: View {
                 case 0: HelloStep(theme: model.settings.theme)
                 case 1: AccessStep(permission: model.permission, advance: next)
                 case 2: SizeStep(settings: model.settings)
-                default: TipsStep()
+                default: TipsStep(theme: model.settings.theme)
                 }
             }
             .id(step)
@@ -29,7 +29,7 @@ struct OnboardingView: View {
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 10) {
             HStack(spacing: 7) {
                 ForEach(0..<steps, id: \.self) { i in
                     Capsule()
@@ -41,19 +41,44 @@ struct OnboardingView: View {
             .accessibilityElement()
             .accessibilityLabel("Step \(step + 1) of \(steps)")
             Spacer()
-            if step > 0 {
+            if step > 0, step != 1 || model.permission.state == .granted {
                 Button("Back") { step -= 1 }
                     .controlSize(.large)
             }
-            Button(step == steps - 1 ? "Start" : (step == 1 && model.permission.state != .granted ? "Not Now" : "Continue")) {
-                next()
+            if step == 1 {
+                accessButtons
+            } else {
+                Button(step == steps - 1 ? "Start" : "Continue") { next() }
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
             }
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 20)
+    }
+
+    /// On the permission step the primary action is granting access, never skipping it.
+    @ViewBuilder private var accessButtons: some View {
+        switch model.permission.state {
+        case .granted:
+            Button("Continue") { next() }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        case .needsRelaunch:
+            Button("Not Now") { next() }.controlSize(.large).buttonStyle(.bordered)
+            Button("Restart Catav") { model.permission.relaunch() }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        case .denied:
+            Button("Not Now") { next() }.controlSize(.large).buttonStyle(.bordered)
+            Button("Allow Keyboard Access…") { model.permission.request() }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        }
     }
 
     private func next() {
@@ -61,13 +86,14 @@ struct OnboardingView: View {
     }
 }
 
-private struct StepLayout<Hero: View>: View {
+private struct StepLayout<Hero: View, Extra: View>: View {
     let title: LocalizedStringKey
     let message: LocalizedStringKey
     @ViewBuilder var hero: Hero
+    @ViewBuilder var extra: Extra
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             hero
             VStack(spacing: 8) {
                 Text(title)
@@ -78,12 +104,34 @@ private struct StepLayout<Hero: View>: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 400)
+                    .frame(maxWidth: 420)
             }
+            extra
         }
-        .padding(.top, 34)
         .padding(.horizontal, 40)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(.top, 18)
+        .frame(maxHeight: .infinity, alignment: .center)
+    }
+}
+
+extension StepLayout where Extra == EmptyView {
+    init(title: LocalizedStringKey, message: LocalizedStringKey, @ViewBuilder hero: () -> Hero) {
+        self.init(title: title, message: message, hero: hero, extra: { EmptyView() })
+    }
+}
+
+private struct Stage: View {
+    let theme: CatTheme
+    var demoText: String? = nil
+    var action: IdleAction? = nil
+    var width: CGFloat = 420, height: CGFloat = 230, catWidth: CGFloat = 300
+
+    var body: some View {
+        PreviewStage {
+            CatPreview(theme: theme, demoText: demoText, action: action)
+                .frame(width: catWidth, height: catWidth * 172 / 200)
+        }
+        .frame(width: width, height: height)
     }
 }
 
@@ -92,11 +140,7 @@ private struct HelloStep: View {
     var body: some View {
         StepLayout(title: "Meet your desk cat",
                    message: "A little cat that lives in the corner of your screen and types along with you — the exact keys you press.") {
-            PreviewStage {
-                CatPreview(theme: theme, demoText: nil, action: .wave)
-                    .frame(width: 250, height: 250 * 172 / 200)
-            }
-            .frame(width: 380)
+            Stage(theme: theme, action: .wave)
         }
     }
 }
@@ -106,44 +150,28 @@ private struct AccessStep: View {
     var advance: () -> Void
 
     var body: some View {
-        StepLayout(title: "Let the cat see your keys",
+        StepLayout(title: permission.state == .granted ? "All set — the cat can see your keys" : "Let the cat see your keys",
                    message: "To press the same keys as you, Catav needs Input Monitoring. macOS will ask you to allow it in System Settings.") {
             Image(systemName: permission.state == .granted ? "checkmark.seal.fill" : "keyboard.badge.eye")
-                .font(.system(size: 52, weight: .regular))
+                .font(.system(size: 56, weight: .regular))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(permission.state == .granted ? Color.green : Color.catavGold)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(height: 74)
-        }
-        .overlay(alignment: .bottom) {
-            VStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Promise(symbol: "hand.raised.fill", text: "Keys are only used to move the paws, in the moment.")
-                    Promise(symbol: "externaldrive.badge.xmark", text: "Nothing you type is ever saved or sent anywhere.")
-                    Promise(symbol: "eye.slash.fill", text: "In password fields the cat covers its eyes.")
-                }
-                .padding(16)
-                .frame(maxWidth: 420)
-                .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                switch permission.state {
-                case .granted:
-                    Label("Access granted", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.headline)
-                        .task {
-                            try? await Task.sleep(for: .seconds(0.9))
-                            advance()
-                        }
-                case .needsRelaunch:
-                    Button("Restart Catav to Finish") { permission.relaunch() }
-                        .controlSize(.large)
-                case .denied:
-                    Button("Allow Keyboard Access…") { permission.request() }
-                        .controlSize(.large)
-                }
+                .frame(height: 70)
+        } extra: {
+            VStack(alignment: .leading, spacing: 10) {
+                Promise(symbol: "hand.raised.fill", text: "Keys are only used to move the paws, in the moment.")
+                Promise(symbol: "externaldrive.badge.xmark", text: "Nothing you type is ever saved or sent anywhere.")
+                Promise(symbol: "eye.slash.fill", text: "In password fields the cat covers its eyes.")
             }
-            .padding(.bottom, 10)
+            .padding(16)
+            .frame(maxWidth: 420, alignment: .leading)
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .task(id: permission.state) {
+                guard permission.state == .granted else { return }
+                try? await Task.sleep(for: .seconds(1.1))
+                advance()
+            }
         }
     }
 }
@@ -153,7 +181,7 @@ private struct Promise: View {
     let text: LocalizedStringKey
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 20)
+            Image(systemName: symbol).foregroundStyle(Color.catavGold).frame(width: 20)
             Text(text).font(.callout)
         }
     }
@@ -165,33 +193,33 @@ private struct SizeStep: View {
         StepLayout(title: "Pick a size", message: "You can change this any time in Settings.") {
             PreviewStage {
                 CatPreview(theme: settings.theme, demoText: "hi")
-                    .frame(width: settings.size.width * 1.15, height: settings.size.width * 1.15 * 172 / 200)
-                    .frame(height: 240 * 1.15 * 172 / 200)
+                    .frame(width: settings.size.width * 1.25, height: settings.size.width * 1.25 * 172 / 200)
                     .animation(.smooth, value: settings.size)
             }
-            .frame(width: 380)
-        }
-        .overlay(alignment: .bottom) {
+            .frame(width: 420, height: 230)
+        } extra: {
             Picker("Size", selection: $settings.size) {
                 ForEach(CatSize.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(width: 280)
-            .padding(.bottom, 26)
         }
     }
 }
 
 private struct TipsStep: View {
+    let theme: CatTheme
     var body: some View {
-        StepLayout(title: "You're all set", message: "The cat is in the bottom-right corner. It falls asleep when you step away and wakes up when you're back.") {
-            HStack(spacing: 14) {
-                Tip(symbol: "option", title: "Hold ⌥ and drag", detail: "to move the cat anywhere.")
-                Tip(symbol: "hand.wave.fill", title: "Stroke its head", detail: "with the pointer to pet it.")
-                Tip(symbol: "menubar.rectangle", title: "Menu bar", detail: "for stats, naps and settings.")
+        StepLayout(title: "You're all set",
+                   message: "The cat is in the bottom-right corner. It naps when you step away and wakes up when you're back.") {
+            Stage(theme: theme, action: .slowBlink, width: 340, height: 150, catWidth: 190)
+        } extra: {
+            HStack(spacing: 12) {
+                Tip(symbol: "option", title: "Hold ⌥ and drag", detail: "to move the cat.")
+                Tip(symbol: "hand.wave.fill", title: "Stroke its head", detail: "to pet it.")
+                Tip(symbol: "menubar.rectangle", title: "Menu bar", detail: "stats, naps, settings.")
             }
-            .padding(.top, 6)
         }
     }
 }
@@ -201,15 +229,16 @@ private struct Tip: View {
     let title: LocalizedStringKey
     let detail: LocalizedStringKey
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 24, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Color.catavGold)
-                .frame(height: 30)
-            Text(title).font(.headline)
-            Text(detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .frame(height: 24)
+            Text(title).font(.subheadline.weight(.semibold))
+            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
-        .frame(width: 140, height: 140)
-        .background(.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(12)
+        .frame(width: 150, height: 96)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

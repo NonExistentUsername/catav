@@ -175,6 +175,17 @@ public final class CatView: NSView {
         return ctx.makeImage()
     }
 
+    /// A square head-and-shoulders portrait of a cat in `theme` (settings swatches, avatars).
+    public static func portrait(theme: CatTheme, pixels: CGFloat) -> CGImage? {
+        let v = CatView(geometry: .make(.ansi), theme: theme, config: BrainConfig(), clock: .manual)
+        v.frame = CGRect(x: 0, y: 0, width: 200, height: 172)
+        v.advance(by: 0.6, fps: 30)
+        let crop = CGRect(x: 56, y: 12, width: 88, height: 88)
+        let scale = pixels / crop.width
+        guard let full = v.snapshot(scale: scale) else { return nil }
+        return full.cropping(to: CGRect(x: crop.minX * scale, y: crop.minY * scale, width: crop.width * scale, height: crop.height * scale))
+    }
+
     // MARK: - Frame
 
     private func step(to t: TimeInterval) {

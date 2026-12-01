@@ -6,24 +6,28 @@ import SwiftUI
 struct MenuBarView: View {
     @Bindable var model: AppModel
     @Environment(\.openSettings) private var openSettings
+    @State private var selectedDay: String?
+
+    private var needsAccess: Bool { model.permission.state != .granted }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            todayTiles
-            weekChart
-            if let recap = model.recap { RecapCard(recap: recap) }
             notices
+            Group {
+                todayTiles
+                weekChart
+            }
+            .opacity(needsAccess ? 0.45 : 1)
+            if let recap = model.recap, !needsAccess { RecapCard(recap: recap) }
             Divider().padding(.horizontal, -2)
-            VStack(spacing: 2) {
-                ToggleRow(title: "Show Cat", systemImage: "eye", isOn: Binding(
-                    get: { model.settings.catVisible }, set: { model.setCatVisible($0) }))
-                ToggleRow(title: "Pause Key Mirroring", systemImage: "keyboard.badge.ellipsis", isOn: Bindable(model.settings).mirroringPaused)
+            VStack(spacing: 0) {
+                ToggleRow(title: "Pause Typing Along", systemImage: "pause.circle", isOn: Bindable(model.settings).mirroringPaused)
                 MenuRow(title: "Nap Now", systemImage: "moon.zzz") { model.napNow() }
                     .disabled(!model.settings.catVisible)
             }
             Divider().padding(.horizontal, -2)
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 MenuRow(title: "Settings…", systemImage: "gearshape", shortcut: "⌘,") {
                     NSApp.activate()
                     openSettings()
@@ -39,11 +43,6 @@ struct MenuBarView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(nsImage: MenuBarIcon.make(sleeping: model.catMood == .asleep))
-                .renderingMode(.template)
-                .foregroundStyle(.primary)
-                .frame(width: 30, height: 30)
-                .background(.quaternary, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text("Catav").font(.headline)
                 Text(model.settings.catVisible ? model.catMood.statusText : String(localized: "Hidden"))
@@ -52,39 +51,33 @@ struct MenuBarView: View {
                     .contentTransition(.opacity)
             }
             Spacer()
+            Toggle("Show Cat", isOn: Binding(get: { model.settings.catVisible }, set: { model.setCatVisible($0) }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .help("Show or hide the cat (⌃⌥⌘C)")
         }
     }
 
     private var todayTiles: some View {
         HStack(spacing: 8) {
-            StatTile(value: Format.count(model.today.keys), label: "Keys today", systemImage: "keyboard")
-            StatTile(value: Format.wpm(model.currentWPM ?? model.today.averageWPM), label: "Words / min", systemImage: "gauge.with.needle")
-            StatTile(value: "\(model.streak)", label: model.streak == 1 ? "Day streak" : "Days streak", systemImage: "flame")
+            StatTile(label: "Keys Today", value: Format.count(model.today.keys))
+            StatTile(label: "WPM", value: Format.wpm(model.currentWPM ?? model.today.averageWPM))
+            StatTile(label: "Day Streak", value: "\(model.streak)")
         }
     }
 
     private var weekChart: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("This Week").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            let todayKey = Format.todayKey()
-            Chart(model.week, id: \.day) { d in
-                BarMark(x: .value("Day", Format.weekday(d.day)), y: .value("Keys", max(d.keys, 0)), width: .ratio(0.55))
-                    .foregroundStyle(d.day == todayKey ? Color.catavGold : Color.primary.opacity(0.16))
-                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-            }
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks { _ in
-                    AxisValueLabel().font(.caption2).foregroundStyle(Color.secondary)
-                }
-            }
-            .frame(height: 62)
-            .accessibilityLabel("Keys typed in the last seven days")
+            WeekChart(week: model.week, selection: $selectedDay)
+                .frame(height: 64)
+                .accessibilityLabel("Keys typed in the last seven days")
         }
     }
 
     @ViewBuilder private var notices: some View {
-        if model.permission.state != .granted {
+        if needsAccess {
             Notice(systemImage: "keyboard", tint: .orange,
                    title: model.permission.state == .needsRelaunch ? "Restart to finish setup" : "Keyboard access needed",
                    detail: "Catav needs Input Monitoring to type along with you.",
@@ -103,27 +96,59 @@ struct MenuBarView: View {
 
 // MARK: - Components
 
-private struct StatTile: View {
-    let value: String
-    let label: LocalizedStringKey
-    let systemImage: String
+private struct WeekChart: View {
+    let week: [DayStats]
+    @Binding var selection: String?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: systemImage)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        let todayKey = Format.todayKey()
+        let todayLabel = Format.weekday(todayKey)
+        Chart(week, id: \.day) { d in
+            BarMark(x: .value("Day", Format.weekday(d.day)), y: .value("Keys", max(d.keys, 0)), width: .ratio(0.55))
+                .foregroundStyle(d.day == todayKey ? Color.catavGoldFill : Color.primary.opacity(scheme == .dark ? 0.28 : 0.22))
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                    if selection == Format.weekday(d.day) {
+                        Text("\(Format.weekday(d.day)) · \(Format.count(d.keys)) keys")
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                }
+        }
+        .chartXSelection(value: $selection)
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks { value in
+                let isToday = value.as(String.self) == todayLabel
+                AxisValueLabel()
+                    .font(.caption2.weight(isToday ? .semibold : .regular))
+                    .foregroundStyle(isToday ? Color.primary : Color.secondary)
+            }
+        }
+    }
+}
+
+private struct StatTile: View {
+    let label: LocalizedStringKey
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Text(value)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
+                .font(.system(.title2, design: .rounded).weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
-            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .background(.quinary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -157,18 +182,9 @@ private struct Notice: View {
     let action: LocalizedStringKey?
     let perform: (() -> Void)?
 
-    init(systemImage: String, tint: Color, title: LocalizedStringKey, detail: String, action: LocalizedStringKey?, perform: (() -> Void)?) {
-        self.systemImage = systemImage
-        self.tint = tint
-        self.title = title
-        self.detail = detail
-        self.action = action
-        self.perform = perform
-    }
-
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image(systemName: systemImage).foregroundStyle(tint).frame(width: 18)
+            Image(systemName: systemImage).foregroundStyle(tint).font(.system(size: 15)).frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.subheadline.weight(.semibold))
                 Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -183,7 +199,7 @@ private struct Notice: View {
     }
 }
 
-/// A row that behaves like a native menu item: full-width highlight on hover.
+/// A row that behaves like a native menu item: full-width highlight on hover, 24 pt tall.
 struct MenuRow: View {
     let title: LocalizedStringKey
     let systemImage: String
@@ -202,13 +218,15 @@ struct MenuRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: systemImage).frame(width: 18).foregroundStyle(hovering ? .white : .secondary)
+                Image(systemName: systemImage).font(.system(size: 14)).frame(width: 20)
+                    .foregroundStyle(hovering ? .white : .secondary)
                 Text(title)
                 Spacer()
                 if let shortcut { Text(shortcut).foregroundStyle(hovering ? .white.opacity(0.8) : .secondary) }
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, 3)
+            .frame(minHeight: 24)
             .contentShape(Rectangle())
             .foregroundStyle(hovering ? .white : .primary)
             .background(hovering && isEnabled ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -225,12 +243,13 @@ private struct ToggleRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage).frame(width: 18).foregroundStyle(.secondary)
+            Image(systemName: systemImage).font(.system(size: 14)).frame(width: 20).foregroundStyle(.secondary)
             Text(title)
             Spacer()
             Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
+        .frame(minHeight: 24)
     }
 }

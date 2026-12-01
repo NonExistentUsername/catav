@@ -14,7 +14,7 @@ struct SettingsView: View {
         TabView(selection: $tab) {
             Tab("General", systemImage: "gearshape", value: .general) { GeneralSettings(model: model) }
             Tab("Cat", systemImage: "cat", value: .cat) { CatSettings(settings: model.settings) }
-            Tab("Behavior", systemImage: "sparkles", value: .behavior) { BehaviorSettings(settings: model.settings) }
+            Tab("Behavior", systemImage: "pawprint", value: .behavior) { BehaviorSettings(settings: model.settings) }
             Tab("Privacy", systemImage: "hand.raised", value: .privacy) { PrivacySettings(model: model) }
             Tab("About", systemImage: "info.circle", value: .about) { AboutSettings() }
         }
@@ -68,58 +68,63 @@ struct GeneralSettings: View {
 
 struct CatSettings: View {
     @Bindable var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Form {
             Section {
-                PreviewStage {
-                    CatPreview(theme: settings.theme)
-                        .frame(width: 230, height: 230 * 172 / 200)
-                }
-                .listRowInsets(EdgeInsets())
+                CatPreview(theme: settings.theme)
+                    .frame(width: 270, height: 270 * 172 / 200)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(PreviewGradient().padding(-10))
+                    .listRowInsets(EdgeInsets())
             }
             Section {
                 LabeledContent("Fur") {
-                    SwatchPicker(selection: $settings.theme.fur, options: FurColor.allCases) { fur in
-                        Swatch(colors: Self.furColors(fur), label: fur.displayName)
+                    SwatchPicker(selection: $settings.theme.fur, options: FurColor.allCases, name: \.displayName) { fur in
+                        Swatch(fur: fur)
                     }
                 }
                 LabeledContent("Eyes") {
-                    SwatchPicker(selection: $settings.theme.eyes, options: EyeColor.allCases) { eye in
-                        Swatch(colors: [Self.eyeColor(eye)], label: eye.displayName)
+                    SwatchPicker(selection: $settings.theme.eyes, options: EyeColor.allCases, name: \.displayName) { eye in
+                        Swatch(color: Self.eyeColor(eye))
                     }
                 }
                 LabeledContent("Keyboard") {
-                    SwatchPicker(selection: $settings.theme.keyboard, options: KeyboardFinish.allCases) { kb in
-                        Swatch(colors: [Self.keyboardColor(kb)], label: kb.displayName)
+                    SwatchPicker(selection: $settings.theme.keyboard, options: KeyboardFinish.allCases, name: \.displayName) { kb in
+                        Swatch(color: Self.keyboardColor(kb))
                     }
                 }
-                Picker("Accessory", selection: $settings.theme.accessory) {
+            }
+            Section("Accessory") {
+                HStack(spacing: 10) {
                     ForEach(Accessory.allCases, id: \.self) { a in
-                        Label(a.displayName, systemImage: Self.accessorySymbol(a)).tag(a)
+                        AccessoryTile(accessory: a, fur: settings.theme.fur, eyes: settings.theme.eyes,
+                                      isSelected: settings.theme.accessory == a) { settings.theme.accessory = a }
                     }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(height: 520)
+        .frame(height: 600)
     }
 
-    static func furColors(_ f: FurColor) -> [Color] {
-        let p = CatTheme(fur: f).palette
-        return f == .calico ? [Color(cg: p.fur.cgColor), Color(cg: p.patchA.cgColor), Color(cg: p.patchB.cgColor)] : [Color(cg: p.fur.cgColor)]
-    }
     static func eyeColor(_ e: EyeColor) -> Color { Color(cg: CatTheme(eyes: e).palette.iris.cgColor) }
     static func keyboardColor(_ k: KeyboardFinish) -> Color { Color(cg: CatTheme(keyboard: k).palette.kbBody.cgColor) }
-    static func accessorySymbol(_ a: Accessory) -> String {
-        switch a {
-        case .none: "circle.slash"
-        case .headphones: "headphones"
-        case .scarf: "wind"
-        case .bowTie: "gift"
-        case .glasses: "eyeglasses"
-        }
+}
+
+/// The same soft stage the onboarding uses, as a list-row background.
+struct PreviewGradient: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        LinearGradient(colors: scheme == .dark
+            ? [Color(red: 0.20, green: 0.22, blue: 0.33), Color(red: 0.29, green: 0.22, blue: 0.33)]
+            : [Color(red: 0.84, green: 0.88, blue: 0.98), Color(red: 0.96, green: 0.88, blue: 0.90)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
@@ -130,44 +135,94 @@ extension Color {
 struct SwatchPicker<Option: Hashable, Content: View>: View {
     @Binding var selection: Option
     let options: [Option]
+    let name: KeyPath<Option, String>
     @ViewBuilder let content: (Option) -> Content
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            Text(selection[keyPath: name]).foregroundStyle(.secondary).frame(minWidth: 70, alignment: .trailing)
             ForEach(options, id: \.self) { option in
                 Button { selection = option } label: {
                     content(option)
+                        .padding(3)
                         .overlay {
-                            Circle()
-                                .strokeBorder(Color.accentColor, lineWidth: 2)
-                                .padding(-3.5)
-                                .opacity(selection == option ? 1 : 0)
+                            Circle().strokeBorder(Color.accentColor, lineWidth: 2).opacity(selection == option ? 1 : 0)
                         }
                 }
                 .buttonStyle(.plain)
+                .help(option[keyPath: name])
+                .accessibilityLabel(option[keyPath: name])
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
             }
         }
     }
 }
 
 struct Swatch: View {
-    let colors: [Color]
-    let label: String
+    var color: Color = .clear
+    var fur: FurColor?
 
     var body: some View {
         ZStack {
-            if colors.count > 1 {
-                Circle().fill(colors[0])
-                Circle().trim(from: 0.05, to: 0.35).fill(colors[1])
-                Circle().trim(from: 0.55, to: 0.8).fill(colors[2])
+            if let fur {
+                let p = CatTheme(fur: fur).palette
+                Circle().fill(Color(cg: p.fur.cgColor))
+                if fur == .calico {
+                    Circle().fill(Color(cg: p.patchA.cgColor)).frame(width: 12, height: 12).offset(x: -4, y: -4)
+                    Circle().fill(Color(cg: p.patchB.cgColor)).frame(width: 9, height: 9).offset(x: 5, y: 4)
+                }
             } else {
-                Circle().fill(colors[0])
+                Circle().fill(color)
             }
-            Circle().strokeBorder(.separator, lineWidth: 0.5)
         }
-        .frame(width: 20, height: 20)
-        .help(label)
-        .accessibilityLabel(label)
+        .frame(width: 22, height: 22)
+        .clipShape(Circle())
+        .overlay { Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 1) }
+    }
+}
+
+@MainActor
+enum PortraitCache {
+    private static var images: [String: CGImage] = [:]
+    static func image(_ theme: CatTheme) -> CGImage? {
+        let key = "\(theme.fur.rawValue)-\(theme.eyes.rawValue)-\(theme.accessory.rawValue)"
+        if let img = images[key] { return img }
+        let img = CatView.portrait(theme: theme, pixels: 104)
+        images[key] = img
+        return img
+    }
+}
+
+/// A head portrait of the user's own cat wearing the accessory.
+struct AccessoryTile: View {
+    let accessory: Accessory
+    let fur: FurColor
+    let eyes: EyeColor
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Group {
+                    if let img = PortraitCache.image(CatTheme(fur: fur, eyes: eyes, accessory: accessory)) {
+                        Image(decorative: img, scale: 2).resizable().interpolation(.high)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .background { PreviewGradient().clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: isSelected ? 2 : 0.5)
+                }
+                Text(accessory.displayName).font(.caption).foregroundStyle(isSelected ? .primary : .secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessory.displayName)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -187,9 +242,14 @@ struct BehaviorSettings: View {
                 }
                 Toggle("Bedtime", isOn: $settings.bedtimeEnabled)
                 if settings.bedtimeEnabled {
-                    HStack {
-                        DatePicker("From", selection: minutes($settings.bedtimeStart), displayedComponents: .hourAndMinute)
-                        DatePicker("to", selection: minutes($settings.bedtimeEnd), displayedComponents: .hourAndMinute)
+                    LabeledContent("Hours") {
+                        HStack(spacing: 6) {
+                            DatePicker("From", selection: minutes($settings.bedtimeStart), displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                            Text("to").foregroundStyle(.secondary)
+                            DatePicker("To", selection: minutes($settings.bedtimeEnd), displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                        }
                     }
                 }
             } header: {
@@ -260,17 +320,19 @@ struct PrivacySettings: View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 32))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.green)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("Your typing stays on this Mac").font(.headline)
-                    } icon: {
-                        Image(systemName: "lock.shield.fill").foregroundStyle(.green)
+                        Text("Catav uses keys only to move the paws. Nothing is saved or sent — only daily counts.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Catav sees which keys you press only to move the cat's paws, in the moment. It never saves, logs or sends what you type, and it has no internet access. Statistics are simple counts.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
             }
             Section("Keyboard Access") {
                 LabeledContent {
@@ -285,16 +347,9 @@ struct PrivacySettings: View {
                 }
             }
             Section {
-                Text("When you type in a password field, macOS hides your keys from every app, so the cat covers its eyes and looks away. A few password prompts, such as some command-line prompts, aren't protected this way. Use Pause Key Mirroring in the menu if you want the cat to keep still.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } header: {
-                Text("Passwords")
-            }
-            Section {
                 Toggle("Hide Catav in screenshots and screen sharing", isOn: $settings.hideFromCapture)
             } footer: {
-                Text("Best effort: some recording apps may still capture the cat.")
+                Text("In password fields the cat looks away — macOS hides those keys from every app. Some command-line prompts aren't protected; use Pause Typing Along there. Hiding from capture is best effort.")
                     .foregroundStyle(.secondary)
             }
             Section {
@@ -304,7 +359,8 @@ struct PrivacySettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 560)
+        .scrollDisabled(true)
+        .frame(height: 430)
         .confirmationDialog("Reset all typing statistics?", isPresented: $confirmReset) {
             Button("Reset Statistics", role: .destructive) { model.resetStats() }
         } message: {
@@ -317,23 +373,33 @@ struct PrivacySettings: View {
 
 struct AboutSettings: View {
     var body: some View {
-        VStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage ?? NSImage())
+        VStack(spacing: 8) {
+            Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage())
                 .resizable()
-                .frame(width: 96, height: 96)
+                .frame(width: 128, height: 128)
             Text("Catav").font(.title2.weight(.semibold))
             Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Text("A little cat that types with you.")
                 .font(.callout)
-            Spacer().frame(height: 6)
-            Text("Made with care for people who type all day.")
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
+            Spacer().frame(height: 10)
+            DisclosureGroup("Acknowledgements") {
+                Text("KeyboardShortcuts by Sindre Sorhus — MIT License.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 320)
+            Text("© 2026 Catav. Made with care for people who type all day.")
                 .font(.footnote)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-        .frame(height: 300)
+        .padding(.vertical, 28)
+        .frame(height: 380)
     }
 }
