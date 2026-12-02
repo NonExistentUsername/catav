@@ -1,0 +1,38 @@
+import Foundation
+
+public extension Mode {
+    static let routine = Mode("routine")
+}
+
+/// A routine is due (or playing).
+public struct RoutineDue: Condition {
+    public init() {}
+    public func holds(_ f: BrainFacts, at t: TimeInterval) -> Bool { f[Routines.self].due != nil }
+}
+
+public extension ModeSpec {
+    /// Busy with a routine of its own: plays it at once, and looks at what it's doing. Above sleep
+    /// (a due routine has called a sleeping cat up) and below typing, petting, a video and midnight.
+    static let routine = ModeSpec(
+        id: .routine, parent: .resting,
+        traits: [
+            UsesActivities(RoutineActivities()),
+            UsesGaze(LookNowhere()),
+            StatusText(String(localized: "Taking care of itself")),
+        ],
+        entries: [Entry(when: RoutineDue(), priority: .rest + 25)])
+}
+
+/// Starts the due routine's activity as soon as the cat is free.
+public struct RoutineActivities: ActivityStrategy {
+    public init() {}
+    public var cancelsCurrentActivity: Bool { false }
+    public func tick(_ clock: inout ActivityClock, picker: inout ActivityPicker, facts: BrainFacts, at t: TimeInterval) -> Activity? {
+        let r = facts[Routines.self]
+        guard let due = r.due, r.playingUntil == nil, t >= clock.activityUntil else { return nil }
+        let a = due.activity
+        clock.activityUntil = t + a.duration
+        clock.nextActivityAt = clock.activityUntil + 8
+        return a
+    }
+}

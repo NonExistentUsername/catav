@@ -47,7 +47,7 @@
   - `RoutinesModule.often = SettingKey<Double>(.routines, "often", default: 1)` (Rarely 0, Sometimes 1, Often 2).
   - Toggles `eats`, `washes` and `litter`, all default true.
 - **The fact:** `enum Routine: String { eat, wash, litter }`; `Routines: Fact { due: Routine?, playingUntil: TimeInterval?, last: [Routine: TimeInterval], nextPickAt: TimeInterval?, napWakeAt: TimeInterval? }`.
-- **The mode:** `Mode.routine`, `ModeSpec.routine` (parent `.resting`, entry when `due != nil` at `.rest + 20`).
+- **The mode:** `Mode.routine`, `ModeSpec.routine` (parent `.resting`, entry when `due != nil` at `.rest + 25`; `.rest + 20` is taken by watchingVideo).
 - **The activities:** `Activity.eatMeal`, `.wash` and `.litterTrip`, each with weight 0 and sleepyWeight 0.
 
 **Schedule rules (`RoutinesProjection.tick`, all times brain seconds):**

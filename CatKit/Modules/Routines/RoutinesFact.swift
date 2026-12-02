@@ -1,0 +1,155 @@
+import Foundation
+
+/// The cat's own routines, each an activity with a cooldown and a weight.
+public enum Routine: String, Sendable, CaseIterable {
+    case eat, wash, litter
+
+    public var activity: Activity {
+        switch self {
+        case .eat: .eatMeal
+        case .wash: .wash
+        case .litter: .litterTrip
+        }
+    }
+
+    /// At most this often.
+    public var cooldown: TimeInterval {
+        switch self {
+        case .eat: 2 * 3600
+        case .wash: 30 * 60
+        case .litter: 3 * 3600
+        }
+    }
+
+    var weight: Double {
+        switch self {
+        case .eat: 0.5
+        case .wash: 0.7
+        case .litter: 0.35
+        }
+    }
+
+    var toggle: SettingKey<Bool> {
+        switch self {
+        case .eat: RoutinesModule.eats
+        case .wash: RoutinesModule.washes
+        case .litter: RoutinesModule.litter
+        }
+    }
+
+    static func of(_ activity: Activity) -> Routine? { allCases.first { $0.activity == activity } }
+}
+
+/// The routine due or playing, when each last ran, and when the cat picks again.
+public struct Routines: Fact, Equatable {
+    public var due: Routine?
+    public var playingUntil: TimeInterval?
+    public var last: [Routine: TimeInterval] = [:]
+    /// While awake and away: the earliest next pick.
+    public var nextPickAt: TimeInterval?
+    /// While asleep: when the cat may wake for a routine.
+    public var napWakeAt: TimeInterval?
+    /// Routines in this absence (naps grow likelier with each).
+    public var done = 0
+    /// The last input time this absence began after; a newer one is the person back.
+    public var absenceOf: TimeInterval?
+    public static let initial = Routines()
+}
+
+/// Keeps `Routines`:
+/// - From 90 s away (and not before the drowsy delay), the awake cat picks a nap (the sleep path as
+///   ever; it may pick again in 2–4 minutes if still awake) or a routine whose cooldown is over.
+///   After a routine it rests 30–90 s, then picks again, naps likelier each time.
+/// - Asleep for 15–30 minutes, it may wake (a wake call) for a routine. Nap Now is never interrupted.
+/// - Any input clears the pick at once (the person is back).
+/// Repeatable: each pick draws from a generator seeded by its time. After a jump in time (the Mac
+/// woke from sleep) nothing is picked on that tick: the cat just goes to sleep.
+public struct RoutinesProjection: Projection {
+    private var lastTick: TimeInterval?
+
+    public init() {}
+
+    public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
+        guard let s = stimulus as? ActivityStarted, let r = Routine.of(s.activity) else { return }
+        facts[Routines.self].playingUntil = t + s.activity.duration
+        facts[Routines.self].last[r] = t
+    }
+
+    public mutating func tick(_ facts: inout BrainFacts, at t: TimeInterval) {
+        let before = facts[Routines.self]
+        var r = before
+        let jumped = lastTick.map { t - $0 > 5 } ?? false
+        lastTick = t
+        update(&r, facts, at: t, jumped: jumped)
+        if r != before { facts[Routines.self] = r }
+        let calling = r.due != nil
+        if calling != facts.wakeCalls.contains(.routines) {
+            if calling { facts.wakeCalls.insert(.routines) } else { facts.wakeCalls.remove(.routines) }
+        }
+    }
+
+    private func update(_ r: inout Routines, _ facts: BrainFacts, at t: TimeInterval, jumped: Bool) {
+        let modules = facts.config.modules
+        let anyOn = Routine.allCases.contains { modules[$0.toggle] }
+        guard modules.isOn(.routines, default: true), anyOn else {
+            r.due = nil; r.playingUntil = nil; r.nextPickAt = nil; r.napWakeAt = nil
+            return
+        }
+        if r.absenceOf != facts.lastInputAt {   // the person is back (or this is the first tick)
+            r = Routines(last: r.last, absenceOf: facts.lastInputAt)
+        }
+        if let until = r.playingUntil {
+            if t >= until {
+                r.playingUntil = nil
+                r.due = nil
+                r.done += 1
+                r.nextPickAt = t + random(t, 30...90)
+            }
+            return
+        }
+        guard r.due == nil else { return }   // waiting for the routine mood to start it
+
+        if let asleep = facts.asleepSince {
+            r.nextPickAt = nil
+            guard facts.napAt == nil else { r.napWakeAt = nil; return }
+            let wake = r.napWakeAt ?? asleep + random(asleep, 900...1800)
+            r.napWakeAt = wake
+            guard t >= wake else { return }
+            if let pick = pick(facts, at: t, naps: false) { r.due = pick; r.napWakeAt = nil } else { r.napWakeAt = t + random(t, 900...1800) }
+            return
+        }
+        r.napWakeAt = nil
+        if jumped { r.nextPickAt = t + random(t, 120...240); return }
+        let drowsy = min(60, facts.config.sleepDelay / 2) * (facts.bedtime ? 0.5 : 1)
+        guard t - facts.lastInputAt >= max(90, drowsy), t >= (r.nextPickAt ?? 0) else { return }
+        if let pick = pick(facts, at: t, naps: true, done: r.done) {
+            r.due = pick
+        } else {
+            r.nextPickAt = t + random(t, 120...240)   // a nap: sleep comes as ever; look again if still awake
+        }
+    }
+
+    /// A routine, or nil for a nap (or when nothing is pickable).
+    private func pick(_ facts: BrainFacts, at t: TimeInterval, naps: Bool, done: Int = 0) -> Routine? {
+        let modules = facts.config.modules
+        let scale = [0.5, 1, 2][min(max(Int(modules[RoutinesModule.often]), 0), 2)]
+        let last = facts[Routines.self].last
+        let options = Routine.allCases.filter { modules[$0.toggle] && t - (last[$0] ?? -.infinity) >= $0.cooldown }
+        var weights = options.map { $0.weight * scale }
+        let nap = naps ? 1.2 * (facts.bedtime ? 3 : 1) * pow(1.5, Double(done)) : 0
+        let total = weights.reduce(0, +) + nap
+        guard total > 0, !options.isEmpty else { return nil }
+        var x = random(t + 0.5, 0...total)
+        for (i, o) in options.enumerated() {
+            x -= weights[i]
+            if x < 0 { return o }
+        }
+        weights.removeAll()
+        return nil
+    }
+
+    private func random(_ t: TimeInterval, _ range: ClosedRange<Double>) -> Double {
+        var rng = SplitMix64(seed: UInt64(bitPattern: Int64(t * 1000)) &+ 0x5EED)
+        return Double.random(in: range, using: &rng)
+    }
+}
