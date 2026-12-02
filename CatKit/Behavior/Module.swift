@@ -22,6 +22,8 @@ public protocol BehaviorModule: Sendable {
     var enabledByDefault: Bool { get }
     /// Its options, in the order Settings shows them; their values reach the cat in `BrainConfig.modules`.
     var settings: [SettingSpec] { get }
+    /// Scenes Settings can play to show the feature (a ▶ beside it), in the order shown.
+    var previews: [Preview] { get }
     func register(into catalog: inout CatalogBuilder)
 }
 
@@ -29,4 +31,5 @@ public extension BehaviorModule {
     var switchable: Bool { true }
     var enabledByDefault: Bool { true }
     var settings: [SettingSpec] { [] }
+    var previews: [Preview] { [] }
 }
