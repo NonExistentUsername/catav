@@ -125,6 +125,11 @@ public final class CatView: NSView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Out of a window there are no more frames to end a purr: end it now (a preview stage closed).
+        if window == nil, lastPurring {
+            lastPurring = false
+            onPurrChanged?(false)
+        }
         guard clock == .live else { return }
         link?.invalidate()
         link = nil

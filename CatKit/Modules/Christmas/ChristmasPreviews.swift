@@ -5,6 +5,10 @@ public extension ChristmasModule {
         [
             Preview(id: "hatAndSnow", title: String(localized: "Hat and snow"),
                     when: String(localized: "Around Christmas, or as you set in “When”."),
+                    setup: { c in   // the scene's subject, even if switched off
+                        c.modules[ChristmasModule.hat] = true
+                        c.modules[ChristmasModule.snow] = true
+                    },
                     steps: [.send(LocalTime(month: 12, day: 24, secondsIntoDay: 43200, southern: false), at: 0.1)],
                     length: 8, shows: [.prop(.santaHat), .prop(.fallingSnow)]),
             // The caps fill over ten quiet minutes (skipped); the shake comes just after.

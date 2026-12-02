@@ -53,6 +53,37 @@ import Testing
         #expect(played == 5)
     }
 
+    /// A scene shows its subject even when the person switched that part off (spec §5: whatever a
+    /// scene must have on to show itself is forced on, in the sandbox only).
+    @Test func everyPreviewShowsItsSubjectWithItsTogglesOff() {
+        for module in BehaviorCatalog.standard.modules {
+            var options = ModuleSettings()
+            for spec in module.settings { if case .toggle = spec.kind { options[spec: spec] = .bool(false) } }
+            for preview in module.previews {
+                let player = PreviewPlayer(preview, of: module.id, options: options, theme: .ink,
+                                           geometry: .make(.ansi), clock: .manual)
+                player.start()
+                player.view.advance(by: preview.length, fps: 30)
+                #expect(player.isDone, "\(module.id).\(preview.id) with toggles off reached \(player.reached) of \(preview.shows)")
+            }
+        }
+    }
+
+    /// With Reduce Motion on (the stage follows the system, as the desktop cat does), every scene
+    /// still reaches what it shows.
+    @Test func everyPreviewShowsWhatItPromisesWithReducedMotion() {
+        for module in BehaviorCatalog.standard.modules {
+            for preview in module.previews {
+                let player = PreviewPlayer(preview, of: module.id, options: ModuleSettings(), theme: .ink,
+                                           geometry: .make(.ansi), clock: .manual, reduceMotion: true)
+                #expect(player.view.reduceMotion)
+                player.start()
+                player.view.advance(by: preview.length, fps: 30)
+                #expect(player.isDone, "\(module.id).\(preview.id) with Reduce Motion reached \(player.reached) of \(preview.shows)")
+            }
+        }
+    }
+
     /// Plays every preview as the stage would (default options, the fixed seed) at a display rate.
     @Test(arguments: [30.0, 60.0])
     func everyPreviewShowsWhatItPromises(fps: Double) {

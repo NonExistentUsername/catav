@@ -24,8 +24,10 @@ public final class PreviewPlayer {
     private var next = 0
     private let steps: [PreviewStep]
 
+    /// `reduceMotion` and the theme's `increaseContrast` follow the system, as for the desktop cat.
     public init(_ preview: Preview, of module: ModuleID, options: ModuleSettings, theme: CatTheme,
-                geometry: KeyboardGeometry, clock: CatClock, catalog: BehaviorCatalog = .standard) {
+                geometry: KeyboardGeometry, clock: CatClock, catalog: BehaviorCatalog = .standard,
+                reduceMotion: Bool = false) {
         self.preview = preview
         self.module = module
         self.catalog = catalog
@@ -33,6 +35,7 @@ public final class PreviewPlayer {
         let config = Self.config(for: preview, of: module, options: options, catalog: catalog)
         view = CatView(geometry: geometry, theme: theme, config: config, clock: clock, catalog: catalog, seed: Self.seed)
         view.tracksPointer = false
+        view.reduceMotion = reduceMotion
         view.demoText = nil
         origin = view.currentTime
         view.beforeStep = { [weak self] t in self?.fire(until: t) }

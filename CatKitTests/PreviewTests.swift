@@ -196,3 +196,27 @@ struct TestPreviewModule: BehaviorModule {
         #expect(real.mode == modeBefore)
     }
 }
+
+@MainActor
+@Suite struct PreviewOptionFollowUpTests {
+    /// Custom → Sync while the glow plays: Sync follows the scene's (still running) readings, so the
+    /// keyboard keeps glowing instead of going dark (the app sends a fresh reading on entering Sync).
+    @Test func switchingTheBacklightToSyncKeepsTheGlow() {
+        let module = KeyboardBacklightModule()
+        let glow = module.previews.first { $0.id == "glow" }!
+        var options = ModuleSettings()
+        options[KeyboardBacklightModule.mode] = 2
+        options[KeyboardBacklightModule.brightness] = 0.5
+        let pl = PreviewPlayer(glow, of: module.id, options: options, theme: .ink, geometry: .make(.ansi), clock: .manual)
+        pl.start()
+        pl.view.advance(by: 6, fps: 30)
+        options[KeyboardBacklightModule.mode] = 0
+        pl.setOptions(options)
+        var glowing = false
+        pl.view.onFrame = { _, out in glowing = out.props.contains { $0.id == .keyboardBacklight } }
+        pl.view.advance(by: 2, fps: 30)
+        #expect(glowing)
+        pl.view.advance(by: 60, fps: 10)
+        #expect(glowing)   // and still a minute later
+    }
+}

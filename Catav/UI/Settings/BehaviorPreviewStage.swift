@@ -20,11 +20,18 @@ struct BehaviorPreviewStage: View {
 
     private var preview: CatKit.Preview? { module.previews.first { $0.id == scene } ?? module.previews.first }
 
+    /// The person's look, with Increase Contrast from the system, as the desktop cat has it.
+    private var theme: CatTheme {
+        var t = settings.theme
+        t.increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        return t
+    }
+
     var body: some View {
         if let preview {
             VStack(alignment: .leading, spacing: 8) {
                 PreviewStage {
-                    PreviewCatView(preview: preview, module: module.id, options: settings.modules, theme: settings.theme)
+                    PreviewCatView(preview: preview, module: module.id, options: settings.modules, theme: theme)
                         .frame(width: 320, height: 320 * 172 / 200)
                         .id("\(preview.id)-\(run)")
                 }
@@ -88,7 +95,8 @@ struct PreviewCatView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> CatView {
         let player = PreviewPlayer(preview, of: module, options: options, theme: theme,
-                                   geometry: .make(LayoutLabels.physicalLayout()), clock: .live)
+                                   geometry: .make(LayoutLabels.physicalLayout()), clock: .live,
+                                   reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let v = player.view
         if let source = LayoutLabels.current() { v.labels = LayoutLabels.labels(for: source, geometry: v.geometry) }
         player.start()
