@@ -36,7 +36,7 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/NewYearTests.swift` | | | |
 | `CatKitTests/NightTests.swift` | | | |
 | `CatKitTests/PawPlannerTests.swift` | | | |
-| `CatKitTests/PlacementTests.swift` | | | |
+| `CatKitTests/PlacementTests.swift` | `tests/placement.rs` | 7 | none (plus 2 new: `target_frame_falls_back_to_default_and_lowest_display`, `json_matches_swifts_codable`) |
 | `CatKitTests/PopcornTests.swift` | | | |
 | `CatKitTests/PreviewContractTests.swift` | | | |
 | `CatKitTests/PreviewTests.swift` | | | |
@@ -52,7 +52,7 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/ScaleBenchmark.swift` | | | |
 | `CatKitTests/SenseLoopTests.swift` | | | |
 | `CatKitTests/ShortcutReactionsTests.swift` | | | |
-| `CatKitTests/StatsStoreTests.swift` | | | |
+| `CatKitTests/StatsStoreTests.swift` | `tests/stats.rs` | 14 | none. File tests became `from_json`/`to_json` round trips; `streakAcrossDSTChange` keeps its intent with plain `LocalDay`s (the shell owns time zones). New: `reads_the_swift_stats_file`, `local_day_arithmetic`, `local_day_weekday_is_calendar_numbered`, `rejects_files_missing_required_keys` |
 | `CatKitTests/StimulusTests.swift` | | | |
 | `CatKitTests/StrokeDetectorTests.swift` | | | |
 | `CatKitTests/SunTests.swift` | | | |
