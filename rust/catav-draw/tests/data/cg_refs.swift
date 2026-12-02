@@ -1,10 +1,12 @@
-// The Core Graphics oracle for `catav-draw`'s rasterizer (tests/primitives.rs).
+// The Core Graphics oracle for `catav-draw`'s rasterizer (tests/primitives.rs, shadows.rs, text.rs).
 //
 // Renders each primitive case the way catsnap renders the cat: a layer tree in canvas units
 // (every part layer canvas-sized and anchored at the origin, as `LayerKit` builds them) under a
 // `scale(k, −k)` canvas, drawn with `CALayer.render(in:)` into an sRGB, 8-bit, premultiplied
-// bitmap at scale 2. Each case is 32 × 32 pt, so 64 × 64 px. Also dumps the elements of the
-// `CGPath`s that `catav_draw::path` reproduces, into `cg/paths.txt`.
+// bitmap at scale 2. Each primitive case is 32 × 32 pt, so 64 × 64 px. Also dumps the elements
+// of the `CGPath`s that `catav_draw::path` reproduces, into `cg/paths.txt`. The shadow cases
+// (tests/shadows.rs) go to `cg/shadow/`; the text labels (tests/text.rs) to `cg/text/`, with
+// CoreText's metrics in `cg/text_metrics.txt`.
 //
 // Run from anywhere: `swift rust/catav-draw/tests/data/cg_refs.swift`. Writes next to itself.
 // Stand-alone on purpose: it doesn't import CatKit, and the app is never touched.
@@ -169,27 +171,30 @@ func writePNG(_ image: CGImage, to url: URL) {
     CGImageDestinationFinalize(dest)
 }
 
-/// Renders one case: `build` adds layers to the canvas (canvas units, y down) at scale `k`.
-func render(_ name: String, k: CGFloat, _ build: (CALayer) -> Void) {
+/// Renders one case: `build` adds layers to the canvas (canvas units, y down) at scale `k`, into
+/// a `width` × `height` pt image (2 px per point) under `dir`.
+func render(_ name: String, k: CGFloat, width: CGFloat = side, height: CGFloat = side, dir: String = "",
+            _ build: (CALayer) -> Void) {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     let root = CALayer()
-    root.frame = CGRect(x: 0, y: 0, width: side, height: side)
+    root.frame = CGRect(x: 0, y: 0, width: width, height: height)
     let canvas = group()
     root.addSublayer(canvas)
-    canvas.position = CGPoint(x: 0, y: side)
+    canvas.position = CGPoint(x: 0, y: height)
     canvas.transform = CATransform3DMakeScale(k, -k, 1)
     build(canvas)
     setContentsScale(canvas, 2 * k)
     CATransaction.commit()
-    let px = Int(side * 2)
-    let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
+    let ctx = CGContext(data: nil, width: Int(width * 2), height: Int(height * 2), bitsPerComponent: 8, bytesPerRow: 0,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x: 2, y: 2)
     root.render(in: ctx)
-    writePNG(ctx.makeImage()!, to: out.appendingPathComponent("\(name).png"))
-    print("wrote cg/\(name).png")
+    let folder = dir.isEmpty ? out : out.appendingPathComponent(dir)
+    try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    writePNG(ctx.makeImage()!, to: folder.appendingPathComponent("\(name).png"))
+    print("wrote cg/\(dir.isEmpty ? "" : dir + "/")\(name).png")
 }
 
 let fur = rgb(0xE8A04C), ink = rgb(0x2B2118)
@@ -508,3 +513,310 @@ for (from, to) in [(0xF2C14E, 0x3A6EA5), (0xD9473B, 0x2EA043), (0xFF0000, 0x00FF
 }
 try gradients.write(to: out.appendingPathComponent("gradient.txt"), atomically: true, encoding: .utf8)
 print("wrote cg/gradient.txt")
+
+// MARK: - Shadows (tests/shadows.rs), into cg/shadow/
+
+func shadowed(_ l: CALayer, color: CGColor, opacity: Float, radius: CGFloat, offset: CGSize = .zero, path: CGPath? = nil) {
+    l.shadowColor = color
+    l.shadowOpacity = opacity
+    l.shadowRadius = radius
+    l.shadowOffset = offset
+    l.shadowPath = path
+}
+
+/// Every radius the app uses (underglow 1.4, contact 1.5, pop-up and bolt 2, keycaps 2.2, Caps
+/// Lock light 2.4, eye glow 3.2, ambient 6), at Small and Large.
+let shadowRadii: [CGFloat] = [1.4, 1.5, 2.0, 2.2, 2.4, 3.2, 6]
+let shadowScales: [CGFloat] = [0.7, 1.2]
+let shadowSide: CGFloat = 40   // points; 80 px
+
+/// `ChargingBolt`'s outline, with its top at `o`.
+func bolt(_ o: CGPoint) -> CGPath {
+    let p = CGMutablePath()
+    p.move(to: CGPoint(x: o.x + 1.6, y: o.y))
+    p.addLine(to: CGPoint(x: o.x - 1.8, y: o.y + 4.6))
+    p.addLine(to: CGPoint(x: o.x + 0.3, y: o.y + 4.6))
+    p.addLine(to: CGPoint(x: o.x - 1.0, y: o.y + 8))
+    p.addLine(to: CGPoint(x: o.x + 2.6, y: o.y + 3.2))
+    p.addLine(to: CGPoint(x: o.x + 0.5, y: o.y + 3.2))
+    p.closeSubpath()
+    return p
+}
+
+let litKey = rgb(0x5A8FD8), iris = rgb(0xF2C14E), boltFill = rgb(0xFFD23F), boltEdge = rgb(0xB8860B)
+
+for r in shadowRadii {
+    for k in shadowScales {
+        let m = shadowSide / 2 / k   // the image's center, in canvas units
+        // A lit keycap (`KeyboardLayers`): fill and edge in the key's color, `shadowPath` = its path.
+        render("path_r\(r)_k\(k)", k: k, width: shadowSide, height: shadowSide, dir: "shadow") { c in
+            let cap = CGPath(roundedRect: CGRect(x: m - 5.5, y: m - 3.5, width: 11, height: 7), cornerWidth: 1.7, cornerHeight: 1.5,
+                             transform: nil)
+            let key = shape(cap, fill: litKey, stroke: litKey, width: 0.35)
+            shadowed(key, color: litKey, opacity: 0.8, radius: r, path: cap)
+            c.addSublayer(key)
+        }
+        // From the content's alpha: the night eye glow (a 0.35-alpha fill) and the charging bolt
+        // (fill + 0.35 edge).
+        render("alpha_r\(r)_k\(k)", k: k, width: shadowSide, height: shadowSide, dir: "shadow") { c in
+            let glow = shape(ellipse(CGPoint(x: m - 4, y: m), 6.8, 7.0), fill: rgb(0xF2C14E, 0.35))
+            shadowed(glow, color: iris, opacity: 0.95, radius: r)
+            c.addSublayer(glow)
+            let b = shape(bolt(CGPoint(x: m + 7, y: m - 4)), fill: boltFill, stroke: boltEdge, width: 0.35)
+            shadowed(b, color: boltFill, opacity: 0.8, radius: r)
+            c.addSublayer(b)
+        }
+    }
+}
+
+// The blur's fit data: a red shadow cast 24 pt left of a tall blue strip (its left edge at
+// 44 pt), so each row shows the shadow's whole rising edge, centered between pixels 63 and 64.
+for r in shadowRadii {
+    for k in shadowScales {
+        render("edge_r\(r)_k\(k)", k: k, width: 64, height: 8, dir: "shadow") { c in
+            let strip = shape(CGPath(rect: CGRect(x: 44 / k, y: -10, width: 40 / k, height: 200), transform: nil), fill: rgb(0x0000FF))
+            shadowed(strip, color: rgb(0xFF0000), opacity: 1, radius: r, offset: CGSize(width: -24 / k, height: 0))
+            c.addSublayer(strip)
+        }
+    }
+}
+
+/// `CatRenderer.roundedFont`.
+func roundedFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+    let base = NSFont.systemFont(ofSize: size, weight: weight)
+    guard let d = base.fontDescriptor.withDesign(.rounded) else { return base }
+    return NSFont(descriptor: d, size: size) ?? base
+}
+
+/// `LayerKit.upright`.
+func upright(_ t: CALayer, frame: CGRect) {
+    t.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+    t.bounds = CGRect(origin: .zero, size: frame.size)
+    t.position = CGPoint(x: frame.midX, y: frame.midY)
+    t.transform = CATransform3DMakeScale(1, -1, 1)
+}
+
+func textLayer(_ s: String, font: NSFont, size: CGFloat, color: CGColor, frame: CGRect) -> CATextLayer {
+    let t = CATextLayer()
+    t.string = s
+    t.font = font
+    t.fontSize = size
+    t.alignmentMode = .center
+    t.truncationMode = .none
+    t.foregroundColor = color
+    upright(t, frame: frame)
+    return t
+}
+
+// The key pop-up (`CatRenderer.pop`) as the model tree holds it, opaque: shadow α 0.3, r 2,
+// offset (0, 1), with its label. Its text width is dumped into text_metrics.txt.
+var popupWidths = ""
+for k in shadowScales {
+    render("popup_k\(k)", k: k, width: shadowSide, height: shadowSide, dir: "shadow") { c in
+        let m = shadowSide / 2 / k
+        let fontSize = max(9.5, 9 / k)
+        let font = roundedFont(size: fontSize, weight: .bold)
+        let text = "W"
+        let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
+        popupWidths += "popup \(k) \(f(fontSize)) \(f(textWidth))\n"
+        let h = fontSize * 1.45, w = max(h, textWidth + 10)
+        let tail: CGFloat = 2.4
+        let bubble = CAShapeLayer()
+        bubble.anchorPoint = CGPoint(x: 0.5, y: 1)
+        bubble.bounds = CGRect(x: 0, y: 0, width: w, height: h + tail)
+        bubble.position = CGPoint(x: m, y: m + (h + tail) / 2)
+        let path = CGMutablePath()
+        path.addRoundedRect(in: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: h / 2, cornerHeight: h / 2)
+        path.move(to: CGPoint(x: w / 2 - 2.6, y: h - 0.5))
+        path.addLine(to: CGPoint(x: w / 2, y: h + tail))
+        path.addLine(to: CGPoint(x: w / 2 + 2.6, y: h - 0.5))
+        path.closeSubpath()
+        bubble.path = path
+        bubble.fillColor = iris
+        shadowed(bubble, color: CGColor(gray: 0, alpha: 1), opacity: 0.3, radius: 2, offset: CGSize(width: 0, height: 1), path: path)
+        bubble.addSublayer(textLayer(text, font: font, size: fontSize, color: rgb(0x2B2118),
+                                     frame: CGRect(x: 0, y: (h - fontSize * 1.22) / 2 + 0.2, width: w, height: fontSize * 1.25)))
+        c.addSublayer(bubble)
+    }
+}
+
+/// The ANSI keyboard's key pitch on the canvas: `keyAreaWidth / 14.5` wide, × `perspective` tall.
+let pitch = CGSize(width: 156 / 14.5, height: 156 / 14.5 * 0.62)
+
+/// 16 × 4 keys from (2, 2): the inset keycap rects, as `KeyboardLayers.rebuild` makes them.
+func keyRects() -> [CGRect] {
+    var out: [CGRect] = []
+    for row in 0..<4 {
+        for col in 0..<16 {
+            out.append(CGRect(x: 2 + CGFloat(col) * pitch.width, y: 2 + CGFloat(row) * pitch.height, width: pitch.width,
+                              height: pitch.height).insetBy(dx: 0.55, dy: 0.45))
+        }
+    }
+    return out
+}
+
+// The backlight's underglow: 64 overlapping rounded rects in one path (fill and shadow, layer
+// opacity 0.3), between the keyboard body and the keycaps.
+for k in shadowScales {
+    let w = ((16 * pitch.width + 4) * k).rounded(.up), h = ((4 * pitch.height + 4) * k).rounded(.up)
+    render("underglow_k\(k)", k: k, width: w, height: h, dir: "shadow") { c in
+        c.addSublayer(shape(CGPath(rect: CGRect(x: 0, y: 0, width: 200, height: 172), transform: nil), fill: rgb(0x2A2D34)))
+        let glow = CGMutablePath()
+        for r in keyRects() {
+            glow.addRoundedRect(in: r.insetBy(dx: -0.7, dy: -0.7), cornerWidth: 1.2, cornerHeight: 1.2)
+        }
+        let under = shape(glow, fill: rgb(0xF3F7FF))
+        shadowed(under, color: rgb(0xF3F7FF), opacity: 0.9, radius: 1.4, path: glow)
+        under.opacity = 0.3
+        c.addSublayer(under)
+        for r in keyRects() {
+            c.addSublayer(shape(CGPath(roundedRect: r, cornerWidth: 1.7, cornerHeight: 1.5, transform: nil), fill: rgb(0x3A3F4A),
+                                stroke: rgb(0x4A5060), width: 0.35))
+        }
+    }
+}
+
+// The ground shadows (`CatRenderer.layoutShadows`): shadow-only layers (no fill, a
+// `shadowPath`) in a rasterized group, under a keyboard body.
+render("ground_k0.7", k: 0.7, width: shadowSide, height: shadowSide, dir: "shadow") { c in
+    let base = CGRect(x: 6, y: 10, width: 45, height: 28)
+    let g = group()
+    for (rect, corner, opacity, radius) in [(CGRect(x: base.minX - 2, y: base.maxY - 6, width: base.width + 4, height: 14), 7.0, 0.18, 6.0),
+                                            (CGRect(x: base.minX + 3, y: base.maxY + 0.5, width: base.width - 6, height: 3), 1.5, 0.35, 1.5)]
+        as [(CGRect, CGFloat, Float, CGFloat)] {
+        let s = CAShapeLayer()   // `LayerKit.shape(c)` with `fillColor = nil` and no path
+        configure(s)
+        s.lineCap = .round
+        s.lineJoin = .round
+        s.fillColor = nil
+        shadowed(s, color: CGColor(gray: 0, alpha: 1), opacity: opacity, radius: radius,
+                 path: CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil))
+        g.addSublayer(s)
+    }
+    g.shouldRasterize = true
+    g.rasterizationScale = 2 * 0.7
+    c.addSublayer(g)
+    c.addSublayer(shape(CGPath(roundedRect: base, cornerWidth: 5.5, cornerHeight: 5, transform: nil), fill: rgb(0x2A2D34)))
+}
+
+// A layer's own opacity with a shadow (offset so it shows past the content): (a) a fill, (b) a
+// fill + stroke, both at opacity 0.5; (c) a shadowed fill inside a group at opacity 0.5.
+render("opacity_k1.2", k: 1.2, width: shadowSide, height: shadowSide, dir: "shadow") { c in
+    let red = rgb(0xD9473B), blue = rgb(0x3A6EA5)
+    let a = shape(CGPath(rect: CGRect(x: 3, y: 3, width: 10, height: 8), transform: nil), fill: blue)
+    shadowed(a, color: red, opacity: 1, radius: 1.4, offset: CGSize(width: 1.5, height: 1.5))
+    a.opacity = 0.5
+    c.addSublayer(a)
+    let b = shape(CGPath(rect: CGRect(x: 19, y: 3, width: 10, height: 8), transform: nil), fill: blue, stroke: ink, width: 1.0)
+    shadowed(b, color: red, opacity: 1, radius: 1.4, offset: CGSize(width: 1.5, height: 1.5))
+    b.opacity = 0.5
+    c.addSublayer(b)
+    let g = group()
+    g.opacity = 0.5
+    let inner = shape(CGPath(rect: CGRect(x: 11, y: 19, width: 10, height: 8), transform: nil), fill: blue)
+    shadowed(inner, color: red, opacity: 1, radius: 1.4, offset: CGSize(width: 1.5, height: 1.5))
+    g.addSublayer(inner)
+    c.addSublayer(g)
+}
+
+// MARK: - Text (tests/text.rs): CoreText metrics, and labels into cg/text/
+
+var metrics = "# CoreText metrics, dumped by cg_refs.swift (sizes in points = canvas units).\n"
+metrics += "# weight <NSFont.Weight> <wght of SF> <wght of SF Rounded>\n"
+metrics += "# opsz <size> <SF's opsz>\n"
+metrics += "# = <name> <kind> <size> <NSFont.Weight>, then `font <PostScript name> ascent <a> descent <d> leading <l>`,\n"
+metrics += "#   then one `run` per string: its scalars (hex), the CTLine width, NSString's width, and per glyph\n"
+metrics += "#   `| <font> <glyph id> <advance>`.\n"
+metrics += "# popup <k> <font size> <NSString width of \"W\">: the pop-up cases' bubble widths (cg/shadow/popup_k*).\n"
+
+func axisValues(_ font: NSFont) -> [String: Double] {
+    let ct = font as CTFont
+    let v = CTFontCopyVariation(ct) as? [NSNumber: NSNumber] ?? [:]
+    var out: [String: Double] = [:]
+    for a in (CTFontCopyVariationAxes(ct) as? [[String: Any]]) ?? [] {
+        let id = a[kCTFontVariationAxisIdentifierKey as String] as! NSNumber
+        let t = id.uint32Value
+        let tag = String(bytes: [UInt8(t >> 24), UInt8((t >> 16) & 255), UInt8((t >> 8) & 255), UInt8(t & 255)], encoding: .ascii)!
+        out[tag] = v[id]?.doubleValue ?? (a[kCTFontVariationAxisDefaultValueKey as String] as! NSNumber).doubleValue
+    }
+    return out
+}
+
+for (name, w) in [("ultraLight", NSFont.Weight.ultraLight), ("thin", .thin), ("light", .light), ("regular", .regular),
+                  ("medium", .medium), ("semibold", .semibold), ("bold", .bold), ("heavy", .heavy), ("black", .black)] {
+    let sys = axisValues(NSFont.systemFont(ofSize: 12, weight: w))["wght"]!
+    let rounded = axisValues(roundedFont(size: 12, weight: w))["wght"]!
+    metrics += "weight \(f(w.rawValue)) \(f(sys)) \(f(rounded)) # \(name)\n"
+}
+for size in [3.4, 4.6, 6, 9.5, 12, 17, 20, 28, 30, 96, 120] as [CGFloat] {
+    metrics += "opsz \(f(size)) \(f(axisValues(NSFont.systemFont(ofSize: size, weight: .semibold))["opsz"]!))\n"
+}
+
+func hexScalars(_ s: String) -> String {
+    s.unicodeScalars.map { String(format: "%04X", $0.value) }.joined(separator: ",")
+}
+
+func dumpFont(_ name: String, kind: String, size: CGFloat, weight: NSFont.Weight, _ strings: [String]) {
+    let font = kind == "rounded" ? roundedFont(size: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+    let ct = font as CTFont
+    metrics += "= \(name) \(kind) \(f(size)) \(f(weight.rawValue))\n"
+    metrics += "font \(CTFontCopyPostScriptName(ct)) ascent \(f(CTFontGetAscent(ct))) descent \(f(CTFontGetDescent(ct))) leading \(f(CTFontGetLeading(ct)))\n"
+    for s in strings {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: font]))
+        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+        let ns = (s as NSString).size(withAttributes: [.font: font]).width
+        var row = "run \(hexScalars(s)) width \(f(width)) ns \(f(ns))"
+        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            let attrs = CTRunGetAttributes(run) as! [String: Any]
+            let rf = attrs[kCTFontAttributeName as String] as! CTFont
+            let n = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: n)
+            var advances = [CGSize](repeating: .zero, count: n)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
+            CTRunGetAdvances(run, CFRange(location: 0, length: n), &advances)
+            for i in 0..<n {
+                row += " | \(CTFontCopyPostScriptName(rf)) \(glyphs[i]) \(f(advances[i].width))"
+            }
+        }
+        metrics += row + "\n"
+    }
+}
+
+let letters = (0..<26).map { String(UnicodeScalar(65 + $0)!) } + (0..<10).map { String($0) }
+let symbols = ["=", "-", "]", "[", "'", ";", "\\", ",", "/", ".", "`", "§", "¥", "_",
+               "⌘", "⇧", "⏎", "⌫", "⇥", "⇪", "←", "↑", "↓", "→", "⌃", "⌥"]
+let words = ["W", "a", "g", "?", "1", "hello", "AV", "Wo", "Ty", "w"]
+// Key labels: a single letter or digit is 4.6 semibold; any other single character 3.4
+// semibold; longer labels 3.4 medium (`KeyboardLayers.layoutLabels`).
+dumpFont("key_letter", kind: "system", size: 4.6, weight: .semibold, letters + ["AV", "To"])
+dumpFont("key_symbol", kind: "system", size: 3.4, weight: .semibold, symbols)
+dumpFont("key_word", kind: "system", size: 3.4, weight: .medium, ["fn", "ab", "AV", "Esc"])
+// Pop-ups: SF Rounded bold at max(9.5, 9/k): 9.5 from k ≈ 0.95 up, 12.857 at Small.
+dumpFont("popup_large", kind: "rounded", size: 9.5, weight: .bold, words)
+dumpFont("popup_small", kind: "rounded", size: 9 / 0.7, weight: .bold, words)
+// The Zzz: SF Rounded semibold 6, 8 and 10.
+for s in [6, 8, 10] as [CGFloat] {
+    dumpFont("zzz_\(Int(s))", kind: "rounded", size: s, weight: .semibold, ["z"])
+}
+metrics += popupWidths
+try metrics.write(to: out.appendingPathComponent("text_metrics.txt"), atomically: true, encoding: .utf8)
+print("wrote cg/text_metrics.txt")
+
+// Labels as the app lays them out (`LayerKit.upright`, centered), black on clear, each in its
+// own image: tests/text.rs compares where the ink lands.
+let labelSide: CGFloat = 48   // points; 96 px
+let keyCap = CGRect(x: 10, y: 12, width: pitch.width, height: pitch.height).insetBy(dx: 0.55, dy: 0.45)
+let black = CGColor(gray: 0, alpha: 1)
+for (name, k, text, kind, size, weight, frame) in [
+    ("key_A", 1.2, "A", "system", 4.6, NSFont.Weight.semibold, CGRect(x: keyCap.minX, y: keyCap.midY - 4.6 * 0.62, width: keyCap.width, height: 4.6 * 1.3)),
+    ("key_cmd", 1.2, "⌘", "system", 3.4, .semibold, CGRect(x: keyCap.minX, y: keyCap.midY - 3.4 * 0.62, width: keyCap.width, height: 3.4 * 1.3)),
+    ("key_word", 1.6, "Esc", "system", 3.4, .medium, CGRect(x: keyCap.minX, y: keyCap.midY - 3.4 * 0.62, width: keyCap.width, height: 3.4 * 1.3)),
+    ("popup_W", 0.7, "W", "rounded", 9 / 0.7, .bold, CGRect(x: 8, y: 20, width: 30, height: 9 / 0.7 * 1.25)),
+    ("popup_hello", 1.2, "hello", "rounded", 9.5, .bold, CGRect(x: 4, y: 12, width: 32, height: 9.5 * 1.25)),
+    ("zzz", 1.2, "z", "rounded", 8, .semibold, CGRect(x: 12, y: 10, width: 12, height: 8 * 1.3)),
+] as [(String, CGFloat, String, String, CGFloat, NSFont.Weight, CGRect)] {
+    render(name, k: k, width: labelSide, height: labelSide, dir: "text") { c in
+        let font = kind == "rounded" ? roundedFont(size: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+        c.addSublayer(textLayer(text, font: font, size: size, color: black, frame: frame))
+    }
+}
