@@ -69,4 +69,24 @@ import Testing
         #expect(AudioActivity.classify([(own, true, false)], own: own) == .none)
         #expect(AudioActivity.classify([("com.apple.podcasts", true, false)], own: own) == .none)
     }
+
+    /// The video sensor runs for Music too, so a browser video is never mistaken for music with Popcorn off.
+    @Test func videoIsWatchedForMusicToo() {
+        var s = ModuleSettings()
+        s.set(.popcorn, on: false)
+        s.set(.music, on: true)
+        #expect(VideoSense.wanted(s))
+        s.set(.music, on: false)
+        #expect(!VideoSense.wanted(s))
+        s.set(.popcorn, on: true)
+        #expect(VideoSense.wanted(s))
+    }
+
+    /// Hours of music shouldn't run the cat at 60 fps: a slow bob is smooth at the calm rate.
+    @Test func listeningRunsCalm() {
+        for mode in [Mode.listening, .listeningWithHeadphones] {
+            let rate = BehaviorCatalog.standard.modes.resolved(mode)[FrameRatePreference.self]
+            #expect(rate.preferred <= FrameRatePreference.calm.preferred, "\(mode)")
+        }
+    }
 }

@@ -21,6 +21,8 @@ final class AppModel {
     @ObservationIgnored private var activityPolls = 0
     /// The polled sensors (backlight, video): read only while the cat wants them (`SenseLoop`).
     @ObservationIgnored private var senses: SenseLoop?
+    /// When the Mac went to sleep (wall clock), to tell the cat how long it slept on waking.
+    @ObservationIgnored private var sleptAt: Date?
     @ObservationIgnored private(set) var window: CatWindowController?
     @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
@@ -77,6 +79,7 @@ final class AppModel {
         startDemoIfRequested()
         observeSettings()
         observeAccessibility()
+        observeSleep()
         applyEnvironment()
     }
 
@@ -170,21 +173,22 @@ final class AppModel {
     /// it becomes wanted, and sends only changes):
     /// - the keyboard backlight, about once a second while the feature is on and set to Sync (on
     ///   leaving Sync the cat forgets the level itself; the next Sync starts with a fresh one);
-    /// - video, every 2 s while Popcorn is on and the cat is on screen; when either stops, the cat
-    ///   is told the video stopped (so a session ends and the bucket leaves after its gap).
+    /// - video, every 2 s while Popcorn or Music is on and the cat is on screen (a browser video isn't
+    ///   music); when that stops, the cat is told the video stopped (a session ends, the bucket leaves).
     private func makeSenses() -> SenseLoop {
         let loop = SenseLoop { [weak self] in self?.window?.catView.receive($0) }
         let backlight = backlightReader, video = videoSensor
         loop.add(PolledSense(every: 2, wanted: { settings, _ in KeyboardBacklightModule.wantsReadings(settings) },
                              read: { backlight.level() }, changed: KeyboardBacklightModule.shouldReport,
                              stimulus: { KeyboardBacklightChanged(level: $0) }))
-        loop.add(PolledSense(every: 4, wanted: { settings, onScreen in settings.isOn(PopcornModule()) && onScreen },
+        loop.add(PolledSense(every: 4, wanted: { settings, onScreen in VideoSense.wanted(settings) && onScreen },
                              read: { video.poll() }, stimulus: { VideoPlayingChanged(on: $0) }, offReading: false))
         // The battery, every 30 s while the feature is on (whole-percent changes and the charger only).
         let battery = BatterySensor()
         loop.add(PolledSense(every: 60, wanted: { settings, _ in settings.isOn(BatteryModule()) },
                              read: { battery.read() }, changed: BatteryReading.changed,
-                             stimulus: { BatteryChanged(level: $0.level, charging: $0.charging) }))
+                             stimulus: { BatteryChanged(level: $0.level, charging: $0.charging) },
+                             offReading: BatteryReading(level: nil, charging: false)))   // the next reading is a fresh baseline
         // Which kinds of apps play sound (music players, browsers) and whether the microphone is in
         // use, every 2 s while the feature is on and the cat is on screen.
         let audio = AudioActivitySensor()
@@ -260,6 +264,21 @@ final class AppModel {
                     self.tickSenses()   // a sense just wanted is read at once; one no longer wanted says so
                     self.observeSettings()
                 }
+            }
+        }
+    }
+
+    /// The cat's clock stops while the Mac sleeps; on waking it's told how long it slept (Welcome back).
+    private func observeSleep() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sleptAt = Date() }
+        }
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let at = self.sleptAt else { return }
+                self.sleptAt = nil
+                self.window?.catView.receive(MacSlept(duration: Date().timeIntervalSince(at)))
             }
         }
     }

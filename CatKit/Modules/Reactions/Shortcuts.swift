@@ -8,6 +8,10 @@ public struct Shortcuts: Fact, Equatable {
     public var copiedAt: TimeInterval?
     /// The last pickup the cat played.
     public var pickedUpAt: TimeInterval?
+    /// The chip in the paw since this pickup (nil: none held; a paste puts it down).
+    public var chipSince: TimeInterval?
+    /// The last pat (a chip patted down or a small pat), for its rate.
+    public var pattedAt: TimeInterval?
     /// The last ⌘V that patted the chip down.
     public var pastedAt: TimeInterval?
     public var stampedAt: TimeInterval?
@@ -22,14 +26,20 @@ public struct Shortcuts: Fact, Equatable {
 
     /// How long the cat holds a copied chip.
     public static let hold: TimeInterval = 60
-    static let pickupGap: TimeInterval = 3, stampGap: TimeInterval = 10
+    static let pickupGap: TimeInterval = 3, patGap: TimeInterval = 3, stampGap: TimeInterval = 10
     static let leanAfter: TimeInterval = 1, leanGap: TimeInterval = 600, burstGap: TimeInterval = 5
 
+    /// A chip is in the paw: picked up, not yet patted down, within a minute of the last copy.
     public func holdingChip(at t: TimeInterval) -> Bool {
-        guard pickedUpAt != nil, let c = copiedAt else { return false }
+        guard chipSince != nil, let c = copiedAt else { return false }
         return t - c < Self.hold
     }
-    func picksUp(at t: TimeInterval) -> Bool { pickedUpAt.map { t - $0 >= Self.pickupGap } ?? true }
+    /// A copy picks up a chip: none held already, and 3 s since the last pickup.
+    func picksUp(at t: TimeInterval) -> Bool {
+        !holdingChip(at: t) && (pickedUpAt.map { t - $0 >= Self.pickupGap } ?? true)
+    }
+    /// A paste with no chip gives a small pat, at most every 3 s.
+    func pats(at t: TimeInterval) -> Bool { pattedAt.map { t - $0 >= Self.patGap } ?? true }
     func stamps(at t: TimeInterval) -> Bool { stampedAt.map { t - $0 >= Self.stampGap } ?? true }
     func shouts(at t: TimeInterval) -> Bool { lastCapsLetterAt.map { t - $0 > Self.burstGap } ?? true }
 
@@ -68,12 +78,19 @@ public struct ShortcutsProjection: Projection {
         var s = facts[Shortcuts.self]
         switch Shortcut(key) {
         case .copy where m[ReactionsModule.copyPaste]:
-            if s.picksUp(at: t) { s.pickedUpAt = t }
+            if s.picksUp(at: t) {
+                s.pickedUpAt = t
+                s.chipSince = t
+            }
             s.copiedAt = t
         case .paste where m[ReactionsModule.copyPaste]:
             if s.holdingChip(at: t) {
                 s.pastedAt = t
+                s.pattedAt = t
                 s.copiedAt = nil
+                s.chipSince = nil
+            } else if s.pats(at: t) {
+                s.pattedAt = t
             }
         case .save where m[ReactionsModule.save]:
             if s.stamps(at: t) { s.stampedAt = t }

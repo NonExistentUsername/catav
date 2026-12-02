@@ -1,7 +1,7 @@
 import Foundation
 
-/// ⌘C or ⌘X: the cat picks up a glowing chip (at most once every 3 s); ⌘V pats it down, or gives a
-/// small pat with nothing held.
+/// ⌘C or ⌘X: the cat picks up a glowing chip (none already held; at most once every 3 s); ⌘V pats it
+/// down, or gives a small pat with nothing held (at most every 3 s).
 public struct CopyPasteRule: ReactionRule {
     public init() {}
     public var gestures: [Gesture] { [.pickUpChip, .patChip, .smallPat] }
@@ -10,7 +10,7 @@ public struct CopyPasteRule: ReactionRule {
         let s = facts[Shortcuts.self]
         switch Shortcut(key) {
         case .copy: return s.picksUp(at: t) ? .pickUpChip : nil
-        case .paste: return s.holdingChip(at: t) ? .patChip : .smallPat
+        case .paste: return s.holdingChip(at: t) ? .patChip : (s.pats(at: t) ? .smallPat : nil)
         default: return nil
         }
     }

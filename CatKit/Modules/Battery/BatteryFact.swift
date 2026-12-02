@@ -27,10 +27,18 @@ public struct BatteryProjection: Projection {
     public func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
         guard let s = stimulus as? BatteryChanged else { return }
         var b = facts[Battery.self]
-        if s.level != nil, s.charging, !b.charging { b.pluggedAt = t }
+        if Self.plugsIn(s, after: b) { b.pluggedAt = t }
         b.level = s.level
         b.charging = s.charging
         facts[Battery.self] = b
+    }
+}
+
+extension BatteryProjection {
+    /// The charger going in: a battery that was being read off the charger now charges. The first
+    /// reading (the app starting, the feature turned on) is only a baseline.
+    static func plugsIn(_ s: BatteryChanged, after b: Battery) -> Bool {
+        s.level != nil && s.charging && b.level != nil && !b.charging
     }
 }
 
@@ -39,7 +47,7 @@ public struct PlugInRule: ReactionRule {
     public init() {}
     public var gestures: [Gesture] { [.perkUp] }
     public func react(to stimulus: any Stimulus, _ facts: BrainFacts, at t: TimeInterval) -> Gesture? {
-        guard let s = stimulus as? BatteryChanged, s.level != nil, s.charging, !facts[Battery.self].charging else { return nil }
+        guard let s = stimulus as? BatteryChanged, BatteryProjection.plugsIn(s, after: facts[Battery.self]) else { return nil }
         return .perkUp
     }
 }

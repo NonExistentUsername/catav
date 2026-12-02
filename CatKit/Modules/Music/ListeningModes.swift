@@ -10,7 +10,7 @@ public extension ModeSpec {
     /// Music playing (5 s in), the person not typing: a gentle head bob (`MusicBobLayer`).
     static let listening = ModeSpec(
         id: .listening, parent: .resting,
-        traits: [UsesActivities(HoldOffActivities(cancelsCurrent: false)), FrameRatePreference.active,
+        traits: [UsesActivities(HoldOffActivities(cancelsCurrent: false)), FrameRatePreference.calm,
                  StatusText(String(localized: "Listening along"))],
         entries: [Entry(when: When("MusicPlaying") { f, t in f[Music.self].playing(at: t) && !f[HeadphonesWorn.self].on },
                         rank: .ambient.above(.drowsy, .batteryLow).below(.batteryFlat, .listeningWithHeadphones))])
@@ -18,7 +18,7 @@ public extension ModeSpec {
     /// The same with headphones on: eyes closed, a slow sway.
     static let listeningWithHeadphones = ModeSpec(
         id: .listeningWithHeadphones, parent: .resting,
-        traits: [UsesActivities(HoldOffActivities(cancelsCurrent: false)), FrameRatePreference.active,
+        traits: [UsesActivities(HoldOffActivities(cancelsCurrent: false)), FrameRatePreference.calm,
                  UsesPose(EyesClosedListening()), StatusText(String(localized: "Lost in the music"))],
         entries: [Entry(when: When("MusicInHeadphones") { f, t in f[Music.self].playing(at: t) && f[HeadphonesWorn.self].on },
                         rank: .ambient.above(.drowsy, .batteryLow, .listening).below(.batteryFlat))])

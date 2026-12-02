@@ -141,6 +141,14 @@ public struct ModuleSettings: Sendable, Equatable {
         return true
     }
 
+    /// Forgets a place (a `.location` spec): no longer set, and its coordinates zeroed (they're stored).
+    public mutating func clearLocation(_ spec: SettingSpec) {
+        guard case let .location(latitude, longitude) = spec.kind else { return }
+        self[spec: spec] = .bool(false)
+        self[latitude] = 0
+        self[longitude] = 0
+    }
+
     /// The explicitly set values: switches keyed by module name, options by `storageKey`.
     public var entries: [(key: String, value: SettingValue)] {
         values.map { ($0.key, $0.value) }

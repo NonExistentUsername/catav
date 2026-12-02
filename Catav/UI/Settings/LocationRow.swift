@@ -21,7 +21,7 @@ struct LocationRow: View {
                 } else {
                     Button("Use My Location") { ask() }
                 }
-                if located { Button("Clear") { settings.modules[spec: spec] = .bool(false) } }
+                if located { Button("Clear") { settings.modules.clearLocation(spec) } }
             }
         } label: {
             Text(spec.title)

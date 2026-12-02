@@ -111,4 +111,29 @@ import Testing
         held.run(until: 4)
         #expect(times(held, .leanOnKey).isEmpty)
     }
+
+    @Test func tenCopiesPickUpOnce() {   // Review Focus 1, as the review asked: ten over four seconds
+        let c = cat()
+        for i in 0..<10 { chord(c, .c, at: 1 + Double(i) * 0.4) }
+        c.run(until: 6)
+        #expect(times(c, .pickUpChip).count == 1)
+    }
+
+    @Test func pasteSpamPatsOnce() {
+        let c = cat()
+        for i in 0..<10 { chord(c, .v, at: 1 + Double(i) * 0.3) }
+        c.run(until: 5)
+        #expect(times(c, .smallPat).count + times(c, .patChip).count == 1)
+    }
+
+    @Test func noChipWithoutAPickup() {
+        let c = cat()
+        chord(c, .c, at: 1)
+        chord(c, .v, at: 2)
+        chord(c, .c, at: 3)   // within 3 s of the pickup: no new pickup, so no chip either
+        c.run(until: 4)
+        let picked = times(c, .pickUpChip).filter { $0 > 2.9 }
+        let chip = c.frames.filter { $0.t > 3.3 && $0.t < 4 }.contains(where: chipShown)
+        #expect(chip == !picked.isEmpty)
+    }
 }

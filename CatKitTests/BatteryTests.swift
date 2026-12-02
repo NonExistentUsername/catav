@@ -50,4 +50,13 @@ import Testing
         #expect(modes(c, from: 0, to: 4).isDisjoint(with: [.batteryLow, .batteryFlat]))
         #expect(c.frames.allSatisfy { !$0.output.gestures.contains(.perkUp) })
     }
+
+    /// The first reading on the charger (the app launching, the feature turned on) is no plug-in.
+    @Test func aFirstReadingOnTheChargerIsNoPlugIn() {
+        let c = cat()
+        c.send(BatteryChanged(level: 0.8, charging: true), at: 1)
+        c.run(until: 4)
+        #expect(c.frames.allSatisfy { !$0.output.gestures.contains(.perkUp) })
+        #expect(c.frames.allSatisfy { !$0.output.props.contains { $0.id == .chargingBolt } })
+    }
 }

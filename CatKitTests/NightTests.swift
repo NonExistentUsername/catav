@@ -56,4 +56,17 @@ import Testing
         #expect(abs(r.eyeGlowOpacity - 1) < 0.01)
         #expect(abs(r.nightAmount - 0.55) < 0.02)
     }
+
+    /// Clear forgets the place itself, not only the switch (it's stored with the settings).
+    @Test func clearForgetsTheLocation() {
+        let spec = NightEyesModule().settings.first { if case .location = $0.kind { true } else { false } }!
+        var m = ModuleSettings()
+        m[NightEyesModule.located] = true
+        m[NightEyesModule.latitude] = 52.4
+        m[NightEyesModule.longitude] = 4.9
+        m.clearLocation(spec)
+        #expect(!m[NightEyesModule.located])
+        #expect(m[NightEyesModule.latitude] == 0)
+        #expect(m[NightEyesModule.longitude] == 0)
+    }
 }
