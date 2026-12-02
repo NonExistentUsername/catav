@@ -1,9 +1,9 @@
 import Foundation
 
 public extension ChristmasModule {
-    var previews: [Preview] {
+    var previews: [BehaviorPreview] {
         [
-            Preview(id: "hatAndSnow", title: String(localized: "Hat and snow"),
+            BehaviorPreview(id: "hatAndSnow", title: String(localized: "Hat and snow"),
                     when: String(localized: "Around Christmas, or as you set in “When”."),
                     setup: { c in   // the scene's subject, even if switched off
                         c.modules[ChristmasModule.hat] = true
@@ -12,7 +12,7 @@ public extension ChristmasModule {
                     steps: [.send(LocalTime(month: 12, day: 24, secondsIntoDay: 43200, southern: false), at: 0.1)],
                     length: 8, shows: [.prop(.santaHat), .prop(.fallingSnow)]),
             // The caps fill over ten quiet minutes (skipped); the shake comes just after.
-            Preview(id: "shake", title: String(localized: "Snow shake"),
+            BehaviorPreview(id: "shake", title: String(localized: "Snow shake"),
                     when: String(localized: "Snow settles on its ears while it sits still; then it shakes it off."),
                     setup: { c in
                         c.modules[ChristmasModule.when] = 2

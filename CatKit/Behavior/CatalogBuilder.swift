@@ -136,12 +136,12 @@ public struct CatalogBuilder {
     }
 
     /// Everything wrong with one module's previews.
-    private static func previewProblems(_ previews: [Preview]) -> [String] {
+    private static func previewProblems(_ previews: [BehaviorPreview]) -> [String] {
         var out: [String] = []
         var ids = Set<String>()
         for p in previews {
             if !ids.insert(p.id).inserted { out.append("duplicate preview \(p.id)") }
-            if p.skip > Preview.maxSkip { out.append("preview \(p.id): skip over 15 minutes") }
+            if p.skip > BehaviorPreview.maxSkip { out.append("preview \(p.id): skip over 15 minutes") }
             if p.skip < 0 { out.append("preview \(p.id): negative skip") }
             if p.length <= 0 { out.append("preview \(p.id): no length") }
             if p.shows.isEmpty { out.append("preview \(p.id): shows nothing") }

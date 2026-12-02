@@ -18,7 +18,7 @@ struct BehaviorPreviewStage: View {
         _scene = State(initialValue: module.previews.first?.id ?? "")
     }
 
-    private var preview: CatKit.Preview? { module.previews.first { $0.id == scene } ?? module.previews.first }
+    private var preview: BehaviorPreview? { module.previews.first { $0.id == scene } ?? module.previews.first }
 
     /// The person's look, with Increase Contrast from the system, as the desktop cat has it.
     private var theme: CatTheme {
@@ -72,7 +72,7 @@ struct BehaviorPreviewStage: View {
 /// The sandboxed cat itself: a `PreviewPlayer`'s live view. Options and the look reach it as values,
 /// so a change made in Settings while it plays applies at once, without restarting the scene.
 struct PreviewCatView: NSViewRepresentable {
-    let preview: CatKit.Preview
+    let preview: BehaviorPreview
     let module: ModuleID
     let options: ModuleSettings
     let theme: CatTheme

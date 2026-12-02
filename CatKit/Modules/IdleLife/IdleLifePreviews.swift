@@ -1,7 +1,7 @@
 import Foundation
 
 public extension IdleLifeModule {
-    var previews: [Preview] {
+    var previews: [BehaviorPreview] {
         let when = String(localized: "Now and then when you’re not typing.")
         let scenes: [(String, String, Activity)] = [
             ("stretch", String(localized: "Stretch"), .stretch),
@@ -14,7 +14,7 @@ public extension IdleLifeModule {
             ("sitShift", String(localized: "Shifts position"), .sitShift),
         ]
         return scenes.map { id, title, a in
-            Preview(id: id, title: title, when: when, steps: [.play(a, at: 0.5)], length: a.duration + 1, shows: [.activity(a)])
+            BehaviorPreview(id: id, title: title, when: when, steps: [.play(a, at: 0.5)], length: a.duration + 1, shows: [.activity(a)])
         }
     }
 }

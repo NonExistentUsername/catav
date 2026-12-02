@@ -8,7 +8,7 @@ struct TestPreviewModule: BehaviorModule {
     var id: ModuleID { ModuleID("previewTest") }
     var title: String { "Preview test" }
     var summary: String { "Test-only." }
-    let previews: [Preview]
+    let previews: [BehaviorPreview]
     func register(into catalog: inout CatalogBuilder) {}
 }
 
@@ -61,8 +61,8 @@ struct TestPreviewModule: BehaviorModule {
 
     @Test func previewProblemsAreCaught() {
         func scene(_ id: String, skip: TimeInterval = 0, length: TimeInterval = 5,
-                   shows: [PreviewTarget] = [.mode(.idle)]) -> Preview {
-            Preview(id: id, title: id, when: "", skip: skip, length: length, shows: shows)
+                   shows: [PreviewTarget] = [.mode(.idle)]) -> BehaviorPreview {
+            BehaviorPreview(id: id, title: id, when: "", skip: skip, length: length, shows: shows)
         }
         let duplicate = CatalogBuilder.problems([TestPreviewModule(previews: [scene("x"), scene("x")])])
         #expect(duplicate.contains("duplicate preview x"))
@@ -79,7 +79,7 @@ struct TestPreviewModule: BehaviorModule {
 
 @MainActor
 @Suite struct PreviewPlayerTests {
-    private func player(_ p: Preview, of module: ModuleID, options: ModuleSettings = ModuleSettings()) -> PreviewPlayer {
+    private func player(_ p: BehaviorPreview, of module: ModuleID, options: ModuleSettings = ModuleSettings()) -> PreviewPlayer {
         PreviewPlayer(p, of: module, options: options, theme: .ink, geometry: .make(.ansi), clock: .manual)
     }
 
@@ -95,7 +95,7 @@ struct TestPreviewModule: BehaviorModule {
         options[ChristmasModule.when] = 2
         options[RoutinesModule.often] = 2
         options.set(.sleep, on: true)
-        let p = Preview(id: "eat", title: "", when: "", length: 5, shows: [.mode(.idle)])
+        let p = BehaviorPreview(id: "eat", title: "", when: "", length: 5, shows: [.mode(.idle)])
         let c = PreviewPlayer.config(for: p, of: .routines, options: options)
         #expect(c.modules.isOn(RoutinesModule()))
         #expect(c.modules[RoutinesModule.often] == 2)
@@ -107,12 +107,12 @@ struct TestPreviewModule: BehaviorModule {
     @Test func sceneSetupGoesOnTopOfTheOptions() {
         var options = ModuleSettings()
         options[SleepModule.fallAsleepAfter] = 900
-        let p = Preview(id: "nap", title: "", when: "", setup: { $0.sleepDelay = 30 }, length: 5, shows: [.mode(.idle)])
+        let p = BehaviorPreview(id: "nap", title: "", when: "", setup: { $0.sleepDelay = 30 }, length: 5, shows: [.mode(.idle)])
         #expect(PreviewPlayer.config(for: p, of: .sleep, options: options).sleepDelay == 30)
     }
 
     @Test func playerFiresStepsAtTheirTimes() {
-        let p = Preview(id: "nap", title: "", when: "", steps: [.send(NapRequested(), at: 2)], length: 5, shows: [.mode(.asleep)])
+        let p = BehaviorPreview(id: "nap", title: "", when: "", steps: [.send(NapRequested(), at: 2)], length: 5, shows: [.mode(.asleep)])
         let pl = player(p, of: .sleep)
         pl.start()
         run(pl, to: 1.9)
@@ -124,7 +124,7 @@ struct TestPreviewModule: BehaviorModule {
     }
 
     @Test func targetsAreMetInOrder() {
-        let p = Preview(id: "napAndWake", title: "", when: "", steps: [.send(NapRequested(), at: 2)] + PreviewStep.key(.j, "j", at: 4),
+        let p = BehaviorPreview(id: "napAndWake", title: "", when: "", steps: [.send(NapRequested(), at: 2)] + PreviewStep.key(.j, "j", at: 4),
                         length: 6, shows: [.mode(.asleep), .mode(.typing)])
         let pl = player(p, of: .sleep)
         pl.start()
@@ -134,8 +134,8 @@ struct TestPreviewModule: BehaviorModule {
         #expect(pl.reached == 2)
     }
 
-    private var garland: Preview {
-        Preview(id: "garland", title: "", when: "",
+    private var garland: BehaviorPreview {
+        BehaviorPreview(id: "garland", title: "", when: "",
                 steps: [.send(LocalTime(month: 12, day: 28, secondsIntoDay: 43200, southern: false), at: 0.1)],
                 length: 10, shows: [.prop(.garland)])
     }
@@ -186,7 +186,7 @@ struct TestPreviewModule: BehaviorModule {
         let real = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig(), clock: .manual)
         real.advance(by: 1, fps: 30)
         let modeBefore = real.mode
-        let p = Preview(id: "eat", title: "", when: "", steps: [.play(.eatMeal, at: 0.5)], length: 31,
+        let p = BehaviorPreview(id: "eat", title: "", when: "", steps: [.play(.eatMeal, at: 0.5)], length: 31,
                         shows: [.activity(.eatMeal)])
         let pl = player(p, of: .routines)
         pl.start()

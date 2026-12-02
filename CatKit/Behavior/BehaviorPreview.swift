@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Times are scene seconds: the scene starts at 0, the stage shows it from `skip` to
 /// `skip + length`, and then the cat carries on as itself.
-public struct Preview: Sendable, Identifiable {
+public struct BehaviorPreview: Sendable, Identifiable {
     /// Unique within its module.
     public let id: String
     public let title: String

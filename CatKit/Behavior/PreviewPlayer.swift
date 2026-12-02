@@ -1,6 +1,6 @@
 import Foundation
 
-/// Plays one `Preview` on a cat of its own: a sandbox that runs only the previewed feature, with the
+/// Plays one `BehaviorPreview` on a cat of its own: a sandbox that runs only the previewed feature, with the
 /// person's options for it and the scene's setup on top, and that senses nothing but the scene's
 /// scripted steps. Settings shows its `view` live; `catsnap` and the contract test run it on a
 /// manual clock.
@@ -9,7 +9,7 @@ public final class PreviewPlayer {
     /// Every preview's cat makes the same random choices, so what the test checked is what plays.
     public static let seed: UInt64 = 7
 
-    public let preview: Preview
+    public let preview: BehaviorPreview
     public let view: CatView
     /// How many of `preview.shows` have been met, in order.
     public private(set) var reached = 0
@@ -25,7 +25,7 @@ public final class PreviewPlayer {
     private let steps: [PreviewStep]
 
     /// `reduceMotion` and the theme's `increaseContrast` follow the system, as for the desktop cat.
-    public init(_ preview: Preview, of module: ModuleID, options: ModuleSettings, theme: CatTheme,
+    public init(_ preview: BehaviorPreview, of module: ModuleID, options: ModuleSettings, theme: CatTheme,
                 geometry: KeyboardGeometry, clock: CatClock, catalog: BehaviorCatalog = .standard,
                 reduceMotion: Bool = false) {
         self.preview = preview
@@ -52,7 +52,7 @@ public final class PreviewPlayer {
 
     /// The sandbox config: the person's options, every other switchable feature off, this one on,
     /// then the scene's setup.
-    public static func config(for preview: Preview, of module: ModuleID, options: ModuleSettings,
+    public static func config(for preview: BehaviorPreview, of module: ModuleID, options: ModuleSettings,
                               catalog: BehaviorCatalog = .standard) -> BrainConfig {
         var c = BrainConfig()
         c.modules = options
