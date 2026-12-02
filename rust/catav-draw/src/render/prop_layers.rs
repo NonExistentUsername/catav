@@ -2,13 +2,26 @@
 //! `CatRenderer.swift`: the drawings it keeps, made on first sight, drawn while their prop is in
 //! the pose and hidden (not dropped) while it isn't, and what they light.
 //!
-//! A prop's art is a [`PropArt`], registered by `PropID` in a [`PropArtRegistry`] (Tasks 7 and 8
-//! add one per standard prop). Where Swift's drawing kept layers it mutated (`parts`, `apply`,
+//! A prop's art is a [`PropArt`], registered by `PropID` in a [`PropArtRegistry`] (the drawings
+//! of `crate::props`). Where Swift's drawing kept layers it mutated (`parts`, `apply`,
 //! `retheme`, `lighting`, `sceneLight`), an art returns this frame's nodes, each at its anchor,
 //! and its lighting from [`PropArt::draw`], and gets the theme with every draw.
+//!
+//! Swift's `parts` are fixed when a drawing is made, and the renderer decides from them what a
+//! drawing wears where (a neck part hides the theme's scarf or bow tie for as long as its prop is
+//! shown, leaving too). Here every draw returns every part, so the last draw's anchors are the
+//! drawing's; debug builds check that they never change.
 
 use crate::color::RGBA;
 use crate::display_list::Node;
+use crate::props::christmas::falling_snow::FallingSnowDrawing;
+use crate::props::christmas::santa_hat::SantaHatDrawing;
+use crate::props::christmas::settled_snow::SettledSnowDrawing;
+use crate::props::new_year::countdown::CountdownDrawing;
+use crate::props::new_year::fireworks::FireworksDrawing;
+use crate::props::new_year::garland::GarlandDrawing;
+use crate::props::new_year::holiday_scarf::HolidayScarfDrawing;
+use crate::props::new_year::sparkler::SparklerDrawing;
 use crate::scene::{KeyboardLighting, PropAnchor, PropScene, SceneLight};
 use crate::theme::CatTheme;
 use catav_core::animation::layers::props_layer::PropPose;
@@ -22,8 +35,9 @@ use std::sync::Arc;
 #[derive(Clone, Debug, Default)]
 pub struct PropOutput {
     /// Its parts, each at its anchor, back to front. Every draw returns the same parts (Swift's
-    /// fixed `parts`): a part with nothing to show is an empty or transparent node, so the
-    /// renderer still knows it is worn there (a `Neck` part hides the theme's scarf or bow tie).
+    /// fixed `parts`), at the same anchors in the same order: a part with nothing to show is an
+    /// empty or transparent node, so the renderer still knows it is worn there (a `Neck` part
+    /// hides the theme's scarf or bow tie).
     pub nodes: Vec<(PropAnchor, Node)>,
     /// How it lights the keyboard, if it does (a backlight, a countdown).
     pub lighting: Option<KeyboardLighting>,
@@ -63,9 +77,42 @@ impl PropArtRegistry {
         PropArtRegistry::default()
     }
 
-    /// The art of the standard catalog's props.
+    /// The art of the standard catalog's props, in the catalog's order.
     pub fn standard() -> PropArtRegistry {
-        PropArtRegistry::empty()
+        let mut r = PropArtRegistry::empty();
+        r.register(
+            PropID::SANTA_HAT,
+            Arc::new(|s: &PropScene| Box::new(SantaHatDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::FALLING_SNOW,
+            Arc::new(|s: &PropScene| Box::new(FallingSnowDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::SETTLED_SNOW,
+            Arc::new(|s: &PropScene| Box::new(SettledSnowDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::GARLAND,
+            Arc::new(|s: &PropScene| Box::new(GarlandDrawing::new(s))),
+        );
+        r.register(
+            PropID::HOLIDAY_SCARF,
+            Arc::new(|s: &PropScene| Box::new(HolidayScarfDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::FIREWORKS,
+            Arc::new(|s: &PropScene| Box::new(FireworksDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::COUNTDOWN,
+            Arc::new(|_: &PropScene| Box::new(CountdownDrawing::new())),
+        );
+        r.register(
+            PropID::SPARKLER,
+            Arc::new(|s: &PropScene| Box::new(SparklerDrawing::new(&s.layout))),
+        );
+        r
     }
 
     /// Registers (or replaces) the art for `id`.
@@ -96,6 +143,8 @@ struct PropDrawing {
     art: Box<dyn PropArt>,
     /// Its last draw.
     output: PropOutput,
+    /// Whether it has been drawn yet.
+    drawn: bool,
     /// Whether its prop is in this frame's pose (its parts are shown).
     shown: bool,
 }
@@ -160,6 +209,7 @@ impl PropDrawings {
                         order,
                         art,
                         output: PropOutput::default(),
+                        drawn: false,
                         shown: false,
                     },
                 );
@@ -173,7 +223,16 @@ impl PropDrawings {
                 fill: p.fill,
                 variant: p.variant,
             };
-            d.output = d.art.draw(&state, p, scene, theme, p.clock);
+            let output = d.art.draw(&state, p, scene, theme, p.clock);
+            debug_assert!(
+                !d.drawn || anchors(&output) == anchors(&d.output),
+                "{}: an art's parts are fixed, but it drew {:?} after {:?}",
+                p.id,
+                anchors(&output),
+                anchors(&d.output)
+            );
+            d.output = output;
+            d.drawn = true;
         }
         // Props that light the keyboard: the brightest backlight, every lit key.
         let mut effects = PropEffects {
@@ -218,8 +277,18 @@ impl PropDrawings {
         self.drawings.contains_key(&id)
     }
 
+    /// Where `id`'s drawing puts its parts (Swift's `parts.map(\.anchor)`), if it has a drawing.
+    pub fn anchors(&self, id: PropID) -> Option<Vec<PropAnchor>> {
+        self.drawings.get(&id).map(|d| anchors(&d.output))
+    }
+
     /// Drops every drawing (a new keyboard): they're made again when next shown.
     pub fn clear(&mut self) {
         self.drawings.clear();
     }
+}
+
+/// The anchors of an output's parts, in order.
+fn anchors(output: &PropOutput) -> Vec<PropAnchor> {
+    output.nodes.iter().map(|(a, _)| *a).collect()
 }

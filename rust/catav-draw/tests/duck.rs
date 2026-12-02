@@ -1,13 +1,15 @@
 //! `CatKitTests/DuckTests.swift`'s renderer half (lines 22–64): ducking lowers the cat behind
 //! the keyboard and cuts what's drawn over it at the keyboard's top edge, never the keyboard's
 //! ground shadow, never the resting paws on a slight duck, and at the display's own scale.
-//! `duckIsAClipChannel` is in `catav-core`; `fullDuckHidesTheSantaHat` waits for the hat's art
-//! (Task 7).
+//! `duckIsAClipChannel` is in `catav-core`. `fullDuckHidesTheSantaHat` maps the hat's highest
+//! point through the transforms from the canvas down to the hat's node (`canvas.convert(_:from:)`).
 
 mod support;
 
+use catav_core::animation::layers::props_layer::PropPose;
 use catav_core::animation::pose::Pose;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::props::PropID;
 use catav_core::geom::Rect;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::layout::CatLayout;
@@ -108,4 +110,33 @@ fn cut_matches_the_display_scale() {
         alpha(row - 1)
     );
     assert_eq!(alpha(row), 0, "nothing below it");
+}
+
+#[test]
+fn full_duck_hides_the_santa_hat() {
+    let mut r = renderer();
+    let mut pose = ducked(1.0);
+    pose.props = vec![PropPose::new(PropID::SANTA_HAT, 1.0, 1.0, 0.0)];
+    r.apply(&pose);
+    let chain = support::path_to(&r.display_list().root, NodeId::new("santaHat"))
+        .expect("the hat is drawn");
+    // `canvasPoint(_:from: hat)`: the hat's own transform and every one above it, up to the
+    // canvas.
+    let to_canvas = chain
+        .iter()
+        .skip_while(|n| n.id() != NodeId::new("canvas"))
+        .skip(1)
+        .fold(Transform::identity(), |ts, n| match n {
+            Node::Group { transform, .. } => ts.pre_concat(*transform),
+            _ => ts,
+        });
+    // The cone's highest point.
+    let mut tip = [tiny_skia::Point::from_xy(118.0, 8.0)];
+    to_canvas.map_points(&mut tip);
+    let cut = r.upper_mask().map_or(f64::INFINITY, |m| m.max_y());
+    assert!(
+        tip[0].y as f64 > cut,
+        "tip {} over the cut at {cut}",
+        tip[0].y
+    );
 }

@@ -5,6 +5,7 @@ pub mod display_list;
 pub mod fonts;
 pub mod parity;
 pub mod path;
+pub mod props;
 pub mod raster;
 pub mod render;
 pub mod renderer;

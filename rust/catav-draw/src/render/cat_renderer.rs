@@ -437,6 +437,11 @@ impl CatRenderer {
         self.props.has_drawing(id)
     }
 
+    /// Where a prop's drawing puts its parts, if it has a drawing (`propDrawing(id)?.parts`).
+    pub fn prop_anchors(&self, id: PropID) -> Option<Vec<PropAnchor>> {
+        self.props.anchors(id)
+    }
+
     /// Points per canvas unit, as last laid out.
     pub fn display_scale(&self) -> f64 {
         self.display_scale
