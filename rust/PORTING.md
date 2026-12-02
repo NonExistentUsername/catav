@@ -25,11 +25,11 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/DuckTests.swift` | | | |
 | `CatKitTests/ExtensibilityTests.swift` | | | |
 | `CatKitTests/FactTests.swift` | | | |
-| `CatKitTests/ForelegTests.swift` | | | |
+| `CatKitTests/ForelegTests.swift` | `tests/foreleg.rs` | 3 | `clipsMatchTodayOnStandardLayoutAndFollowAMovedFace` and `waveKneadAndStretchKeepTodaysPoints` (need `Activity.groom/wave/stretch` and `ClipSpec.knead`; port in Task 8, `wave` lands in Task 5). `Clip::stretch_clip`'s peak point is covered by `tests/leaf_types.rs` |
 | `CatKitTests/HeadphonesTests.swift` | | | |
-| `CatKitTests/KeyboardGeometryTests.swift` | | | |
+| `CatKitTests/KeyboardGeometryTests.swift` | `tests/keyboard_geometry.rs` | 12 | none |
 | `CatKitTests/KeyboardLightingTests.swift` | | | |
-| `CatKitTests/LayoutLabelTests.swift` | | | |
+| `CatKitTests/LayoutLabelTests.swift` |  | 0 | all 7 (Carbon `LayoutLabels`, Mac shell; phase 3) |
 | `CatKitTests/ModeTreeTests.swift` | | | |
 | `CatKitTests/ModuleSettingsStoreTests.swift` | | | |
 | `CatKitTests/MusicTests.swift` | | | |
@@ -47,7 +47,7 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/RendererBenchmark.swift` | | | |
 | `CatKitTests/RendererTests.swift` | | | |
 | `CatKitTests/ReviewFixTests.swift` | | | |
-| `CatKitTests/RigTests.swift` | | | |
+| `CatKitTests/RigTests.swift` | `tests/rig.rs` | 8 | none |
 | `CatKitTests/RoutinesTests.swift` | | | |
 | `CatKitTests/ScaleBenchmark.swift` | | | |
 | `CatKitTests/SenseLoopTests.swift` | | | |
