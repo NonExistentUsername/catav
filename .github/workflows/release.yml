@@ -14,9 +14,19 @@ jobs:
   release:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false   # no write token left on disk while dependencies build
+      # actions/checkout can't fetch from a SHA-256 repository (it fetches the commit ID into a SHA-1
+      # repo), so: a SHA-256 repo, the tag alone, the token only on that one command (never on disk).
+      - name: Check out the tag
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64)
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "+$GITHUB_REF:$GITHUB_REF"
+          git checkout -q "$GITHUB_REF"
+          git log -1 --format='%H %s'
 
       - name: Xcode 27 (the newest released one on the runner; no betas)
         run: |
