@@ -12,12 +12,14 @@ use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::gesture::Gesture;
-use catav_core::behavior::modes::brain_facts::BrainFacts;
+use catav_core::behavior::modes::brain_facts::{BrainFacts, Fact};
 use catav_core::behavior::modes::mode_tree::ResolvedMode;
 use catav_core::behavior::modes::priority::Priority;
 use catav_core::behavior::modes::strategies::Condition;
 use catav_core::behavior::modes::r#trait::Trait;
 use catav_core::behavior::reactions::reaction_rule::ReactionRule;
+use catav_core::behavior::senses::projection::Projection;
+use catav_core::behavior::senses::stimulus::Stimulus;
 use std::sync::Arc;
 use test_cat::{Frame, TestCat};
 
@@ -138,4 +140,43 @@ pub fn frame_at(cat: &TestCat, t: f64) -> &Frame {
                 .expect("frame times are numbers")
         })
         .expect("the cat has run")
+}
+
+/// `StimulusTests.swift`'s `SeenStimuli`: a module fact, the type names of the stimuli a test
+/// projection saw, in order.
+#[derive(Clone)]
+pub struct SeenStimuli {
+    pub names: Vec<String>,
+}
+
+impl Fact for SeenStimuli {
+    fn initial() -> SeenStimuli {
+        SeenStimuli { names: vec![] }
+    }
+}
+
+/// Swift's `String(describing: type(of: stimulus))`: the type name that leads the stimulus's `Debug`.
+pub fn type_name(s: &dyn Stimulus) -> String {
+    let debug = format!("{s:?}");
+    debug
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// `StimulusTests.swift`'s `RecordingProjection`: records every stimulus in `SeenStimuli`.
+#[derive(Clone)]
+pub struct RecordingProjection;
+
+impl Projection for RecordingProjection {
+    fn clone_box(&self) -> Box<dyn Projection> {
+        Box::new(self.clone())
+    }
+
+    fn receive(&mut self, stimulus: &dyn Stimulus, facts: &mut BrainFacts, _t: f64) {
+        let mut seen = facts.fact::<SeenStimuli>();
+        seen.names.push(type_name(stimulus));
+        facts.set_fact(seen);
+    }
 }

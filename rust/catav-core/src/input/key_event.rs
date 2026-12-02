@@ -48,8 +48,9 @@ pub enum KeyEventKind {
 }
 
 /// One keyboard event as the cat sees it. `characters` is only ever held in memory for the
-/// current event (for the key pop-up); it is never stored or logged.
-#[derive(Clone, PartialEq, Debug)]
+/// current event (for the key pop-up); it is never stored or logged, and `Debug` prints it as
+/// `<redacted>`.
+#[derive(Clone, PartialEq)]
 pub struct KeyEvent {
     pub kind: KeyEventKind,
     pub code: KeyCode,
@@ -57,6 +58,19 @@ pub struct KeyEvent {
     pub characters: String,
     pub modifiers: ModifierSet,
     pub time: f64,
+}
+
+impl std::fmt::Debug for KeyEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyEvent")
+            .field("kind", &self.kind)
+            .field("code", &self.code)
+            .field("is_repeat", &self.is_repeat)
+            .field("characters", &format_args!("<redacted>"))
+            .field("modifiers", &self.modifiers)
+            .field("time", &self.time)
+            .finish()
+    }
 }
 
 impl KeyEvent {

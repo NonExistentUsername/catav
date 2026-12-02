@@ -1,13 +1,15 @@
-//! `CatKitTests/StimulusTests.swift`.
+//! `CatKitTests/StimulusTests.swift`. Its `SeenStimuli` and `RecordingProjection` are in
+//! `support` (`tests/session.rs` uses them too); `theViewSendsBedtimeChangedOnlyOnAChange` is in
+//! `tests/session.rs`.
+
+mod support;
 
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::{BrainConfig, BrainOutput, CatBrain};
 use catav_core::behavior::gesture::Gesture;
 use catav_core::behavior::key_mirror::PawCommand;
-use catav_core::behavior::modes::brain_facts::{BrainFacts, Fact};
 use catav_core::behavior::senses::local_time::LocalTime;
-use catav_core::behavior::senses::projection::Projection;
 use catav_core::behavior::senses::stimulus::{
     ActivityReport, ActivityRequested, ActivityStarted, BedtimeChanged, DragBegan, DragEnded,
     KeyInput, ModifiersReported, NapRequested, PointerMoved, SecureInputChanged, Stimulus,
@@ -21,43 +23,7 @@ use catav_core::modules::headphones::headphones_changed::HeadphonesChanged;
 use catav_core::modules::keyboard_backlight::keyboard_backlight_changed::KeyboardBacklightChanged;
 use catav_core::modules::popcorn::video_playing_changed::VideoPlayingChanged;
 use std::sync::Arc;
-
-/// A module fact: the type names of the stimuli a test projection saw, in order.
-#[derive(Clone)]
-struct SeenStimuli {
-    names: Vec<String>,
-}
-
-impl Fact for SeenStimuli {
-    fn initial() -> SeenStimuli {
-        SeenStimuli { names: vec![] }
-    }
-}
-
-/// Swift's `String(describing: type(of: stimulus))`: the type name that leads the stimulus's `Debug`.
-fn type_name(s: &dyn Stimulus) -> String {
-    let debug = format!("{s:?}");
-    debug
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .next()
-        .unwrap_or_default()
-        .to_string()
-}
-
-#[derive(Clone)]
-struct RecordingProjection;
-
-impl Projection for RecordingProjection {
-    fn clone_box(&self) -> Box<dyn Projection> {
-        Box::new(self.clone())
-    }
-
-    fn receive(&mut self, stimulus: &dyn Stimulus, facts: &mut BrainFacts, _t: f64) {
-        let mut seen = facts.fact::<SeenStimuli>();
-        seen.names.push(type_name(stimulus));
-        facts.set_fact(seen);
-    }
-}
+use support::{RecordingProjection, SeenStimuli, type_name};
 
 fn brain(catalog: Arc<BehaviorCatalog>) -> CatBrain {
     CatBrain::new(

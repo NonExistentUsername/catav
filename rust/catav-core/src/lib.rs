@@ -12,4 +12,5 @@ pub mod modules;
 pub mod placement;
 pub mod random;
 pub mod rig;
+pub mod session;
 pub mod stats;
