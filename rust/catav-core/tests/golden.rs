@@ -1,5 +1,5 @@
 //! The golden harness: `BehaviorGoldenTests.swift` against the Swift fixtures.
-//! The 20 comparisons are the phase 1 gate: they stay ignored until Task 12.
+//! The 20 comparisons are the phase 1 gate: byte-identical on macOS.
 
 mod support;
 
@@ -99,6 +99,15 @@ fn check(name: &str, path: &str) {
         if !exact && i == ta.len().min(tb.len()) && ta.len() == tb.len() {
             continue; // only sub-1e-9 differences
         }
+        if i == ta.len().min(tb.len()) && ta.len() == tb.len() {
+            // Every token is within 1e-9, so find the first one that differs at all.
+            let j = ta.iter().zip(&tb).position(|(x, y)| x != y).unwrap_or(0);
+            panic!(
+                "{name} tick {n} token {j}: recorded {}, now {} (differs by less than 1e-9; \
+                 byte-identical output is required on macOS)",
+                ta[j], tb[j]
+            );
+        }
         let tok = |t: &[&str]| t.get(i).map_or("∅".to_string(), |s| s.to_string());
         panic!(
             "{name} tick {n} token {i}: recorded {}, now {}",
@@ -111,7 +120,6 @@ fn check(name: &str, path: &str) {
 macro_rules! golden {
     ($($test:ident => $name:literal),+ $(,)?) => {$(
         #[test]
-        #[ignore = "phase gate (Task 12)"]
         fn $test() {
             check(
                 $name,
