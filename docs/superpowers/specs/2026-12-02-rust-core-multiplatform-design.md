@@ -164,7 +164,7 @@ catav-ffi (C ABI → Swift)    catav-desktop (Windows + Linux app)
 
 - **TDD throughout:** every port step starts from the existing test (ported to Rust) failing, then passing.
 - **Golden traces stay the acceptance test until phase 3 ends;** after that, the Rust-recorded traces become the fixtures.
-- **Energy (Mac):** idle within 1.4 % + 0.5 pp and asleep within 0.7 % + 0.5 pp of one core, measured with the energy probe.
+- **Energy (Mac):** as in §4's energy gate: measured with `make energy` (Large size, app CPU), idle within 2.0 % + 0.5 pp, asleep within 0.8 % + 0.5 pp, idle with Christmas within 2.2 % + 0.5 pp of one core.
 - **Dependencies:** each one must be MIT/Apache/BSD/zlib-compatible and small; `cargo deny` checks licenses and duplicates.
 - **Privacy, energy and never-needy rules:** as on the Mac today.
 - **Releases:** the existing Mac release workflow keeps working throughout; v1.x Mac releases can continue while phases run.
