@@ -18,13 +18,7 @@ use catav_core::behavior::module::{BehaviorModule, ModuleID};
 use catav_core::behavior::props::{Prop, PropID};
 use catav_core::behavior::reactions::reaction_rule::ReactionRule;
 use std::sync::Arc;
-use support::{HeadDipLayer, PointerInRightEdge, stub_clip};
-
-// The ids of the modules Task 10 brings (`ModuleID::CHRISTMAS` …), by name.
-const CHRISTMAS: ModuleID = ModuleID::new("christmas");
-const NEW_YEAR: ModuleID = ModuleID::new("newYear");
-const NIGHT_EYES: ModuleID = ModuleID::new("nightEyes");
-const BATTERY: ModuleID = ModuleID::new("battery");
+use support::{HeadDipLayer, NudgeEveryTick, PointerInRightEdge, stub_clip};
 
 /// Test-only: a module whose parts are whatever `parts` registers.
 struct TestModule {
@@ -141,7 +135,6 @@ fn layer_names(c: &BehaviorCatalog) -> Vec<&'static str> {
 }
 
 #[test]
-#[ignore = "needs christmas, newYear, nightEyes, battery (Task 10)"]
 fn parts_in_any_order_build_the_same_catalog() {
     let natural = CatalogBuilder::build(with_standard(vec![nook_module(false)]));
     let reversed = CatalogBuilder::build(with_standard(vec![nook_module(true)]));
@@ -180,20 +173,20 @@ fn parts_in_any_order_build_the_same_catalog() {
             ModuleID::POPCORN,
             ModuleID::POPCORN,
             ModuleID::HEADPHONES,
-            CHRISTMAS,
-            CHRISTMAS,
-            CHRISTMAS,
-            NEW_YEAR,
-            NEW_YEAR,
-            NEW_YEAR,
-            NEW_YEAR,
-            NEW_YEAR,
+            ModuleID::CHRISTMAS,
+            ModuleID::CHRISTMAS,
+            ModuleID::CHRISTMAS,
+            ModuleID::NEW_YEAR,
+            ModuleID::NEW_YEAR,
+            ModuleID::NEW_YEAR,
+            ModuleID::NEW_YEAR,
+            ModuleID::NEW_YEAR,
             ModuleID::KEYBOARD_BACKLIGHT,
             ModuleID::ROUTINES,
             ModuleID::ROUTINES,
             ModuleID::ROUTINES,
-            NIGHT_EYES,
-            BATTERY,
+            ModuleID::NIGHT_EYES,
+            ModuleID::BATTERY,
             ModuleID::new("nook"),
         ]
     );
@@ -284,6 +277,131 @@ fn layer_anchored_to_a_later_modules_layer_resolves() {
     assert_eq!(layer_names(&catalog), expected);
 }
 
+#[test]
+fn standard_is_the_feature_modules() {
+    let std = BehaviorCatalog::standard();
+    assert_eq!(
+        std.modules().iter().map(|m| m.id()).collect::<Vec<_>>(),
+        [
+            ModuleID::CORE,
+            ModuleID::SLEEP,
+            ModuleID::IDLE_LIFE,
+            ModuleID::PETTING,
+            ModuleID::REACTIONS,
+            ModuleID::BREAK_REMINDERS,
+            ModuleID::POPCORN,
+            ModuleID::HEADPHONES,
+            ModuleID::CHRISTMAS,
+            ModuleID::NEW_YEAR,
+            ModuleID::DOZING,
+            ModuleID::KEYBOARD_BACKLIGHT,
+            ModuleID::ROUTINES,
+            ModuleID::WELCOME_BACK,
+            ModuleID::NIGHT_EYES,
+            ModuleID::BATTERY,
+            ModuleID::MUSIC,
+        ]
+    );
+    assert_eq!(std.owner_of_mode(Mode::ASLEEP), ModuleID::SLEEP);
+    assert_eq!(std.owner_of_mode(Mode::PETTING), ModuleID::PETTING);
+    assert_eq!(
+        std.owner_of_mode(Mode::BREAK_NUDGE),
+        ModuleID::BREAK_REMINDERS
+    );
+    assert_eq!(std.owner_of_mode(Mode::WATCHING_VIDEO), ModuleID::POPCORN);
+    assert_eq!(std.owner_of_mode(Mode::TYPING), ModuleID::CORE);
+    assert_eq!(
+        std.owner_of_activity(&Activity::groom()),
+        ModuleID::IDLE_LIFE
+    );
+    assert_eq!(std.owner_of_activity(&Activity::wave()), ModuleID::CORE);
+    assert_eq!(
+        std.owner_of_activity(&Activity::eat_popcorn()),
+        ModuleID::POPCORN
+    );
+    assert_eq!(
+        std.modes()
+            .transitions()
+            .iter()
+            .filter(|t| t.owner() == ModuleID::POPCORN)
+            .map(|t| t.to)
+            .collect::<Vec<_>>(),
+        [Mode::WATCHING_VIDEO]
+    );
+    assert_eq!(std.owners().reactions, standard_reaction_owners());
+    assert_eq!(std.owners().props, standard_prop_owners());
+    let idle = [
+        "lookAround",
+        "earTwitch",
+        "groom",
+        "stretch",
+        "yawn",
+        "tailCurl",
+        "sitShift",
+        "slowBlink",
+    ];
+    let names: Vec<&str> = std.activities().iter().map(|a| a.name).collect();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| idle.contains(n))
+            .copied()
+            .collect::<Vec<_>>(),
+        idle
+    );
+    assert!(
+        ["wave", "eatPopcorn", "refillPopcorn"]
+            .iter()
+            .all(|n| names.contains(n))
+    );
+    assert_eq!(names.len(), 18);
+}
+
+/// The standard catalog's reaction owners, in order.
+fn standard_reaction_owners() -> Vec<ModuleID> {
+    let r = ModuleID::REACTIONS;
+    vec![
+        ModuleID::CORE,
+        r,
+        r,
+        r,
+        r,
+        r,
+        r,
+        ModuleID::HEADPHONES,
+        ModuleID::NEW_YEAR,
+        ModuleID::WELCOME_BACK,
+        ModuleID::BATTERY,
+    ]
+}
+
+/// The standard catalog's prop owners, in order.
+fn standard_prop_owners() -> Vec<ModuleID> {
+    let r = ModuleID::REACTIONS;
+    vec![
+        ModuleID::CORE,
+        r,
+        r,
+        ModuleID::POPCORN,
+        ModuleID::POPCORN,
+        ModuleID::HEADPHONES,
+        ModuleID::CHRISTMAS,
+        ModuleID::CHRISTMAS,
+        ModuleID::CHRISTMAS,
+        ModuleID::NEW_YEAR,
+        ModuleID::NEW_YEAR,
+        ModuleID::NEW_YEAR,
+        ModuleID::NEW_YEAR,
+        ModuleID::NEW_YEAR,
+        ModuleID::KEYBOARD_BACKLIGHT,
+        ModuleID::ROUTINES,
+        ModuleID::ROUTINES,
+        ModuleID::ROUTINES,
+        ModuleID::NIGHT_EYES,
+        ModuleID::BATTERY,
+    ]
+}
+
 /// Popcorn's menu status used to fall back to the root's text.
 #[test]
 fn watching_video_has_its_own_status_text() {
@@ -322,6 +440,30 @@ fn entries_are_owned_by_their_modes_module() {
     assert_eq!(owner(Mode::TYPING), Some(ModuleID::CORE));
 }
 
+/// `adding_…` keeps the modules and who owns what; the parts it adds are core's.
+#[test]
+fn adding_keeps_owners_and_gives_new_parts_to_core() {
+    let std = BehaviorCatalog::standard();
+    let added = std
+        .adding_reaction(NudgeEveryTick::new(Priority::AMBIENT), vec![])
+        .adding_prop(NookBox)
+        .adding_activity(chirp());
+    let ids = |c: &BehaviorCatalog| c.modules().iter().map(|m| m.id()).collect::<Vec<_>>();
+    assert_eq!(ids(&added), ids(&std));
+    assert_eq!(added.owner_of_mode(Mode::WATCHING_VIDEO), ModuleID::POPCORN);
+    assert_eq!(
+        added.owner_of_activity(&Activity::eat_popcorn()),
+        ModuleID::POPCORN
+    );
+    assert_eq!(added.owner_of_activity(&chirp()), ModuleID::CORE);
+    let mut reactions = standard_reaction_owners();
+    reactions.push(ModuleID::CORE);
+    assert_eq!(added.owners().reactions, reactions);
+    let mut props = standard_prop_owners();
+    props.push(ModuleID::CORE);
+    assert_eq!(added.owners().props, props);
+}
+
 /// The switches pair each reaction and prop with its owner: a catalog whose owners don't line up is rejected.
 #[test]
 #[should_panic(expected = "owners misaligned")]
@@ -342,7 +484,6 @@ fn misaligned_owners_are_rejected() {
 
 /// Today's catalog, part for part: the builder reproduces every order that affects behavior.
 #[test]
-#[ignore = "needs christmas, newYear, nightEyes, battery, music (Task 10)"]
 fn standard_keeps_todays_orders() {
     let std = BehaviorCatalog::standard();
     assert_eq!(

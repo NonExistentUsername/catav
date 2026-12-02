@@ -4,21 +4,21 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 
 | Swift file | Rust file | Ported | Unported (owning phase) |
 |---|---|---|---|
-| `CatKitTests/AnimationLayerTests.swift` | `tests/animation_layer.rs` | 11 | none. Rule-9 ignore: `standard_layer_order` (Task 10) |
+| `CatKitTests/AnimationLayerTests.swift` | `tests/animation_layer.rs` | 11 | none |
 | `CatKitTests/AnimatorTests.swift` | `tests/animator.rs` | 12 | none |
 | `CatKitTests/AttentionBudgetTests.swift` | `tests/attention_budget.rs` | 5 | none. `NudgeEveryTick` and `nudgingCat` (also used by `DecisionTraceTests` and `CatalogBuilderTests`) live in `tests/support/mod.rs`; Swift's unused `tracing:` parameter of `nudgingCat` is dropped |
 | `CatKitTests/BacklightTests.swift` | `tests/backlight.rs` | 8 | `lightingFollowsTheLevelSmoothly`, `lightingSettlesAtZero`, `lightingFadesWithThePropsPopInAndLeave` (`KeyboardBacklightDrawing`; phase 2) |
-| `CatKitTests/BatteryTests.swift` | | | |
-| `CatKitTests/BehaviorGolden/BehaviorGoldenTests.swift` | `tests/golden.rs` | 3 harness self-tests (`num_matches_c_printf`, `trace_is_deterministic`, `every_fixture_has_a_scenario`) + 20 `golden_*` | none. The 20 `golden_*` are `#[ignore = "phase gate (Task 12)"]`; Task 12 removes the markers. Exact text on macOS, 1e-9 token rule elsewhere. `--ignored` on macOS: 7/20 after Task 7, 20/20 after Tasks 8 and 9 |
+| `CatKitTests/BatteryTests.swift` | `tests/battery.rs` | 5 | none |
+| `CatKitTests/BehaviorGolden/BehaviorGoldenTests.swift` | `tests/golden.rs` | 3 harness self-tests (`num_matches_c_printf`, `trace_is_deterministic`, `every_fixture_has_a_scenario`) + 20 `golden_*` | none. The 20 `golden_*` are `#[ignore = "phase gate (Task 12)"]`; Task 12 removes the markers. Exact text on macOS, 1e-9 token rule elsewhere. `--ignored` on macOS: 7/20 after Task 7, 20/20 after Tasks 8, 9 and 10 |
 | `CatKitTests/BehaviorGolden/GoldenScenarios.swift` | `tests/support/{events,scenarios,trace}.rs` | support (no tests) | `GoldenEvent`, the event helpers and `GoldenRunner.apply` (`events.rs`); the 20 scenarios, built by name, one per test (`scenarios.rs`); `num`, `line`, `trace` and `GoldenFormat` (`trace.rs`) |
 | `CatKitTests/BehaviorStrategyTests.swift` | | | |
 | `CatKitTests/CalendarTests.swift` | `tests/calendar.rs` | 7 | none |
 | `CatKitTests/CapsLockTests.swift` | `tests/caps_lock.rs` | 3 | `theSystemFlagMapsToCapsLock` (`EventTapLogic`, Mac shell; phase 3), `theLightSitsOnTheCapsLockKey` (`CapsLockLight`'s drawing; phase 2) |
 | `CatKitTests/CatBrainTests.swift` | | | |
 | `CatKitTests/CatViewWindowTests.swift` | | | |
-| `CatKitTests/CatalogBuilderTests.swift` | `tests/catalog_builder.rs` | 10 | `standardIsTheFeatureModules` and `addingKeepsOwnersAndGivesNewPartsToCore` (need `Activity.eatPopcorn` and every module; port in Task 10). Rule-9 ignores: `parts_in_any_order_build_the_same_catalog` (Task 10: christmas, newYear, nightEyes, battery), `standard_keeps_todays_orders` (Task 10) |
+| `CatKitTests/CatalogBuilderTests.swift` | `tests/catalog_builder.rs` | 12 | none. New: `tests/standard_catalog.rs::standard_modules_in_swift_order` (Review Focus 3: the standard module ids, in Swift's order) |
 | `CatKitTests/CatalogTests.swift` | | | |
-| `CatKitTests/ChristmasTests.swift` | | | |
+| `CatKitTests/ChristmasTests.swift` | `tests/christmas.rs` | 8 | `hatDrawsOverHeadphones`, `hatStaysOverHeadphonesPutOnLater` (`CatRenderer`; phase 2); `snowFalls`, `nearFlakesNeverReachTheKeyboard` (`FallingSnowDrawing`; phase 2); `settledSnowGrows`, `settledSnowFadesInWithTheOthers` (`SettledSnowDrawing`; phase 2). `ChristmasTests` and `ChristmasMotionTests` |
 | `CatKitTests/ClipEventTests.swift` | `tests/clip_event.rs` | 3 | none |
 | `CatKitTests/DecisionTraceTests.swift` | | | |
 | `CatKitTests/DozingTests.swift` | `tests/dozing.rs` | 12 | none |
@@ -30,11 +30,11 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/KeyboardGeometryTests.swift` | `tests/keyboard_geometry.rs` | 12 | none |
 | `CatKitTests/KeyboardLightingTests.swift` | | | |
 | `CatKitTests/LayoutLabelTests.swift` |  | 0 | all 7 (Carbon `LayoutLabels`, Mac shell; phase 3) |
-| `CatKitTests/ModeTreeTests.swift` | `tests/mode_tree.rs` | 13 | none. Rule-9 ignore: `adding_a_transition_slots_in_by_priority` (Task 10) |
+| `CatKitTests/ModeTreeTests.swift` | `tests/mode_tree.rs` | 13 | none |
 | `CatKitTests/ModuleSettingsStoreTests.swift` | `tests/module_settings_store.rs` | 6 | none. UserDefaults became an in-memory `SettingsStorage`. New: `settings_keys_match_swift` (Review Focus 4; loads through the standard modules), `memory_storage_coerces_as_user_defaults_does` |
-| `CatKitTests/MusicTests.swift` | | | |
-| `CatKitTests/NewYearTests.swift` | | | |
-| `CatKitTests/NightTests.swift` | | | |
+| `CatKitTests/MusicTests.swift` | `tests/music.rs` | 8 | none. `classifyTheApps` checks `AudioActivity::classify` (the Mac sensor's pure classification, kept in the core); `videoIsWatchedForMusicToo` checks `VideoSense` (`modules/popcorn/video_playing_changed.rs`) |
+| `CatKitTests/NewYearTests.swift` | `tests/new_year.rs` | 25 | `garlandFollowsTheKeyboard` (`GarlandDrawing`; phase 2), `scarfStandsInForABowTie` (`CatRenderer`; phase 2). `countdownLightsZeroThenOne` is ported for the prop's state; its `CountdownDrawing` half (which key lights) is phase 2. `NewYearWindowTests`, `GarlandTests`, `HolidayScarfTests`, `FireworksTests` and `MidnightTests` |
+| `CatKitTests/NightTests.swift` | `tests/night.rs` | 5 | `rendererDimsButEyesAndLitKeysStay` (`CatRenderer`; phase 2) |
 | `CatKitTests/PawPlannerTests.swift` | `tests/paw_planner.rs` | 12 | none |
 | `CatKitTests/PlacementTests.swift` | `tests/placement.rs` | 7 | none (plus 2 new: `target_frame_falls_back_to_default_and_lowest_display`, `json_matches_swifts_codable`) |
 | `CatKitTests/PopcornTests.swift` | `tests/popcorn.rs` | 14 | none. `heapLowersInThreeStages` checks `PopcornBucket::stage` (Swift's `PopcornBucketDrawing.stage`: a pure helper, ported with the prop's logic) |
@@ -42,7 +42,7 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/PreviewTests.swift` | | | |
 | `CatKitTests/PropsTests.swift` | | | |
 | `CatKitTests/RandomnessTests.swift` | | | |
-| `CatKitTests/RankTests.swift` | `tests/rank.rs` | 8 | none. Rule-9 ignore: `the_standard_order_is_kept` (Task 10). `switches_do_not_reorder` watches asleep, routine and watchingVideo; New Year's mood joins in Task 10 |
+| `CatKitTests/RankTests.swift` | `tests/rank.rs` | 8 | none |
 | `CatKitTests/ReactionTests.swift` | `tests/reaction.rs` | 4 | none |
 | `CatKitTests/RendererBenchmark.swift` | | | |
 | `CatKitTests/RendererTests.swift` | | | |

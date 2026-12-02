@@ -1,5 +1,5 @@
-//! `Modules/Popcorn/`. `VideoSense` (in `VideoPlayingChanged.swift`) also reads Music's switch,
-//! so it comes with Music in Task 10.
+//! `Modules/Popcorn/`. `VideoSense` (in `VideoPlayingChanged.swift`) reads Music's switch too: the
+//! app watches for video for either module.
 
 pub mod popcorn_activities;
 pub mod popcorn_bucket;

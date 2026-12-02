@@ -263,9 +263,7 @@ fn applicable_indexes_follow_the_sorted_table() {
 }
 
 #[test]
-#[ignore = "needs newYear, battery, music (Task 10)"]
 fn adding_a_transition_slots_in_by_priority() {
-    const BATTERY_FLAT: Mode = Mode::new("batteryFlat"); // Mode::BATTERY_FLAT (Task 10)
     let t = BehaviorCatalog::standard()
         .modes()
         .adding_transition(Transition::new(
@@ -275,5 +273,5 @@ fn adding_a_transition_slots_in_by_priority() {
         ));
     assert_eq!(t.transitions().len(), 19);
     assert_eq!(t.transitions()[12].priority, Priority::AMBIENT + 50);
-    assert!(t.transitions()[11].to == Mode::ASLEEP && t.transitions()[13].to == BATTERY_FLAT);
+    assert!(t.transitions()[11].to == Mode::ASLEEP && t.transitions()[13].to == Mode::BATTERY_FLAT);
 }
