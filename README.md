@@ -6,12 +6,20 @@ A little black cat that sits in the corner of your Mac's screen and types along 
 - **Light.** About 0.7% CPU asleep, about 1.4% idle, under 5% while you type fast, and roughly 22 MB of memory on Apple silicon.
 - **Private.** Keys are used in the moment to move the paws and are never stored, logged or sent anywhere. Statistics are daily counts only.
 
-## Requirements
+## Install
 
-- macOS 26 or newer, Apple silicon.
-- Xcode 27.2, plus [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+Catav is free and open source (MIT). It runs on macOS 26 or newer, on Apple silicon.
 
-## Build and run
+1. Download `Catav-<version>.dmg` from the Releases page and open it.
+2. Drag **Catav** to **Applications**, then open it from there.
+3. macOS will say it can't verify the app. Catav isn't notarized: that needs Apple's paid developer program, and this is a free project. Open **System Settings › Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to Catav (the button shows for about an hour after you tried to open it). You do this once for each version you download.
+4. Allow **Input Monitoring** when asked, so the cat can see which keys you press (see "Privacy, precisely" below). Every release is signed with the same certificate, so the permission stays through updates.
+
+To check a download: `shasum -a 256 -c Catav-<version>.dmg.sha256` next to the DMG.
+
+## Build from source
+
+You need Xcode 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). An app you build yourself isn't blocked by macOS at all.
 
 ```sh
 make sign-setup   # once: creates a local "Catav Local Signing" identity (macOS may ask to allow keychain access)
@@ -23,6 +31,16 @@ make install      # release build into ~/Applications/Catav.app
 On first launch a short welcome window asks for **Input Monitoring** (System Settings → Privacy & Security → Input Monitoring). If the cat doesn't start typing right after you allow it, quit and reopen Catav; some macOS versions only deliver keys to apps launched after permission was granted.
 
 The signing identity matters: macOS ties the Input Monitoring permission to the app's signature. With `make sign-setup` done, rebuilds keep the permission. Without it, builds are ad-hoc signed and you have to allow access again after each rebuild.
+
+## Releasing
+
+For the maintainer. A release is a signed DMG on the repository's Releases page, built by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed.
+
+1. Once: run `scripts/setup-release-signing.sh`. It creates the "Catav Release" signing identity (self-signed, 10 years) in your login keychain and a password-protected backup in `~/Catav-Release-Signing`. **Back the `.p12` and its password up somewhere safe.** Every release must be signed with this same identity: that's what keeps people's Input Monitoring permission across updates. Lose it, and everyone has to allow keyboard access again after the next release.
+2. Once: in GitHub › Settings › Secrets and variables › Actions, add `RELEASE_P12_BASE64` (the contents of `~/Catav-Release-Signing/RELEASE_P12_BASE64.txt`) and `RELEASE_P12_PASSWORD`.
+3. For each release: set the new version in `project.yml` (`CFBundleShortVersionString`), commit, then tag and push the tag: `git tag v1.0.1 && git push origin v1.0.1`. The workflow checks the tag matches the version, runs the tests, builds and signs the DMG (`make dmg`) and publishes the release with its checksum and install notes (`.github/release-notes.md`).
+
+To build the DMG on your own Mac: `make dmg` (it signs with "Catav Release" from your keychain), then find `build/Catav-<version>.dmg`.
 
 ## Using it
 
@@ -142,3 +160,7 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 - For Battery, Catav reads the internal battery's level and whether the Mac is on the charger (public IOKit calls) every 30 s while the feature is on. Only those two numbers reach the cat; nothing is kept or sent.
 - For Music, Catav asks CoreAudio every 2 s, while the feature is on and the cat is on screen, which apps are playing sound and whether any is using the microphone. It reads only those apps' identifiers, to match them against a short list of music players and web browsers; only "music app / browser / microphone: yes or no" reaches the cat. No audio is ever read, and nothing is kept or sent.
 - macOS hides keys typed into password fields (Secure Input), so the cat never sees them. A few password prompts aren't protected this way, such as some command-line ones. Use **Pause Typing Along** if you want the cat to keep still.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
