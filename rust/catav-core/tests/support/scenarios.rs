@@ -2,7 +2,7 @@
 //! events as the Swift harness.
 
 use super::events::{GoldenEvent, GoldenScenarios, Timed};
-use super::standard_activity;
+use catav_core::behavior::activity::Activity;
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::geom::Point;
 use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
@@ -50,8 +50,7 @@ impl GoldenScenario {
         TABLE.iter().map(|(n, _)| *n).collect()
     }
 
-    /// Builds one scenario. Some need activities from modules not ported yet, so they are built
-    /// on demand, not all at once.
+    /// Builds one scenario (each test checks one, so only that one is built).
     pub fn by_name(name: &str) -> GoldenScenario {
         let (_, build) = TABLE
             .iter()
@@ -251,17 +250,17 @@ fn drag() -> GoldenScenario {
 
 fn forced_wave() -> GoldenScenario {
     GoldenScenario::new("forcedWave", 4.0)
-        .with_events(vec![(1.0, GoldenEvent::Force(standard_activity("wave")))])
+        .with_events(vec![(1.0, GoldenEvent::Force(Activity::wave()))])
 }
 
 fn forced_while_asleep() -> GoldenScenario {
     GoldenScenario::new("forcedWhileAsleep", 20.0)
         .with_config(GoldenScenarios::config(|c| c.set_sleep_delay(6.0)))
         .with_events(vec![
-            (6.0, GoldenEvent::Force(standard_activity("wave"))),
+            (6.0, GoldenEvent::Force(Activity::wave())),
             (10.0, GoldenEvent::Nap),
-            (11.0, GoldenEvent::Force(standard_activity("groom"))),
-            (16.0, GoldenEvent::Force(standard_activity("wave"))),
+            (11.0, GoldenEvent::Force(Activity::groom())),
+            (16.0, GoldenEvent::Force(Activity::wave())),
         ])
 }
 

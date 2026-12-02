@@ -1,5 +1,10 @@
+//! `CatKitTests/ForelegTests.swift`.
+
+use catav_core::animation::clips::ClipSpec;
+use catav_core::behavior::activity::Activity;
 use catav_core::behavior::paw_planner::Paw;
 use catav_core::geom::Point;
+use catav_core::layout::CatLayout;
 use catav_core::math::{max, min};
 use catav_core::rig::foreleg_solver::{ForelegRig, ForelegSolver};
 
@@ -35,5 +40,49 @@ fn elbow_bends_outward() {
     assert!(l.elbow.x < min(SH.x, l.wrist.x) && r.elbow.x > max(116.0, r.wrist.x));
 }
 
-// Swift's `clipsMatchTodayOnStandardLayoutAndFollowAMovedFace` and `waveKneadAndStretchKeepTodaysPoints`
-// need Activity.groom/wave/stretch and ClipSpec.knead (Tasks 5 and 8); they move there (PORTING.md).
+#[test]
+fn clips_match_today_on_standard_layout_and_follow_a_moved_face() {
+    let std = Activity::groom()
+        .clip_spec
+        .clip_for(&CatLayout::standard())
+        .sample(0.95);
+    assert!(std.paw_r.unwrap().distance(Point::new(104.0, 83.5)) < 0.001); // today's golden value
+    let mut moved = CatLayout::standard();
+    moved.mouth = moved.mouth + Point::new(6.0, 4.0);
+    let m = Activity::groom().clip_spec.clip_for(&moved).sample(0.95);
+    assert!(m.paw_r.unwrap().distance(Point::new(110.0, 87.5)) < 0.001);
+}
+
+// Beyond the brief: other clips keep today's points on the standard layout.
+#[test]
+fn wave_knead_and_stretch_keep_todays_points() {
+    assert!(
+        Activity::wave()
+            .clip_spec
+            .clip()
+            .sample(0.35)
+            .paw_r
+            .unwrap()
+            .distance(Point::new(139.0, 66.0))
+            < 0.001
+    );
+    assert!(
+        ClipSpec::knead()
+            .clip()
+            .sample(0.0)
+            .paw_l
+            .unwrap()
+            .distance(Point::new(89.0, 113.5))
+            < 0.001
+    );
+    assert!(
+        Activity::stretch()
+            .clip_spec
+            .clip()
+            .sample(2.8 * 0.48)
+            .paw_r
+            .unwrap()
+            .distance(Point::new(122.0, 128.0))
+            < 0.001
+    );
+}

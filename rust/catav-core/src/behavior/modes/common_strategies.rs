@@ -7,9 +7,9 @@ use crate::animation::pose::Pose;
 use crate::behavior::activity::Activity;
 use crate::behavior::activity_picker::ActivityPicker;
 use crate::behavior::cat_brain::Gaze;
-use crate::behavior::module::ModuleID;
 use crate::geom::Point;
 use crate::math::max;
+use crate::modules::idle_life::idle_life_module::IdleLifeModule;
 
 /// No enter/exit effects; forced activities play as requested.
 #[derive(Clone, Copy, Debug)]
@@ -126,8 +126,7 @@ pub struct FollowPointer;
 
 impl GazeStrategy for FollowPointer {
     fn gaze(&self, facts: &BrainFacts) -> Gaze {
-        // Swift: `isOn(IdleLifeModule())`, whose default is on (the module itself is Task 8's).
-        if !facts.config.modules.is_on_id(ModuleID::IDLE_LIFE, true) {
+        if !facts.config.modules.is_on(&IdleLifeModule) {
             return Gaze::None;
         }
         facts.last_pointer.map(Gaze::Pointer).unwrap_or(Gaze::None)

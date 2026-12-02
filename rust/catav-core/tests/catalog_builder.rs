@@ -20,7 +20,7 @@ use catav_core::behavior::reactions::reaction_rule::ReactionRule;
 use std::sync::Arc;
 use support::{HeadDipLayer, PointerInRightEdge, stub_clip};
 
-// The ids of the modules Tasks 8–10 bring (`ModuleID::POPCORN` …), by name.
+// The ids of the modules Tasks 9–10 bring (`ModuleID::POPCORN` …), by name.
 const POPCORN: ModuleID = ModuleID::new("popcorn");
 const HEADPHONES: ModuleID = ModuleID::new("headphones");
 const CHRISTMAS: ModuleID = ModuleID::new("christmas");
@@ -145,7 +145,7 @@ fn layer_names(c: &BehaviorCatalog) -> Vec<&'static str> {
 }
 
 #[test]
-#[ignore = "needs reactions, popcorn, headphones, christmas, newYear, keyboardBacklight, routines, nightEyes, battery (Task 10)"]
+#[ignore = "needs popcorn, headphones, christmas, newYear, keyboardBacklight, routines, nightEyes, battery (Task 10)"]
 fn parts_in_any_order_build_the_same_catalog() {
     let natural = CatalogBuilder::build(with_standard(vec![nook_module(false)]));
     let reversed = CatalogBuilder::build(with_standard(vec![nook_module(true)]));
@@ -204,6 +204,21 @@ fn parts_in_any_order_build_the_same_catalog() {
 }
 
 #[test]
+fn all_problems_are_reported_together() {
+    let broken = TestModule::make("broken", |catalog| {
+        catalog.add_layer_after(layer("stray"), "nowhere");
+        catalog.add_activity(Activity::groom()); // idle life has it already
+    });
+    let problems = CatalogBuilder::problems(&with_standard(vec![broken]));
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("stray") && p.contains("nowhere"))
+    );
+    assert!(problems.contains(&"duplicate activity groom".to_string()));
+}
+
+#[test]
 fn duplicate_module_ids_are_rejected() {
     assert_eq!(
         CatalogBuilder::problems(&with_standard(vec![TestModule::empty("core")])),
@@ -228,7 +243,6 @@ fn a_transition_to_a_mode_no_module_registers_is_rejected() {
 /// One gesture played by several rules brings its clip once; a different clip under an id already
 /// taken, another gesture's or an activity's, is a problem.
 #[test]
-#[ignore = "needs idleLife (Task 8)"]
 fn gesture_clip_clashes_are_reported() {
     let glance = Gesture::new("glance", stub_clip("glance"));
     let other_glance = Gesture::new(
@@ -334,7 +348,7 @@ fn misaligned_owners_are_rejected() {
 
 /// Today's catalog, part for part: the builder reproduces every order that affects behavior.
 #[test]
-#[ignore = "needs sleep, idleLife, petting, reactions, breakReminders, popcorn, headphones, dozing, keyboardBacklight, routines, welcomeBack, christmas, newYear, nightEyes, battery, music (Task 10)"]
+#[ignore = "needs popcorn, headphones, dozing, keyboardBacklight, routines, welcomeBack, christmas, newYear, nightEyes, battery, music (Task 10)"]
 fn standard_keeps_todays_orders() {
     let std = BehaviorCatalog::standard();
     assert_eq!(

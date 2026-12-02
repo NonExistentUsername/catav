@@ -14,6 +14,7 @@ use catav_core::animation::layers::land_bump_layer::LandBumpLayer;
 use catav_core::animation::layers::tail_layer::TailLayer;
 use catav_core::animation::layers::zzz_layer::{Zzz, ZzzLayer};
 use catav_core::animation::pose::Pose;
+use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::{BrainOutput, Gaze};
 use catav_core::behavior::key_mirror::PawCommand;
@@ -26,7 +27,6 @@ use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::layout::CatLayout;
 use std::sync::Arc;
-use support::standard_activity;
 use support::test_cat::TestCat;
 
 fn geometry() -> KeyboardGeometry {
@@ -69,7 +69,8 @@ fn brain_output(mode: Mode, commands: Vec<PawCommand>) -> BrainOutput {
     }
 }
 
-/// `BehaviorCatalog(modes:activities:clips:layers:)` from the standard catalog's parts.
+/// `BehaviorCatalog(modes:activities:clips:layers:)` from the standard catalog's parts, with
+/// Swift's defaults: the standard projections and reactions, no props.
 fn standard_parts_with(layers: Vec<LayerSpec>) -> Arc<BehaviorCatalog> {
     let std = BehaviorCatalog::standard();
     let clips: Vec<ClipSpec> = std.clips().values().cloned().collect();
@@ -78,8 +79,8 @@ fn standard_parts_with(layers: Vec<LayerSpec>) -> Arc<BehaviorCatalog> {
         std.activities().to_vec(),
         clips,
         layers,
-        vec![],
-        vec![],
+        BehaviorCatalog::standard_projections(),
+        std.reactions().to_vec(),
         vec![],
     ))
 }
@@ -164,11 +165,10 @@ fn blinking_off_never_blinks() {
 }
 
 #[test]
-#[ignore = "needs idleLife (Task 8)"]
 fn blinks_do_not_depend_on_clip_mirroring() {
     let mut plain = TestCat::new();
     let mut mirrored = TestCat::new();
-    mirrored.play(&standard_activity("lookAround"), 0.5);
+    mirrored.play(&Activity::look_around(), 0.5);
     let a = plain.run(10.0);
     let b = mirrored.run(10.0);
     assert_eq!(a.len(), b.len());
@@ -337,7 +337,7 @@ fn duplicate_layer_names_are_a_problem() {
             std.activities(),
             &clips,
             &LayerSpec::standard(),
-            &[],
+            std.reactions(),
             &[],
         )
         .is_empty()
@@ -350,7 +350,7 @@ fn duplicate_layer_names_are_a_problem() {
             std.activities(),
             &clips,
             &doubled,
-            &[],
+            std.reactions(),
             &[],
         )
         .is_empty()

@@ -116,7 +116,7 @@ fn a_fixed_number_among_ranked_entries_is_reported() {
 }
 
 /// A catalog without a feature still orders the rest: relations to its absent moods are moot.
-/// (With only the core module it holds trivially; it gains its meaning as Tasks 8–10 add modules.)
+/// (It watches only Sleep's moods until Tasks 9–10 add routines, popcorn and New Year.)
 #[test]
 fn switches_do_not_reorder() {
     // ModuleID::POPCORN, ROUTINES (Task 9), NEW_YEAR (Task 10); their modes likewise.
@@ -157,7 +157,7 @@ fn switches_do_not_reorder() {
 }
 
 #[test]
-#[ignore = "needs sleep, petting, breakReminders, dozing, popcorn, routines, newYear, battery, music (Task 10)"]
+#[ignore = "needs dozing, popcorn, routines, newYear, battery, music (Task 10)"]
 fn the_standard_order_is_kept() {
     // The modes of Tasks 9 and 10, by name.
     let m = Mode::new;

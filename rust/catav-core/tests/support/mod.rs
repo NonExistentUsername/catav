@@ -10,10 +10,16 @@ use catav_core::animation::animation_layer::{AnimationContext, AnimationFrame, A
 use catav_core::animation::clips::{Clip, ClipKey, ClipSpec};
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::cat_brain::BrainConfig;
+use catav_core::behavior::gesture::Gesture;
 use catav_core::behavior::modes::brain_facts::BrainFacts;
 use catav_core::behavior::modes::mode_tree::ResolvedMode;
+use catav_core::behavior::modes::priority::Priority;
 use catav_core::behavior::modes::strategies::Condition;
 use catav_core::behavior::modes::r#trait::Trait;
+use catav_core::behavior::reactions::reaction_rule::ReactionRule;
+use std::sync::Arc;
+use test_cat::TestCat;
 
 /// `ModeTreeTests.swift`'s `TestAlways`.
 pub struct TestAlways;
@@ -87,13 +93,36 @@ pub fn is<T: 'static>(value: &dyn std::any::Any) -> bool {
     value.is::<T>()
 }
 
-/// The standard catalog's activity named `name` (Swift's `Activity.<name>`), for activities whose
-/// module hasn't been ported yet; panics while it's missing.
-pub fn standard_activity(name: &str) -> Activity {
-    BehaviorCatalog::standard()
-        .activities()
-        .iter()
-        .find(|a| a.name == name)
-        .cloned()
-        .unwrap_or_else(|| panic!("no activity {name} in the standard catalog"))
+/// `AttentionBudgetTests.swift`'s `NudgeEveryTick`: asks for a gesture on every tick, at a chosen
+/// priority.
+pub struct NudgeEveryTick {
+    pub priority: Priority,
+}
+
+impl NudgeEveryTick {
+    pub fn new(priority: Priority) -> NudgeEveryTick {
+        NudgeEveryTick { priority }
+    }
+
+    pub fn nudge(&self) -> Gesture {
+        Gesture::new("nudge", Activity::ear_twitch().clip_spec).with_priority(self.priority)
+    }
+}
+
+impl ReactionRule for NudgeEveryTick {
+    fn gestures(&self) -> Vec<Gesture> {
+        vec![self.nudge()]
+    }
+
+    fn tick(&self, _facts: &BrainFacts, _t: f64) -> Option<Gesture> {
+        Some(self.nudge())
+    }
+}
+
+/// `AttentionBudgetTests.swift`'s `nudgingCat`: the standard cat plus `NudgeEveryTick`. (Swift's
+/// `tracing:` parameter never reached the cat, so it is left out.)
+pub fn nudging_cat(priority: Priority) -> TestCat {
+    let catalog =
+        BehaviorCatalog::standard().adding_reaction(NudgeEveryTick::new(priority), vec![]);
+    TestCat::with(Arc::new(catalog), BrainConfig::new(), 30.0, false)
 }

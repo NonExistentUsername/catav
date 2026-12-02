@@ -114,9 +114,8 @@ fn stimuli_carry_no_text() {
         // Task 9 adds VideoPlayingChanged(on: true), HeadphonesChanged(on: true) and
         // KeyboardBacklightChanged(level: 0.4) here.
         Box::new(LocalTime::new(12, 24, 0.0, false)),
-        // Swift samples `.groom` (Task 8); any activity shows the same.
         Box::new(ActivityStarted {
-            activity: Activity::wave(),
+            activity: Activity::groom(),
         }),
     ];
     for s in &samples {

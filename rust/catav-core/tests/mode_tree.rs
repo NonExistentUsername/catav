@@ -263,7 +263,7 @@ fn applicable_indexes_follow_the_sorted_table() {
 }
 
 #[test]
-#[ignore = "needs sleep, petting, breakReminders, dozing, popcorn, routines, newYear, battery, music (Task 10)"]
+#[ignore = "needs dozing, popcorn, routines, newYear, battery, music (Task 10)"]
 fn adding_a_transition_slots_in_by_priority() {
     const BATTERY_FLAT: Mode = Mode::new("batteryFlat"); // Mode::BATTERY_FLAT (Task 10)
     let t = BehaviorCatalog::standard()

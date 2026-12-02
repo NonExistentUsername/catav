@@ -22,6 +22,7 @@ use crate::geom::Point;
 use crate::keyboard::keyboard_geometry::KeyboardGeometry;
 use crate::math::max;
 use crate::modules::break_reminders::break_reminders_module::BreakRemindersModule;
+use crate::modules::reactions::reactions_module::ReactionsModule;
 use crate::modules::sleep::sleep_module::SleepModule;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -58,19 +59,19 @@ impl BrainConfig {
         self.modules.set(SleepModule::FALL_ASLEEP_AFTER, v);
     }
 
-    /// The Reactions switch (Swift's `isOn(ReactionsModule())`; on by default).
+    /// The Reactions switch (Swift's `isOn(ReactionsModule())`).
     pub fn reactions_enabled(&self) -> bool {
-        self.modules.is_on_id(ModuleID::REACTIONS, true)
+        self.modules.is_on(&ReactionsModule)
     }
 
     pub fn set_reactions_enabled(&mut self, on: bool) {
         self.modules.set_on(ModuleID::REACTIONS, on);
     }
 
-    /// Continuous typing before a break nudge; `None` = off. The Break reminders switch (off by
-    /// default, Swift's `isOn(BreakRemindersModule())`) and its "Every".
+    /// Continuous typing before a break nudge; `None` = off. The Break reminders switch (Swift's
+    /// `isOn(BreakRemindersModule())`) and its "Every".
     pub fn break_reminder(&self) -> Option<f64> {
-        if self.modules.is_on_id(ModuleID::BREAK_REMINDERS, false) {
+        if self.modules.is_on(&BreakRemindersModule) {
             Some(self.modules.get(BreakRemindersModule::EVERY))
         } else {
             None

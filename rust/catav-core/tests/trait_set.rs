@@ -137,7 +137,6 @@ impl Animation {
 }
 
 #[test]
-#[ignore = "needs sleep, petting (Task 8)"]
 fn animation_traits_match_today() {
     let catalog = BehaviorCatalog::standard();
     let tree = &catalog.modes();

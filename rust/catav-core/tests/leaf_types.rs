@@ -86,7 +86,8 @@ fn looping_clip_wraps() {
 
 #[test]
 fn stretch_clip_keeps_todays_peak_point() {
-    // From Swift's `waveKneadAndStretchKeepTodaysPoints`, minus the Activity wrapper (Task 8).
+    // Swift's `waveKneadAndStretchKeepTodaysPoints` (`tests/foreleg.rs`) on the builder itself, plus
+    // the slow-blink variant Break reminders' `bigStretch` plays.
     let a = ClipAnchors::new(&CatLayout::standard());
     let c = Clip::stretch_clip(2.8, false, &a);
     assert!(

@@ -1,7 +1,5 @@
 //! `CatKitTests/AnimatorTests.swift`.
 
-mod support;
-
 use catav_core::animation::cat_animator::CatAnimator;
 use catav_core::animation::pose::Pose;
 use catav_core::behavior::activity::Activity;
@@ -16,7 +14,6 @@ use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::layout::CatLayout;
 use catav_core::math::max;
-use support::standard_activity;
 
 const DT: f64 = 1.0 / 120.0;
 
@@ -218,7 +215,6 @@ fn held_modifier_stays_down_until_release() {
 }
 
 #[test]
-#[ignore = "needs sleep (Task 8)"]
 fn asleep_pose_has_closed_eyes_and_zzz() {
     let mut a = animator();
     let mut pose = Pose::sitting();
@@ -289,11 +285,10 @@ fn clips_have_monotonic_keys() {
 }
 
 #[test]
-#[ignore = "needs idleLife (Task 8)"]
 fn idle_action_clip_changes_pose() {
     let mut a = animator();
     let mut t = 0.0;
-    let yawn = standard_activity("yawn");
+    let yawn = Activity::yawn();
     a.step(
         &output(Mode::IDLE, vec![], vec![], Some(yawn), Gaze::None),
         DT,
