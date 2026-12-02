@@ -1,6 +1,6 @@
 # Catav: everyday moments (design)
 
-*Status: draft for the user's approval · 2026-12-02. The user picked these from a list of ideas ("Let's do: 1, 2, 3, 4, 6, 7, 11, 12, 13"), added the Caps Lock glow ("when caps lock enabled make it glow"), and chose sunset by date with optional location for night ("Let's do B, but allow user to plug-in location info if user wants to"). Seasons wait for their time of year. **[call]** marks Claude's decisions.*
+*Status: draft for the user's approval · 2026-12-02 (builder check done; music answered: "I love B, but we need to support browsers as well"). The user picked these from a list of ideas ("Let's do: 1, 2, 3, 4, 6, 7, 11, 12, 13"), added the Caps Lock glow ("when caps lock enabled make it glow"), and chose sunset by date with optional location for night ("Let's do B, but allow user to plug-in location info if user wants to"). Seasons wait for their time of year. **[call]** marks Claude's decisions.*
 
 ## 1. Intent
 
@@ -76,10 +76,13 @@ The cat should notice the small moments of a day at a Mac (a copy, a save, a hel
    - **The sensor:** IOKit power sources every 30 s, sending `BatteryChanged(level:charging:)` on a change.
    - On a Mac without a battery, the feature's section says so in a footnote and nothing happens.
 10. **Music,** a new feature "Music", on by default.
-    - When sound plays while no video plays and the microphone isn't in use (not a call), for at least 5 s, the cat gives a gentle steady head bob (about 100 bpm) while awake and not typing.
-    - With headphones on (the Headphones fact), the eyes close and it sways.
-    - **The sensor:** CoreAudio's "device is running somewhere" for the default output and input devices, every 2 s, sending `MusicPlayingChanged(on:)`.
-    - **[call]** No audio is ever read, so the bob can't follow the beat.
+    - **What counts as music** (the user chose "only music apps … but we need to support browsers as well"):
+      - a known music app playing sound, from a built-in list: Music, Spotify, TIDAL, Deezer, Amazon Music, Plexamp, Swinsian, Doppler, Vox, and the like;
+      - or a web browser playing sound while no video plays (the Popcorn sensor) and no app is using the microphone (a call): Safari (its WebKit audio process), Chrome, Arc, Firefox, Edge, Brave, Opera, Vivaldi and Orion, helper processes included.
+    - Anything else playing sound doesn't count: games, call apps, Podcasts, Catav's own purr. Music or a podcast in a browser tab both count; the app can't tell them apart without reading the audio.
+    - **What the cat does:** after at least 5 s of music, a gentle steady head bob (about 100 bpm) while awake and not typing. With headphones on (the Headphones fact), the eyes close and it sways.
+    - **The sensor:** CoreAudio's per-process audio objects (macOS 14+), every 2 s: which processes are playing output (bundle identifiers only) and whether any is using input. It sends `MusicPlayingChanged(on:)` on a change, through `SenseLoop`.
+    - **[call]** No audio is ever read, so the bob can't follow the beat. Bundle identifiers are read only to match the two lists and are never stored.
 
 ## 4. Engine additions [call]
 
