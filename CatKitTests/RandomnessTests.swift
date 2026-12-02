@@ -40,6 +40,27 @@ import Testing
         #expect(a == b)
     }
 
+    /// A video and three minutes of snacking: the bites fall at the same moments whenever the clock started.
+    @Test func snackingIsTheSameWhateverTheClock() {
+        func bites(start: TimeInterval) -> [Double] {
+            var config = BrainConfig()
+            config.sleepDelay = 900
+            let cat = Cat(geometry: .make(.ansi), config: config, seed: 42, start: start)
+            cat.receive(VideoPlayingChanged(on: true), at: start + 1)
+            var out: [Double] = []
+            var t = 0.0
+            while t <= 240 {
+                let frame = cat.step(dt: 0.1, now: start + t)
+                if let a = frame.output.startedActivity { out.append((t * 10).rounded() / 10); _ = a }
+                t += 0.1
+            }
+            return out
+        }
+        let a = bites(start: 0), b = bites(start: 100_000)
+        #expect(a.count >= 4)
+        #expect(a == b)
+    }
+
     @Test func modulesDrawIndependently() {
         let alone = BrainFacts.random(seed: 7, .routines, draw: 3, in: 0...1)
         _ = BrainFacts.random(seed: 7, .dozing, draw: 3, in: 0...1)

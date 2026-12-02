@@ -283,6 +283,13 @@ public struct ModeTree: Sendable {
             let step = members.count <= 5 ? 10 : max(1, 40 / (members.count - 1))
             for (k, i) in order.enumerated() { out[i].priority = band + step * k }
         }
+        // A fixed number among a band's ranked entries would move relative to them whenever the band's
+        // numbering changes (a new entry, a new relation), without a word: say so.
+        for t in transitions where t.rank == nil {
+            if let band = bandOrder.first(where: { t.priority.value >= $0.value && t.priority.value <= $0.value + 40 }) {
+                problems.append("\(t.to) has a fixed priority \(t.priority) among band \(band)'s ranked entries: rank it instead")
+            }
+        }
         return (out, problems)
     }
 }

@@ -42,6 +42,13 @@ import Testing
         #expect(priorities(t) == ["x": 300, "y": 260])
     }
 
+    /// A fixed number among a band's ranked entries would silently move as the band's numbering
+    /// changes (a new entry, a new relation): it's reported.
+    @Test func aFixedNumberAmongRankedEntriesIsReported() {
+        let t = [to(Self.x, Rank(.ambient)), Transition(to: Self.y, when: Self.never, priority: .ambient + 35)]
+        #expect(problems(t) == ["y has a fixed priority 335 among band 300's ranked entries: rank it instead"])
+    }
+
     /// A catalog without a feature still orders the rest: relations to its absent moods are moot.
     @Test func switchesDoNotReorder() {
         for absent in [ModuleID.popcorn, .routines, .newYear] {

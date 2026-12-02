@@ -68,7 +68,7 @@ public struct Routines: Fact, Equatable {
 /// - Asleep for 15–30 minutes (twice that at bedtime), it may wake (a wake call) for a routine, or
 ///   sleep on. Nap Now is never interrupted.
 /// - Any input clears the pick at once (the person is back).
-/// Repeatable: each pick draws from a generator seeded by its time. After a jump in time (the Mac
+/// Repeatable: each random choice is the next draw from the cat's seed (`Routines.draws`), never the time. After a jump in time (the Mac
 /// woke from sleep) nothing is picked on that tick: the cat just goes to sleep.
 public struct RoutinesProjection: Projection {
     private var lastTick: TimeInterval?
