@@ -1,6 +1,6 @@
 use catav_core::geom::Point;
-use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::keyboard::key_code::{KeyCode, KeyRole, ModifierKind, Side};
+use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use std::collections::{HashMap, HashSet};
 
 fn ansi() -> KeyboardGeometry {
@@ -17,7 +17,8 @@ fn row_widths(g: &KeyboardGeometry) -> Vec<f64> {
     // Group keys by the row their top edge sits in; tall keys count in their top row.
     let mut rows: HashMap<i64, f64> = HashMap::new();
     for key in &g.keys {
-        let row = ((key.rect.min_y() - KeyboardGeometry::ROW_ORIGIN) / KeyboardGeometry::ROW_PITCH).round() as i64;
+        let row = ((key.rect.min_y() - KeyboardGeometry::ROW_ORIGIN) / KeyboardGeometry::ROW_PITCH)
+            .round() as i64;
         if key.rect.height() < 0.9 {
             continue; // stacked half-height arrows counted via their column
         }
@@ -25,7 +26,9 @@ fn row_widths(g: &KeyboardGeometry) -> Vec<f64> {
     }
     // the up/down column is one unit wide in the bottom row
     *rows.entry(4).or_insert(0.0) += 1.0;
-    (0..5).map(|r| rows.get(&r).copied().unwrap_or(0.0)).collect()
+    (0..5)
+        .map(|r| rows.get(&r).copied().unwrap_or(0.0))
+        .collect()
 }
 
 #[test]
@@ -49,8 +52,14 @@ fn ansi_q_is_left_of_w() {
 #[test]
 fn ansi_a_has_character_role() {
     let ansi = ansi();
-    assert_eq!(ansi.cap(KeyCode::A).map(|c| c.role), Some(KeyRole::Character));
-    assert_eq!(ansi.cap(KeyCode::SPACE).map(|c| c.role), Some(KeyRole::Space));
+    assert_eq!(
+        ansi.cap(KeyCode::A).map(|c| c.role),
+        Some(KeyRole::Character)
+    );
+    assert_eq!(
+        ansi.cap(KeyCode::SPACE).map(|c| c.role),
+        Some(KeyRole::Space)
+    );
 }
 
 #[test]
@@ -107,20 +116,44 @@ fn unknown_key_code_returns_nil() {
 #[test]
 fn modifiers_have_sides() {
     let ansi = ansi();
-    assert_eq!(ansi.cap(KeyCode::LEFT_SHIFT).map(|c| c.role), Some(KeyRole::Modifier(ModifierKind::Shift, Side::Left)));
-    assert_eq!(ansi.cap(KeyCode::RIGHT_COMMAND).map(|c| c.role), Some(KeyRole::Modifier(ModifierKind::Command, Side::Right)));
-    assert_eq!(ansi.cap(KeyCode::OPTION).map(|c| c.role), Some(KeyRole::Modifier(ModifierKind::Option, Side::Left)));
+    assert_eq!(
+        ansi.cap(KeyCode::LEFT_SHIFT).map(|c| c.role),
+        Some(KeyRole::Modifier(ModifierKind::Shift, Side::Left))
+    );
+    assert_eq!(
+        ansi.cap(KeyCode::RIGHT_COMMAND).map(|c| c.role),
+        Some(KeyRole::Modifier(ModifierKind::Command, Side::Right))
+    );
+    assert_eq!(
+        ansi.cap(KeyCode::OPTION).map(|c| c.role),
+        Some(KeyRole::Modifier(ModifierKind::Option, Side::Left))
+    );
 }
 
 #[test]
 fn aliases_resolve_to_canonical_caps() {
     // forward delete -> delete, keypad 5 -> 5, right control -> control (MacBooks have no right control)
     let ansi = ansi();
-    assert_eq!(ansi.cap(KeyCode::FORWARD_DELETE).map(|c| c.code), Some(KeyCode::DELETE));
-    assert_eq!(ansi.cap(KeyCode::KEYPAD5).map(|c| c.code), Some(KeyCode::FIVE));
-    assert_eq!(ansi.cap(KeyCode::RIGHT_CONTROL).map(|c| c.code), Some(KeyCode::CONTROL));
-    assert_eq!(ansi.cap(KeyCode(0x45)).map(|c| c.code), Some(KeyCode::EQUAL)); // keypad +
-    assert_eq!(ansi.cap(KeyCode(0x4B)).map(|c| c.code), Some(KeyCode::SLASH)); // keypad /
+    assert_eq!(
+        ansi.cap(KeyCode::FORWARD_DELETE).map(|c| c.code),
+        Some(KeyCode::DELETE)
+    );
+    assert_eq!(
+        ansi.cap(KeyCode::KEYPAD5).map(|c| c.code),
+        Some(KeyCode::FIVE)
+    );
+    assert_eq!(
+        ansi.cap(KeyCode::RIGHT_CONTROL).map(|c| c.code),
+        Some(KeyCode::CONTROL)
+    );
+    assert_eq!(
+        ansi.cap(KeyCode(0x45)).map(|c| c.code),
+        Some(KeyCode::EQUAL)
+    ); // keypad +
+    assert_eq!(
+        ansi.cap(KeyCode(0x4B)).map(|c| c.code),
+        Some(KeyCode::SLASH)
+    ); // keypad /
 }
 
 #[test]

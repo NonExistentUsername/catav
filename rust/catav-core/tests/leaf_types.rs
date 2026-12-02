@@ -65,14 +65,20 @@ fn clip_samples_interpolate_and_follow_the_layout() {
     assert_eq!(c.sample(0.0).paw_l, Some(Point::new(89.0, 113.5)));
     let mut moved = CatLayout::standard();
     moved.rest_paw_l = moved.rest_paw_l + Point::new(6.0, 4.0);
-    assert_eq!(spec.clip_for(&moved).sample(0.0).paw_l, Some(Point::new(95.0, 117.5)));
+    assert_eq!(
+        spec.clip_for(&moved).sample(0.0).paw_l,
+        Some(Point::new(95.0, 117.5))
+    );
 }
 
 #[test]
 fn looping_clip_wraps() {
     let c = Clip::new(
         0.9,
-        vec![ClipKey::new(0.0, &[(PoseChannel::BodyLift, 0.0)]), ClipKey::new(0.9, &[(PoseChannel::BodyLift, 1.0)])],
+        vec![
+            ClipKey::new(0.0, &[(PoseChannel::BodyLift, 0.0)]),
+            ClipKey::new(0.9, &[(PoseChannel::BodyLift, 1.0)]),
+        ],
     )
     .looping();
     assert_eq!(c.sample(0.9 + 0.0).values[&PoseChannel::BodyLift], 0.0);
@@ -83,7 +89,13 @@ fn stretch_clip_keeps_todays_peak_point() {
     // From Swift's `waveKneadAndStretchKeepTodaysPoints`, minus the Activity wrapper (Task 8).
     let a = ClipAnchors::new(&CatLayout::standard());
     let c = Clip::stretch_clip(2.8, false, &a);
-    assert!(c.sample(2.8 * 0.48).paw_r.unwrap().distance(Point::new(122.0, 128.0)) < 0.001);
+    assert!(
+        c.sample(2.8 * 0.48)
+            .paw_r
+            .unwrap()
+            .distance(Point::new(122.0, 128.0))
+            < 0.001
+    );
     let blink = Clip::stretch_clip(2.8, true, &a);
     assert!((blink.duration - 5.6).abs() < 1e-9);
 }

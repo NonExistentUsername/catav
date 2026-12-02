@@ -1,7 +1,7 @@
 //! `Rig/TwoBoneIK.swift`.
 
 use crate::behavior::paw_planner::Paw;
-use crate::geom::{clamp, Point};
+use crate::geom::{Point, clamp};
 use crate::math::{max, min};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -18,7 +18,14 @@ pub struct TwoBoneIK;
 impl TwoBoneIK {
     /// Solves an arm from `shoulder` toward `target`. The elbow bends toward `side`'s outside
     /// (left arms toward -x). Targets beyond reach stretch both bones uniformly up to `max_stretch`.
-    pub fn solve(shoulder: Point, target: Point, upper: f64, lower: f64, side: Paw, max_stretch: f64) -> ArmSolution {
+    pub fn solve(
+        shoulder: Point,
+        target: Point,
+        upper: f64,
+        lower: f64,
+        side: Paw,
+        max_stretch: f64,
+    ) -> ArmSolution {
         let mut delta = target - shoulder;
         let mut d = delta.length();
         if d < 1e-6 {
@@ -41,11 +48,19 @@ impl TwoBoneIK {
         // Too close to fold: clamp to the minimum distance the two bones can make.
         let min_reach = (upper - lower).abs() + 1e-6;
         let dd = max(d, min_reach);
-        let cos_a = clamp((upper * upper + dd * dd - lower * lower) / (2.0 * upper * dd), -1.0, 1.0);
+        let cos_a = clamp(
+            (upper * upper + dd * dd - lower * lower) / (2.0 * upper * dd),
+            -1.0,
+            1.0,
+        );
         let a = cos_a.acos();
         let normal = Point::new(-dir.y, dir.x);
         let sign: f64 = if normal.x.abs() > 1e-6 {
-            if (side == Paw::Left) == (normal.x < 0.0) { 1.0 } else { -1.0 }
+            if (side == Paw::Left) == (normal.x < 0.0) {
+                1.0
+            } else {
+                -1.0
+            }
         } else if normal.y > 0.0 {
             1.0 // horizontal reach: elbow drops
         } else {
@@ -53,6 +68,10 @@ impl TwoBoneIK {
         };
         let elbow = shoulder + dir * (upper * a.cos()) + normal * (upper * a.sin() * sign);
         let paw = shoulder + dir * dd;
-        ArmSolution { elbow, paw, stretch: 1.0 }
+        ArmSolution {
+            elbow,
+            paw,
+            stretch: 1.0,
+        }
     }
 }

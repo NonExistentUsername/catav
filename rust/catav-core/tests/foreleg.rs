@@ -26,7 +26,12 @@ fn forearm_foreshortens_near_the_body_and_extends_when_reaching() {
 fn elbow_bends_outward() {
     let rig = ForelegRig::STANDARD;
     let l = ForelegSolver::solve(SH, Point::new(86.0, 120.0), Paw::Left, &rig);
-    let r = ForelegSolver::solve(Point::new(116.0, 102.0), Point::new(114.0, 120.0), Paw::Right, &rig);
+    let r = ForelegSolver::solve(
+        Point::new(116.0, 102.0),
+        Point::new(114.0, 120.0),
+        Paw::Right,
+        &rig,
+    );
     assert!(l.elbow.x < min(SH.x, l.wrist.x) && r.elbow.x > max(116.0, r.wrist.x));
 }
 

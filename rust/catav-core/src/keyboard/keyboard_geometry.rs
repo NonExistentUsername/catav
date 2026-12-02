@@ -52,7 +52,13 @@ impl KeyboardGeometry {
         for (i, key) in keys.iter().enumerate() {
             index.insert(key.code, i);
         }
-        KeyboardGeometry { layout, keys, size, strip_rect, index }
+        KeyboardGeometry {
+            layout,
+            keys,
+            size,
+            strip_rect,
+            index,
+        }
     }
 
     /// The cap for a key code, resolving keys this layout lacks to their nearest MacBook
@@ -69,7 +75,12 @@ impl KeyboardGeometry {
     pub fn strip_target(&self, code: KeyCode) -> Option<Rect> {
         let slot = STRIP_SLOTS.iter().find(|(c, _)| *c == code)?.1;
         let w = self.strip_rect.width() / 13.0;
-        Some(Rect::new(slot as f64 * w, self.strip_rect.min_y(), w, self.strip_rect.height()))
+        Some(Rect::new(
+            slot as f64 * w,
+            self.strip_rect.min_y(),
+            w,
+            self.strip_rect.height(),
+        ))
     }
 
     pub fn make(layout: PhysicalLayout) -> KeyboardGeometry {
@@ -88,19 +99,39 @@ impl KeyboardGeometry {
 // MARK: - Layout tables
 
 fn ch(code: KeyCode) -> Spec {
-    Spec { code, width: 1.0, role: KeyRole::Character, symbol: None }
+    Spec {
+        code,
+        width: 1.0,
+        role: KeyRole::Character,
+        symbol: None,
+    }
 }
 
 fn sp(code: KeyCode, w: f64, s: &'static str) -> Spec {
-    Spec { code, width: w, role: KeyRole::Special, symbol: Some(s) }
+    Spec {
+        code,
+        width: w,
+        role: KeyRole::Special,
+        symbol: Some(s),
+    }
 }
 
 fn md(code: KeyCode, w: f64, k: ModifierKind, side: Side, s: &'static str) -> Spec {
-    Spec { code, width: w, role: KeyRole::Modifier(k, side), symbol: Some(s) }
+    Spec {
+        code,
+        width: w,
+        role: KeyRole::Modifier(k, side),
+        symbol: Some(s),
+    }
 }
 
 fn space(w: f64) -> Spec {
-    Spec { code: KeyCode::SPACE, width: w, role: KeyRole::Space, symbol: None }
+    Spec {
+        code: KeyCode::SPACE,
+        width: w,
+        role: KeyRole::Space,
+        symbol: None,
+    }
 }
 
 fn row(r: i64, specs: Vec<Spec>) -> Vec<KeyCap> {
@@ -122,19 +153,51 @@ fn row(r: i64, specs: Vec<Spec>) -> Vec<KeyCap> {
 }
 
 const DIGITS: [KeyCode; 10] = [
-    KeyCode::ONE, KeyCode::TWO, KeyCode::THREE, KeyCode::FOUR, KeyCode::FIVE,
-    KeyCode::SIX, KeyCode::SEVEN, KeyCode::EIGHT, KeyCode::NINE, KeyCode::ZERO,
+    KeyCode::ONE,
+    KeyCode::TWO,
+    KeyCode::THREE,
+    KeyCode::FOUR,
+    KeyCode::FIVE,
+    KeyCode::SIX,
+    KeyCode::SEVEN,
+    KeyCode::EIGHT,
+    KeyCode::NINE,
+    KeyCode::ZERO,
 ];
 const Q_ROW: [KeyCode; 10] = [
-    KeyCode::Q, KeyCode::W, KeyCode::E, KeyCode::R, KeyCode::T,
-    KeyCode::Y, KeyCode::U, KeyCode::I, KeyCode::O, KeyCode::P,
+    KeyCode::Q,
+    KeyCode::W,
+    KeyCode::E,
+    KeyCode::R,
+    KeyCode::T,
+    KeyCode::Y,
+    KeyCode::U,
+    KeyCode::I,
+    KeyCode::O,
+    KeyCode::P,
 ];
 const A_ROW: [KeyCode; 9] = [
-    KeyCode::A, KeyCode::S, KeyCode::D, KeyCode::F, KeyCode::G, KeyCode::H, KeyCode::J, KeyCode::K, KeyCode::L,
+    KeyCode::A,
+    KeyCode::S,
+    KeyCode::D,
+    KeyCode::F,
+    KeyCode::G,
+    KeyCode::H,
+    KeyCode::J,
+    KeyCode::K,
+    KeyCode::L,
 ];
 const Z_ROW: [KeyCode; 10] = [
-    KeyCode::Z, KeyCode::X, KeyCode::C, KeyCode::V, KeyCode::B,
-    KeyCode::N, KeyCode::M, KeyCode::COMMA, KeyCode::PERIOD, KeyCode::SLASH,
+    KeyCode::Z,
+    KeyCode::X,
+    KeyCode::C,
+    KeyCode::V,
+    KeyCode::B,
+    KeyCode::N,
+    KeyCode::M,
+    KeyCode::COMMA,
+    KeyCode::PERIOD,
+    KeyCode::SLASH,
 ];
 
 fn chs(codes: &[KeyCode]) -> Vec<Spec> {
@@ -149,12 +212,29 @@ fn specs(parts: Vec<Vec<Spec>>) -> Vec<Spec> {
 /// Bottom row arrows: left and right full height, up and down stacked half-height in the middle column.
 fn arrows(start_x: f64) -> Vec<KeyCap> {
     let y = KeyboardGeometry::ROW_ORIGIN + 4.0 * KeyboardGeometry::ROW_PITCH;
-    let cap = |code, rect, symbol| KeyCap { code, rect, role: KeyRole::Special, symbol: Some(symbol) };
+    let cap = |code, rect, symbol| KeyCap {
+        code,
+        rect,
+        role: KeyRole::Special,
+        symbol: Some(symbol),
+    };
     vec![
         cap(KeyCode::LEFT_ARROW, Rect::new(start_x, y, 1.0, 1.0), "←"),
-        cap(KeyCode::UP_ARROW, Rect::new(start_x + 1.0, y, 1.0, 0.5), "↑"),
-        cap(KeyCode::DOWN_ARROW, Rect::new(start_x + 1.0, y + 0.5, 1.0, 0.5), "↓"),
-        cap(KeyCode::RIGHT_ARROW, Rect::new(start_x + 2.0, y, 1.0, 1.0), "→"),
+        cap(
+            KeyCode::UP_ARROW,
+            Rect::new(start_x + 1.0, y, 1.0, 0.5),
+            "↑",
+        ),
+        cap(
+            KeyCode::DOWN_ARROW,
+            Rect::new(start_x + 1.0, y + 0.5, 1.0, 0.5),
+            "↓",
+        ),
+        cap(
+            KeyCode::RIGHT_ARROW,
+            Rect::new(start_x + 2.0, y, 1.0, 1.0),
+            "→",
+        ),
     ]
 }
 
@@ -162,13 +242,43 @@ fn mac_bottom_row() -> Vec<KeyCap> {
     let mut keys = row(
         4,
         vec![
-            md(KeyCode::FUNCTION, 1.0, ModifierKind::Function, Side::Left, "fn"),
-            md(KeyCode::CONTROL, 1.0, ModifierKind::Control, Side::Left, "⌃"),
+            md(
+                KeyCode::FUNCTION,
+                1.0,
+                ModifierKind::Function,
+                Side::Left,
+                "fn",
+            ),
+            md(
+                KeyCode::CONTROL,
+                1.0,
+                ModifierKind::Control,
+                Side::Left,
+                "⌃",
+            ),
             md(KeyCode::OPTION, 1.0, ModifierKind::Option, Side::Left, "⌥"),
-            md(KeyCode::COMMAND, 1.25, ModifierKind::Command, Side::Left, "⌘"),
+            md(
+                KeyCode::COMMAND,
+                1.25,
+                ModifierKind::Command,
+                Side::Left,
+                "⌘",
+            ),
             space(5.0),
-            md(KeyCode::RIGHT_COMMAND, 1.25, ModifierKind::Command, Side::Right, "⌘"),
-            md(KeyCode::RIGHT_OPTION, 1.0, ModifierKind::Option, Side::Right, "⌥"),
+            md(
+                KeyCode::RIGHT_COMMAND,
+                1.25,
+                ModifierKind::Command,
+                Side::Right,
+                "⌘",
+            ),
+            md(
+                KeyCode::RIGHT_OPTION,
+                1.0,
+                ModifierKind::Option,
+                Side::Right,
+                "⌥",
+            ),
         ],
     );
     keys.extend(arrows(11.5));
@@ -176,22 +286,68 @@ fn mac_bottom_row() -> Vec<KeyCap> {
 }
 
 fn ansi_keys() -> Vec<KeyCap> {
-    let mut keys = row(0, specs(vec![
-        vec![ch(KeyCode::GRAVE)], chs(&DIGITS),
-        vec![ch(KeyCode::MINUS), ch(KeyCode::EQUAL), sp(KeyCode::DELETE, 1.5, "⌫")],
-    ]));
-    keys.extend(row(1, specs(vec![
-        vec![sp(KeyCode::TAB, 1.5, "⇥")], chs(&Q_ROW),
-        vec![ch(KeyCode::LEFT_BRACKET), ch(KeyCode::RIGHT_BRACKET), ch(KeyCode::BACKSLASH)],
-    ])));
-    keys.extend(row(2, specs(vec![
-        vec![md(KeyCode::CAPS_LOCK, 1.75, ModifierKind::CapsLock, Side::Left, "⇪")], chs(&A_ROW),
-        vec![ch(KeyCode::SEMICOLON), ch(KeyCode::QUOTE), sp(KeyCode::RETURN, 1.75, "⏎")],
-    ])));
-    keys.extend(row(3, specs(vec![
-        vec![md(KeyCode::LEFT_SHIFT, 2.25, ModifierKind::Shift, Side::Left, "⇧")], chs(&Z_ROW),
-        vec![md(KeyCode::RIGHT_SHIFT, 2.25, ModifierKind::Shift, Side::Right, "⇧")],
-    ])));
+    let mut keys = row(
+        0,
+        specs(vec![
+            vec![ch(KeyCode::GRAVE)],
+            chs(&DIGITS),
+            vec![
+                ch(KeyCode::MINUS),
+                ch(KeyCode::EQUAL),
+                sp(KeyCode::DELETE, 1.5, "⌫"),
+            ],
+        ]),
+    );
+    keys.extend(row(
+        1,
+        specs(vec![
+            vec![sp(KeyCode::TAB, 1.5, "⇥")],
+            chs(&Q_ROW),
+            vec![
+                ch(KeyCode::LEFT_BRACKET),
+                ch(KeyCode::RIGHT_BRACKET),
+                ch(KeyCode::BACKSLASH),
+            ],
+        ]),
+    ));
+    keys.extend(row(
+        2,
+        specs(vec![
+            vec![md(
+                KeyCode::CAPS_LOCK,
+                1.75,
+                ModifierKind::CapsLock,
+                Side::Left,
+                "⇪",
+            )],
+            chs(&A_ROW),
+            vec![
+                ch(KeyCode::SEMICOLON),
+                ch(KeyCode::QUOTE),
+                sp(KeyCode::RETURN, 1.75, "⏎"),
+            ],
+        ]),
+    ));
+    keys.extend(row(
+        3,
+        specs(vec![
+            vec![md(
+                KeyCode::LEFT_SHIFT,
+                2.25,
+                ModifierKind::Shift,
+                Side::Left,
+                "⇧",
+            )],
+            chs(&Z_ROW),
+            vec![md(
+                KeyCode::RIGHT_SHIFT,
+                2.25,
+                ModifierKind::Shift,
+                Side::Right,
+                "⇧",
+            )],
+        ]),
+    ));
     keys.extend(mac_bottom_row());
     keys
 }
@@ -200,89 +356,243 @@ fn ansi_keys() -> Vec<KeyCap> {
 fn tall_return() -> KeyCap {
     KeyCap {
         code: KeyCode::RETURN,
-        rect: Rect::new(13.5, KeyboardGeometry::ROW_ORIGIN + KeyboardGeometry::ROW_PITCH, 1.0, 2.0 * KeyboardGeometry::ROW_PITCH),
+        rect: Rect::new(
+            13.5,
+            KeyboardGeometry::ROW_ORIGIN + KeyboardGeometry::ROW_PITCH,
+            1.0,
+            2.0 * KeyboardGeometry::ROW_PITCH,
+        ),
         role: KeyRole::Special,
         symbol: Some("⏎"),
     }
 }
 
 fn iso_keys() -> Vec<KeyCap> {
-    let mut keys = row(0, specs(vec![
-        vec![ch(KeyCode::ISO_SECTION)], chs(&DIGITS),
-        vec![ch(KeyCode::MINUS), ch(KeyCode::EQUAL), sp(KeyCode::DELETE, 1.5, "⌫")],
-    ]));
-    keys.extend(row(1, specs(vec![
-        vec![sp(KeyCode::TAB, 1.5, "⇥")], chs(&Q_ROW),
-        vec![ch(KeyCode::LEFT_BRACKET), ch(KeyCode::RIGHT_BRACKET)],
-    ])));
-    keys.extend(row(2, specs(vec![
-        vec![md(KeyCode::CAPS_LOCK, 1.5, ModifierKind::CapsLock, Side::Left, "⇪")], chs(&A_ROW),
-        vec![ch(KeyCode::SEMICOLON), ch(KeyCode::QUOTE), ch(KeyCode::BACKSLASH)],
-    ])));
+    let mut keys = row(
+        0,
+        specs(vec![
+            vec![ch(KeyCode::ISO_SECTION)],
+            chs(&DIGITS),
+            vec![
+                ch(KeyCode::MINUS),
+                ch(KeyCode::EQUAL),
+                sp(KeyCode::DELETE, 1.5, "⌫"),
+            ],
+        ]),
+    );
+    keys.extend(row(
+        1,
+        specs(vec![
+            vec![sp(KeyCode::TAB, 1.5, "⇥")],
+            chs(&Q_ROW),
+            vec![ch(KeyCode::LEFT_BRACKET), ch(KeyCode::RIGHT_BRACKET)],
+        ]),
+    ));
+    keys.extend(row(
+        2,
+        specs(vec![
+            vec![md(
+                KeyCode::CAPS_LOCK,
+                1.5,
+                ModifierKind::CapsLock,
+                Side::Left,
+                "⇪",
+            )],
+            chs(&A_ROW),
+            vec![
+                ch(KeyCode::SEMICOLON),
+                ch(KeyCode::QUOTE),
+                ch(KeyCode::BACKSLASH),
+            ],
+        ]),
+    ));
     keys.push(tall_return());
-    keys.extend(row(3, specs(vec![
-        vec![md(KeyCode::LEFT_SHIFT, 1.25, ModifierKind::Shift, Side::Left, "⇧"), ch(KeyCode::GRAVE)], chs(&Z_ROW),
-        vec![md(KeyCode::RIGHT_SHIFT, 2.25, ModifierKind::Shift, Side::Right, "⇧")],
-    ])));
+    keys.extend(row(
+        3,
+        specs(vec![
+            vec![
+                md(
+                    KeyCode::LEFT_SHIFT,
+                    1.25,
+                    ModifierKind::Shift,
+                    Side::Left,
+                    "⇧",
+                ),
+                ch(KeyCode::GRAVE),
+            ],
+            chs(&Z_ROW),
+            vec![md(
+                KeyCode::RIGHT_SHIFT,
+                2.25,
+                ModifierKind::Shift,
+                Side::Right,
+                "⇧",
+            )],
+        ]),
+    ));
     keys.extend(mac_bottom_row());
     keys
 }
 
 fn jis_keys() -> Vec<KeyCap> {
-    let mut keys = row(0, specs(vec![
-        chs(&DIGITS),
-        vec![ch(KeyCode::MINUS), ch(KeyCode::EQUAL), ch(KeyCode::JIS_YEN), sp(KeyCode::DELETE, 1.5, "⌫")],
-    ]));
-    keys.extend(row(1, specs(vec![
-        vec![sp(KeyCode::TAB, 1.5, "⇥")], chs(&Q_ROW),
-        vec![ch(KeyCode::LEFT_BRACKET), ch(KeyCode::RIGHT_BRACKET)],
-    ])));
-    keys.extend(row(2, specs(vec![
-        vec![md(KeyCode::CONTROL, 1.5, ModifierKind::Control, Side::Left, "⌃")], chs(&A_ROW),
-        vec![ch(KeyCode::SEMICOLON), ch(KeyCode::QUOTE), ch(KeyCode::BACKSLASH)],
-    ])));
+    let mut keys = row(
+        0,
+        specs(vec![
+            chs(&DIGITS),
+            vec![
+                ch(KeyCode::MINUS),
+                ch(KeyCode::EQUAL),
+                ch(KeyCode::JIS_YEN),
+                sp(KeyCode::DELETE, 1.5, "⌫"),
+            ],
+        ]),
+    );
+    keys.extend(row(
+        1,
+        specs(vec![
+            vec![sp(KeyCode::TAB, 1.5, "⇥")],
+            chs(&Q_ROW),
+            vec![ch(KeyCode::LEFT_BRACKET), ch(KeyCode::RIGHT_BRACKET)],
+        ]),
+    ));
+    keys.extend(row(
+        2,
+        specs(vec![
+            vec![md(
+                KeyCode::CONTROL,
+                1.5,
+                ModifierKind::Control,
+                Side::Left,
+                "⌃",
+            )],
+            chs(&A_ROW),
+            vec![
+                ch(KeyCode::SEMICOLON),
+                ch(KeyCode::QUOTE),
+                ch(KeyCode::BACKSLASH),
+            ],
+        ]),
+    ));
     keys.push(tall_return());
-    keys.extend(row(3, specs(vec![
-        vec![md(KeyCode::LEFT_SHIFT, 2.25, ModifierKind::Shift, Side::Left, "⇧")], chs(&Z_ROW),
-        vec![ch(KeyCode::JIS_UNDERSCORE), md(KeyCode::RIGHT_SHIFT, 1.25, ModifierKind::Shift, Side::Right, "⇧")],
-    ])));
-    keys.extend(row(4, vec![
-        md(KeyCode::FUNCTION, 1.0, ModifierKind::Function, Side::Left, "fn"),
-        md(KeyCode::CAPS_LOCK, 1.0, ModifierKind::CapsLock, Side::Left, "⇪"),
-        md(KeyCode::OPTION, 1.0, ModifierKind::Option, Side::Left, "⌥"),
-        md(KeyCode::COMMAND, 1.25, ModifierKind::Command, Side::Left, "⌘"),
-        sp(KeyCode::JIS_EISU, 1.25, "英数"),
-        space(3.5),
-        sp(KeyCode::JIS_KANA, 1.25, "かな"),
-        md(KeyCode::RIGHT_COMMAND, 1.25, ModifierKind::Command, Side::Right, "⌘"),
-    ]));
+    keys.extend(row(
+        3,
+        specs(vec![
+            vec![md(
+                KeyCode::LEFT_SHIFT,
+                2.25,
+                ModifierKind::Shift,
+                Side::Left,
+                "⇧",
+            )],
+            chs(&Z_ROW),
+            vec![
+                ch(KeyCode::JIS_UNDERSCORE),
+                md(
+                    KeyCode::RIGHT_SHIFT,
+                    1.25,
+                    ModifierKind::Shift,
+                    Side::Right,
+                    "⇧",
+                ),
+            ],
+        ]),
+    ));
+    keys.extend(row(
+        4,
+        vec![
+            md(
+                KeyCode::FUNCTION,
+                1.0,
+                ModifierKind::Function,
+                Side::Left,
+                "fn",
+            ),
+            md(
+                KeyCode::CAPS_LOCK,
+                1.0,
+                ModifierKind::CapsLock,
+                Side::Left,
+                "⇪",
+            ),
+            md(KeyCode::OPTION, 1.0, ModifierKind::Option, Side::Left, "⌥"),
+            md(
+                KeyCode::COMMAND,
+                1.25,
+                ModifierKind::Command,
+                Side::Left,
+                "⌘",
+            ),
+            sp(KeyCode::JIS_EISU, 1.25, "英数"),
+            space(3.5),
+            sp(KeyCode::JIS_KANA, 1.25, "かな"),
+            md(
+                KeyCode::RIGHT_COMMAND,
+                1.25,
+                ModifierKind::Command,
+                Side::Right,
+                "⌘",
+            ),
+        ],
+    ));
     keys.extend(arrows(11.5));
     keys
 }
 
 /// Keys a MacBook lacks, mapped to the key a MacBook user would press instead.
 const ALIASES: &[(KeyCode, KeyCode)] = &[
-    (KeyCode::FORWARD_DELETE, KeyCode::DELETE), (KeyCode::RIGHT_CONTROL, KeyCode::CONTROL),
-    (KeyCode::RIGHT_OPTION, KeyCode::OPTION), (KeyCode::HOME, KeyCode::LEFT_ARROW),
-    (KeyCode::END, KeyCode::RIGHT_ARROW), (KeyCode::PAGE_UP, KeyCode::UP_ARROW),
+    (KeyCode::FORWARD_DELETE, KeyCode::DELETE),
+    (KeyCode::RIGHT_CONTROL, KeyCode::CONTROL),
+    (KeyCode::RIGHT_OPTION, KeyCode::OPTION),
+    (KeyCode::HOME, KeyCode::LEFT_ARROW),
+    (KeyCode::END, KeyCode::RIGHT_ARROW),
+    (KeyCode::PAGE_UP, KeyCode::UP_ARROW),
     (KeyCode::PAGE_DOWN, KeyCode::DOWN_ARROW),
-    (KeyCode::KEYPAD0, KeyCode::ZERO), (KeyCode::KEYPAD1, KeyCode::ONE), (KeyCode::KEYPAD2, KeyCode::TWO),
-    (KeyCode::KEYPAD3, KeyCode::THREE), (KeyCode::KEYPAD4, KeyCode::FOUR), (KeyCode::KEYPAD5, KeyCode::FIVE),
-    (KeyCode::KEYPAD6, KeyCode::SIX), (KeyCode::KEYPAD7, KeyCode::SEVEN), (KeyCode::KEYPAD8, KeyCode::EIGHT),
+    (KeyCode::KEYPAD0, KeyCode::ZERO),
+    (KeyCode::KEYPAD1, KeyCode::ONE),
+    (KeyCode::KEYPAD2, KeyCode::TWO),
+    (KeyCode::KEYPAD3, KeyCode::THREE),
+    (KeyCode::KEYPAD4, KeyCode::FOUR),
+    (KeyCode::KEYPAD5, KeyCode::FIVE),
+    (KeyCode::KEYPAD6, KeyCode::SIX),
+    (KeyCode::KEYPAD7, KeyCode::SEVEN),
+    (KeyCode::KEYPAD8, KeyCode::EIGHT),
     (KeyCode::KEYPAD9, KeyCode::NINE),
-    (KeyCode::KEYPAD_ENTER, KeyCode::RETURN), (KeyCode::KEYPAD_DECIMAL, KeyCode::PERIOD),
-    (KeyCode::KEYPAD_MINUS, KeyCode::MINUS), (KeyCode::KEYPAD_EQUALS, KeyCode::EQUAL),
-    (KeyCode(0x43), KeyCode::EIGHT), (KeyCode(0x45), KeyCode::EQUAL), (KeyCode(0x4B), KeyCode::SLASH), // keypad * + /
-    (KeyCode::JIS_KEYPAD_COMMA, KeyCode::COMMA), (KeyCode::ISO_SECTION, KeyCode::GRAVE),
+    (KeyCode::KEYPAD_ENTER, KeyCode::RETURN),
+    (KeyCode::KEYPAD_DECIMAL, KeyCode::PERIOD),
+    (KeyCode::KEYPAD_MINUS, KeyCode::MINUS),
+    (KeyCode::KEYPAD_EQUALS, KeyCode::EQUAL),
+    (KeyCode(0x43), KeyCode::EIGHT),
+    (KeyCode(0x45), KeyCode::EQUAL),
+    (KeyCode(0x4B), KeyCode::SLASH), // keypad * + /
+    (KeyCode::JIS_KEYPAD_COMMA, KeyCode::COMMA),
+    (KeyCode::ISO_SECTION, KeyCode::GRAVE),
     (KeyCode::GRAVE, KeyCode::ISO_SECTION),
-    (KeyCode::JIS_YEN, KeyCode::BACKSLASH), (KeyCode::JIS_UNDERSCORE, KeyCode::SLASH),
-    (KeyCode::JIS_EISU, KeyCode::COMMAND), (KeyCode::JIS_KANA, KeyCode::RIGHT_COMMAND),
+    (KeyCode::JIS_YEN, KeyCode::BACKSLASH),
+    (KeyCode::JIS_UNDERSCORE, KeyCode::SLASH),
+    (KeyCode::JIS_EISU, KeyCode::COMMAND),
+    (KeyCode::JIS_KANA, KeyCode::RIGHT_COMMAND),
     (KeyCode::FUNCTION, KeyCode::CONTROL),
 ];
 
 const STRIP_SLOTS: &[(KeyCode, i64)] = &[
-    (KeyCode::ESCAPE, 0), (KeyCode::F1, 1), (KeyCode::F2, 2), (KeyCode::F3, 3), (KeyCode::F4, 4),
-    (KeyCode::F5, 5), (KeyCode::F6, 6), (KeyCode::F7, 7), (KeyCode::F8, 8), (KeyCode::F9, 9),
-    (KeyCode::F10, 10), (KeyCode::F11, 11), (KeyCode::F12, 12), (KeyCode::F13, 12), (KeyCode::F14, 12),
-    (KeyCode::F15, 12), (KeyCode::F16, 12), (KeyCode::F17, 12), (KeyCode::F18, 12), (KeyCode::F19, 12),
+    (KeyCode::ESCAPE, 0),
+    (KeyCode::F1, 1),
+    (KeyCode::F2, 2),
+    (KeyCode::F3, 3),
+    (KeyCode::F4, 4),
+    (KeyCode::F5, 5),
+    (KeyCode::F6, 6),
+    (KeyCode::F7, 7),
+    (KeyCode::F8, 8),
+    (KeyCode::F9, 9),
+    (KeyCode::F10, 10),
+    (KeyCode::F11, 11),
+    (KeyCode::F12, 12),
+    (KeyCode::F13, 12),
+    (KeyCode::F14, 12),
+    (KeyCode::F15, 12),
+    (KeyCode::F16, 12),
+    (KeyCode::F17, 12),
+    (KeyCode::F18, 12),
+    (KeyCode::F19, 12),
 ];

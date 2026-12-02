@@ -17,7 +17,12 @@ pub struct Spring {
 impl Spring {
     /// `target` defaults to `value` when `None`.
     pub fn new(value: f64, target: Option<f64>, half_life: f64) -> Spring {
-        Spring { value, velocity: 0.0, target: target.unwrap_or(value), half_life }
+        Spring {
+            value,
+            velocity: 0.0,
+            target: target.unwrap_or(value),
+            half_life,
+        }
     }
 
     pub fn step(&mut self, dt: f64) {
@@ -96,7 +101,9 @@ pub struct TailChain {
 impl TailChain {
     pub fn new(segments: i64, length: f64) -> TailChain {
         let count = std::cmp::max(segments, 2);
-        let springs = (0..count).map(|i| Spring::new(0.0, None, 0.07 + 0.045 * (i as f64))).collect();
+        let springs = (0..count)
+            .map(|i| Spring::new(0.0, None, 0.07 + 0.045 * (i as f64)))
+            .collect();
         TailChain { length, springs }
     }
 

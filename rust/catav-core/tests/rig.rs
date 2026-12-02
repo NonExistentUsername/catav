@@ -1,5 +1,5 @@
-use catav_core::geom::Point;
 use catav_core::behavior::paw_planner::Paw;
+use catav_core::geom::Point;
 use catav_core::rig::spring::{Spring, SpringPoint, TailChain};
 use catav_core::rig::two_bone_ik::TwoBoneIK;
 

@@ -62,7 +62,14 @@ pub struct KeyEvent {
 impl KeyEvent {
     /// Swift's initializer with `isRepeat: false, characters: "", modifiers: []` defaulted.
     pub fn new(kind: KeyEventKind, code: KeyCode, time: f64) -> KeyEvent {
-        KeyEvent { kind, code, is_repeat: false, characters: String::new(), modifiers: ModifierSet::EMPTY, time }
+        KeyEvent {
+            kind,
+            code,
+            is_repeat: false,
+            characters: String::new(),
+            modifiers: ModifierSet::EMPTY,
+            time,
+        }
     }
 
     /// True for a key press that types visible text (letters, digits, punctuation, space).

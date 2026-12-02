@@ -11,6 +11,10 @@ impl Paw {
     pub const ALL: [Paw; 2] = [Paw::Left, Paw::Right];
 
     pub fn other(self) -> Paw {
-        if self == Paw::Left { Paw::Right } else { Paw::Left }
+        if self == Paw::Left {
+            Paw::Right
+        } else {
+            Paw::Left
+        }
     }
 }

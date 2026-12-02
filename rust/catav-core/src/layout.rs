@@ -97,13 +97,17 @@ impl CatLayout {
     }
 
     pub fn keyboard_base(&self, g: &KeyboardGeometry) -> Rect {
-        self.key_area(g).inset_by(-self.keyboard_padding, -self.keyboard_padding)
+        self.key_area(g)
+            .inset_by(-self.keyboard_padding, -self.keyboard_padding)
     }
 
     pub fn canvas_point(&self, keyboard_point: Point, g: &KeyboardGeometry) -> Point {
         let p = keyboard_point;
         let s = self.scale(g);
-        Point::new(self.key_area_origin.x + p.x * s, self.key_area_origin.y + p.y * s * self.perspective)
+        Point::new(
+            self.key_area_origin.x + p.x * s,
+            self.key_area_origin.y + p.y * s * self.perspective,
+        )
     }
 
     pub fn canvas_rect(&self, key_rect: Rect, g: &KeyboardGeometry) -> Rect {
@@ -114,11 +118,19 @@ impl CatLayout {
     }
 
     pub fn shoulder(&self, paw: Paw) -> Point {
-        if paw == Paw::Left { self.shoulder_l } else { self.shoulder_r }
+        if paw == Paw::Left {
+            self.shoulder_l
+        } else {
+            self.shoulder_r
+        }
     }
 
     pub fn eye(&self, paw: Paw) -> Point {
-        if paw == Paw::Left { self.eye_l } else { self.eye_r }
+        if paw == Paw::Left {
+            self.eye_l
+        } else {
+            self.eye_r
+        }
     }
 
     /// The body leans by rotating about its base (plus a small shift) instead of sliding sideways.

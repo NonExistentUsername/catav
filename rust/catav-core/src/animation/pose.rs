@@ -2,7 +2,7 @@
 
 use super::layers::props_layer::PropPose;
 use crate::behavior::paw_planner::Paw;
-use crate::geom::{lerp, Point, Vector};
+use crate::geom::{Point, Vector, lerp};
 use crate::layout::CatLayout;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -19,7 +19,12 @@ pub struct PawPose {
 impl PawPose {
     /// Swift's initializer with `press: 0` defaulted.
     pub fn new(target: Point, shoulder: Point, elbow: Point) -> PawPose {
-        PawPose { target, shoulder, elbow, press: 0.0 }
+        PawPose {
+            target,
+            shoulder,
+            elbow,
+            press: 0.0,
+        }
     }
 }
 
@@ -127,15 +132,40 @@ impl Pose {
     }
 
     pub fn paw(&self, p: Paw) -> PawPose {
-        if p == Paw::Left { self.paw_l } else { self.paw_r }
+        if p == Paw::Left {
+            self.paw_l
+        } else {
+            self.paw_r
+        }
     }
 
     /// Scalar channels that blend linearly.
     pub const SCALAR_CHANNELS: [ScalarChannel; 25] = scalar_channels![
-        body_lean, body_lift, body_squash, breath,
-        head_offset.dx, head_offset.dy, head_tilt, ear_l, ear_r,
-        eye_open, pupil, gaze.dx, gaze.dy, mouth_open, tongue, whiskers, lid_tilt, eye_smile, paw_scale,
-        shoulder_lift, tail_base, tail_curl, cover_eyes, tail_tuck, duck,
+        body_lean,
+        body_lift,
+        body_squash,
+        breath,
+        head_offset.dx,
+        head_offset.dy,
+        head_tilt,
+        ear_l,
+        ear_r,
+        eye_open,
+        pupil,
+        gaze.dx,
+        gaze.dy,
+        mouth_open,
+        tongue,
+        whiskers,
+        lid_tilt,
+        eye_smile,
+        paw_scale,
+        shoulder_lift,
+        tail_base,
+        tail_curl,
+        cover_eyes,
+        tail_tuck,
+        duck,
     ];
 
     pub fn lerp(a: &Pose, b: &Pose, t: f64) -> Pose {
@@ -152,12 +182,25 @@ impl Pose {
         out.paw_l = mix(&a.paw_l, &b.paw_l);
         out.paw_r = mix(&a.paw_r, &b.paw_r);
         if a.tail_angles.len() == b.tail_angles.len() {
-            out.tail_angles = a.tail_angles.iter().zip(&b.tail_angles).map(|(x, y)| lerp(*x, *y, t)).collect();
+            out.tail_angles = a
+                .tail_angles
+                .iter()
+                .zip(&b.tail_angles)
+                .map(|(x, y)| lerp(*x, *y, t))
+                .collect();
         } else {
-            out.tail_angles = if t < 0.5 { a.tail_angles.clone() } else { b.tail_angles.clone() };
+            out.tail_angles = if t < 0.5 {
+                a.tail_angles.clone()
+            } else {
+                b.tail_angles.clone()
+            };
         }
         out.zzz = if t < 0.5 { a.zzz } else { b.zzz };
-        out.props = if t < 0.5 { a.props.clone() } else { b.props.clone() };
+        out.props = if t < 0.5 {
+            a.props.clone()
+        } else {
+            b.props.clone()
+        };
         out
     }
 }
