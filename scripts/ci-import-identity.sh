@@ -4,6 +4,10 @@
 # where it is (RELEASE_KEYCHAIN in $GITHUB_ENV, else printed).
 set -euo pipefail
 : "${RELEASE_P12_BASE64:?missing secret RELEASE_P12_BASE64}" "${RELEASE_P12_PASSWORD:?missing secret RELEASE_P12_PASSWORD}"
+# Secrets set from a file or a pipe often end with a line break: drop whitespace (the password is
+# hex, and base64 ignores it), or the import fails with "MAC verification failed".
+RELEASE_P12_PASSWORD=$(printf '%s' "$RELEASE_P12_PASSWORD" | tr -d '[:space:]')
+RELEASE_P12_BASE64=$(printf '%s' "$RELEASE_P12_BASE64" | tr -d '[:space:]')
 DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 KEYCHAIN="$DIR/release.keychain-db"
 KEYCHAIN_PASS=$(/usr/bin/openssl rand -hex 16)
