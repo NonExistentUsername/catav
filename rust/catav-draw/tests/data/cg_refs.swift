@@ -306,6 +306,57 @@ func hairlines(_ c: CALayer) {
 render("stroke_hairline_small", k: 0.7, width: 64, height: 48, hairlines)
 render("stroke_hairline_large", k: 1.2, width: 64, height: 48, hairlines)
 
+// Thin strokes building up (Task 8): where a later segment ends in a pixel its coverage adds to
+// what is there, where it runs through it doesn't (the tea mug's snowflake, T-junctions both
+// ways round, a crossing); curves drawn in two halves that overlap at the split (a tight quarter
+// arc, a long arc, keycap and rounded-rect corners); a path that is one straight segment along a
+// pixel row or column, drawn at its true width with square caps.
+func thinProps(_ c: CALayer) {
+    let flake = CGMutablePath(), fc = CGPoint(x: 6.3, y: 6.7)
+    for k in 0..<6 {
+        let a = CGFloat(k) * .pi / 3 + .pi / 2
+        flake.move(to: fc); flake.addLine(to: CGPoint(x: fc.x + cos(a) * 1.8, y: fc.y + sin(a) * 1.8))
+        let mid = CGPoint(x: fc.x + cos(a) * 1.15, y: fc.y + sin(a) * 1.15)
+        for side in [-1.0, 1.0] {
+            let b = a + CGFloat(side) * 0.75
+            flake.move(to: mid); flake.addLine(to: CGPoint(x: mid.x + cos(b) * 0.65, y: mid.y + sin(b) * 0.65))
+        }
+    }
+    c.addSublayer(shape(flake, stroke: rgb(0xFFF8EE), width: 0.55))
+    for (i, verticalFirst) in [true, false].enumerated() {
+        let x = 16.3 + CGFloat(i) * 10, p = CGMutablePath()
+        let v = { p.move(to: CGPoint(x: x, y: 3.3)); p.addLine(to: CGPoint(x: x, y: 11.3)) }
+        let h = { p.move(to: CGPoint(x: x, y: 7.3)); p.addLine(to: CGPoint(x: x + 5, y: 7.3)) }
+        if verticalFirst { v(); h() } else { h(); v() }
+        c.addSublayer(shape(p, stroke: rgb(0xFFFFFF), width: 0.55))
+    }
+    let cross = CGMutablePath()
+    cross.move(to: CGPoint(x: 38.3, y: 3.3)); cross.addLine(to: CGPoint(x: 38.3, y: 11.3))
+    cross.move(to: CGPoint(x: 35.3, y: 7.3)); cross.addLine(to: CGPoint(x: 41.3, y: 7.3))
+    c.addSublayer(shape(cross, stroke: rgb(0xFFFFFF), width: 0.55))
+    let arc = CGMutablePath()
+    arc.addArc(center: CGPoint(x: 45.3, y: 4.3), radius: 1.2, startAngle: 0, endAngle: .pi / 2, clockwise: false)
+    c.addSublayer(shape(arc, stroke: rgb(0xFFFFFF), width: 0.55))
+    let long = CGMutablePath()
+    long.addArc(center: CGPoint(x: 2.3, y: 14.3), radius: 14, startAngle: 0.15, endAngle: 1.35, clockwise: false)
+    c.addSublayer(shape(long, stroke: rgb(0xFFFFFF), width: 0.55))
+    let key = CGMutablePath()
+    key.addRoundedRect(in: CGRect(x: 20.25, y: 15.15, width: 9.3, height: 5.8), cornerWidth: 1.7, cornerHeight: 1.5)
+    c.addSublayer(shape(key, stroke: rgb(0xD8DCE3), width: 0.35))
+    let rr = CGMutablePath()
+    rr.addRoundedRect(in: CGRect(x: 32.3, y: 14.2, width: 14, height: 7), cornerWidth: 3, cornerHeight: 3)
+    c.addSublayer(shape(rr, stroke: rgb(0xFFFFFF), width: 0.6))
+    let vertical = CGMutablePath()
+    vertical.move(to: CGPoint(x: 48.3, y: 14.3)); vertical.addLine(to: CGPoint(x: 48.3, y: 22.3))
+    c.addSublayer(shape(vertical, stroke: rgb(0xFFFFFF), width: 0.55))
+    let horizontal = CGMutablePath()
+    horizontal.move(to: CGPoint(x: 20.3, y: 25.3)); horizontal.addLine(to: CGPoint(x: 30.3, y: 25.3))
+    c.addSublayer(shape(horizontal, stroke: rgb(0xFFFFFF, 0.95), width: 0.25))
+}
+
+render("stroke_thin_props_small", k: 0.7, width: 64, height: 48, thinProps)
+render("stroke_thin_props_large", k: 1.2, width: 64, height: 48, thinProps)
+
 render("dash", k: 1.2) { c in
     let rocket = CGMutablePath()
     rocket.move(to: CGPoint(x: 3.1, y: 19.6))

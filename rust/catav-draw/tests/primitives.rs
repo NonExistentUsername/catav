@@ -243,7 +243,7 @@ fn mitten_edge() -> path::Union {
 }
 
 /// Every PNG the oracle writes, each held to the metric by a test below.
-const CASES: [&str; 21] = [
+const CASES: [&str; 23] = [
     "ellipse",
     "rounded_rect",
     "direction_mix",
@@ -253,6 +253,8 @@ const CASES: [&str; 21] = [
     "stroke_thin",
     "stroke_hairline_small",
     "stroke_hairline_large",
+    "stroke_thin_props_small",
+    "stroke_thin_props_large",
     "dash",
     "gradient_diagonal",
     "gradient_alpha4",
@@ -668,6 +670,97 @@ fn hairlines_draw_as_core_graphics_draws_them() {
         ("stroke_hairline_large", 1.2),
     ] {
         let image = support::render_sized(k, 64.0, 48.0, hairlines(), &NoText);
+        support::assert_parity("primitives", name, &image, &[]);
+    }
+}
+
+/// `cg_refs.swift`'s `thinProps`: thin strokes building up where segments meet (the tea mug's
+/// snowflake, T-junctions both ways round, a crossing), curves in two halves overlapping at the
+/// split (a tight quarter arc, a long arc, keycap and rounded-rect corners), and lone straight
+/// segments along a pixel column or row (true width, square caps).
+fn thin_props() -> Vec<Node> {
+    let mut out = vec![];
+    let mut flake = MutablePath::new();
+    let fc = pt(6.3, 6.7);
+    for k in 0..6 {
+        let a = k as f64 * PI / 3.0 + PI / 2.0;
+        flake.move_to(fc);
+        flake.add_line(pt(fc.x + a.cos() * 1.8, fc.y + a.sin() * 1.8));
+        let mid = pt(fc.x + a.cos() * 1.15, fc.y + a.sin() * 1.15);
+        for side in [-1.0, 1.0] {
+            let b = a + side * 0.75;
+            flake.move_to(mid);
+            flake.add_line(pt(mid.x + b.cos() * 0.65, mid.y + b.sin() * 0.65));
+        }
+    }
+    out.push(shape(
+        flake.path().unwrap(),
+        None,
+        line(rgb(0xFFF8EE), 0.55),
+    ));
+    for (i, vertical_first) in [true, false].into_iter().enumerate() {
+        let x = 16.3 + i as f64 * 10.0;
+        let mut p = MutablePath::new();
+        let v = |p: &mut MutablePath| {
+            p.move_to(pt(x, 3.3));
+            p.add_line(pt(x, 11.3));
+        };
+        let h = |p: &mut MutablePath| {
+            p.move_to(pt(x, 7.3));
+            p.add_line(pt(x + 5.0, 7.3));
+        };
+        if vertical_first {
+            v(&mut p);
+            h(&mut p);
+        } else {
+            h(&mut p);
+            v(&mut p);
+        }
+        out.push(shape(p.path().unwrap(), None, line(rgb(0xFFFFFF), 0.55)));
+    }
+    let mut cross = MutablePath::new();
+    cross.move_to(pt(38.3, 3.3));
+    cross.add_line(pt(38.3, 11.3));
+    cross.move_to(pt(35.3, 7.3));
+    cross.add_line(pt(41.3, 7.3));
+    out.push(shape(
+        cross.path().unwrap(),
+        None,
+        line(rgb(0xFFFFFF), 0.55),
+    ));
+    let mut arc = MutablePath::new();
+    arc.add_arc(pt(45.3, 4.3), 1.2, 0.0, PI / 2.0, false);
+    out.push(shape(arc.path().unwrap(), None, line(rgb(0xFFFFFF), 0.55)));
+    let mut long = MutablePath::new();
+    long.add_arc(pt(2.3, 14.3), 14.0, 0.15, 1.35, false);
+    out.push(shape(long.path().unwrap(), None, line(rgb(0xFFFFFF), 0.55)));
+    let mut key = MutablePath::new();
+    key.add_rounded_rect(Rect::new(20.25, 15.15, 9.3, 5.8), 1.7, 1.5);
+    out.push(shape(key.path().unwrap(), None, line(rgb(0xD8DCE3), 0.35)));
+    let mut rr = MutablePath::new();
+    rr.add_rounded_rect(Rect::new(32.3, 14.2, 14.0, 7.0), 3.0, 3.0);
+    out.push(shape(rr.path().unwrap(), None, line(rgb(0xFFFFFF), 0.6)));
+    out.push(shape(
+        lines(&[pt(48.3, 14.3), pt(48.3, 22.3)], false),
+        None,
+        line(rgb(0xFFFFFF), 0.55),
+    ));
+    out.push(shape(
+        lines(&[pt(20.3, 25.3), pt(30.3, 25.3)], false),
+        None,
+        line(rgba(0xFFFFFF, 0.95), 0.25),
+    ));
+    out
+}
+
+/// Thin strokes building up as Core Graphics' do, at Small and Large.
+#[test]
+fn thin_strokes_build_up_as_core_graphics_does() {
+    for (name, k) in [
+        ("stroke_thin_props_small", 0.7),
+        ("stroke_thin_props_large", 1.2),
+    ] {
+        let image = support::render_sized(k, 64.0, 48.0, thin_props(), &NoText);
         support::assert_parity("primitives", name, &image, &[]);
     }
 }
