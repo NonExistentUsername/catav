@@ -3,8 +3,7 @@
 //! renderer's display list rasterized as `CatView.snapshot(scale: 2)` does, at the tests' 200 ×
 //! 172 pt.
 //!
-//! Also: ISO and JIS keyboards draw every cap (Review Focus 3), and every standard prop has art
-//! (once Task 8 is in).
+//! Also: ISO and JIS keyboards draw every cap (Review Focus 3), and every standard prop has art.
 
 mod support;
 
@@ -250,7 +249,6 @@ fn iso_and_jis_draw_every_cap() {
 
 /// Every prop of the standard catalog has art registered (Tasks 7 and 8 add it).
 #[test]
-#[ignore = "props (Task 8)"]
 fn every_standard_prop_has_art() {
     let art = PropArtRegistry::standard();
     let catalog: Arc<BehaviorCatalog> = BehaviorCatalog::standard();

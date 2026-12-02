@@ -10,8 +10,16 @@
 //! draw returns every part (Swift's fixed `parts`), so the renderer always knows what a drawing
 //! wears where.
 
+pub mod battery;
+pub mod caps_lock_light;
 pub mod christmas;
+pub mod headphones;
+pub mod keyboard_backlight;
 pub mod new_year;
+pub mod night_eyes;
+pub mod popcorn;
+pub mod reactions;
+pub mod routines;
 
 use crate::color::RGBA;
 use crate::display_list::{Mask, Node, NodeId, Paint, Stroke};
@@ -61,9 +69,27 @@ pub(crate) fn mask_of(id: NodeId, path: &MutablePath) -> Option<Mask> {
     Some(Mask::Shapes(vec![fill]))
 }
 
-/// A canvas-sized `CAGradientLayer` (axial, `startPoint`/`endPoint` in its unit space) masked by
-/// `mask`'s path. `None` when the mask covers nothing.
-#[allow(clippy::too_many_arguments)]
+/// A canvas-sized `CAGradientLayer` (axial, `startPoint`/`endPoint` in its unit space).
+pub(crate) fn gradient(
+    id: NodeId,
+    c: Size,
+    start: Point,
+    end: Point,
+    colors: &[RGBA],
+    locations: Option<&[f32]>,
+) -> Option<Node> {
+    let frame = Rect::new(0.0, 0.0, c.width, c.height);
+    let paint = Paint::linear(start, end, colors, locations, frame);
+    Some(Node::shape(
+        id,
+        crate::path::rect(frame)?,
+        Some(paint),
+        None,
+    ))
+}
+
+/// A canvas-sized `CAGradientLayer` masked by `mask`'s path. `None` when the mask covers
+/// nothing.
 pub(crate) fn masked_gradient(
     id: NodeId,
     c: Size,
@@ -73,11 +99,14 @@ pub(crate) fn masked_gradient(
     locations: Option<&[f32]>,
     mask: &MutablePath,
 ) -> Option<Node> {
-    let frame = Rect::new(0.0, 0.0, c.width, c.height);
-    let paint = Paint::linear(start, end, colors, locations, frame);
-    let fill = crate::path::rect(frame)?;
     let m = mask_of(id, mask)?;
-    Some(Node::shape(id, fill, Some(paint), None).with_mask(m))
+    Some(gradient(id, c, start, end, colors, locations)?.with_mask(m))
+}
+
+/// A part that is always worn (Swift's fixed `parts`): `node`, or an empty group named `id`
+/// when there is nothing to draw (a hidden layer, or a shape without a path).
+pub(crate) fn part(id: NodeId, node: Option<Node>) -> Node {
+    node.unwrap_or_else(|| Node::group(id, vec![]))
 }
 
 /// `min(1, max(0, pose.shown)) * (1 - pose.leaving)`: how present a prop that fades in and out

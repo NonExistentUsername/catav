@@ -14,14 +14,25 @@
 
 use crate::color::RGBA;
 use crate::display_list::Node;
+use crate::props::battery::charging_bolt::ChargingBoltDrawing;
+use crate::props::caps_lock_light::CapsLockLightDrawing;
 use crate::props::christmas::falling_snow::FallingSnowDrawing;
 use crate::props::christmas::santa_hat::SantaHatDrawing;
 use crate::props::christmas::settled_snow::SettledSnowDrawing;
+use crate::props::headphones::headphones_prop::HeadphonesDrawing;
+use crate::props::keyboard_backlight::keyboard_backlight_prop::KeyboardBacklightDrawing;
 use crate::props::new_year::countdown::CountdownDrawing;
 use crate::props::new_year::fireworks::FireworksDrawing;
 use crate::props::new_year::garland::GarlandDrawing;
 use crate::props::new_year::holiday_scarf::HolidayScarfDrawing;
 use crate::props::new_year::sparkler::SparklerDrawing;
+use crate::props::night_eyes::night_light::NightLightDrawing;
+use crate::props::popcorn::popcorn_bucket::PopcornBucketDrawing;
+use crate::props::popcorn::tea_mug::TeaMugDrawing;
+use crate::props::reactions::copy_chip::{CopyChipDrawing, PasteRippleDrawing};
+use crate::props::routines::routine_props::{
+    FoodBowlDrawing, LitterPuffsDrawing, PaperClipDrawing,
+};
 use crate::scene::{KeyboardLighting, PropAnchor, PropScene, SceneLight};
 use crate::theme::CatTheme;
 use catav_core::animation::layers::props_layer::PropPose;
@@ -37,7 +48,8 @@ pub struct PropOutput {
     /// Its parts, each at its anchor, back to front. Every draw returns the same parts (Swift's
     /// fixed `parts`), at the same anchors in the same order: a part with nothing to show is an
     /// empty or transparent node, so the renderer still knows it is worn there (a `Neck` part
-    /// hides the theme's scarf or bow tie).
+    /// hides the theme's scarf or bow tie). A shadow keeps its layer's `shadowPath` as Core
+    /// Animation uses it on screen; the renderer drops it under `render(in:)`.
     pub nodes: Vec<(PropAnchor, Node)>,
     /// How it lights the keyboard, if it does (a backlight, a countdown).
     pub lighting: Option<KeyboardLighting>,
@@ -81,6 +93,30 @@ impl PropArtRegistry {
     pub fn standard() -> PropArtRegistry {
         let mut r = PropArtRegistry::empty();
         r.register(
+            PropID::CAPS_LOCK_LIGHT,
+            Arc::new(|s: &PropScene| Box::new(CapsLockLightDrawing::new(s))),
+        );
+        r.register(
+            PropID::COPY_CHIP,
+            Arc::new(|s: &PropScene| Box::new(CopyChipDrawing::new(s))),
+        );
+        r.register(
+            PropID::PASTE_RIPPLE,
+            Arc::new(|s: &PropScene| Box::new(PasteRippleDrawing::new(s))),
+        );
+        r.register(
+            PropID::POPCORN_BUCKET,
+            Arc::new(|s: &PropScene| Box::new(PopcornBucketDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::TEA_MUG,
+            Arc::new(|s: &PropScene| Box::new(TeaMugDrawing::new(&s.layout))),
+        );
+        r.register(
+            PropID::HEADPHONES,
+            Arc::new(|s: &PropScene| Box::new(HeadphonesDrawing::new(&s.layout))),
+        );
+        r.register(
             PropID::SANTA_HAT,
             Arc::new(|s: &PropScene| Box::new(SantaHatDrawing::new(&s.layout))),
         );
@@ -112,6 +148,30 @@ impl PropArtRegistry {
             PropID::SPARKLER,
             Arc::new(|s: &PropScene| Box::new(SparklerDrawing::new(&s.layout))),
         );
+        r.register(
+            PropID::KEYBOARD_BACKLIGHT,
+            Arc::new(|_: &PropScene| Box::new(KeyboardBacklightDrawing::new())),
+        );
+        r.register(
+            PropID::FOOD_BOWL,
+            Arc::new(|s: &PropScene| Box::new(FoodBowlDrawing::new(s))),
+        );
+        r.register(
+            PropID::LITTER_PUFFS,
+            Arc::new(|s: &PropScene| Box::new(LitterPuffsDrawing::new(s))),
+        );
+        r.register(
+            PropID::PAPER_CLIP,
+            Arc::new(|s: &PropScene| Box::new(PaperClipDrawing::new(s))),
+        );
+        r.register(
+            PropID::NIGHT_LIGHT,
+            Arc::new(|_: &PropScene| Box::new(NightLightDrawing::new())),
+        );
+        r.register(
+            PropID::CHARGING_BOLT,
+            Arc::new(|_: &PropScene| Box::new(ChargingBoltDrawing::new())),
+        );
         r
     }
 
@@ -122,6 +182,11 @@ impl PropArtRegistry {
 
     pub fn has(&self, id: PropID) -> bool {
         self.makers.contains_key(&id)
+    }
+
+    /// The props with art.
+    pub fn ids(&self) -> Vec<PropID> {
+        self.makers.keys().copied().collect()
     }
 
     /// A new drawing of `id` for `scene`'s keyboard.
@@ -260,15 +325,22 @@ impl PropDrawings {
 
     /// The shown parts at `anchor`, back to front: by the catalog's order (a later prop on top,
     /// whichever appeared first: the Santa hat stays over headphones put on after it), each
-    /// prop's parts in its own order.
-    pub fn nodes(&self, anchor: PropAnchor) -> Vec<Node> {
+    /// prop's parts in its own order. Off screen (`render(in:)`, which ignores `shadowPath`) their
+    /// shadows lose their paths and cast from what the parts draw.
+    pub fn nodes(&self, anchor: PropAnchor, on_screen: bool) -> Vec<Node> {
         let mut shown: Vec<&PropDrawing> = self.drawings.values().filter(|d| d.shown).collect();
         shown.sort_by_key(|d| d.order);
         shown
             .into_iter()
             .flat_map(|d| d.output.nodes.iter())
             .filter(|(a, _)| *a == anchor)
-            .map(|(_, n)| n.clone())
+            .map(|(_, n)| {
+                let mut n = n.clone();
+                if !on_screen {
+                    drop_shadow_paths(&mut n);
+                }
+                n
+            })
             .collect()
     }
 
@@ -285,6 +357,21 @@ impl PropDrawings {
     /// Drops every drawing (a new keyboard): they're made again when next shown.
     pub fn clear(&mut self) {
         self.drawings.clear();
+    }
+}
+
+/// `render(in:)`'s shadows: from the drawn content, whatever `shadowPath` says.
+fn drop_shadow_paths(node: &mut Node) {
+    if let Node::Group {
+        shadow, children, ..
+    } = node
+    {
+        if let Some(s) = shadow {
+            s.path = None;
+        }
+        for c in children {
+            drop_shadow_paths(c);
+        }
     }
 }
 

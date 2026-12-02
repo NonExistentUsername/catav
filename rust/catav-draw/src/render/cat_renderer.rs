@@ -644,14 +644,22 @@ impl CatRenderer {
 
     fn build(&self) -> DisplayList {
         let canvas = vec![
-            Node::group(ID("propsBackdrop"), self.props.nodes(PropAnchor::Backdrop)),
+            Node::group(
+                ID("propsBackdrop"),
+                self.props
+                    .nodes(PropAnchor::Backdrop, self.options.on_screen),
+            ),
             self.shadow_group(),
             self.lower(),
-            Node::group(ID("propsScene"), self.props.nodes(PropAnchor::Scene)),
+            Node::group(
+                ID("propsScene"),
+                self.props.nodes(PropAnchor::Scene, self.options.on_screen),
+            ),
             self.keyboard.container(self.options),
             Node::group(
                 ID("propsOnKeyboard"),
-                self.props.nodes(PropAnchor::OnKeyboard),
+                self.props
+                    .nodes(PropAnchor::OnKeyboard, self.options.on_screen),
             ),
             self.upper(),
             // Pop-up bubbles and the Zzz: Core Animation animations, which `render(in:)` never
@@ -659,7 +667,8 @@ impl CatRenderer {
             Node::group(ID("fx"), vec![]),
             Node::group(
                 ID("propsForeground"),
-                self.props.nodes(PropAnchor::Foreground),
+                self.props
+                    .nodes(PropAnchor::Foreground, self.options.on_screen),
             ),
         ];
         DisplayList {
@@ -808,7 +817,7 @@ impl CatRenderer {
         }
         out.push(Node::group(
             ID("propsNeck"),
-            self.props.nodes(PropAnchor::Neck),
+            self.props.nodes(PropAnchor::Neck, self.options.on_screen),
         ));
         Node::group(ID("bodyGroup"), out)
     }
@@ -829,7 +838,7 @@ impl CatRenderer {
             };
             let d = pose.paw(paw).target - rest;
             children.push(
-                Node::group(ID(id), self.props.nodes(anchor))
+                Node::group(ID(id), self.props.nodes(anchor, self.options.on_screen))
                     .with_transform(transform(&LayerKit::translation(d.x, d.y))),
             );
         }
@@ -866,7 +875,10 @@ impl CatRenderer {
             let mut ear = vec![];
             ear.extend(shape(ID(outer), outer_path, solid(fill), None));
             ear.extend(shape(ID(inner), inner_path, solid(p.ear_inner), None));
-            ear.push(Node::group(ID(props), self.props.nodes(anchor)));
+            ear.push(Node::group(
+                ID(props),
+                self.props.nodes(anchor, self.options.on_screen),
+            ));
             out.push(Node::group(ID(group), ear).with_transform(transform(&t)));
         }
         out.push(
@@ -956,7 +968,7 @@ impl CatRenderer {
         ));
         out.push(Node::group(
             ID("propsHead"),
-            self.props.nodes(PropAnchor::Head),
+            self.props.nodes(PropAnchor::Head, self.options.on_screen),
         ));
         Node::group(ID("headGroup"), out).with_transform(transform(&self.head_transform()))
     }
