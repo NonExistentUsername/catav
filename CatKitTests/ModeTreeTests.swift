@@ -122,8 +122,8 @@ struct TestNever: Condition { func holds(_ facts: BrainFacts, at t: TimeInterval
 
     @Test func addingATransitionSlotsInByPriority() {
         let t = BehaviorCatalog.standard.modes.adding(transition: Transition(to: .typing, when: TestNever(), priority: .ambient + 50))
-        #expect(t.transitions.count == 15)
+        #expect(t.transitions.count == 19)
         #expect(t.transitions[12].priority == .ambient + 50)
-        #expect(t.transitions[11].to == .asleep && t.transitions[13].to == .drowsy)
+        #expect(t.transitions[11].to == .asleep && t.transitions[13].to == .batteryFlat)
     }
 }

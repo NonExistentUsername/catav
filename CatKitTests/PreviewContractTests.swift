@@ -11,6 +11,8 @@ import Testing
             .routines: ["eat", "wash", "paperClip", "litter"],
             .welcomeBack: ["back"],
             .nightEyes: ["nightfall", "night"],
+            .battery: ["low", "flat", "pluggedIn"],
+            .music: ["music", "headphones"],
             .idleLife: ["stretch", "yawn", "groom", "slowBlink", "lookAround", "earTwitch", "tailCurl", "sitShift"],
             .petting: ["stroke"],
             .reactions: ["zone", "deleteSpree", "enterTap", "copyPaste", "save", "heldKey", "capsLock"],

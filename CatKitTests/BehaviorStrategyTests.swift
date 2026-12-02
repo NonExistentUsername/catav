@@ -15,14 +15,15 @@ import Testing
     @Test func standardTableOrder() {
         let table = BehaviorCatalog.standard.modes.transitions
         let targets: [Mode] = [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .dozingAtKeys, .typing, .newYearsEve,
-                               .watchingVideo, .routine, .asleep, .drowsy, .idle]
+                               .watchingVideo, .routine, .asleep, .batteryFlat, .listeningWithHeadphones, .listening, .drowsy,
+                               .batteryLow, .idle]
         #expect(table.map(\.to) == targets)
         #expect(table[1].from == [.asleep])
         #expect(table[6].from == [.typing, .dozingAtKeys])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || i == 6 || t.from == [.cat] })
         // Ranked: each in its band, numbered by the tree (the order above is what matters).
         let bands: [Priority] = [.physical, .safety, .safety, .command, .attention, .wellbeing, .work, .work,
-                                 .rest, .rest, .rest, .rest, .ambient, .fallback]
+                                 .rest, .rest, .rest, .rest, .ambient, .ambient, .ambient, .ambient, .ambient, .fallback]
         #expect(table.map { $0.rank?.band } == bands)
         #expect(zip(table, table.dropFirst()).allSatisfy { $0.priority > $1.priority })
     }

@@ -9,6 +9,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UISnapshot.run(model: model, directory: dir)
             return
         }
+        if UserDefaults.standard.bool(forKey: "CatavAudioProbe") {
+            // Prints the battery reading once, then which apps use audio and how they classify, five
+            // times, 2 s apart, and quits.
+            print("BATTERY \(BatterySensor().read())")
+            let sensor = AudioActivitySensor()
+            for _ in 0..<5 {
+                let p = sensor.processes()
+                print("AUDIO processes \(p.count), playing \(p.filter(\.output).map(\.bundleID)), recording \(p.filter(\.input).count) → \(sensor.read())")
+                Thread.sleep(forTimeInterval: 2)
+            }
+            exit(0)
+        }
         if UserDefaults.standard.bool(forKey: "CatavBacklightProbe") {
             // Prints this Mac's keyboard backlight level five times, a second apart, and quits.
             let reader = KeyboardBacklightReader()

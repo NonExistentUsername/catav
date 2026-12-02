@@ -87,7 +87,7 @@ private struct ZoomiesModule: BehaviorModule {
     func register(into catalog: inout CatalogBuilder) {
         catalog.add(ModeSpec(id: .zoomies, parent: .awake, traits: [UsesActivities(ZoomStrategy())],
                              entries: [Entry(when: When("PointerShaken") { f, t in t - (f[Shake.self].at ?? -100) < 3 },
-                                             rank: .ambient.below(.drowsy))]))
+                                             rank: .ambient.below(.drowsy).above(.batteryLow))]))
         catalog.add(Self.zoom)
         catalog.add(projection: ShakeProjection())
     }

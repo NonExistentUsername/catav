@@ -63,7 +63,8 @@ import Testing
 
     @Test func theStandardOrderIsKept() {
         let expected: [Mode] = [.dragged, .asleep, .coveringEyes, .asleep, .petting, .breakNudge, .dozingAtKeys, .typing,
-                                .newYearsEve, .watchingVideo, .routine, .asleep, .drowsy, .idle]
+                                .newYearsEve, .watchingVideo, .routine, .asleep, .batteryFlat, .listeningWithHeadphones, .listening,
+                                .drowsy, .batteryLow, .idle]
         #expect(BehaviorCatalog.standard.modes.transitions.map(\.to) == expected)
     }
 }

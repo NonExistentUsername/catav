@@ -180,6 +180,16 @@ final class AppModel {
                              stimulus: { KeyboardBacklightChanged(level: $0) }))
         loop.add(PolledSense(every: 4, wanted: { settings, onScreen in settings.isOn(PopcornModule()) && onScreen },
                              read: { video.poll() }, stimulus: { VideoPlayingChanged(on: $0) }, offReading: false))
+        // The battery, every 30 s while the feature is on (whole-percent changes and the charger only).
+        let battery = BatterySensor()
+        loop.add(PolledSense(every: 60, wanted: { settings, _ in settings.isOn(BatteryModule()) },
+                             read: { battery.read() }, changed: BatteryReading.changed,
+                             stimulus: { BatteryChanged(level: $0.level, charging: $0.charging) }))
+        // Which kinds of apps play sound (music players, browsers) and whether the microphone is in
+        // use, every 2 s while the feature is on and the cat is on screen.
+        let audio = AudioActivitySensor()
+        loop.add(PolledSense(every: 4, wanted: { settings, onScreen in settings.isOn(MusicModule()) && onScreen },
+                             read: { audio.read() }, stimulus: { AudioActivityChanged(activity: $0) }, offReading: AudioActivity.none))
         return loop
     }
 
