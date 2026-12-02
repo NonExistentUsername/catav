@@ -2,6 +2,7 @@
 
 pub mod color;
 pub mod display_list;
+pub mod fonts;
 pub mod parity;
 pub mod path;
 pub mod raster;

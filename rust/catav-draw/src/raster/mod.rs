@@ -10,14 +10,22 @@
 //!   (nested masks nest offscreens), then composited.
 //! - **Shapes:** non-zero fill, then the stroke on top. Strokes are always turned into outlines
 //!   and filled, so thin lines get true coverage instead of tiny-skia's alpha-scaled hairlines.
-//! - **Shadows and text** are drawn from Task 4; until then they are skipped.
+//! - **Shadows** (see [`blur`]): a shadowed group's content is drawn offscreen; its shadow is the
+//!   content's alpha (or the shadow's `path`, filled, when it has one), blurred, tinted and
+//!   offset. The shadow is composited first, then the content, **each** at the group's opacity:
+//!   `render(in:)` lets the shadow show through a half-transparent layer. An ancestor's opacity
+//!   composites both first, like any subtree. A mask on the shadowed group clips both.
+//! - **Text:** the [`Fonts`] lay a run out and outline its glyphs ([`text`]); the glyphs are
+//!   filled in the run's color.
 
+pub mod blur;
 mod cache;
+pub mod text;
 
 pub use cache::Cache;
 
 use crate::color::RGBA;
-use crate::display_list::{DisplayList, Mask, Node, Paint, Stroke, TextRun};
+use crate::display_list::{DisplayList, Mask, Node, Paint, Shadow, Stroke, TextRun};
 use catav_core::math;
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient,
@@ -25,10 +33,15 @@ use tiny_skia::{
     Transform,
 };
 
-/// Glyph outlines for text runs. The implementation comes in Task 4.
+/// Glyph outlines for text runs: the platform's fonts (`fonts::MacFonts` on the Mac), laying a
+/// run out as `CATextLayer` does ([`text::line_transform`]).
 pub trait Fonts {
     /// The run's glyphs as filled paths, in the run's canvas coordinates.
     fn glyph_paths(&self, run: &TextRun) -> Vec<Path>;
+
+    /// The run's line width in canvas units, as `NSString.size(withAttributes:)` measures it
+    /// (the pop-up sizes its bubble with it).
+    fn line_width(&self, run: &TextRun) -> f32;
 }
 
 /// Paints `list` over `target`. `base` maps canvas units to the target's pixels (for catsnap
@@ -42,7 +55,7 @@ pub fn render(
 ) {
     let mut r = Raster {
         cache,
-        _fonts: fonts,
+        fonts,
         width: target.width(),
         height: target.height(),
     };
@@ -51,7 +64,7 @@ pub fn render(
 
 struct Raster<'a> {
     cache: &'a mut Cache,
-    _fonts: &'a dyn Fonts,
+    fonts: &'a dyn Fonts,
     width: u32,
     height: u32,
 }
@@ -64,6 +77,7 @@ impl Raster<'_> {
                 transform,
                 opacity,
                 mask,
+                shadow,
                 children,
                 ..
             } => {
@@ -72,7 +86,9 @@ impl Raster<'_> {
                     return;
                 }
                 let ts = ts.pre_concat(*transform);
-                if mask.is_some() || (*opacity < 1.0 && primitives(children) > 1) {
+                if let Some(s) = shadow.as_ref().filter(|s| casts(s)) {
+                    self.shadowed(target, s, a, mask.as_ref(), ts, children);
+                } else if mask.is_some() || (*opacity < 1.0 && primitives(children) > 1) {
                     self.offscreen(target, a, mask.as_ref(), ts, |r, layer| {
                         for c in children {
                             r.node(c, layer, ts, 1.0);
@@ -95,8 +111,100 @@ impl Raster<'_> {
                     self.shape(target, path, fill.as_ref(), stroke.as_ref(), ts, alpha);
                 }
             }
-            Node::Text(_) => {}
+            Node::Text(run) => {
+                if !run.text.is_empty() {
+                    text::draw(target, run, &self.fonts.glyph_paths(run), ts, alpha);
+                }
+            }
         }
+    }
+
+    /// A group with a shadow: its content offscreen, the shadow of that content's alpha (or of
+    /// the shadow's path), then shadow and content composited one after the other at `alpha`,
+    /// through the group's mask if it has one.
+    ///
+    /// Core Graphics casts shadows from content past the bitmap's edges too, so the content is
+    /// drawn into a layer grown by the blur's reach and the offset on every side.
+    fn shadowed(
+        &mut self,
+        target: &mut PixmapMut,
+        s: &Shadow,
+        alpha: f32,
+        mask: Option<&Mask>,
+        ts: Transform,
+        children: &[Node],
+    ) {
+        if s.path.is_none() && primitives(children) == 0 {
+            // Nothing drawn, nothing cast: the ground shadows under `render(in:)`.
+            return;
+        }
+        let sigma = blur::sigma_for(s.radius, blur::device_scale(ts));
+        let offset = blur::offset_px(s.offset, ts);
+        let margin = blur::kernel(sigma).len() as u32 / 2
+            + offset.0.unsigned_abs().max(offset.1.unsigned_abs());
+        let (width, height) = (self.width, self.height);
+        let grown = ts.post_translate(margin as f32, margin as f32);
+        // Everything drawn for the content (nested offscreens and masks too) is the grown size.
+        self.width = width + 2 * margin;
+        self.height = height + 2 * margin;
+        let content = self.cache.take(self.width, self.height).map(|mut layer| {
+            for c in children {
+                self.node(c, &mut layer.as_mut(), grown, 1.0);
+            }
+            layer
+        });
+        let (grown_width, grown_height) = (self.width, self.height);
+        self.width = width;
+        self.height = height;
+        let Some(content) = content else {
+            return;
+        };
+        let rgba = {
+            let p = color(s.color, s.opacity).premultiply();
+            [p.red(), p.green(), p.blue(), p.alpha()]
+        };
+        let cast = match &s.path {
+            Some(path) => tiny_skia::Mask::new(grown_width, grown_height).and_then(|mut m| {
+                m.fill_path(path, FillRule::Winding, true, grown);
+                blur::cast(m.data(), grown_width, sigma, rgba, offset)
+            }),
+            None => {
+                let coverage: Vec<u8> = content.data().chunks_exact(4).map(|px| px[3]).collect();
+                blur::cast(&coverage, grown_width, sigma, rgba, offset)
+            }
+        };
+        let at = |opacity: f32| PixmapPaint {
+            opacity,
+            blend_mode: BlendMode::SourceOver,
+            quality: FilterQuality::Nearest,
+        };
+        let m = margin as i32;
+        let composite = |into: &mut PixmapMut| {
+            if let Some(c) = &cast {
+                let paint = at(alpha);
+                into.draw_pixmap(
+                    c.x - m,
+                    c.y - m,
+                    c.pixmap.as_ref(),
+                    &paint,
+                    Transform::identity(),
+                    None,
+                );
+            }
+            into.draw_pixmap(
+                -m,
+                -m,
+                content.as_ref(),
+                &at(alpha),
+                Transform::identity(),
+                None,
+            );
+        };
+        match mask {
+            None => composite(target),
+            Some(mk) => self.offscreen(target, 1.0, Some(mk), ts, |_, layer| composite(layer)),
+        }
+        self.cache.give(content);
     }
 
     /// Draws into a cleared layer the size of the target, masks it, and composites it at `alpha`.
@@ -157,6 +265,11 @@ impl Raster<'_> {
     }
 }
 
+/// Whether a shadow draws anything: some opacity, a color that isn't clear.
+fn casts(s: &Shadow) -> bool {
+    unit(s.opacity) > 0.0 && unit(s.color.a as f32) > 0.0
+}
+
 /// How many primitives a subtree draws, counted up to 2 (all an opacity decision needs).
 fn primitives(nodes: &[Node]) -> usize {
     let mut n = 0;
@@ -172,7 +285,7 @@ fn primitives(nodes: &[Node]) -> usize {
                 if *opacity <= 0.0 {
                     0
                 } else {
-                    primitives(children) + shadow.is_some() as usize
+                    primitives(children) + shadow.as_ref().is_some_and(casts) as usize
                 }
             }
             Node::Text(_) => 1,
@@ -184,7 +297,7 @@ fn primitives(nodes: &[Node]) -> usize {
     n
 }
 
-fn paint(shader: Shader<'static>) -> tiny_skia::Paint<'static> {
+pub(crate) fn paint(shader: Shader<'static>) -> tiny_skia::Paint<'static> {
     tiny_skia::Paint {
         shader,
         anti_alias: true,
@@ -197,7 +310,7 @@ fn unit(v: f32) -> f32 {
     math::min(math::max(v as f64, 0.0), 1.0) as f32
 }
 
-fn color(c: RGBA, alpha: f32) -> Color {
+pub(crate) fn color(c: RGBA, alpha: f32) -> Color {
     let ch = |v: f64| unit(v as f32);
     Color::from_rgba(ch(c.r), ch(c.g), ch(c.b), ch(c.a) * unit(alpha)).unwrap_or(Color::TRANSPARENT)
 }

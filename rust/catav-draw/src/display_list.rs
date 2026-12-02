@@ -9,7 +9,10 @@
 //! - group opacity is honoured: a group's subtree, and a shape's fill + stroke, are composited
 //!   before the opacity applies (map §8.6);
 //! - `zPosition` is ignored: siblings draw in sublayer order, so renderers emit children in
-//!   sublayer order and never sort by z (map §8.7).
+//!   sublayer order and never sort by z (map §8.7);
+//! - shadows come from the drawn content, never from `shadowPath` (`tests/shadows.rs`), so a
+//!   parity render emits every [`Shadow`] with `path: None`, and a layer that draws nothing
+//!   (the keyboard's ground shadows) casts none.
 
 use crate::color::RGBA;
 use catav_core::geom::{Point, Rect, Vector};
@@ -52,7 +55,7 @@ pub enum Node {
         fill: Option<Paint>,
         stroke: Option<Stroke>,
     },
-    /// A `CATextLayer`. Drawn from Task 4; skipped until then.
+    /// A `CATextLayer`.
     Text(TextRun),
 }
 
@@ -120,7 +123,14 @@ pub enum Mask {
 }
 
 /// A layer's shadow (`shadowColor`, `shadowOpacity`, `shadowRadius`, `shadowOffset`,
-/// `shadowPath`). With no `path`, the shadow comes from the content's alpha. Drawn from Task 4.
+/// `shadowPath`), on the group that holds the layer's content. With no `path`, the shadow comes
+/// from the content's alpha (fill and stroke, and any sublayers); with one, from that path
+/// filled. `radius` and `offset` are in the group's coordinates (canvas units); the rasterizer
+/// takes them to base space as Core Graphics does (`raster::blur`).
+///
+/// `render(in:)` ignores `shadowPath` and always casts from the content, which is what the
+/// parity renderers reproduce with `path: None`. On screen Core Animation uses the path: that's
+/// what `path` keeps, for phase 3 to decide.
 #[derive(Clone, Debug)]
 pub struct Shadow {
     pub color: RGBA,
@@ -145,8 +155,10 @@ pub enum Align {
     Right,
 }
 
-/// A `CATextLayer`'s string, laid out in `frame` (canvas units). `upright` is `LayerKit.upright`:
-/// the run is flipped to read upright in the y-down canvas. Drawn from Task 4.
+/// A `CATextLayer`'s string on one line, laid out in `frame` (the layer's frame, canvas units)
+/// at `size` points of `font` at `weight` (an `NSFont.Weight`: medium 0.23, semibold 0.3, bold
+/// 0.4). `upright` is `LayerKit.upright`: the layer is flipped about the frame's center to read
+/// upright in the y-down canvas. Layout: `raster::text`.
 #[derive(Clone, PartialEq, Debug)]
 pub struct TextRun {
     pub id: NodeId,
@@ -163,6 +175,61 @@ pub struct TextRun {
 #[derive(Clone, Debug)]
 pub struct DisplayList {
     pub root: Node,
+}
+
+impl DisplayList {
+    /// Where text is drawn, for the parity mask (text is excluded from the metric): the frame of
+    /// every non-empty run that isn't under a zero opacity, through its groups' transforms and
+    /// `base`, as the bounding rect in pixels. Masks are not looked into.
+    pub fn text_rects(&self, base: Transform) -> Vec<Rect> {
+        let mut out = Vec::new();
+        collect_text_rects(&self.root, base, &mut out);
+        out
+    }
+}
+
+fn collect_text_rects(node: &Node, ts: Transform, out: &mut Vec<Rect>) {
+    match node {
+        Node::Group {
+            transform,
+            opacity,
+            children,
+            ..
+        } => {
+            // NaN draws nothing either.
+            if opacity.is_nan() || *opacity <= 0.0 {
+                return;
+            }
+            let ts = ts.pre_concat(*transform);
+            for c in children {
+                collect_text_rects(c, ts, out);
+            }
+        }
+        Node::Shape { .. } => {}
+        Node::Text(run) => {
+            if run.text.is_empty() {
+                return;
+            }
+            let f = run.frame.standardized();
+            let mut corners = [
+                tiny_skia::Point::from_xy(f.min_x() as f32, f.min_y() as f32),
+                tiny_skia::Point::from_xy(f.max_x() as f32, f.min_y() as f32),
+                tiny_skia::Point::from_xy(f.min_x() as f32, f.max_y() as f32),
+                tiny_skia::Point::from_xy(f.max_x() as f32, f.max_y() as f32),
+            ];
+            ts.map_points(&mut corners);
+            let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
+            let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+            for p in corners {
+                let (x, y) = (p.x as f64, p.y as f64);
+                x0 = catav_core::math::min(x0, x);
+                y0 = catav_core::math::min(y0, y);
+                x1 = catav_core::math::max(x1, x);
+                y1 = catav_core::math::max(y1, y);
+            }
+            out.push(Rect::new(x0, y0, x1 - x0, y1 - y0));
+        }
+    }
 }
 
 impl Node {

@@ -7,6 +7,9 @@ license.workspace = true
 [dependencies]
 catav-core = { path = "../catav-core" }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+# Glyph outlines and metrics from the system fonts: variable axes (wght, opsz), GPOS kerning,
+# and the trak table's tracking.
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std", "variable-fonts", "gvar-alloc", "opentype-layout", "apple-layout"] }
 
 [dev-dependencies]
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd", "png-format"] }

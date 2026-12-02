@@ -548,6 +548,11 @@ The display link starts at 15–60 with 60 preferred (`CatView.swift:138`).
    - **Suggested test:** fit sigma (and its scale dependence) on the isolated static ground shadows and on a lit key at two sizes before porting the others.
    - Shadows from content alpha (eye glow, bolt, rocket heads) need an offscreen alpha pass.
    - The keycap shadows' z-order matters: each key's glow is drawn above earlier keys and under later ones.
+   - **Settled by Task 4** (`catav-draw/tests/shadows.rs`, oracle cases in `tests/data/cg/shadow/`):
+     - `render(in:)` **ignores `shadowPath`**: the shadow always comes from the layer's drawn content (fill and stroke). A layer that draws nothing casts nothing, so the ground shadows (`contactShadow`, `ambientShadow`) are **absent from every catsnap image**. The parity renderers emit `Shadow { path: None, .. }`; on screen Core Animation uses the path (phase 3 decides).
+     - The blur is a Gaussian **sampled at whole pixels, cut at ±2σ**, rows then columns, with **σ = ⌈2·radius·k⌉ / 2 px** (`raster::blur::sigma_for(radius, 2k)`): fitted on 14 edge profiles (radii 1.4–6 at k 0.7 and 1.2), each within a level everywhere. Reproduced exactly, not with three box blurs.
+     - Blur and offset live in the context's base space: `k` reaches them, catsnap's ×2 doesn't (probes at 2 and 4 px per point gave the same pixels). The offset is **rounded to whole pixels**: the pop-up's (0, 1) is 1 px down at Small and Large.
+     - A layer's **own opacity applies to its shadow and its content one after the other** (the shadow shows through a half-transparent layer, also with fill + stroke); an ancestor's opacity composites both first. Core Graphics also casts from content past the bitmap's edges.
 3. **Gradient geometry.**
    - `startPoint`/`endPoint` are unit coordinates of the layer's bounds. Most gradient layers are canvas-size (200×172, not square), and several are diagonal: rim, arms, Santa hat ×2, kernels.
    - If CA, like CG with a CTM `scale(w,h)`, evaluates the gradient in unit space, the isolines are not perpendicular to the on-canvas axis. Verify, and build tiny-skia shaders in unit space with a non-uniform `scale(w,h)` transform.
@@ -592,6 +597,7 @@ The display link starts at 15–60 with 60 preferred (`CatView.swift:138`).
 13. **Text.** Excluded from the check, but the labels sit on the keycaps, so their per-key frames must be masked out at sizes ≥ 160, and on pressed keys at any size.
     - SF is variable (`SFNS.ttf`), so weights (semibold, medium, bold) need axis support.
     - CoreText's optical-size choice at 3.4–4.6 pt is not reproducible with fontdue.
+    - **Settled by Task 4** (`catav-draw/tests/text.rs`, `tests/data/cg/text_metrics.txt`): `ttf-parser` (with `gvar-alloc`: SF has more variation tuples than its default stack limit) reproduces CoreText's advances within 0.008 units over 112 glyphs: `wght` from CoreText's per-font weight table (semibold 590 in SF, 590.8 in SF Rounded), SF's `opsz` = size held to 17 … 96, the `trak` table's tracking at the point size (82/2048 em at ≤ 6 pt), and GPOS `kern` pairs. ⇥ falls back to `.LucidaGrandeUI-Bold` (regular below medium). `CATextLayer` puts the baseline `ascent` below its top, but draws as if it were `round(h·s)` px tall: the text moves down by `round(h·s) − h·s` px (`raster::text::backing_shift`), plus a ±0.2 px wobble with the frame's sub-pixel position. Labels land within 0.06 units of `render(in:)`.
 14. **Things that cannot be reproduced exactly without features tiny-skia lacks:**
     - Gaussian shadow blur (hand-written blur needed);
     - path booleans (an external crate, or precomputed outlines);

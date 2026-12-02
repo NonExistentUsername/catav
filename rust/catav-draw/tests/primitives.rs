@@ -11,100 +11,28 @@
 use catav_core::geom::{Point, Rect};
 use catav_draw::color::RGBA;
 use catav_draw::display_list::{
-    DisplayList, Mask, Node, NodeId, Paint, Stroke, TextRun, concat, make_rotation, make_scale,
-    make_translation,
+    Mask, Node, NodeId, Paint, Stroke, concat, make_rotation, make_scale, make_translation,
 };
-use catav_draw::parity::{self, ParityResult};
+use catav_draw::parity::ParityResult;
 use catav_draw::path::{self, Affine, MutablePath, PathElement, union_outline};
-use catav_draw::raster::{self, Cache, Fonts};
 use std::f64::consts::PI;
-use std::path::PathBuf;
 use tiny_skia::{Path, Pixmap, Transform};
 
 // MARK: - Harness
 
-struct NoText;
+mod support;
 
-impl Fonts for NoText {
-    fn glyph_paths(&self, _run: &TextRun) -> Vec<Path> {
-        Vec::new()
-    }
-}
+use support::{NoText, data, reference};
 
 const ID: NodeId = NodeId::new("case");
 
-fn data(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/cg")
-        .join(name)
-}
-
-fn reference(name: &str) -> Pixmap {
-    Pixmap::load_png(data(&format!("{name}.png"))).expect("reference PNG (run cg_refs.swift)")
-}
-
 /// Renders `nodes` as the oracle does: canvas units at scale `k`, 2 px per point, no crop.
 fn render(k: f64, nodes: Vec<Node>) -> Pixmap {
-    let list = DisplayList {
-        root: Node::group(NodeId::new("canvas"), nodes),
-    };
-    let mut target = Pixmap::new(64, 64).unwrap();
-    let s = (2.0 * k) as f32;
-    raster::render(
-        &list,
-        &mut target,
-        Transform::from_scale(s, s),
-        &NoText,
-        &mut Cache::new(),
-    );
-    target
-}
-
-/// A side-by-side sheet: CG | Rust | difference (×4, on black).
-fn sheet(cg: &Pixmap, rust: &Pixmap) -> Pixmap {
-    let (w, h) = (cg.width(), cg.height());
-    let mut out = Pixmap::new(w * 3, h).unwrap();
-    for y in 0..h {
-        for x in 0..w {
-            let i = (y * w + x) as usize * 4;
-            let (a, b) = (&cg.data()[i..i + 4], &rust.data()[i..i + 4]);
-            let put = |out: &mut Pixmap, col: u32, px: [u8; 4]| {
-                let j = (y * w * 3 + col * w + x) as usize * 4;
-                out.data_mut()[j..j + 4].copy_from_slice(&px);
-            };
-            put(&mut out, 0, [a[0], a[1], a[2], a[3]]);
-            put(&mut out, 1, [b[0], b[1], b[2], b[3]]);
-            let d = |c: usize| (a[c].abs_diff(b[c]) as u32 * 4).min(255) as u8;
-            put(
-                &mut out,
-                2,
-                [d(0).max(d(3)), d(1).max(d(3)), d(2).max(d(3)), 255],
-            );
-        }
-    }
-    out
+    support::render_sized(k, 32.0, 32.0, nodes, &NoText)
 }
 
 fn assert_matches(name: &str, k: f64, nodes: Vec<Node>) -> ParityResult {
-    let rust = render(k, nodes);
-    let cg = reference(name);
-    let result = parity::compare(&cg, &rust, &[]);
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("primitives");
-    std::fs::create_dir_all(&dir).unwrap();
-    rust.save_png(dir.join(format!("{name}.rust.png"))).unwrap();
-    sheet(&cg, &rust)
-        .save_png(dir.join(format!("{name}.sheet.png")))
-        .unwrap();
-    println!(
-        "{name}: worst block {:.2}/255 at {:?}, mean {:.3}/255",
-        result.worst_block, result.worst_at, result.mean
-    );
-    assert!(
-        result.passes,
-        "{name} misses the parity metric: worst block {:.2}/255 at {:?}, mean {:.3}/255",
-        result.worst_block, result.worst_at, result.mean
-    );
-    result
+    support::assert_parity("primitives", name, &render(k, nodes), &[])
 }
 
 // MARK: - Building blocks, as the oracle builds its layers
@@ -338,14 +266,7 @@ const CASES: [&str; 19] = [
 
 #[test]
 fn every_reference_has_a_case() {
-    let mut found: Vec<String> = std::fs::read_dir(data(""))
-        .unwrap()
-        .filter_map(|e| {
-            let name = e.unwrap().file_name().into_string().unwrap();
-            name.strip_suffix(".png").map(str::to_string)
-        })
-        .collect();
-    found.sort();
+    let found = support::references_in("");
     let mut cases: Vec<String> = CASES.iter().map(|c| c.to_string()).collect();
     cases.sort();
     assert_eq!(found, cases);
