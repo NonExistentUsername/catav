@@ -15,10 +15,12 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # no write token left on disk while dependencies build
 
-      - name: Newest Xcode on the runner (Catav is built with Xcode 27 locally)
+      - name: Xcode 27 (the newest released one on the runner; no betas)
         run: |
-          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          XCODE=$(scripts/ci-select-xcode.sh)
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 

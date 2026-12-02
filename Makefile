@@ -60,7 +60,7 @@ dmg: gen
 	  CODE_SIGN_IDENTITY="$(RELEASE_ID)" CODE_SIGN_STYLE=Manual \
 	  $(if $(RELEASE_KEYCHAIN),OTHER_CODE_SIGN_FLAGS="--keychain $(RELEASE_KEYCHAIN)") \
 	  build > build/dmg-build.log 2>&1 || (grep -E "error:" build/dmg-build.log | head -40; echo "** DMG BUILD FAILED **"; exit 65)
-	@scripts/make-dmg.sh "$(DERIVED)/Build/Products/Release/Catav.app" build "$(RELEASE_ID)" "$(RELEASE_KEYCHAIN)"
+	@scripts/make-dmg.sh "$(DERIVED)/Build/Products/Release/Catav.app" build
 
 golden-record:
 	@CATAV_RECORD_GOLDEN=1 $(MAKE) test
