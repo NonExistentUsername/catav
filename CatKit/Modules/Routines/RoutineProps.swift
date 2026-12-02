@@ -11,7 +11,8 @@ public struct FoodBowl: Prop {
     public var id: PropID { .foodBowl }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         let r = facts[Routines.self]
-        guard r.playing == .eat, let until = r.playingUntil, t < until else { return nil }
+        // Only while the meal is really playing: anything that ends the activity (Nap Now, typing) takes the bowl.
+        guard r.playing == .eat, let until = r.playingUntil, t < until, facts.activity.activityUntil > t else { return nil }
         return min(1, max(0, (until - t) / Activity.eatMeal.duration))
     }
     @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { FoodBowlDrawing(scene: scene) }
@@ -24,7 +25,7 @@ public struct LitterPuffs: Prop {
     public var id: PropID { .litterPuffs }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         let r = facts[Routines.self]
-        guard r.playing == .litter, let until = r.playingUntil, t < until else { return nil }
+        guard r.playing == .litter, let until = r.playingUntil, t < until, facts.activity.activityUntil > t else { return nil }
         return Activity.litterTrip.duration - (until - t)
     }
     @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { LitterPuffsDrawing(scene: scene) }

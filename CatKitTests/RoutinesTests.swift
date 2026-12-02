@@ -111,6 +111,71 @@ import Testing
         #expect(absences.count == 1)
     }
 
+    /// The time of the first meal for this configuration (the same run, picked by the schedule).
+    private func firstMeal() -> TimeInterval? {
+        started(cat(often: 2, washes: false, litter: false, sleepDelay: 3600, fps: 10, until: 1500)).first?.t
+    }
+
+    @Test func thePointerEndsAMealAtOnce() {   // Review Focus 1
+        guard let t0 = firstMeal() else { Issue.record("no meal"); return }
+        let c = cat(often: 2, washes: false, litter: false, sleepDelay: 3600, fps: 10, until: t0 + 9) {
+            $0.pointer(CGPoint(x: 30, y: 30), at: t0 + 4.9)   // the mouse moves
+            $0.pointer(CGPoint(x: 60, y: 40), at: t0 + 5)
+        }
+        let after = c.frames.first { $0.t > t0 + 5.8 }!
+        #expect(after.pose.headOffset.dy < 6)
+        #expect(!after.output.props.contains { $0.id == .foodBowl })
+    }
+
+    @Test func pettingEndsAMealAtOnce() {
+        guard let t0 = firstMeal() else { Issue.record("no meal"); return }
+        let c = cat(often: 2, washes: false, litter: false, sleepDelay: 3600, fps: 10, until: t0 + 9) {
+            $0.stroke(from: t0 + 5, to: t0 + 8)
+        }
+        let after = c.frames.first { $0.t > t0 + 6 }!
+        #expect(after.pose.headOffset.dy < 6)
+    }
+
+    @Test func thePointerBringsAHiddenCatBackUp() {
+        let probe = cat(often: 2, eats: false, washes: false, sleepDelay: 3600, fps: 10, until: 1500)
+        guard let t0 = started(probe).first?.t else { Issue.record("no litter trip"); return }
+        let c = cat(often: 2, eats: false, washes: false, sleepDelay: 3600, fps: 10, until: t0 + 9) {
+            $0.pointer(CGPoint(x: 30, y: 30), at: t0 + 5.9)   // the mouse moves
+            $0.pointer(CGPoint(x: 60, y: 40), at: t0 + 6)
+        }
+        #expect(c.frames.first { $0.t > t0 + 5.5 }!.pose.duck > 0.9)
+        #expect(c.frames.first { $0.t > t0 + 6.7 }!.pose.duck < 0.05)
+    }
+
+    @Test func aVideoKeepsTheCatWatching() {   // Review Focus 5: the video's mood outranks a routine
+        let c = cat(often: 2, sleepDelay: 3600, fps: 2, until: 1800) { $0.send(VideoPlayingChanged(on: true), at: 1) }
+        #expect(started(c).isEmpty)
+    }
+
+    @Test func bedtimeMakesRoutinesRare() {   // Review Focus 3
+        let day = started(cat(often: 1, sleepDelay: 120, fps: 1, until: 8 * 3600)).count
+        let night = started(cat(often: 1, sleepDelay: 120, fps: 1, until: 8 * 3600) { $0.send(BedtimeChanged(on: true), at: 0) }).count
+        #expect(night * 2 < day)
+    }
+
+    @Test func howOftenScalesRoutines() {
+        let rarely = started(cat(often: 0, sleepDelay: 120, fps: 1, until: 8 * 3600)).count
+        let often = started(cat(often: 2, sleepDelay: 120, fps: 1, until: 8 * 3600)).count
+        #expect(rarely < often)
+    }
+
+    @Test func noRoutineTheMomentTimeJumpsWhileAsleep() {   // a display wake: the overdue timer doesn't fire at once
+        var config = BrainConfig()
+        config.sleepDelay = 30
+        config.modules[RoutinesModule.often] = 2
+        let brain = CatBrain(geometry: .make(.ansi), config: config, seed: 1, start: 0)
+        for k in 0..<200 { _ = brain.tick(at: Double(k) * 0.5) }   // asleep by 30 s
+        let jump = brain.tick(at: 5000)
+        let next = brain.tick(at: 5000.1)
+        #expect(jump.mode == .asleep && next.mode == .asleep)
+        #expect(brain.facts[Routines.self].due == nil)
+    }
+
     @Test func allTogglesOffNapsAsBefore() {   // Review Focus 2
         let c = cat(often: 2, eats: false, washes: false, litter: false, until: 3600)
         #expect(!c.frames.contains { $0.output.mode == .routine })
@@ -152,6 +217,18 @@ import Testing
         #expect((low.max() ?? 0) > 0.99)
         #expect(frame(c, 13.5).pose.duck < 0.01)
         #expect(frame(c, 18).pose.duck == 0)
+    }
+
+    @Test func napNowPutsTheBowlAway() {   // even a requested meal, with no other input
+        var c = BrainConfig()
+        c.sleepDelay = 3600
+        let cat = TestCat(config: c, fps: 10)
+        cat.play(.eatMeal, at: 1)
+        cat.nap(at: 6)
+        cat.run(until: 9)
+        let f = frame(cat, 7.5)
+        #expect(f.output.mode == .asleep)
+        #expect(!f.output.props.contains { $0.id == .foodBowl })
     }
 
     @Test func typingDuringTheLitterTripPopsTheCatUp() {   // Review Focus 1

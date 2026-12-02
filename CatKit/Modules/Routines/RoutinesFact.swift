@@ -63,7 +63,8 @@ public struct Routines: Fact, Equatable {
 /// - From 90 s away (and not before the drowsy delay), the awake cat picks a nap (the sleep path as
 ///   ever; it may pick again in 2–4 minutes if still awake) or a routine whose cooldown is over.
 ///   After a routine it rests 30–90 s, then picks again, naps likelier each time.
-/// - Asleep for 15–30 minutes, it may wake (a wake call) for a routine. Nap Now is never interrupted.
+/// - Asleep for 15–30 minutes (twice that at bedtime), it may wake (a wake call) for a routine, or
+///   sleep on. Nap Now is never interrupted.
 /// - Any input clears the pick at once (the person is back).
 /// Repeatable: each pick draws from a generator seeded by its time. After a jump in time (the Mac
 /// woke from sleep) nothing is picked on that tick: the cat just goes to sleep.
@@ -125,10 +126,14 @@ public struct RoutinesProjection: Projection {
         if let asleep = facts.asleepSince {
             r.nextPickAt = nil
             guard facts.napAt == nil else { r.napWakeAt = nil; return }
-            let wake = r.napWakeAt ?? asleep + random(asleep, 900...1800)
+            // Naps run 15–30 minutes, twice that at bedtime; then the cat may wake for a routine, or
+            // sleep on (naps weigh more at bedtime and with "Rarely").
+            let nap = 900.0...1800.0, length = facts.bedtime ? 2.0 : 1.0
+            if jumped { r.napWakeAt = t + random(t, nap) * length; return }   // the display just woke: not now
+            let wake = r.napWakeAt ?? asleep + random(asleep, nap) * length
             r.napWakeAt = wake
             guard t >= wake else { return }
-            if let pick = pick(facts, at: t, naps: false) { r.due = pick; r.napWakeAt = nil } else { r.napWakeAt = t + random(t, 900...1800) }
+            if let pick = pick(facts, at: t, naps: true) { r.due = pick; r.napWakeAt = nil } else { r.napWakeAt = t + random(t, nap) * length }
             return
         }
         r.napWakeAt = nil
@@ -148,8 +153,8 @@ public struct RoutinesProjection: Projection {
         let scale = [0.5, 1, 2][min(max(Int(modules[RoutinesModule.often]), 0), 2)]
         let last = facts[Routines.self].last
         let options = Routine.allCases.filter { modules[$0.toggle] && t - (last[$0] ?? -.infinity) >= $0.cooldown }
-        var weights = options.map { $0.weight * scale }
-        let nap = naps ? 1.2 * (facts.bedtime ? 3 : 1) * pow(1.5, Double(done)) : 0
+        let weights = options.map { $0.weight * scale }
+        let nap = naps ? 1.2 * (facts.bedtime ? 6 : 1) * pow(1.5, Double(done)) : 0
         let total = weights.reduce(0, +) + nap
         guard total > 0, !options.isEmpty else { return nil }
         var x = random(t + 0.5, 0...total)
@@ -157,7 +162,6 @@ public struct RoutinesProjection: Projection {
             x -= weights[i]
             if x < 0 { return o }
         }
-        weights.removeAll()
         return nil
     }
 

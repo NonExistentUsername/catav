@@ -165,6 +165,18 @@ import Testing
         #expect(BreakRemindersModule().settings.map(\.defaultValue) == [.number(3000)])
     }
 
+    @Test func settingsListEveryFeatureOnceInAReadableOrder() {
+        let switchable: [ModuleID] = BehaviorCatalog.standard.modules.filter { $0.switchable }.map { $0.id }
+        let shown: [ModuleID] = BehaviorCatalog.standard.settingsOrder.map { $0.id }
+        #expect(Set(shown) == Set(switchable))
+        #expect(shown.count == switchable.count)
+        // Sleep and the routines of an absent cat first, the seasons last.
+        let first: [ModuleID] = Array(shown.prefix(2)), last: [ModuleID] = Array(shown.suffix(2))
+        #expect(first == [ModuleID.sleep, ModuleID.routines])
+        #expect(last == [ModuleID.christmas, ModuleID.newYear])
+        #expect(SleepModule().summary.hasPrefix("Naps"))
+    }
+
     @Test func settingShownForOneChoice() {
         let mode = SettingKey<Double>(ModuleID("probe"), "mode", default: 0)
         let level = SettingKey<Double>(ModuleID("probe"), "level", default: 0.5)

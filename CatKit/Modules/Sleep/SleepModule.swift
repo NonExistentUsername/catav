@@ -8,7 +8,7 @@ public extension ModuleID {
 public struct SleepModule: BehaviorModule {
     public var id: ModuleID { .sleep }
     public var title: String { String(localized: "Sleep") }
-    public var summary: String { String(localized: "Dozes off when you're away; sleepier at bedtime.") }
+    public var summary: String { String(localized: "Naps when you're away; sleepier at bedtime.") }
 
     /// Seconds without input before the cat falls asleep (halved at bedtime; drowsy at half that, at most a minute).
     public static let fallAsleepAfter = SettingKey<Double>(.sleep, "fallAsleepAfter", default: 120)

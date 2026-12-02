@@ -12,15 +12,31 @@ public struct RoutineDue: Condition {
 
 public extension ModeSpec {
     /// Busy with a routine of its own: plays it at once, and looks at what it's doing. Above sleep
-    /// (a due routine has called a sleeping cat up) and below typing, petting, a video and midnight.
+    /// (a due routine has called a sleeping cat up) and below typing, petting, a video (`.rest + 20`)
+    /// and midnight. However it's left (the routine's end, the pointer, a stroke, a key, Nap Now), the
+    /// routine stops there and then: its clip, its props and a duck all end together.
     static let routine = ModeSpec(
         id: .routine, parent: .resting,
         traits: [
             UsesActivities(RoutineActivities()),
             UsesGaze(LookNowhere()),
+            UsesLifecycle(RoutineLifecycle()),
+            AnimationLifecycle(clipsClearedOnExit: Routine.allCases.map(\.activity.clip)),
             StatusText(String(localized: "Taking care of itself")),
         ],
-        entries: [Entry(when: RoutineDue(), priority: .rest + 25)])
+        entries: [Entry(when: RoutineDue(), priority: .rest + 15)])
+}
+
+/// Leaving the routine mood ends the routine: nothing due or playing, the activity cancelled.
+public struct RoutineLifecycle: ModeLifecycle {
+    public init() {}
+    public func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
+        facts[Routines.self].due = nil
+        facts[Routines.self].playing = nil
+        facts[Routines.self].playingSince = nil
+        facts[Routines.self].playingUntil = nil
+        return [.cancelCurrentActivity]
+    }
 }
 
 /// Starts the due routine's activity as soon as the cat is free.

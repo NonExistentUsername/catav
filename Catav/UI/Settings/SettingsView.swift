@@ -242,7 +242,7 @@ struct BehaviorSettings: View {
     /// The window's form scrolls; UI snapshots pass a taller height to show every section.
     var height: CGFloat = 600
 
-    private let features = BehaviorCatalog.standard.modules.filter(\.switchable)
+    private let features = BehaviorCatalog.standard.settingsOrder
 
     var body: some View {
         Form {
