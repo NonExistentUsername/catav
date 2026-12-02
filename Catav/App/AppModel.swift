@@ -19,14 +19,12 @@ final class AppModel {
     /// Tells the cat when the person starts or stops wearing headphones (listeners, no polling).
     @ObservationIgnored private var headphonesSensor: HeadphonesSensor?
     @ObservationIgnored private var activityPolls = 0
-    /// What the cat was last told about video (it's only told when this changes).
-    @ObservationIgnored private var videoPlaying = false
-    @ObservationIgnored private var popcornEnabled = true
+    /// The polled sensors (backlight, video): read only while the cat wants them (`SenseLoop`).
+    @ObservationIgnored private var senses: SenseLoop?
     @ObservationIgnored private(set) var window: CatWindowController?
     @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private let backlightReader = KeyboardBacklightReader()
-    @ObservationIgnored private var lastBacklight: Double?? = .none
     @ObservationIgnored private var demo: DemoDriver?
     @ObservationIgnored let purr = PurrSynth()
     @ObservationIgnored let onboarding = OnboardingWindowController()
@@ -48,6 +46,7 @@ final class AppModel {
         let w = CatWindowController(model: self)
         window = w
         headphonesSensor = HeadphonesSensor { [weak self] on in self?.window?.catView.receive(HeadphonesChanged(on: on)) }
+        senses = makeSenses()
         keyboard.onEvent = { [weak self] e in self?.handle(e) }
         permission.onGranted = { [weak self] in self?.keyboard.start() ?? false }
         permission.onRevoked = { [weak self] in
@@ -164,40 +163,29 @@ final class AppModel {
         // Lost modifier key-ups (screen lock, ⌘-Tab into a password field): trust the system state.
         cat?.receive(ModifiersReported(modifiers: Self.modifiers(CGEventSource.flagsState(.combinedSessionState))))
         activityPolls += 1
-        if activityPolls % 4 == 0 { pollVideo() }   // every 2 s
-        if activityPolls % 2 == 0 { pollBacklight() }   // every second
+        tickSenses()
     }
 
-    /// Keyboard backlight: tells the cat this Mac's backlight level, read about once a second (and at
-    /// once on entering Sync) only while the feature is on and set to Sync; sent on a change. Leaving
-    /// Sync, the cat forgets the level itself, and the next Sync starts with a fresh one.
-    private func pollBacklight() {
-        guard KeyboardBacklightModule.wantsReadings(settings.modules), let cat = window?.catView else {
-            lastBacklight = .none
-            return
-        }
-        let level = backlightReader.level()
-        if KeyboardBacklightModule.shouldReport(old: lastBacklight, new: level) {
-            lastBacklight = .some(level)
-            cat.receive(KeyboardBacklightChanged(level: level))
-        }
+    /// The polled sensors, each declared once (`SenseLoop` reads it only while wanted, at once when
+    /// it becomes wanted, and sends only changes):
+    /// - the keyboard backlight, about once a second while the feature is on and set to Sync (on
+    ///   leaving Sync the cat forgets the level itself; the next Sync starts with a fresh one);
+    /// - video, every 2 s while Popcorn is on and the cat is on screen; when either stops, the cat
+    ///   is told the video stopped (so a session ends and the bucket leaves after its gap).
+    private func makeSenses() -> SenseLoop {
+        let loop = SenseLoop { [weak self] in self?.window?.catView.receive($0) }
+        let backlight = backlightReader, video = videoSensor
+        loop.add(PolledSense(every: 2, wanted: { settings, _ in KeyboardBacklightModule.wantsReadings(settings) },
+                             read: { backlight.level() }, changed: KeyboardBacklightModule.shouldReport,
+                             stimulus: { KeyboardBacklightChanged(level: $0) }))
+        loop.add(PolledSense(every: 4, wanted: { settings, onScreen in settings.isOn(PopcornModule()) && onScreen },
+                             read: { video.poll() }, stimulus: { VideoPlayingChanged(on: $0) }, offReading: false))
+        return loop
     }
 
-    /// Popcorn: tells the cat when a video starts or stops. The sensor only runs while the setting is
-    /// on and the cat is on screen.
-    private func pollVideo() {
-        if settings.modules.isOn(PopcornModule()) != popcornEnabled {
-            popcornEnabled = settings.modules.isOn(PopcornModule())
-            if !popcornEnabled {   // the switch (in the config) took the bucket away at once; this lets a stale session end
-                videoPlaying = false
-                window?.catView.receive(VideoPlayingChanged(on: false))
-            }
-        }
-        let catOnScreen = window.map { !$0.catView.isPaused } ?? false
-        let playing = popcornEnabled && catOnScreen && videoSensor.poll()
-        guard playing != videoPlaying else { return }
-        videoPlaying = playing
-        window?.catView.receive(VideoPlayingChanged(on: playing))
+    /// Every 0.5 s and on every settings change.
+    private func tickSenses() {
+        senses?.tick(settings: settings.modules, catOnScreen: window.map { !$0.catView.isPaused } ?? false)
     }
 
     private var lastWPMSample: TimeInterval = 0
@@ -258,8 +246,7 @@ final class AppModel {
                     self.window?.applySettings()
                     self.applyEnvironment()
                     if !self.purrAllowed { self.purr.stop() } else { self.purr.volume = Float(self.settings.modules[PettingModule.purrVolume]) }
-                    self.pollVideo()   // popcorn off: the switch already hid the bucket and mood; this starts the 20 s gap
-                    self.pollBacklight()   // entering Sync: a fresh level at once (the cat forgot the old one)
+                    self.tickSenses()   // a sense just wanted is read at once; one no longer wanted says so
                     self.observeSettings()
                 }
             }
