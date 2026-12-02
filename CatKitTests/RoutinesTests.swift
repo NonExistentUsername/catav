@@ -5,7 +5,7 @@ import Testing
 @Suite struct RoutinesTests {
     /// An idle cat (no input at all) with routines configured, run at `fps` until `end`.
     private func cat(often: Double = 1, eats: Bool = true, washes: Bool = true, litter: Bool = true,
-                     sleepDelay: Double = 120, fps: Double = 2, until end: Double,
+                     paperClip: Bool = true, sleepDelay: Double = 120, fps: Double = 2, until end: Double,
                      configure: (TestCat) -> Void = { _ in }) -> TestCat {
         var c = BrainConfig()
         c.sleepDelay = sleepDelay
@@ -13,6 +13,7 @@ import Testing
         c.modules[RoutinesModule.eats] = eats
         c.modules[RoutinesModule.washes] = washes
         c.modules[RoutinesModule.litter] = litter
+        c.modules[RoutinesModule.paperClip] = paperClip
         let cat = TestCat(config: c, fps: fps)
         configure(cat)
         cat.run(until: end)
@@ -177,8 +178,17 @@ import Testing
     }
 
     @Test func allTogglesOffNapsAsBefore() {   // Review Focus 2
-        let c = cat(often: 2, eats: false, washes: false, litter: false, until: 3600)
+        let c = cat(often: 2, eats: false, washes: false, litter: false, paperClip: false, until: 3600)
         #expect(!c.frames.contains { $0.output.mode == .routine })
+    }
+    @Test func paperClipToggleIsHonoured() {
+        let c = cat(often: 2, eats: false, washes: false, litter: false, until: 6 * 3600)
+        let clips = c.frames.compactMap { f in f.output.startedActivity.map { (f.t, $0) } }
+            .filter { [Activity.eatMeal, .wash, .litterTrip, .batPaperClip].contains($0.1) }
+        #expect(!clips.isEmpty)
+        #expect(clips.allSatisfy { $0.1 == .batPaperClip })
+        let times = clips.map(\.0)
+        #expect(zip(times, times.dropFirst()).allSatisfy { $1 - $0 >= 6 * 3600 - 1 })
     }
 }
 
@@ -237,4 +247,15 @@ import Testing
         #expect(frame(c, 7.6).pose.duck < 0.05)
         #expect(prop(c, 7.6, .litterPuffs) == nil)
     }
+
+    // MARK: The paper clip
+
+    @Test func paperClipPlaysAndFallsOff() {
+        let c = cat(.batPaperClip, until: 16)
+        #expect(prop(c, 0.5, .paperClip) == nil)
+        #expect(prop(c, 4, .paperClip) != nil)
+        #expect(prop(c, 11, .paperClip) != nil)
+        #expect(prop(c, 15.5, .paperClip) == nil)
+    }
+
 }

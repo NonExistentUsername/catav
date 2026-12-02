@@ -6,7 +6,7 @@ public extension BehaviorCatalog {
 
     /// The modules the cat ships with, core first.
     static var standardModules: [any BehaviorModule] {
-        [CoreModule(), SleepModule(), IdleLifeModule(), PettingModule(), ReactionsModule(), BreakRemindersModule(), PopcornModule(), HeadphonesModule(), ChristmasModule(), NewYearModule(), DozingModule(), KeyboardBacklightModule(), RoutinesModule()]
+        [CoreModule(), SleepModule(), IdleLifeModule(), PettingModule(), ReactionsModule(), BreakRemindersModule(), PopcornModule(), HeadphonesModule(), ChristmasModule(), NewYearModule(), DozingModule(), KeyboardBacklightModule(), RoutinesModule(), WelcomeBackModule()]
     }
 
     /// The switchable features in the order Settings › Behavior shows them: the absent cat (sleep,
@@ -21,7 +21,7 @@ public extension BehaviorCatalog {
 
     /// Settings › Behavior's order. Every switchable feature needs a place here
     /// (`settingsOrderProblems`); one without would go last.
-    static let settingsRanking: [ModuleID] = [.sleep, .routines, .idleLife, .petting, .reactions, .dozing, .breakReminders,
+    static let settingsRanking: [ModuleID] = [.sleep, .routines, .welcomeBack, .idleLife, .petting, .reactions, .dozing, .breakReminders,
                                               .popcorn, .headphones, .keyboardBacklight, .christmas, .newYear]
 
     /// Switchable features of `modules` with no place in `settingsRanking`.

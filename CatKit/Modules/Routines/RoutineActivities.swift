@@ -90,6 +90,31 @@ public extension Activity {
 
     /// A trip to the litter box: glances left and right, hops down behind the keyboard (the ear tips
     /// peek once), scratches out of sight (the litter puffs), then pops back up looking proud. About 16 s.
+    /// A paper clip on the keyboard's edge: the cat notices it, bats it twice while looking at the
+    /// person, then nudges it off the edge and watches it go. About 14 s.
+    static let batPaperClip = Activity(name: "batPaperClip", weight: 0, sleepyWeight: 0, clip: ClipSpec("batPaperClip") { a in
+        let notice: [PoseChannel: CGFloat] = [.gazeX: 0.7, .gazeY: 0.75, .headTilt: 0.06, .headY: 2, .earL: -0.25, .earR: -0.25]
+        let look: [PoseChannel: CGFloat] = [.gazeX: 0, .gazeY: -0.45, .headTilt: 0.04, .earL: -0.2, .earR: -0.2]
+        func bat(_ t0: Double, _ p: CGPoint) -> [ClipKey] {
+            [ClipKey(t0, [.pawRWeight: 1, .gazeY: 0.6], pawR: a.pawR(118, 104)),
+             ClipKey(t0 + 0.18, [.pawRWeight: 1, .gazeY: 0.7, .bodyLift: 0.4], pawR: p),
+             ClipKey(t0 + 0.45, [.pawRWeight: 1, .gazeY: -0.3], pawR: a.pawR(117, 106))]
+        }
+        var keys = [ClipKey(0), ClipKey(0.8, notice), ClipKey(2.4, notice)]
+        keys += bat(2.8, a.pawR(121, 108.5))
+        keys += [ClipKey(3.6, look), ClipKey(5.4, look)]
+        keys += bat(5.8, a.pawR(121, 108.5))
+        keys += [ClipKey(6.6, look), ClipKey(9.2, look)]
+        keys += [ClipKey(9.6, [.pawRWeight: 1, .gazeY: 0.7, .gazeX: 0.6], pawR: a.pawR(118, 106)),
+                 ClipKey(10.1, [.pawRWeight: 1, .gazeY: 0.75, .gazeX: 0.7, .bodyLean: 0.8], pawR: a.pawR(127, 108.5)),
+                 ClipKey(10.6, [.gazeY: 0.9, .gazeX: 0.7, .headTilt: 0.1]),
+                 ClipKey(11.4, [.gazeY: 0.9, .gazeX: 0.7, .headTilt: 0.1]),
+                 ClipKey(12.2, [.gazeY: -0.45, .eyeSmile: 0.45, .eyeOpen: -0.25]),
+                 ClipKey(13.4, [.gazeY: -0.4, .eyeSmile: 0.4, .eyeOpen: -0.2]),
+                 ClipKey(14)]
+        return Clip(duration: 14, keys: keys)
+    })
+
     static let litterTrip = Activity(name: "litterTrip", weight: 0, sleepyWeight: 0, clip: ClipSpec("litterTrip") { _ in
         let alert: [PoseChannel: CGFloat] = [.earL: -0.2, .earR: -0.2, .eyeOpen: 0.1]
         let proud: [PoseChannel: CGFloat] = [.eyeSmile: 0.55, .eyeOpen: -0.2, .headY: -1.2, .headTilt: 0.06, .earL: -0.25, .earR: -0.25]

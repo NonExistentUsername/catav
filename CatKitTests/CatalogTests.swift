@@ -24,7 +24,7 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
             ("stretch", 2.8, 1, 1, true), ("yawn", 2.5, 1, 3, true), ("tailCurl", 2.4, 2, 2, true),
             ("sitShift", 1.6, 2, 2, true), ("slowBlink", 1.8, 2, 2, true),
         ]
-        let snacks: Set<String> = ["eatPopcorn", "refillPopcorn", "sipTea", "refillTea", "holdSparkler", "eatMeal", "wash", "litterTrip"]
+        let snacks: Set<String> = ["eatPopcorn", "refillPopcorn", "sipTea", "refillTea", "holdSparkler", "eatMeal", "wash", "litterTrip", "batPaperClip"]
         let today = std.activities.filter { !snacks.contains($0.name) }   // before popcorn and tea
         #expect(today.count == expected.count)
         for (a, e) in zip(today, expected) {
@@ -61,7 +61,7 @@ func stubClip(_ name: String) -> ClipSpec { ClipSpec(name) { _ in Clip(duration:
 
     @Test func onlyTodaysClipsMirror() {
         #expect(Set(std.clips.values.filter(\.mirrorsRandomly).map(\.id)) == [ClipID("lookAround"), ClipID("earTwitch"), ClipID("sitShift")])
-        #expect(std.clips.count == 35)   // + pickUpChip, patChip, smallPat, saveStamp, leanOnKey, capsShout, putOnHeadphones, sipTea, refillTea, glanceUpLeft, glanceUpRight, holdSparkler, caughtNapping, eatMeal, wash, litterTrip
+        #expect(std.clips.count == 37)   // + batPaperClip, welcomeBack, pickUpChip, patChip, smallPat, saveStamp, leanOnKey, capsShout, putOnHeadphones, sipTea, refillTea, glanceUpLeft, glanceUpRight, holdSparkler, caughtNapping, eatMeal, wash, litterTrip
     }
 
     @Test func catalogProblemsDetectBrokenReferences() {

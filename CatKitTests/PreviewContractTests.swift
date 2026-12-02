@@ -8,7 +8,8 @@ import Testing
     @Test func theScenesEachFeatureOffers() {
         let expected: [ModuleID: [String]] = [
             .sleep: ["fallAsleep", "wake"],
-            .routines: ["eat", "wash", "litter"],
+            .routines: ["eat", "wash", "paperClip", "litter"],
+            .welcomeBack: ["back"],
             .idleLife: ["stretch", "yawn", "groom", "slowBlink", "lookAround", "earTwitch", "tailCurl", "sitShift"],
             .petting: ["stroke"],
             .reactions: ["zone", "deleteSpree", "enterTap", "copyPaste", "save", "heldKey", "capsLock"],

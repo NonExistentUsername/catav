@@ -18,6 +18,7 @@ public struct RoutinesModule: BehaviorModule {
     public static let eats = SettingKey<Bool>(.routines, "eats", default: true)
     public static let washes = SettingKey<Bool>(.routines, "washes", default: true)
     public static let litter = SettingKey<Bool>(.routines, "litter", default: true)
+    public static let paperClip = SettingKey<Bool>(.routines, "paperClip", default: true)
 
     public var settings: [SettingSpec] {
         [
@@ -27,6 +28,7 @@ public struct RoutinesModule: BehaviorModule {
             SettingSpec(Self.eats, title: String(localized: "Eats")),
             SettingSpec(Self.washes, title: String(localized: "Washes")),
             SettingSpec(Self.litter, title: String(localized: "Visits the litter box")),
+            SettingSpec(Self.paperClip, title: String(localized: "Plays with a paper clip")),
         ]
     }
 
@@ -36,7 +38,9 @@ public struct RoutinesModule: BehaviorModule {
         catalog.add(.eatMeal)
         catalog.add(.wash)
         catalog.add(.litterTrip)
+        catalog.add(.batPaperClip)
         catalog.add(prop: FoodBowl())
         catalog.add(prop: LitterPuffs())
+        catalog.add(prop: PaperClip())
     }
 }

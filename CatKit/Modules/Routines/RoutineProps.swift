@@ -3,6 +3,7 @@ import QuartzCore
 public extension PropID {
     static let foodBowl = PropID("foodBowl")
     static let litterPuffs = PropID("litterPuffs")
+    static let paperClip = PropID("paperClip")
 }
 
 /// The food bowl on the keyboard's top edge while the cat eats; its fill is the kibble left.
@@ -221,5 +222,77 @@ final class LitterPuffsDrawing: PropDrawing {
         grains.path = g
         let o = Float(min(1, max(0, pose.shown)) * (1 - pose.leaving))
         puffs.superlayer?.opacity = o
+    }
+}
+
+/// The paper clip on the keyboard's top edge while the cat plays with it; its fill is the seconds
+/// since the play began (it wobbles at each bat, then slides off and falls behind the keyboard).
+public struct PaperClip: Prop {
+    public init() {}
+    public var id: PropID { .paperClip }
+    public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
+        let r = facts[Routines.self]
+        guard r.playing == .paperClip, let until = r.playingUntil, t < until, facts.activity.activityUntil > t else { return nil }
+        return Activity.batPaperClip.duration - (until - t)
+    }
+    @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { PaperClipDrawing(scene: scene) }
+}
+
+/// A small steel paper clip (two nested rounded loops, a light edge on top), lying on the
+/// keyboard's top edge right of center. Wobbles at each bat (3 s, 6 s), slides right at the nudge
+/// (10 s), then drops behind the keyboard and fades by 12 s.
+@MainActor
+final class PaperClipDrawing: PropDrawing {
+    let parts: [PropPart]
+    private let group: CALayer
+    private let rest: CGPoint
+
+    init(scene: PropScene) {
+        let c = scene.layout.canvas
+        rest = CGPoint(x: 124, y: scene.keyboard.minY - 1.4)
+        group = LayerKit.group(c)
+        let outer = CGRect(x: rest.x - 4.6, y: rest.y - 1.3, width: 9.2, height: 2.6)
+        let inner = CGRect(x: rest.x - 3.4, y: rest.y - 0.65, width: 6.6, height: 1.3)
+        let path = CGMutablePath()
+        path.addRoundedRect(in: outer, cornerWidth: 0.9, cornerHeight: 0.9)
+        path.addRoundedRect(in: inner, cornerWidth: 0.45, cornerHeight: 0.45)
+        let shadow = LayerKit.shape(c, stroke: RGBA(0x05070A, 0.85).cgColor, width: 1.05)
+        shadow.path = path
+        let wire = LayerKit.shape(c, stroke: RGBA(0xD3DBE4).cgColor, width: 0.6)
+        wire.path = path
+        let glint = LayerKit.shape(c, stroke: RGBA(0xFFFFFF, 0.95).cgColor, width: 0.25)
+        let top = CGMutablePath()
+        top.move(to: CGPoint(x: outer.minX + 1, y: outer.minY + 0.05))
+        top.addLine(to: CGPoint(x: outer.maxX - 1.4, y: outer.minY + 0.05))
+        glint.path = top
+        for l in [shadow, wire, glint] { group.addSublayer(l) }
+        parts = [PropPart(anchor: .scene, layer: group)]
+    }
+
+    func apply(_ pose: PropPose) {
+        let e = pose.fill
+        var dx: CGFloat = 0, dy: CGFloat = 0, angle: CGFloat = 0, alpha: CGFloat = 1
+        for bat in [3.0, 6.0] where e >= bat && e < bat + 0.5 {
+            let u = (e - bat) / 0.5
+            angle = CGFloat(sin(u * .pi * 3) * (1 - u)) * 0.25
+            dx = CGFloat(u) * 0.6
+        }
+        if e >= 6.5 { dx = 0.6 }
+        if e >= 10 {
+            let u = min(1, (e - 10) / 0.6)
+            dx = 0.6 + 5 * CGFloat(u)
+            angle = 0.3 * CGFloat(u)
+        }
+        if e >= 10.6 {
+            let u = min(1, (e - 10.6) / 1.4)
+            dy = 30 * CGFloat(u * u)
+            angle = 0.3 + 1.4 * CGFloat(u)
+            alpha = 1 - CGFloat(u)
+        }
+        var t = CATransform3DMakeTranslation(rest.x + dx, rest.y + dy, 0)
+        t = CATransform3DRotate(t, angle, 0, 0, 1)
+        t = CATransform3DTranslate(t, -rest.x, -rest.y, 0)
+        group.transform = t
+        group.opacity = Float(alpha * min(1, max(0, pose.shown)) * (1 - pose.leaving))
     }
 }

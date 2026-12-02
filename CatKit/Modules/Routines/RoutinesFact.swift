@@ -2,13 +2,14 @@ import Foundation
 
 /// The cat's own routines, each an activity with a cooldown and a weight.
 public enum Routine: String, Sendable, CaseIterable {
-    case eat, wash, litter
+    case eat, wash, litter, paperClip
 
     public var activity: Activity {
         switch self {
         case .eat: .eatMeal
         case .wash: .wash
         case .litter: .litterTrip
+        case .paperClip: .batPaperClip
         }
     }
 
@@ -18,6 +19,7 @@ public enum Routine: String, Sendable, CaseIterable {
         case .eat: 2 * 3600
         case .wash: 30 * 60
         case .litter: 3 * 3600
+        case .paperClip: 6 * 3600
         }
     }
 
@@ -26,6 +28,7 @@ public enum Routine: String, Sendable, CaseIterable {
         case .eat: 0.5
         case .wash: 0.7
         case .litter: 0.35
+        case .paperClip: 0.3
         }
     }
 
@@ -34,6 +37,7 @@ public enum Routine: String, Sendable, CaseIterable {
         case .eat: RoutinesModule.eats
         case .wash: RoutinesModule.washes
         case .litter: RoutinesModule.litter
+        case .paperClip: RoutinesModule.paperClip
         }
     }
 

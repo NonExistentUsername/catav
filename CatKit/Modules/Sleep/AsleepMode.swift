@@ -32,7 +32,7 @@ public extension ModeSpec {
 /// wakes the cat to idle without a wake gesture.
 public struct AsleepLifecycle: ModeLifecycle {
     public init() {}
-    public var gestures: [Gesture] { [.startle, .gentleWake] }
+    public var gestures: [Gesture] { [.startle, .gentleWake, .welcomeBack] }
 
     public func didEnter(from previous: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
         facts.asleepSince = t
@@ -41,7 +41,13 @@ public struct AsleepLifecycle: ModeLifecycle {
 
     public func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
         let since = facts.asleepSince ?? t
-        let woken: Gesture = facts.lastKeyAt > since || facts.lastKeyboardAt > since ? .startle : .gentleWake
+        var woken: Gesture = facts.lastKeyAt > since || facts.lastKeyboardAt > since ? .startle : .gentleWake
+        // Back after hours away: a greeting instead of the startle (once per return).
+        if facts.config.modules.isOn(.welcomeBack, default: true),
+           let r = facts[WelcomeBack.self].greetsOnWaking(asleepSince: since) {
+            woken = .welcomeBack
+            facts[WelcomeBack.self].greetedAt = r
+        }
         facts.asleepSince = nil
         return [.gestureFirst(woken), .rescheduleActivities]
     }
