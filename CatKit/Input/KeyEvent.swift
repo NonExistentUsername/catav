@@ -9,6 +9,8 @@ public struct ModifierSet: OptionSet, Sendable, Hashable {
     public static let option = ModifierSet(rawValue: 1 << 2)
     public static let command = ModifierSet(rawValue: 1 << 3)
     public static let function = ModifierSet(rawValue: 1 << 4)
+    /// Caps Lock is on (a lock, not a held key).
+    public static let capsLock = ModifierSet(rawValue: 1 << 5)
 }
 
 /// One keyboard event as the cat sees it. `characters` is only ever held in memory for the

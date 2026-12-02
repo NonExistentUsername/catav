@@ -51,6 +51,7 @@ public enum EventTapLogic {
         if f.contains(.maskAlternate) { m.insert(.option) }
         if f.contains(.maskCommand) { m.insert(.command) }
         if f.contains(.maskSecondaryFn) { m.insert(.function) }
+        if f.contains(.maskAlphaShift) { m.insert(.capsLock) }
         return m
     }
 

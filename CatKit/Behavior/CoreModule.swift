@@ -25,5 +25,6 @@ public struct CoreModule: BehaviorModule {
         for projection in BehaviorCatalog.standardProjections { catalog.add(projection: projection) }
         catalog.add(projection: CalendarProjection())
         catalog.add(reaction: LandingRule())
+        catalog.add(prop: CapsLockLight())
     }
 }

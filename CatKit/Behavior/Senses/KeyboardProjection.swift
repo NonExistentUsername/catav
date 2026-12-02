@@ -6,7 +6,9 @@ public struct KeyboardProjection: Projection {
     public init() {}
 
     public func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
+        if let reported = stimulus as? ModifiersReported { facts.capsLock = reported.modifiers.contains(.capsLock) }
         guard let key = stimulus as? KeyInput else { return }
+        facts.capsLock = key.modifiers.contains(.capsLock)
         switch key.kind {
         case .down: break
         case .flagsChanged(let isDown): guard isDown || key.code == .capsLock else { return }

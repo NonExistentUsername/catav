@@ -60,6 +60,8 @@ public struct BrainFacts: Sendable {
     public var lastKeyAt: TimeInterval = -.infinity
     public var lastInputAt: TimeInterval
     public var lastKeyboardAt: TimeInterval = -.infinity
+    /// Caps Lock is on (from every key's modifiers and the system's reported ones).
+    public var capsLock = false
     public var napAt: TimeInterval?
     public var secureOn = false
     public var bedtime = false
