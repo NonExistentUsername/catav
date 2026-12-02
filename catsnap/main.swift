@@ -74,6 +74,10 @@ struct Snap {
             try writeSheet(frames, name: "gallery")
             return
         }
+        if scenario.hasPrefix("preview:") {
+            try runPreview(String(scenario.dropFirst("preview:".count)))
+            return
+        }
         guard let sc = Scenarios.named(scenario) else {
             FileHandle.standardError.write(Data("Unknown scenario \(scenario)\n".utf8))
             exit(2)
@@ -95,6 +99,39 @@ struct Snap {
             try writePNG(f.1, to: "\(out)/\(safe(scenario))-\(String(format: "%02d", i + 1)).png")
         }
         try writeSheet(frames, name: safe(scenario))
+    }
+
+    /// `preview:<module>.<id>`: a feature's Settings preview, as the stage plays it (default options),
+    /// 12 frames over the part the stage shows.
+    func runPreview(_ name: String) throws {
+        let parts = name.split(separator: ".", maxSplits: 1).map(String.init)
+        guard parts.count == 2,
+              let module = BehaviorCatalog.standard.modules.first(where: { $0.id.name == parts[0] }),
+              let preview = module.previews.first(where: { $0.id == parts[1] }) else {
+            FileHandle.standardError.write(Data("Unknown preview \(name)\n".utf8))
+            exit(2)
+        }
+        let player = PreviewPlayer(preview, of: module.id, options: ModuleSettings(), theme: theme,
+                                   geometry: .make(.ansi), clock: .manual)
+        let v = player.view
+        v.frame = CGRect(x: 0, y: 0, width: size, height: size * 172 / 200)
+        v.layoutSubtreeIfNeeded()
+        player.start()
+        var frames: [(String, CGImage)] = []
+        for i in 0..<12 {
+            let target = preview.skip + preview.length * Double(i) / 11
+            let d = target - player.sceneTime
+            if d > 0 { v.advance(by: d, fps: 30) }
+            if let img = v.snapshot(scale: 2) {
+                frames.append((String(format: "%.2fs · %@", player.sceneTime, String(describing: v.mode)), img))
+            }
+        }
+        let file = safe("preview-\(name)")
+        for (i, f) in frames.enumerated() {
+            try writePNG(f.1, to: "\(out)/\(file)-\(String(format: "%02d", i + 1)).png")
+        }
+        try writeSheet(frames, name: file)
+        print("\(module.id).\(preview.id): reached \(player.reached) of \(preview.shows.count) (\(preview.shows.map(\.description).joined(separator: ", ")))")
     }
 
     /// 30 fps MP4 of the scenario's last ~15 s (long scenes skip ahead without rendering).

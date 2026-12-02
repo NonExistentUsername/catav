@@ -76,3 +76,123 @@ struct TestPreviewModule: BehaviorModule {
         #expect(!standard.contains { $0.contains("preview") })
     }
 }
+
+@MainActor
+@Suite struct PreviewPlayerTests {
+    private func player(_ p: Preview, of module: ModuleID, options: ModuleSettings = ModuleSettings()) -> PreviewPlayer {
+        PreviewPlayer(p, of: module, options: options, theme: .ink, geometry: .make(.ansi), clock: .manual)
+    }
+
+    /// Advances the player's view to scene time `t` at 30 fps.
+    private func run(_ player: PreviewPlayer, to t: TimeInterval) {
+        let d = t - player.sceneTime
+        if d > 0 { player.view.advance(by: d, fps: 30) }
+    }
+
+    @Test func sandboxRunsOnlyThePreviewedFeature() {
+        var options = ModuleSettings()
+        options.set(.christmas, on: true)
+        options[ChristmasModule.when] = 2
+        options[RoutinesModule.often] = 2
+        options.set(.sleep, on: true)
+        let p = Preview(id: "eat", title: "", when: "", length: 5, shows: [.mode(.idle)])
+        let c = PreviewPlayer.config(for: p, of: .routines, options: options)
+        #expect(c.modules.isOn(RoutinesModule()))
+        #expect(c.modules[RoutinesModule.often] == 2)
+        for m in BehaviorCatalog.standard.modules where m.switchable && m.id != .routines {
+            #expect(!c.modules.isOn(m.id, default: m.enabledByDefault), "\(m.id) should be off")
+        }
+    }
+
+    @Test func sceneSetupGoesOnTopOfTheOptions() {
+        var options = ModuleSettings()
+        options[SleepModule.fallAsleepAfter] = 900
+        let p = Preview(id: "nap", title: "", when: "", setup: { $0.sleepDelay = 30 }, length: 5, shows: [.mode(.idle)])
+        #expect(PreviewPlayer.config(for: p, of: .sleep, options: options).sleepDelay == 30)
+    }
+
+    @Test func playerFiresStepsAtTheirTimes() {
+        let p = Preview(id: "nap", title: "", when: "", steps: [.send(NapRequested(), at: 2)], length: 5, shows: [.mode(.asleep)])
+        let pl = player(p, of: .sleep)
+        pl.start()
+        run(pl, to: 1.9)
+        #expect(pl.view.mode != .asleep)
+        run(pl, to: 2.5)
+        #expect(pl.view.mode == .asleep)
+        #expect(pl.reached == 1)
+        #expect(pl.isDone)
+    }
+
+    @Test func targetsAreMetInOrder() {
+        let p = Preview(id: "napAndWake", title: "", when: "", steps: [.send(NapRequested(), at: 2)] + PreviewStep.key(.j, "j", at: 4),
+                        length: 6, shows: [.mode(.asleep), .mode(.typing)])
+        let pl = player(p, of: .sleep)
+        pl.start()
+        run(pl, to: 1.9)
+        #expect(pl.reached == 0)   // nothing counts before asleep, the first target
+        run(pl, to: 5)
+        #expect(pl.reached == 2)
+    }
+
+    private var garland: Preview {
+        Preview(id: "garland", title: "", when: "",
+                steps: [.send(LocalTime(month: 12, day: 28, secondsIntoDay: 43200, southern: false), at: 0.1)],
+                length: 10, shows: [.prop(.garland)])
+    }
+
+    @Test func optionsChangeWithoutRestart() {
+        let pl = player(garland, of: .newYear)
+        pl.start()
+        run(pl, to: 3)
+        #expect(pl.reached == 1)
+        var options = ModuleSettings()
+        options[NewYearModule.colors] = 1
+        pl.setOptions(options)
+        #expect(pl.sceneTime >= 3 - 1e-9)
+        run(pl, to: 4)
+        #expect(pl.reached == 1)
+        #expect(pl.view.config.modules[NewYearModule.colors] == 1)
+        #expect(pl.sceneTime >= 4 - 1e-9)
+    }
+
+    @Test func anOptionCanTakeAwayWhatTheSceneShows() {
+        let pl = player(garland, of: .newYear)
+        pl.start()
+        run(pl, to: 3)
+        var options = ModuleSettings()
+        options[NewYearModule.garlands] = false
+        pl.setOptions(options)
+        var lastHasGarland = true
+        pl.view.onFrame = { _, out in lastHasGarland = out.props.contains { $0.id == .garland } }
+        run(pl, to: 5)
+        #expect(!lastHasGarland)
+    }
+
+    @Test func playerIsReleasedWithItsView() {
+        weak var p: PreviewPlayer?
+        weak var v: CatView?
+        autoreleasepool {   // AppKit autoreleases views; the pool shows what's left is a real retain
+            let pl = player(garland, of: .newYear)
+            pl.start()
+            pl.view.advance(by: 1, fps: 30)
+            p = pl
+            v = pl.view
+        }
+        #expect(p == nil)
+        #expect(v == nil)
+    }
+
+    @Test func previewLeavesTheRealCatAlone() {
+        let real = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig(), clock: .manual)
+        real.advance(by: 1, fps: 30)
+        let modeBefore = real.mode
+        let p = Preview(id: "eat", title: "", when: "", steps: [.play(.eatMeal, at: 0.5)], length: 31,
+                        shows: [.activity(.eatMeal)])
+        let pl = player(p, of: .routines)
+        pl.start()
+        run(pl, to: 31)
+        #expect(pl.isDone)
+        #expect(real.brain.facts[Routines.self].last.isEmpty)
+        #expect(real.mode == modeBefore)
+    }
+}
