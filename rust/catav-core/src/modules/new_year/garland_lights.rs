@@ -125,7 +125,7 @@ impl GarlandLights {
             }
             _ => {
                 // Combination: the seven in turn, 30 s each
-                let sub = 1 + ((t / 30.0).floor() as i64) % 7;
+                let sub = 1 + ((t / 30.0).floor() as i64).rem_euclid(7);
                 Self::brightness(sub, bulb, count, t)
             }
         }

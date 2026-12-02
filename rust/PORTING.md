@@ -45,7 +45,7 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/RankTests.swift` | `tests/rank.rs` | 8 | none |
 | `CatKitTests/ReactionTests.swift` | `tests/reaction.rs` | 4 | none |
 | `CatKitTests/RendererBenchmark.swift` |  | 0 | `newYearPropsStayWithinTheEnergyBudget`, `christmasPropsStayWithinTheEnergyBudget` (`CatRenderer`; phase 2) |
-| `CatKitTests/RendererTests.swift` |  | 0 | all 4: `rendererBuildsAllKeyLayers`, `snapshotIsNotBlank`, `burstOfKeysAllLightUp`, `themeChangeRecolorsFur` (`CatRenderer`, `CatView` snapshots; phase 2) |
+| `CatKitTests/RendererTests.swift` | `../catav-draw/tests/theme.rs` | 0 | all 4: `rendererBuildsAllKeyLayers`, `snapshotIsNotBlank`, `burstOfKeysAllLightUp`, `themeChangeRecolorsFur` (`CatRenderer`, `CatView` snapshots; phase 2) ; `themeChangeRecolorsFur` is also covered as palette values by `theme_change_recolors_fur` (the pixel check is Task 11's parity) |
 | `CatKitTests/ReviewFixTests.swift` | `tests/review_fix.rs` (8), `src/behavior/cat_brain.rs`'s tests (2) | 10 | `pausedViewDoesNotQueueOrPopKeys`, `mirroringPausedKeepsNoPopupText` (`CatView`'s pause and key pop-ups, which keep typed characters out of the core; phase 3), `revokeThenRegrant`, `grantWhoseTapFailsNeedsRelaunch` (`PermissionTracker`; phase 3), `purrRendersOnBackgroundThread` (`PurrGenerator`, `AVAudioEngine`; phase 3). `pendingCommandsAreCapped` and `pendingGesturesAreCapped` read crate-private caps (rule 8) |
 | `CatKitTests/RigTests.swift` | `tests/rig.rs` | 8 | none |
 | `CatKitTests/RoutinesTests.swift` | `tests/routines.rs` | 23 | none (`RoutinesTests` and `RoutineArtTests`) |

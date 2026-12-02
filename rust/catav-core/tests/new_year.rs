@@ -485,3 +485,24 @@ fn fireworks_and_countdown_show_while_typing() {
     assert!(f.output.props.iter().any(|p| p.id == PropID::COUNTDOWN));
     assert!(f.output.props.iter().any(|p| p.id == PropID::FIREWORKS));
 }
+
+#[test]
+fn garland_never_recurses_forever() {
+    // Combination mode used to recurse forever for t < 0 (Swift's `%` keeps the dividend's sign).
+    for &t in &[-60.0, -1.0, 0.0, 1e7] {
+        for bulb in 0..8 {
+            let v = GarlandLights::brightness(0, bulb, 60, t);
+            assert!((0.0..=1.0).contains(&v), "t {t} bulb {bulb}: {v}");
+        }
+    }
+    // For t >= 0 it equals the old code: sub = 1 + floor(t/30) % 7.
+    for &t in &[0.0, 29.9, 30.0, 95.0, 210.0, 1e7] {
+        for bulb in 0..8 {
+            let sub = 1 + ((t / 30.0_f64).floor() as i64) % 7;
+            assert_eq!(
+                GarlandLights::brightness(0, bulb, 60, t),
+                GarlandLights::brightness(sub, bulb, 60, t)
+            );
+        }
+    }
+}

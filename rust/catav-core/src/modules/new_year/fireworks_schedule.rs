@@ -121,7 +121,7 @@ impl FireworksSchedule {
     }
 
     /// Index of the first burst after `s` in a sorted night.
-    pub(crate) fn first_after(s: f64, night: &[Burst]) -> usize {
+    pub fn first_after(s: f64, night: &[Burst]) -> usize {
         let mut lo = 0;
         let mut hi = night.len();
         while lo < hi {

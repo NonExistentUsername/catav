@@ -1,0 +1,136 @@
+//! The theme parts of `CatKitTests/RendererTests.swift` (`themeChangeRecolorsFur`, as palette
+//! values) and the 14 themes catsnap's `gallery` builds (`Scenarios.galleryThemes`).
+
+use catav_draw::color::RGBA;
+use catav_draw::theme::{Accessory, CatTheme, EyeColor, FurColor, KeyboardFinish};
+
+#[test]
+fn theme_change_recolors_fur() {
+    let ink = CatTheme::default().palette();
+    let ginger = CatTheme {
+        fur: FurColor::Ginger,
+        ..CatTheme::default()
+    }
+    .palette();
+    assert_eq!(ink.fur, RGBA::hex(0x1F1F22, 1.0));
+    assert_eq!(ginger.fur, RGBA::hex(0xE39A5E, 1.0));
+    assert!(ginger.has_muzzle && ginger.has_stripes && !ginger.has_patches);
+    assert!(!ink.has_muzzle);
+}
+
+fn gallery_themes() -> Vec<(String, CatTheme)> {
+    let mut out = Vec::new();
+    for fur in FurColor::ALL {
+        out.push((
+            fur.display_name().to_string(),
+            CatTheme {
+                fur,
+                ..CatTheme::default()
+            },
+        ));
+    }
+    for accessory in Accessory::ALL {
+        if accessory != Accessory::None {
+            out.push((
+                accessory.display_name().to_string(),
+                CatTheme {
+                    accessory,
+                    ..CatTheme::default()
+                },
+            ));
+        }
+    }
+    for eyes in EyeColor::ALL {
+        if eyes != EyeColor::Gold {
+            out.push((
+                format!("{} eyes", eyes.display_name()),
+                CatTheme {
+                    eyes,
+                    ..CatTheme::default()
+                },
+            ));
+        }
+    }
+    for keyboard in KeyboardFinish::ALL {
+        if keyboard != KeyboardFinish::SpaceGray {
+            out.push((
+                keyboard.display_name().to_string(),
+                CatTheme {
+                    fur: FurColor::Ginger,
+                    keyboard,
+                    ..CatTheme::default()
+                },
+            ));
+        }
+    }
+    out
+}
+
+#[test]
+fn gallery_themes_exist() {
+    let names: Vec<String> = gallery_themes().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(
+        names,
+        [
+            "Ink",
+            "Smoke",
+            "Ginger",
+            "Snow",
+            "Calico",
+            "Headphones",
+            "Scarf",
+            "Bow Tie",
+            "Glasses",
+            "Green eyes",
+            "Blue eyes",
+            "Copper eyes",
+            "Silver",
+            "Midnight"
+        ]
+    );
+}
+
+#[test]
+fn gray_converts_cgs_generic_gray_to_srgb() {
+    assert_eq!(RGBA::gray(0.0, 0.5), RGBA::white(0.0, 0.5));
+    assert_eq!(RGBA::gray(1.0, 1.0), RGBA::white(1.0, 1.0));
+    let g = RGBA::gray(0.95, 0.3);
+    assert!((g.r - 0.95).abs() <= 1.0 / 255.0 && g.r != 0.95);
+    assert_eq!((g.r, g.g, g.b, g.a), (g.r, g.r, g.r, 0.3));
+}
+
+#[test]
+fn night_dims_toward_black_but_eyes_stay() {
+    let p = CatTheme::default().palette();
+    let d = p.dimmed(0.5);
+    assert!(d.kb_key.r < p.kb_key.r && d.fur.a == p.fur.a);
+    assert_eq!(d.iris, p.iris);
+    assert_eq!(d.key_down, p.key_down);
+    assert_eq!(p.dimmed(0.0), p);
+}
+
+#[test]
+fn accessories_and_contrast_recolor() {
+    let t = |accessory, fur| CatTheme {
+        accessory,
+        fur,
+        ..CatTheme::default()
+    };
+    assert_eq!(
+        t(Accessory::Glasses, FurColor::Ink)
+            .palette()
+            .accessory_main,
+        RGBA::hex(0xD1D1D6, 1.0)
+    );
+    assert_eq!(
+        t(Accessory::Glasses, FurColor::Snow)
+            .palette()
+            .accessory_main,
+        RGBA::hex(0x2C2C2E, 1.0)
+    );
+    let hi = CatTheme {
+        increase_contrast: true,
+        ..CatTheme::default()
+    };
+    assert!((hi.palette().rim_top.a - 0.32 * 2.2).abs() < 1e-12);
+}
