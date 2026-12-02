@@ -201,3 +201,28 @@ import Testing
         #expect(!s.shows(specs[1], in: specs))
     }
 }
+
+/// A feature can't quietly fall to the bottom of Settings › Behavior, and the trace format names
+/// every pose channel.
+@Suite struct FrictionTests {
+    private struct Extra: BehaviorModule {
+        var id: ModuleID { ModuleID("extra") }
+        var title: String { "Extra" }
+        var summary: String { "Test-only." }
+        func register(into catalog: inout CatalogBuilder) {}
+    }
+
+    @Test func aFeatureWithoutASettingsPlaceIsReported() {
+        #expect(BehaviorCatalog.settingsOrderProblems(BehaviorCatalog.standardModules + [Extra()])
+                == ["extra has no place in Settings › Behavior (BehaviorCatalog.settingsRanking)"])
+        #expect(BehaviorCatalog.settingsOrderProblems(BehaviorCatalog.standardModules).isEmpty)
+    }
+
+    @Test func everyPoseChannelIsInTheTraceFormat() {
+        let listed = GoldenFormat.columns + GoldenFormat.added.map(\.key)
+        for k in Pose.scalarChannels {
+            #expect(listed.filter { $0 == k }.count == 1, "\(k) must be in GoldenFormat.columns or .added, once")
+        }
+        #expect(listed.count == Pose.scalarChannels.count)
+    }
+}

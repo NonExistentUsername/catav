@@ -205,8 +205,7 @@ enum GoldenRunner {
         case .none: tok.append("none")
         }
         tok += [out.inZone ? "1" : "0", out.purring ? "1" : "0"]
-        // Channels added after the fixtures were recorded go at the end, only when in use (below).
-        for k in Pose.scalarChannels where k != \Pose.duck { tok.append(num(pose[keyPath: k])) }
+        for k in GoldenFormat.columns { tok.append(num(pose[keyPath: k])) }
         for pp in [pose.pawL, pose.pawR] {
             tok += [num(pp.target.x), num(pp.target.y), num(pp.shoulder.x), num(pp.shoulder.y),
                     num(pp.elbow.x), num(pp.elbow.y), num(pp.press)]
@@ -215,7 +214,22 @@ enum GoldenRunner {
         tok.append(pose.zzz ? "1" : "0")
         tok.append(frame.pressedKeys.isEmpty ? "-" : frame.pressedKeys.map { String($0) }.joined(separator: ","))
         tok.append(frame.landedKeys.isEmpty ? "-" : frame.landedKeys.map { String($0) }.joined(separator: ","))
-        if pose.duck != 0 { tok += ["duck", num(pose.duck)] }
+        for (name, k) in GoldenFormat.added where pose[keyPath: k] != 0 { tok += [name, num(pose[keyPath: k])] }
         return tok.joined(separator: " ")
     }
+}
+
+/// The golden trace's pose columns. `columns` were frozen with the fixtures; a pose channel added
+/// later goes in `added` (one line): it's written at the end of the line as `name value`, only while
+/// non-zero, so the fixtures recorded before it stay byte-identical.
+enum GoldenFormat {
+    nonisolated(unsafe) static let columns: [WritableKeyPath<Pose, CGFloat>] = [
+        \.bodyLean, \.bodyLift, \.bodySquash, \.breath,
+        \.headOffset.dx, \.headOffset.dy, \.headTilt, \.earL, \.earR,
+        \.eyeOpen, \.pupil, \.gaze.dx, \.gaze.dy, \.mouthOpen, \.tongue, \.whiskers, \.lidTilt, \.eyeSmile, \.pawScale,
+        \.shoulderLift, \.tailBase, \.tailCurl, \.coverEyes, \.tailTuck,
+    ]
+    nonisolated(unsafe) static let added: [(name: String, key: WritableKeyPath<Pose, CGFloat>)] = [
+        ("duck", \.duck),
+    ]
 }
