@@ -4,7 +4,9 @@ import CatKit
 /// `-CatavEnergyProbe <preset>`: shows the cat in a real floating panel (Large, bottom-left corner)
 /// and prints the app's own CPU use, and WindowServer's, over 30 s after a 10 s warm-up, then quits.
 /// Presets: `idle`, `idle-christmas`, `asleep`, `asleep-christmas` (Christmas forced on with
-/// "Always"). Used for the README's energy figures (`make energy`); it reads and writes no settings.
+/// "Always"), `idle-newyear-waves` (garland in waves and the scarf, Dec 28), `idle-backlight`
+/// (backlight full, Custom). Used for the README's energy figures (`make energy`); it reads and
+/// writes no settings.
 @MainActor
 enum EnergyProbe {
     static let warmUp: TimeInterval = 10
@@ -15,6 +17,11 @@ enum EnergyProbe {
         config.modules[ChristmasModule.when] = 2
         config.modules.set(.christmas, on: preset.hasSuffix("christmas"))
         if preset.hasPrefix("asleep") { config.sleepDelay = 3 }
+        config.modules.set(.newYear, on: preset.hasSuffix("newyear-waves"))
+        config.modules[NewYearModule.when] = 2
+        config.modules[NewYearModule.lightMode] = 5
+        config.modules[KeyboardBacklightModule.mode] = preset.hasSuffix("backlight") ? 2 : 1
+        config.modules[KeyboardBacklightModule.brightness] = 1
 
         let size = CatSize.large.canvasSize
         let screen = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -24,6 +31,7 @@ enum EnergyProbe {
         view.frame = CGRect(origin: .zero, size: size)
         panel.contentView = view
         panel.orderFrontRegardless()
+        view.receive(LocalTime(month: 12, day: 28, secondsIntoDay: 43200, southern: false))
 
         DispatchQueue.main.asyncAfter(deadline: .now() + warmUp) {
             let start = (cpu: ownCPU(), server: windowServerCPU(), wall: Date())

@@ -44,7 +44,7 @@ public struct NewYearModule: BehaviorModule {
             ]), shownWhen: Self.garlands),
             SettingSpec(Self.scarf, title: String(localized: "Holiday scarf")),
             SettingSpec(Self.fireworks, title: String(localized: "Fireworks"),
-                        footnote: String(localized: "On New Year's Eve from 6 pm; every evening with Always.")),
+                        footnote: String(localized: "Fireworks from 6 pm on New Year's Eve, the countdown on the number row and the midnight finale; every evening with Always.")),
         ]
     }
 

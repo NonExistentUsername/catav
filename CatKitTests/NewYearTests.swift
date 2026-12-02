@@ -261,6 +261,34 @@ func newYearFacts(month: Int?, day: Int = 1, time: Double = 43200, at: TimeInter
         }
     }
 
+    @Test func typingPutsTheSparklerAway() {
+        let cat = night { $0.type(String(repeating: "x", count: 40), from: 103, every: 0.2) }   // keys from 00:00:03
+        let f = cat.frames.min { abs($0.t - 105) < abs($1.t - 105) }!
+        #expect(f.output.mode == .typing)
+        #expect(!f.output.props.contains { $0.id == .sparkler })
+    }
+
+    @Test func napNowPutsTheSparklerAway() {
+        let cat = night { $0.nap(at: 103) }
+        let f = cat.frames.min { abs($0.t - 105) < abs($1.t - 105) }!
+        #expect(f.output.mode == .asleep)
+        #expect(!f.output.props.contains { $0.id == .sparkler })
+    }
+
+    @Test func alwaysKeepsOneShowAcrossTheMonthTurn() {
+        let before = NewYearClock.evening(newYearFacts(month: 2, day: 28, time: 86399.8, at: 0, when: 2), at: 0.4)
+        let after = NewYearClock.evening(newYearFacts(month: 3, day: 1, time: 0.2, at: 0, when: 2), at: 0)
+        #expect(before?.seed == after?.seed)
+        var c = BrainConfig()
+        c.sleepDelay = 900
+        c.modules[NewYearModule.when] = 2
+        let cat = TestCat(config: c, fps: 5)
+        cat.send(LocalTime(month: 2, day: 28, secondsIntoDay: 86400 - 5, southern: false), at: 0)
+        cat.send(LocalTime(month: 3, day: 1, secondsIntoDay: 0.2, southern: false), at: 5.2)
+        cat.run(until: 40)
+        #expect(cat.frames.filter { $0.output.startedActivity == .holdSparkler }.count == 1)
+    }
+
     @Test func fireworksAndCountdownShowWhileTyping() {   // scenery always plays
         let cat = night { $0.type(String(repeating: "x", count: 200), from: 80, every: 0.2) }
         let f = cat.frames.min { abs($0.t - 95) < abs($1.t - 95) }!

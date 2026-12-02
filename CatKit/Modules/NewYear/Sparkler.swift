@@ -26,12 +26,13 @@ public extension PropID {
     static let sparkler = PropID("sparkler")
 }
 
-/// The sparkler, in the right paw while the cat holds it.
+/// The sparkler, in the right paw while the cat holds it: until its 10 s are up, or the moment the
+/// activity is cut (typing, Nap Now, being picked up all end the current activity).
 public struct Sparkler: Prop {
     public init() {}
     public var id: PropID { .sparkler }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
-        facts[NewYearFact.self].sparklerUntil > t ? 1 : nil
+        facts[NewYearFact.self].sparklerUntil > t && facts.activity.activityUntil > t ? 1 : nil
     }
     @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { SparklerDrawing(layout: scene.layout) }
 }

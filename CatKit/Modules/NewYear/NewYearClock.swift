@@ -14,8 +14,11 @@ public enum NewYearClock {
         evening(facts, at: t)?.seconds
     }
 
-    /// `secondsFromMidnight`, with the evening's date as a seed for its fireworks (month × 100 + day
-    /// of the day it began).
+    /// The seed of every evening's fireworks: the same show each evening, so nothing changes as the
+    /// date does at midnight (with "Always" that's every evening, month ends included).
+    public static let seed: UInt64 = 1231
+
+    /// `secondsFromMidnight`, with the evening's seed for its fireworks.
     public static func evening(_ facts: BrainFacts, at t: TimeInterval) -> (seconds: Double, seed: UInt64)? {
         let modules = facts.config.modules
         guard modules.isOn(.newYear, default: true), modules[NewYearModule.fireworks] else { return nil }
@@ -27,12 +30,8 @@ public enum NewYearClock {
             s -= 86400
             if month == 12, date == 31 { month = 1; date = 1 } else { date += 1 }
         }
-        if s >= 18 * 3600, always || (month == 12 && date == 31) { return (s - 86400, UInt64(month * 100 + date)) }
-        if s <= eveningEnd, always || (month == 1 && date == 1) {
-            // The evening began yesterday (Dec 31 for Jan 1; under Always, any day: the seed only varies the show).
-            let seed = month == 1 && date == 1 ? 1231 : UInt64(month * 100 + max(date - 1, 0))
-            return (s, seed)
-        }
+        if s >= 18 * 3600, always || (month == 12 && date == 31) { return (s - 86400, seed) }
+        if s <= eveningEnd, always || (month == 1 && date == 1) { return (s, seed) }
         return nil
     }
 }

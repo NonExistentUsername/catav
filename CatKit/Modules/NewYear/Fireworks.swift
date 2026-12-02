@@ -128,15 +128,18 @@ final class FireworksDrawing: PropDrawing {
             assign(b, to: free)
         }
         for slot in slots {
-            guard let b = slot.burst else { slot.group.isHidden = true; continue }
-            slot.group.isHidden = false
+            guard let b = slot.burst else {
+                if !slot.group.isHidden { slot.group.isHidden = true }
+                continue
+            }
+            if slot.group.isHidden { slot.group.isHidden = false }
             update(slot, b, age: s - b.time)
         }
         updateRockets(s)
         let confetti = updateConfetti(s)
         let o = Float(min(1, max(0, pose.shown)) * (1 - pose.leaving))
-        sky.opacity = o
-        front.opacity = o * confetti
+        if sky.opacity != o { sky.opacity = o }
+        if front.opacity != o * confetti { front.opacity = o * confetti }
     }
 
     private func assign(_ b: Burst, to slot: Slot) {
@@ -185,8 +188,10 @@ final class FireworksDrawing: PropDrawing {
 
     /// A streak rising for the last 0.7 s before each burst, from below the cat's shoulders.
     private func updateRockets(_ s: Double) {
+        let rising = night[FireworksSchedule.firstAfter(s, in: night)...].prefix(while: { $0.time <= s + Self.rocketTime })
+        if rising.isEmpty, rockets.path == nil { return }   // most of the evening: nothing to touch
         let path = CGMutablePath(), heads = CGMutablePath()
-        for b in night[FireworksSchedule.firstAfter(s, in: night)...].prefix(while: { $0.time <= s + Self.rocketTime }) {
+        for b in rising {
             let p = CGFloat(1 - (b.time - s) / Self.rocketTime)
             let e = 1 - (1 - p) * (1 - p)
             let start = CGPoint(x: b.center.x + (b.right ? 5 : -5), y: 104)
@@ -196,8 +201,12 @@ final class FireworksDrawing: PropDrawing {
             path.addLine(to: head)
             heads.addEllipse(in: CGRect(x: head.x - 0.8, y: head.y - 0.8, width: 1.6, height: 1.6))
         }
-        rockets.path = path.isEmpty ? nil : path
-        rocketHeads.path = heads.isEmpty ? nil : heads
+        if path.isEmpty {
+            if rockets.path != nil { rockets.path = nil; rocketHeads.path = nil }
+        } else {
+            rockets.path = path
+            rocketHeads.path = heads
+        }
     }
 
     /// Confetti for the first 15 s of the year, tumbling down over everything, fading out at the end.
