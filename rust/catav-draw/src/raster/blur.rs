@@ -31,12 +31,20 @@ pub fn sigma_for(radius: f32, device_scale: f32) -> f32 {
     (2.0 * base).ceil() / 2.0
 }
 
+/// How many pixels the blur reaches on each side: 2σ, rounded up; 0 for σ = 0.
+pub fn reach(sigma: f32) -> u32 {
+    if sigma.is_nan() || sigma <= 0.0 {
+        return 0;
+    }
+    (2.0 * sigma).ceil() as u32
+}
+
 /// The normalized taps from −2σ to +2σ (rounded up to whole pixels); one tap for σ = 0.
 pub fn kernel(sigma: f32) -> Vec<f32> {
     if sigma.is_nan() || sigma <= 0.0 {
         return vec![1.0];
     }
-    let reach = (2.0 * sigma).ceil() as i32;
+    let reach = reach(sigma) as i32;
     let taps: Vec<f32> = (-reach..=reach)
         .map(|i| (-((i * i) as f32) / (2.0 * sigma * sigma)).exp())
         .collect();
@@ -65,23 +73,29 @@ pub(crate) struct Cast {
     pub y: i32,
 }
 
-/// The shadow of `coverage` (one byte per pixel, `width` wide): blurred with σ `sigma`, tinted
-/// with the premultiplied `rgba` (components 0 … 1), moved by `offset` pixels. `None` when
-/// nothing is covered.
+/// The shadow of a coverage image `width` pixels wide whose pixel `i` covers `data[i · step +
+/// step − 1]` (a mask: step 1; a premultiplied RGBA layer's alpha: step 4): blurred with σ
+/// `sigma`, tinted with the premultiplied `rgba` (components 0 … 1), moved by `offset` pixels,
+/// at a position relative to the coverage's origin. `None` when nothing is covered.
 pub(crate) fn cast(
-    coverage: &[u8],
+    data: &[u8],
+    step: usize,
     width: u32,
     sigma: f32,
     rgba: [f32; 4],
     offset: (i32, i32),
 ) -> Option<Cast> {
-    let (w, h) = (width as usize, coverage.len() / width.max(1) as usize);
+    let w = width as usize;
+    let h = data.len() / (w * step).max(1);
+    let coverage = |x: usize, y: usize| data[(y * w + x) * step + step - 1];
     // The covered pixels' bounds.
     let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
     for y in 0..h {
-        let row = &coverage[y * w..(y + 1) * w];
-        if let Some(first) = row.iter().position(|&c| c > 0) {
-            let last = row.iter().rposition(|&c| c > 0).unwrap_or(first);
+        if let Some(first) = (0..w).find(|&x| coverage(x, y) > 0) {
+            let last = (first..w)
+                .rev()
+                .find(|&x| coverage(x, y) > 0)
+                .unwrap_or(first);
             x0 = x0.min(first);
             x1 = x1.max(last + 1);
             y0 = y0.min(y);
@@ -98,7 +112,7 @@ pub(crate) fn cast(
     let mut a = vec![0.0f32; rw * rh];
     for y in y0..y1 {
         for x in x0..x1 {
-            a[(y - y0 + reach) * rw + (x - x0 + reach)] = coverage[y * w + x] as f32 / 255.0;
+            a[(y - y0 + reach) * rw + (x - x0 + reach)] = coverage(x, y) as f32 / 255.0;
         }
     }
     let mut b = vec![0.0f32; rw * rh];
@@ -154,12 +168,14 @@ mod tests {
         for sigma in [0.5, 1.0, 1.5, 2.5, 7.5] {
             let k = kernel(sigma);
             assert_eq!(k.len(), 2 * (2.0 * sigma).ceil() as usize + 1);
+            assert_eq!(k.len(), 2 * reach(sigma) as usize + 1);
             assert!((k.iter().sum::<f32>() - 1.0).abs() < 1e-5);
             for i in 0..k.len() / 2 {
                 assert_eq!(k[i], k[k.len() - 1 - i]);
             }
         }
         assert_eq!(kernel(0.0), vec![1.0]);
+        assert_eq!(reach(0.0), 0);
         assert_eq!(kernel(f32::NAN), vec![1.0]);
     }
 
@@ -183,13 +199,18 @@ mod tests {
     fn a_single_covered_pixel_spreads_into_the_kernel() {
         let mut coverage = vec![0u8; 5 * 5];
         coverage[2 * 5 + 2] = 255;
-        let c = cast(&coverage, 5, 1.0, [1.0, 1.0, 1.0, 1.0], (3, -1)).unwrap();
+        let c = cast(&coverage, 1, 5, 1.0, [1.0, 1.0, 1.0, 1.0], (3, -1)).unwrap();
         // 1 px grown by a reach of 2 on each side (starting at 2 − 2 = 0), moved by the offset.
         assert_eq!((c.pixmap.width(), c.pixmap.height()), (5, 5));
         assert_eq!((c.x, c.y), (3, -1));
         let k = kernel(1.0);
         let center = c.pixmap.pixel(2, 2).unwrap().alpha();
         assert_eq!(center, (k[2] * k[2] * 255.0).round() as u8);
-        assert!(cast(&[0u8; 9], 3, 1.0, [1.0; 4], (0, 0)).is_none());
+        assert!(cast(&[0u8; 9], 1, 3, 1.0, [1.0; 4], (0, 0)).is_none());
+        // An RGBA layer's alpha, every fourth byte, gives the same shadow.
+        let rgba: Vec<u8> = coverage.iter().flat_map(|&a| [0, 0, 0, a]).collect();
+        let d = cast(&rgba, 4, 5, 1.0, [1.0, 1.0, 1.0, 1.0], (3, -1)).unwrap();
+        assert_eq!((d.x, d.y), (c.x, c.y));
+        assert_eq!(d.pixmap.data(), c.pixmap.data());
     }
 }

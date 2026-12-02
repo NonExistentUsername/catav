@@ -123,8 +123,10 @@ impl Raster<'_> {
     /// the shadow's path), then shadow and content composited one after the other at `alpha`,
     /// through the group's mask if it has one.
     ///
-    /// Core Graphics casts shadows from content past the bitmap's edges too, so the content is
-    /// drawn into a layer grown by the blur's reach and the offset on every side.
+    /// Every pass works on the subtree's own device bounds, not the target's: the content is
+    /// drawn into a layer just that size, under `ts` moved to its corner. Core Graphics casts
+    /// shadows from content past the bitmap's edges too, so those bounds are clipped to the
+    /// target grown by the blur's reach and the offset, not to the target.
     fn shadowed(
         &mut self,
         target: &mut PixmapMut,
@@ -140,22 +142,27 @@ impl Raster<'_> {
         }
         let sigma = blur::sigma_for(s.radius, blur::device_scale(ts));
         let offset = blur::offset_px(s.offset, ts);
-        let margin = blur::kernel(sigma).len() as u32 / 2
-            + offset.0.unsigned_abs().max(offset.1.unsigned_abs());
-        let (width, height) = (self.width, self.height);
-        let grown = ts.post_translate(margin as f32, margin as f32);
-        // Everything drawn for the content (nested offscreens and masks too) is the grown size.
-        self.width = width + 2 * margin;
-        self.height = height + 2 * margin;
-        let content = self.cache.take(self.width, self.height).map(|mut layer| {
+        let margin =
+            (blur::reach(sigma) + offset.0.unsigned_abs().max(offset.1.unsigned_abs())) as i32;
+        let mut drawn = self.bounds(children, ts);
+        if let Some(path) = &s.path {
+            drawn = Bounds::union(drawn, Bounds::of(path, ts));
+        }
+        let (tw, th) = (self.width as i32, self.height as i32);
+        let Some(region) =
+            drawn.and_then(|b| b.pixels().clip(-margin, -margin, tw + margin, th + margin))
+        else {
+            return;
+        };
+        let (rx, ry, rw, rh) = region.xywh();
+        let local = ts.post_translate(-rx as f32, -ry as f32);
+        let content = self.sized(rw, rh, |r| {
+            let mut layer = r.cache.take(rw, rh)?;
             for c in children {
-                self.node(c, &mut layer.as_mut(), grown, 1.0);
+                r.node(c, &mut layer.as_mut(), local, 1.0);
             }
-            layer
+            Some(layer)
         });
-        let (grown_width, grown_height) = (self.width, self.height);
-        self.width = width;
-        self.height = height;
         let Some(content) = content else {
             return;
         };
@@ -163,48 +170,145 @@ impl Raster<'_> {
             let p = color(s.color, s.opacity).premultiply();
             [p.red(), p.green(), p.blue(), p.alpha()]
         };
+        // Positions relative to the region's corner.
         let cast = match &s.path {
-            Some(path) => tiny_skia::Mask::new(grown_width, grown_height).and_then(|mut m| {
-                m.fill_path(path, FillRule::Winding, true, grown);
-                blur::cast(m.data(), grown_width, sigma, rgba, offset)
+            Some(path) => tiny_skia::Mask::new(rw, rh).and_then(|mut m| {
+                m.fill_path(path, FillRule::Winding, true, local);
+                blur::cast(m.data(), 1, rw, sigma, rgba, offset)
             }),
-            None => {
-                let coverage: Vec<u8> = content.data().chunks_exact(4).map(|px| px[3]).collect();
-                blur::cast(&coverage, grown_width, sigma, rgba, offset)
-            }
+            None => blur::cast(content.data(), 4, rw, sigma, rgba, offset),
         };
-        let at = |opacity: f32| PixmapPaint {
-            opacity,
-            blend_mode: BlendMode::SourceOver,
-            quality: FilterQuality::Nearest,
-        };
-        let m = margin as i32;
-        let composite = |into: &mut PixmapMut| {
+        // The shadow, then the content, each at `alpha`, with the region's corner at (x, y).
+        let composite = |into: &mut PixmapMut, x: i32, y: i32| {
+            let paint = PixmapPaint {
+                opacity: alpha,
+                blend_mode: BlendMode::SourceOver,
+                quality: FilterQuality::Nearest,
+            };
             if let Some(c) = &cast {
-                let paint = at(alpha);
+                let at = (x + c.x, y + c.y);
                 into.draw_pixmap(
-                    c.x - m,
-                    c.y - m,
+                    at.0,
+                    at.1,
                     c.pixmap.as_ref(),
                     &paint,
                     Transform::identity(),
                     None,
                 );
             }
-            into.draw_pixmap(
-                -m,
-                -m,
-                content.as_ref(),
-                &at(alpha),
-                Transform::identity(),
-                None,
-            );
+            into.draw_pixmap(x, y, content.as_ref(), &paint, Transform::identity(), None);
         };
         match mask {
-            None => composite(target),
-            Some(mk) => self.offscreen(target, 1.0, Some(mk), ts, |_, layer| composite(layer)),
+            None => composite(target, rx, ry),
+            Some(mk) => {
+                // Shadow and content together, masked, over what they cover of the target.
+                let mut covered = region;
+                if let Some(c) = &cast {
+                    let (w, h) = (c.pixmap.width() as i32, c.pixmap.height() as i32);
+                    covered = covered.union(PixelRect::new(
+                        rx + c.x,
+                        ry + c.y,
+                        rx + c.x + w,
+                        ry + c.y + h,
+                    ));
+                }
+                if let Some(covered) = covered.clip(0, 0, tw, th) {
+                    let (ux, uy, uw, uh) = covered.xywh();
+                    let at = ts.post_translate(-ux as f32, -uy as f32);
+                    let alpha_of = self.sized(uw, uh, |r| r.mask(mk, at));
+                    if let (Some(mut layer), Some(m)) = (self.cache.take(uw, uh), alpha_of) {
+                        composite(&mut layer.as_mut(), rx - ux, ry - uy);
+                        layer.apply_mask(&m);
+                        let paint = PixmapPaint::default();
+                        target.draw_pixmap(
+                            ux,
+                            uy,
+                            layer.as_ref(),
+                            &paint,
+                            Transform::identity(),
+                            None,
+                        );
+                        self.cache.give(layer);
+                    }
+                }
+            }
         }
         self.cache.give(content);
+    }
+
+    /// Runs `f` with the layers it takes (offscreens, masks) `width` × `height`.
+    fn sized<R>(&mut self, width: u32, height: u32, f: impl FnOnce(&mut Self) -> R) -> R {
+        let saved = (self.width, self.height);
+        (self.width, self.height) = (width, height);
+        let out = f(self);
+        (self.width, self.height) = saved;
+        out
+    }
+
+    /// An outer bound, in device pixels, of what `nodes` draw under `ts`: paths' boxes through
+    /// the transform, grown by half a stroke; glyphs; nested shadows grown by their reach and
+    /// offset. Masks only take away, so they are left out. `None` when nothing draws.
+    fn bounds(&self, nodes: &[Node], ts: Transform) -> Option<Bounds> {
+        let mut out = None;
+        for node in nodes {
+            let b = match node {
+                Node::Shape {
+                    path, fill, stroke, ..
+                } => {
+                    let width = stroke.as_ref().map_or(0.0, |s| s.width);
+                    let stroked = width > 0.0;
+                    if fill.is_none() && !stroked {
+                        None
+                    } else {
+                        let half = if stroked {
+                            width / 2.0 * stretch(ts)
+                        } else {
+                            0.0
+                        };
+                        Bounds::of(path, ts).map(|b| b.grown(half))
+                    }
+                }
+                Node::Group {
+                    transform,
+                    opacity,
+                    shadow,
+                    children,
+                    ..
+                } => {
+                    if unit(*opacity).is_nan() || unit(*opacity) <= 0.0 {
+                        None
+                    } else {
+                        let ts = ts.pre_concat(*transform);
+                        let mut b = self.bounds(children, ts);
+                        if let Some(s) = shadow.as_ref().filter(|s| casts(s)) {
+                            if let Some(path) = &s.path {
+                                b = Bounds::union(b, Bounds::of(path, ts));
+                            }
+                            let sigma = blur::sigma_for(s.radius, blur::device_scale(ts));
+                            let (dx, dy) = blur::offset_px(s.offset, ts);
+                            let spread =
+                                blur::reach(sigma) + dx.unsigned_abs().max(dy.unsigned_abs());
+                            b = b.map(|b| b.grown(spread as f32));
+                        }
+                        b
+                    }
+                }
+                Node::Text(run) => {
+                    if run.text.is_empty() {
+                        None
+                    } else {
+                        // A pixel more: `CATextLayer` moves its text by under one.
+                        let glyphs = self.fonts.glyph_paths(run);
+                        let b = glyphs
+                            .iter()
+                            .fold(None, |b, g| Bounds::union(b, Bounds::of(g, ts)));
+                        b.map(|b| b.grown(1.0))
+                    }
+                }
+            };
+            out = Bounds::union(out, b);
+        }
+        out
     }
 
     /// Draws into a cleared layer the size of the target, masks it, and composites it at `alpha`.
@@ -263,6 +367,128 @@ impl Raster<'_> {
             target.fill_path(&outline, &paint(shader), FillRule::Winding, ts, None);
         }
     }
+}
+
+/// A box in device pixels (floating), for the shadow's working region.
+#[derive(Clone, Copy, Debug)]
+struct Bounds {
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+}
+
+impl Bounds {
+    /// `path`'s box through `ts` (its four corners mapped), or `None` if not finite.
+    fn of(path: &Path, ts: Transform) -> Option<Bounds> {
+        let r = path.bounds();
+        let mut corners = [
+            tiny_skia::Point::from_xy(r.left(), r.top()),
+            tiny_skia::Point::from_xy(r.right(), r.top()),
+            tiny_skia::Point::from_xy(r.left(), r.bottom()),
+            tiny_skia::Point::from_xy(r.right(), r.bottom()),
+        ];
+        ts.map_points(&mut corners);
+        let mut b = Bounds {
+            x0: f32::INFINITY,
+            y0: f32::INFINITY,
+            x1: f32::NEG_INFINITY,
+            y1: f32::NEG_INFINITY,
+        };
+        for p in corners {
+            if !p.x.is_finite() || !p.y.is_finite() {
+                return None;
+            }
+            b.x0 = if p.x < b.x0 { p.x } else { b.x0 };
+            b.y0 = if p.y < b.y0 { p.y } else { b.y0 };
+            b.x1 = if p.x > b.x1 { p.x } else { b.x1 };
+            b.y1 = if p.y > b.y1 { p.y } else { b.y1 };
+        }
+        Some(b)
+    }
+
+    fn union(a: Option<Bounds>, b: Option<Bounds>) -> Option<Bounds> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(Bounds {
+                x0: if b.x0 < a.x0 { b.x0 } else { a.x0 },
+                y0: if b.y0 < a.y0 { b.y0 } else { a.y0 },
+                x1: if b.x1 > a.x1 { b.x1 } else { a.x1 },
+                y1: if b.y1 > a.y1 { b.y1 } else { a.y1 },
+            }),
+            (a, None) => a,
+            (None, b) => b,
+        }
+    }
+
+    fn grown(self, d: f32) -> Bounds {
+        Bounds {
+            x0: self.x0 - d,
+            y0: self.y0 - d,
+            x1: self.x1 + d,
+            y1: self.y1 + d,
+        }
+    }
+
+    /// The pixels it touches, and one more on every side for anti-aliasing. Saturates far out.
+    fn pixels(self) -> PixelRect {
+        PixelRect::new(
+            (self.x0.floor() as i32).saturating_sub(1),
+            (self.y0.floor() as i32).saturating_sub(1),
+            (self.x1.ceil() as i32).saturating_add(1),
+            (self.y1.ceil() as i32).saturating_add(1),
+        )
+    }
+}
+
+/// A rect of whole pixels, from (x0, y0) up to (x1, y1) exclusive.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct PixelRect {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+}
+
+impl PixelRect {
+    fn new(x0: i32, y0: i32, x1: i32, y1: i32) -> PixelRect {
+        PixelRect { x0, y0, x1, y1 }
+    }
+
+    /// Within (x0, y0)–(x1, y1); `None` if nothing is left.
+    fn clip(self, x0: i32, y0: i32, x1: i32, y1: i32) -> Option<PixelRect> {
+        let r = PixelRect::new(
+            self.x0.max(x0),
+            self.y0.max(y0),
+            self.x1.min(x1),
+            self.y1.min(y1),
+        );
+        (r.x0 < r.x1 && r.y0 < r.y1).then_some(r)
+    }
+
+    fn union(self, o: PixelRect) -> PixelRect {
+        PixelRect::new(
+            self.x0.min(o.x0),
+            self.y0.min(o.y0),
+            self.x1.max(o.x1),
+            self.y1.max(o.y1),
+        )
+    }
+
+    /// (x, y, width, height).
+    fn xywh(self) -> (i32, i32, u32, u32) {
+        (
+            self.x0,
+            self.y0,
+            (self.x1 - self.x0) as u32,
+            (self.y1 - self.y0) as u32,
+        )
+    }
+}
+
+/// An upper bound on how far `ts` stretches a unit length (its Frobenius norm): a stroke's half
+/// width reaches no further than that many device pixels per unit.
+fn stretch(ts: Transform) -> f32 {
+    (ts.sx * ts.sx + ts.kx * ts.kx + ts.ky * ts.ky + ts.sy * ts.sy).sqrt()
 }
 
 /// Whether a shadow draws anything: some opacity, a color that isn't clear.

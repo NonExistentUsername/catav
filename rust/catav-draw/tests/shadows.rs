@@ -24,9 +24,9 @@ use catav_draw::display_list::{Node, NodeId, Paint, Shadow, Stroke, TextRun};
 use catav_draw::fonts::MacFonts;
 use catav_draw::parity::ParityResult;
 use catav_draw::path::{self, MutablePath};
-use catav_draw::raster::blur;
+use catav_draw::raster::{self, Cache, blur};
 use support::{NoText, assert_parity, base, canvas, data, references_in, render_sized};
-use tiny_skia::Path;
+use tiny_skia::{Path, Pixmap};
 
 const ID: NodeId = NodeId::new("case");
 
@@ -519,4 +519,74 @@ fn own_opacity_applies_to_shadow_and_content_separately() {
     let q = cg.pixel(45, 60).unwrap();
     assert!((q.alpha() as i32 - 128).abs() <= 2, "(c) {q:?}");
     check("shadow/opacity_k1.2", 1.2, SIDE, SIDE, nodes);
+}
+
+/// A shadow costs what it covers: one keycap's shadow on a Large target (480 × 412 px) draws its
+/// content into a layer the size of the keycap's device bounds (plus a pixel of anti-aliasing),
+/// never into a target-size one, and still matches the keycap case pixel for pixel.
+#[test]
+fn a_small_shadow_on_a_large_target_works_on_its_own_bounds() {
+    let k = 1.2;
+    let nodes = keycap(2.2, k, false);
+    let mut cache = Cache::new();
+    let mut large = Pixmap::new(480, 412).unwrap();
+    raster::render(
+        &canvas(nodes.clone()),
+        &mut large,
+        base(k),
+        &NoText,
+        &mut cache,
+    );
+    let sizes = cache.spare_sizes();
+    assert!(!sizes.is_empty(), "the content went through the cache");
+    // The keycap: 11 × 7 units at 2.4 px per unit, its 0.35 edge, a pixel either side.
+    let (w, h) = ((11.35 * 2.4) as u32 + 4, (7.35 * 2.4) as u32 + 4);
+    for (lw, lh) in sizes {
+        assert!(
+            lw <= w && lh <= h,
+            "a {lw} × {lh} layer for a {w} × {h} shadow"
+        );
+    }
+    // The same pixels as on the case's own 80 × 80 target.
+    let small = render_sized(k, SIDE, SIDE, nodes, &NoText);
+    for y in 0..small.height() {
+        for x in 0..small.width() {
+            assert_eq!(small.pixel(x, y), large.pixel(x, y), "({x}, {y})");
+        }
+    }
+}
+
+/// A mask on the shadowed group itself clips the shadow with the content (no app layer has both,
+/// so this isn't checked against Core Animation), on any target size.
+#[test]
+fn a_mask_on_a_shadowed_group_clips_shadow_and_content() {
+    let k = 1.2;
+    let blue = rgb(0x3A6EA5);
+    // A square from 4 to 10, its red shadow 6 px (2.5 units) right and down; the mask keeps
+    // x < 12, where the shadow (6.5 to 12.5) would reach past.
+    let nodes = vec![
+        shape(rect(4.0, 4.0, 6.0, 6.0), solid(blue), None)
+            .with_shadow(shadow(rgb(0xD9473B), 1.0, 1.0, Vector::new(5.0, 5.0), None))
+            .with_mask(catav_draw::display_list::Mask::Shapes(vec![shape(
+                rect(0.0, 0.0, 12.0, 40.0),
+                solid(rgb(0)),
+                None,
+            )])),
+    ];
+    let small = render_sized(k, SIDE, SIDE, nodes.clone(), &NoText);
+    let large = render_sized(k, 200.0, 172.0, nodes, &NoText);
+    let px = |p: &Pixmap, x: f64, y: f64| p.pixel((x * 2.4) as u32, (y * 2.4) as u32).unwrap();
+    // The shadow shows below the square, left of the mask's edge…
+    let below = px(&small, 8.0, 11.5);
+    assert!(
+        below.alpha() > 128 && below.red() > below.blue(),
+        "{below:?}"
+    );
+    // …and not past it.
+    assert_eq!(px(&small, 12.3, 9.0).alpha(), 0);
+    for y in 0..small.height() {
+        for x in 0..small.width() {
+            assert_eq!(small.pixel(x, y), large.pixel(x, y), "({x}, {y})");
+        }
+    }
 }
