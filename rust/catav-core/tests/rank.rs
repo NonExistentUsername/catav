@@ -116,17 +116,13 @@ fn a_fixed_number_among_ranked_entries_is_reported() {
 }
 
 /// A catalog without a feature still orders the rest: relations to its absent moods are moot.
-/// (It watches only Sleep's moods until Tasks 9–10 add routines, popcorn and New Year.)
+/// (New Year's mood isn't watched until Task 10 adds it.)
 #[test]
 fn switches_do_not_reorder() {
-    // ModuleID::POPCORN, ROUTINES (Task 9), NEW_YEAR (Task 10); their modes likewise.
-    const POPCORN: ModuleID = ModuleID::new("popcorn");
-    const ROUTINES: ModuleID = ModuleID::new("routines");
+    // ModuleID::NEW_YEAR and Mode::NEW_YEARS_EVE (Task 10), by name.
     const NEW_YEAR: ModuleID = ModuleID::new("newYear");
-    const ROUTINE: Mode = Mode::new("routine");
-    const WATCHING_VIDEO: Mode = Mode::new("watchingVideo");
     const NEW_YEARS_EVE: Mode = Mode::new("newYearsEve");
-    for absent in [POPCORN, ROUTINES, NEW_YEAR] {
+    for absent in [ModuleID::POPCORN, ModuleID::ROUTINES, NEW_YEAR] {
         let modules: Vec<_> = BehaviorCatalog::standard_modules()
             .into_iter()
             .filter(|m| m.id() != absent)
@@ -135,7 +131,12 @@ fn switches_do_not_reorder() {
             CatalogBuilder::problems(&modules).is_empty(),
             "without {absent}"
         );
-        let watched = [Mode::ASLEEP, ROUTINE, WATCHING_VIDEO, NEW_YEARS_EVE];
+        let watched = [
+            Mode::ASLEEP,
+            Mode::ROUTINE,
+            Mode::WATCHING_VIDEO,
+            NEW_YEARS_EVE,
+        ];
         let order: Vec<Mode> = CatalogBuilder::build(modules)
             .modes()
             .transitions()
@@ -147,8 +148,8 @@ fn switches_do_not_reorder() {
             Mode::ASLEEP,
             Mode::ASLEEP,
             NEW_YEARS_EVE,
-            WATCHING_VIDEO,
-            ROUTINE,
+            Mode::WATCHING_VIDEO,
+            Mode::ROUTINE,
             Mode::ASLEEP,
         ];
         let expected: Vec<Mode> = expected.into_iter().filter(|m| order.contains(m)).collect();
@@ -157,9 +158,9 @@ fn switches_do_not_reorder() {
 }
 
 #[test]
-#[ignore = "needs dozing, popcorn, routines, newYear, battery, music (Task 10)"]
+#[ignore = "needs newYear, battery, music (Task 10)"]
 fn the_standard_order_is_kept() {
-    // The modes of Tasks 9 and 10, by name.
+    // The modes of Task 10, by name.
     let m = Mode::new;
     let expected = vec![
         Mode::DRAGGED,
@@ -168,11 +169,11 @@ fn the_standard_order_is_kept() {
         Mode::ASLEEP,
         Mode::PETTING,
         Mode::BREAK_NUDGE,
-        m("dozingAtKeys"),
+        Mode::DOZING_AT_KEYS,
         Mode::TYPING,
         m("newYearsEve"),
-        m("watchingVideo"),
-        m("routine"),
+        Mode::WATCHING_VIDEO,
+        Mode::ROUTINE,
         Mode::ASLEEP,
         m("batteryFlat"),
         m("listeningWithHeadphones"),

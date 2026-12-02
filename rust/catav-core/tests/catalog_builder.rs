@@ -20,13 +20,9 @@ use catav_core::behavior::reactions::reaction_rule::ReactionRule;
 use std::sync::Arc;
 use support::{HeadDipLayer, PointerInRightEdge, stub_clip};
 
-// The ids of the modules Tasks 9–10 bring (`ModuleID::POPCORN` …), by name.
-const POPCORN: ModuleID = ModuleID::new("popcorn");
-const HEADPHONES: ModuleID = ModuleID::new("headphones");
+// The ids of the modules Task 10 brings (`ModuleID::CHRISTMAS` …), by name.
 const CHRISTMAS: ModuleID = ModuleID::new("christmas");
 const NEW_YEAR: ModuleID = ModuleID::new("newYear");
-const KEYBOARD_BACKLIGHT: ModuleID = ModuleID::new("keyboardBacklight");
-const ROUTINES: ModuleID = ModuleID::new("routines");
 const NIGHT_EYES: ModuleID = ModuleID::new("nightEyes");
 const BATTERY: ModuleID = ModuleID::new("battery");
 
@@ -145,7 +141,7 @@ fn layer_names(c: &BehaviorCatalog) -> Vec<&'static str> {
 }
 
 #[test]
-#[ignore = "needs popcorn, headphones, christmas, newYear, keyboardBacklight, routines, nightEyes, battery (Task 10)"]
+#[ignore = "needs christmas, newYear, nightEyes, battery (Task 10)"]
 fn parts_in_any_order_build_the_same_catalog() {
     let natural = CatalogBuilder::build(with_standard(vec![nook_module(false)]));
     let reversed = CatalogBuilder::build(with_standard(vec![nook_module(true)]));
@@ -181,9 +177,9 @@ fn parts_in_any_order_build_the_same_catalog() {
             ModuleID::CORE,
             r,
             r,
-            POPCORN,
-            POPCORN,
-            HEADPHONES,
+            ModuleID::POPCORN,
+            ModuleID::POPCORN,
+            ModuleID::HEADPHONES,
             CHRISTMAS,
             CHRISTMAS,
             CHRISTMAS,
@@ -192,10 +188,10 @@ fn parts_in_any_order_build_the_same_catalog() {
             NEW_YEAR,
             NEW_YEAR,
             NEW_YEAR,
-            KEYBOARD_BACKLIGHT,
-            ROUTINES,
-            ROUTINES,
-            ROUTINES,
+            ModuleID::KEYBOARD_BACKLIGHT,
+            ModuleID::ROUTINES,
+            ModuleID::ROUTINES,
+            ModuleID::ROUTINES,
             NIGHT_EYES,
             BATTERY,
             ModuleID::new("nook"),
@@ -290,13 +286,11 @@ fn layer_anchored_to_a_later_modules_layer_resolves() {
 
 /// Popcorn's menu status used to fall back to the root's text.
 #[test]
-#[ignore = "needs popcorn (Task 9)"]
 fn watching_video_has_its_own_status_text() {
-    const WATCHING_VIDEO: Mode = Mode::new("watchingVideo"); // Mode::WATCHING_VIDEO (Task 9)
     assert_eq!(
         BehaviorCatalog::standard()
             .modes()
-            .resolved(WATCHING_VIDEO)
+            .resolved(Mode::WATCHING_VIDEO)
             .get::<StatusText>()
             .text,
         "Watching with you"
@@ -348,7 +342,7 @@ fn misaligned_owners_are_rejected() {
 
 /// Today's catalog, part for part: the builder reproduces every order that affects behavior.
 #[test]
-#[ignore = "needs popcorn, headphones, dozing, keyboardBacklight, routines, welcomeBack, christmas, newYear, nightEyes, battery, music (Task 10)"]
+#[ignore = "needs christmas, newYear, nightEyes, battery, music (Task 10)"]
 fn standard_keeps_todays_orders() {
     let std = BehaviorCatalog::standard();
     assert_eq!(

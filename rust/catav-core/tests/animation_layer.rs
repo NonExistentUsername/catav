@@ -86,7 +86,7 @@ fn standard_parts_with(layers: Vec<LayerSpec>) -> Arc<BehaviorCatalog> {
 }
 
 #[test]
-#[ignore = "needs dozing, music, popcorn, headphones, christmas (Task 10)"]
+#[ignore = "needs music, christmas (Task 10)"]
 fn standard_layer_order() {
     let names: Vec<&str> = BehaviorCatalog::standard()
         .layers()

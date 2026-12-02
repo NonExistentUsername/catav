@@ -1,14 +1,15 @@
 //! `CatKitTests/ModuleSettingsStoreTests.swift`, on an in-memory `SettingsStorage` (the Mac's
-//! UserDefaults stays in the shell). `legacyValuesCarryOver` also needs `PopcornModule`; it's
-//! ledgered for Task 9.
+//! UserDefaults stays in the shell).
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module::{BehaviorModule, ModuleID};
 use catav_core::behavior::module_settings::{ModuleSettings, SettingValue};
 use catav_core::behavior::module_settings_store::ModuleSettingsStore;
 use catav_core::behavior::settings_storage::{MemoryStorage, SettingsStorage};
 use catav_core::modules::break_reminders::break_reminders_module::BreakRemindersModule;
 use catav_core::modules::petting::petting_module::PettingModule;
+use catav_core::modules::popcorn::popcorn_module::PopcornModule;
 use catav_core::modules::sleep::sleep_module::SleepModule;
 
 #[test]
@@ -25,6 +26,36 @@ fn untyped_access_matches_typed() {
     assert_eq!(s.get_spec(spec), SettingValue::Number(120.0));
     s.set_spec(spec, SettingValue::Number(300.0));
     assert_eq!(s.get(SleepModule::FALL_ASLEEP_AFTER), 300.0);
+}
+
+#[test]
+fn legacy_values_carry_over() {
+    // Review Focus 1
+    let modules = BehaviorCatalog::standard_modules();
+    let mut d = MemoryStorage::new();
+    d.set_number("catav.sleepDelay", 300.0);
+    d.set_bool("catav.bedtimeEnabled", false);
+    d.set_number("catav.bedtimeStart", 1320.0);
+    d.set_number("catav.bedtimeEnd", 420.0);
+    d.set_bool("catav.reactionsEnabled", false);
+    d.set_bool("catav.breakRemindersEnabled", true);
+    d.set_number("catav.breakInterval", 1500.0);
+    d.set_bool("catav.purrEnabled", true);
+    d.set_number("catav.purrVolume", 0.8);
+    d.set_bool("catav.popcornWhileWatching", false);
+    ModuleSettingsStore::migrate_legacy_keys(&mut d);
+    let s = ModuleSettingsStore::load(&d, &modules);
+    let mut c = BrainConfig::new();
+    c.modules = s.clone();
+    assert_eq!(c.sleep_delay(), 300.0);
+    assert!(!c.reactions_enabled());
+    assert_eq!(c.break_reminder(), Some(1500.0));
+    assert!(s.get(PettingModule::PURR));
+    assert_eq!(s.get(PettingModule::PURR_VOLUME), 0.8);
+    assert!(!s.get(SleepModule::BEDTIME));
+    assert_eq!(s.get(SleepModule::BEDTIME_START), 1320.0);
+    assert_eq!(s.get(SleepModule::BEDTIME_END), 420.0);
+    assert!(!s.is_on(&PopcornModule));
 }
 
 #[test]

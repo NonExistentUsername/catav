@@ -17,6 +17,9 @@ use catav_core::geom::Point;
 use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
+use catav_core::modules::headphones::headphones_changed::HeadphonesChanged;
+use catav_core::modules::keyboard_backlight::keyboard_backlight_changed::KeyboardBacklightChanged;
+use catav_core::modules::popcorn::video_playing_changed::VideoPlayingChanged;
 use std::sync::Arc;
 
 /// A module fact: the type names of the stimuli a test projection saw, in order.
@@ -80,7 +83,7 @@ fn key_event(
 }
 
 /// Review Focus 5. Swift reflects each stimulus for `String` fields; here a `String` (or `&str`)
-/// field would show up quoted in the stimulus's `Debug`.
+/// field would show up quoted in the stimulus's `Debug`, and a `char` field in single quotes.
 #[test]
 fn stimuli_carry_no_text() {
     let samples: Vec<Box<dyn Stimulus>> = vec![
@@ -111,8 +114,9 @@ fn stimuli_carry_no_text() {
         Box::new(ActivityRequested {
             activity: Activity::wave(),
         }),
-        // Task 9 adds VideoPlayingChanged(on: true), HeadphonesChanged(on: true) and
-        // KeyboardBacklightChanged(level: 0.4) here.
+        Box::new(VideoPlayingChanged { on: true }),
+        Box::new(HeadphonesChanged { on: true }),
+        Box::new(KeyboardBacklightChanged { level: Some(0.4) }),
         Box::new(LocalTime::new(12, 24, 0.0, false)),
         Box::new(ActivityStarted {
             activity: Activity::groom(),
@@ -121,7 +125,7 @@ fn stimuli_carry_no_text() {
     for s in &samples {
         let debug = format!("{s:?}");
         assert!(
-            !debug.contains('"'),
+            !debug.contains('"') && !debug.contains('\''),
             "{} carries text: {debug}",
             type_name(&**s)
         );

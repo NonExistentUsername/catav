@@ -77,6 +77,27 @@ impl ClipKey {
     }
 }
 
+/// Swift's `values.merging(other) { $1 }` on channel values: `other`'s value wins a clash.
+pub(crate) fn merging(
+    values: &[(PoseChannel, f64)],
+    other: &[(PoseChannel, f64)],
+) -> Vec<(PoseChannel, f64)> {
+    let mut merged: BTreeMap<PoseChannel, f64> = values.iter().copied().collect();
+    merged.extend(other.iter().copied());
+    merged.into_iter().collect()
+}
+
+/// Swift's `values.merging(other) { a, _ in a }` on channel values: `values`' own value wins a
+/// clash.
+pub(crate) fn merging_keeping(
+    values: &[(PoseChannel, f64)],
+    other: &[(PoseChannel, f64)],
+) -> Vec<(PoseChannel, f64)> {
+    let mut merged: BTreeMap<PoseChannel, f64> = other.iter().copied().collect();
+    merged.extend(values.iter().copied());
+    merged.into_iter().collect()
+}
+
 /// Names a clip in the catalog's clip library.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct ClipID(&'static str);

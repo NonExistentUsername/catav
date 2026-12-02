@@ -19,7 +19,7 @@ use catav_core::behavior::modes::strategies::Condition;
 use catav_core::behavior::modes::r#trait::Trait;
 use catav_core::behavior::reactions::reaction_rule::ReactionRule;
 use std::sync::Arc;
-use test_cat::TestCat;
+use test_cat::{Frame, TestCat};
 
 /// `ModeTreeTests.swift`'s `TestAlways`.
 pub struct TestAlways;
@@ -125,4 +125,17 @@ pub fn nudging_cat(priority: Priority) -> TestCat {
     let catalog =
         BehaviorCatalog::standard().adding_reaction(NudgeEveryTick::new(priority), vec![]);
     TestCat::with(Arc::new(catalog), BrainConfig::new(), 30.0, false)
+}
+
+/// The frame nearest `t` (the first of two as near): the Swift suites' private `frame(_:at:)`.
+pub fn frame_at(cat: &TestCat, t: f64) -> &Frame {
+    cat.frames()
+        .iter()
+        .min_by(|a, b| {
+            (a.t - t)
+                .abs()
+                .partial_cmp(&(b.t - t).abs())
+                .expect("frame times are numbers")
+        })
+        .expect("the cat has run")
 }

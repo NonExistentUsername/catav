@@ -81,9 +81,10 @@ impl fmt::Display for Priority {
 }
 
 /// Where a mood's entry sits: a band, and the moods (with entries in the same band) it beats or
-/// yields to — `Rank::REST.above(&[Mode::ASLEEP]).below(&[WATCHING_VIDEO])`. The tree numbers each
-/// band's ranked entries from the band's base upward and reports any two it can't order ("say
-/// which wins"). A relation to a mood this catalog doesn't have (its module isn't in it) is moot.
+/// yields to — `Rank::REST.above(&[Mode::ASLEEP]).below(&[Mode::WATCHING_VIDEO])`. The tree
+/// numbers each band's ranked entries from the band's base upward and reports any two it can't
+/// order ("say which wins"). A relation to a mood this catalog doesn't have (its module isn't in
+/// it) is moot.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rank {
     pub band: Priority,
