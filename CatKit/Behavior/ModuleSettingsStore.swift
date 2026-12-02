@@ -34,6 +34,13 @@ public enum ModuleSettingsStore {
                 case .number: s[spec: spec] = .number(defaults.double(forKey: key))
                 }
             }
+            // A place's coordinates are stored beside its spec.
+            for spec in m.settings {
+                guard case let .location(latitude, longitude) = spec.kind else { continue }
+                for k in [latitude, longitude] where defaults.object(forKey: optionKey(k.storageKey)) != nil {
+                    s[k] = defaults.double(forKey: optionKey(k.storageKey))
+                }
+            }
         }
         return s
     }

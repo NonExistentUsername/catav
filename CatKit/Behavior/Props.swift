@@ -24,6 +24,13 @@ public struct PropState: Sendable, Equatable {
 /// How a prop lights the cat's keyboard this frame: a backlight (0 off … 1 full: glowing legends
 /// and light between the keys) and keys lit in a color (drawn like a pressed key). The renderer
 /// combines every prop's: the brightest backlight, and all lit keys.
+/// How a prop lights the whole scene: `night` (0 … 1) dims the cat's fur and the keyboard toward
+/// black, while the eyes (which gain a glow), lit keys, the backlight and key pop-ups keep theirs.
+public struct SceneLight: Sendable, Equatable {
+    public var night: CGFloat
+    public init(night: CGFloat) { self.night = night }
+}
+
 public struct KeyboardLighting: Sendable, Equatable {
     public var backlight: CGFloat
     public var keys: [KeyCode: RGBA]

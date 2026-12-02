@@ -26,5 +26,9 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Catav. Made with care for people who type.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Only if you press Use My Location: Night eyes uses it to know when the sun sets where you are. It stays on this Mac.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Only if you press Use My Location: Night eyes uses it to know when the sun sets where you are. It stays on this Mac.</string>
 </dict>
 </plist>

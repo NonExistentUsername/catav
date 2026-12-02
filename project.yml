@@ -56,9 +56,12 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.lifestyle
         NSHumanReadableCopyright: "Catav. Made with care for people who type."
+        NSLocationUsageDescription: "Only if you press Use My Location: Night eyes uses it to know when the sun sets where you are. It stays on this Mac."
+        NSLocationWhenInUseUsageDescription: "Only if you press Use My Location: Night eyes uses it to know when the sun sets where you are. It stays on this Mac."
     entitlements:
       path: Catav/Resources/Catav.entitlements
-      properties: {}
+      properties:
+        com.apple.security.personal-information.location: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.catav.Catav

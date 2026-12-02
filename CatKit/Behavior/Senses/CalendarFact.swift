@@ -8,6 +8,10 @@ public struct CalendarDay: Fact, Equatable {
     public var day = 0
     public var secondsIntoDay: Double = 0
     public var southern = false
+    public var utcOffset: Double = 0
+    public var zoneLatitude: Double?
+    public var zoneLongitude: Double?
+    public var daylightSaving = false
     /// The brain time of the report, so the time of day runs on between reports.
     public var reportedAt: TimeInterval = 0
 
@@ -43,7 +47,8 @@ public struct CalendarProjection: Projection {
     public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
         guard let s = stimulus as? LocalTime else { return }
         facts[CalendarDay.self] = CalendarDay(known: true, month: s.month, day: s.day, secondsIntoDay: s.secondsIntoDay,
-                                              southern: s.southern, reportedAt: t)
+                                              southern: s.southern, utcOffset: s.utcOffset, zoneLatitude: s.zoneLatitude,
+                                              zoneLongitude: s.zoneLongitude, daylightSaving: s.daylightSaving, reportedAt: t)
     }
 }
 

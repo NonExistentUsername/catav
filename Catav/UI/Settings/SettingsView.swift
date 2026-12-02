@@ -332,6 +332,8 @@ struct BehaviorSettings: View {
             }
         case .timeOfDay:
             DatePicker(spec.title, selection: timeOfDay(spec), displayedComponents: .hourAndMinute)
+        case let .location(latitude, longitude):
+            LocationRow(spec: spec, latitude: latitude, longitude: longitude, settings: settings)
         }
     }
 

@@ -68,6 +68,28 @@ public struct RGBA: Sendable, Equatable {
     }
 }
 
+extension CatPalette {
+    /// The palette at night: the fur, the face's details and the keyboard toward black by `n`; the
+    /// eyes, pressed keys, pop-ups and the Zzz keep their colors.
+    func dimmed(by n: CGFloat) -> CatPalette {
+        guard n > 0 else { return self }
+        var p = self
+        let black = RGBA(white: 0, 1)
+        func dim(_ c: RGBA) -> RGBA { var d = RGBA.mix(c, black, n); d.a = c.a; return d }
+        p.fur = dim(fur); p.furShade = dim(furShade); p.earInner = dim(earInner); p.muzzle = dim(muzzle)
+        p.stripe = dim(stripe); p.patchA = dim(patchA); p.patchB = dim(patchB)
+        p.nose = dim(nose); p.mouth = dim(mouth); p.mouthInside = dim(mouthInside); p.tongue = dim(tongue)
+        p.whisker = dim(whisker); p.toe = dim(toe)
+        p.kbBody = dim(kbBody); p.kbEdge = dim(kbEdge); p.kbLip = dim(kbLip); p.kbKey = dim(kbKey)
+        p.kbKeyEdge = dim(kbKeyEdge); p.kbLabel = dim(kbLabel)
+        p.accessoryMain = dim(accessoryMain); p.accessoryAccent = dim(accessoryAccent)
+        p.armEdge = dim(armEdge); p.raisedEdge = dim(raisedEdge); p.chinLine = dim(chinLine)
+        p.rimTop = dim(rimTop); p.rimBottom = dim(rimBottom); p.lidEdge = dim(lidEdge)
+        p.volumeLight = dim(volumeLight); p.volumeShade = dim(volumeShade)
+        return p
+    }
+}
+
 /// Every color the renderer uses, resolved from a theme.
 public struct CatPalette: Sendable, Equatable {
     public var fur, furShade, earInner, muzzle, stripe, patchA, patchB: RGBA

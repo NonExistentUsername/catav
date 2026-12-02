@@ -20,6 +20,8 @@ public final class CatRenderer {
     private(set) var geometry: KeyboardGeometry
     private(set) var theme: CatTheme
     private var palette: CatPalette
+    /// Night's dimming now (0 … 1, in 1/32 steps).
+    private var night: CGFloat = 0
     private let size: CGSize
 
     private let canvas: CALayer
@@ -86,6 +88,8 @@ public final class CatRenderer {
         let group: CALayer
         let iris: CAShapeLayer, pupil: CAShapeLayer, glint: CAShapeLayer, glint2: CAShapeLayer
         let lid: CAShapeLayer, lidEdge: CAShapeLayer, lowerLid: CAShapeLayer
+        /// A soft glow around the eye at night (behind the eye, unmasked).
+        let glow: CAShapeLayer
     }
 
     private struct ArmParts {
@@ -333,7 +337,13 @@ public final class CatRenderer {
             iris.path = LayerKit.ellipse(center, Self.irisRX, Self.irisRY)
             let parts = EyeParts(center: center, side: side, group: g, iris: iris, pupil: LayerKit.shape(c),
                                  glint: LayerKit.shape(c), glint2: LayerKit.shape(c), lid: LayerKit.shape(c),
-                                 lidEdge: LayerKit.shape(c), lowerLid: LayerKit.shape(c))
+                                 lidEdge: LayerKit.shape(c), lowerLid: LayerKit.shape(c), glow: LayerKit.shape(c))
+            parts.glow.path = LayerKit.ellipse(center, Self.irisRX + 0.6, Self.irisRY + 0.6)
+            parts.glow.shadowRadius = 3.2
+            parts.glow.shadowOpacity = 0.95
+            parts.glow.shadowOffset = .zero
+            parts.glow.opacity = 0
+            g.addSublayer(parts.glow)
             parts.lidEdge.fillColor = nil
             parts.lidEdge.lineWidth = 0.9
             parts.glint2.opacity = 0.6
@@ -428,7 +438,7 @@ public final class CatRenderer {
 
     public func setTheme(_ t: CatTheme) {
         theme = t
-        palette = t.palette
+        palette = t.palette.dimmed(by: night)
         applyPalette()
         for d in propDrawings.values {
             d.retheme(t)
@@ -844,6 +854,16 @@ public final class CatRenderer {
         CATransaction.commit()
     }
 
+    /// Night (0 … 1): the fur and keyboard dim, the eyes glow. Applied only when it changes, in
+    /// 1/32 steps (a dusk takes about forty minutes).
+    public func setNight(_ n: CGFloat) {
+        let q = (min(1, max(0, n)) * 32).rounded() / 32
+        guard q != night else { return }
+        night = q
+        palette = theme.palette.dimmed(by: q)
+        applyPalette()
+    }
+
     private func applyPalette() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -883,6 +903,9 @@ public final class CatRenderer {
         bodyPatches.isHidden = !p.hasPatches
 
         for e in eyes {
+            e.glow.fillColor = { var c = p.iris; c.a = 0.35; return c }().cgColor
+            e.glow.shadowColor = p.iris.cgColor
+            e.glow.opacity = Float(min(1, night / NightEyesModule.dim))
             e.iris.fillColor = p.iris.cgColor
             e.pupil.fillColor = p.pupil.cgColor
             e.glint.fillColor = p.glint.cgColor
@@ -917,6 +940,10 @@ public final class CatRenderer {
     /// The keyboard's lighting from props (tests).
     var keyboardBacklight: CGFloat { keyboard.backlight }
     var litKeys: [KeyCode: RGBA] { keyboard.lit }
+    /// Night's dimming now (tests).
+    var nightAmount: CGFloat { night }
+    /// The eyes' night glow (tests).
+    var eyeGlowOpacity: CGFloat { CGFloat(eyes.first?.glow.opacity ?? 0) }
     func keyFill(_ code: KeyCode) -> CGColor? { keyboard.keys[code]?.shape.fillColor }
     var underglowOpacity: Float { keyboard.underglow.isHidden ? 0 : keyboard.underglow.opacity }
     var underglowHasShadowPath: Bool { keyboard.underglow.shadowPath != nil }
@@ -1011,6 +1038,8 @@ public final class CatRenderer {
             if !l.keys.isEmpty { litKeys.merge(l.keys) { _, later in later } }
         }
         keyboard.setLighting(backlight: backlight, keys: litKeys)
+        // Props that light the scene (night): the darkest wins.
+        setNight(props.reduce(0) { n, p in max(n, propDrawings[p.id]?.sceneLight?.night ?? 0) })
         // Something worn at the neck stands in for the theme's scarf or bow tie.
         let neckWorn = props.contains { p in propDrawings[p.id]?.parts.contains { $0.anchor == .neck } ?? false }
         if accessories.neck.isHidden != neckWorn { accessories.neck.isHidden = neckWorn }

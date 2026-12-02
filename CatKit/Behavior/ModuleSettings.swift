@@ -30,6 +30,9 @@ public enum SettingKind: Sendable {
     case slider(ClosedRange<Double>)
     /// Minutes from midnight.
     case timeOfDay
+    /// A place the person may set (the spec's own key is whether one is set): latitude and longitude
+    /// in degrees, rounded to 0.1°. Settings shows it with "Use My Location" and "Clear".
+    case location(latitude: SettingKey<Double>, longitude: SettingKey<Double>)
 }
 
 /// An option a module declares, for Settings to show.
@@ -60,6 +63,14 @@ public struct SettingSpec: Sendable {
                 shownWhen: SettingKey<Bool>? = nil) {
         self.init(module: key.module, name: key.name, storageKey: key.storageKey, title: title, footnote: footnote,
                   kind: kind, defaultValue: .number(key.defaultValue), shownWhen: shownWhen, equals: nil)
+    }
+
+    /// A place the person may set: `located` says whether one is, `latitude` and `longitude` hold it.
+    public init(location located: SettingKey<Bool>, latitude: SettingKey<Double>, longitude: SettingKey<Double>,
+                title: String, footnote: String? = nil) {
+        self.init(module: located.module, name: located.name, storageKey: located.storageKey, title: title,
+                  footnote: footnote, kind: .location(latitude: latitude, longitude: longitude),
+                  defaultValue: .bool(located.defaultValue), shownWhen: nil)
     }
 
     /// A choice, slider or time of day shown only while `choice` has `value` (a Custom level, say).

@@ -23,9 +23,12 @@ public protocol PropDrawing: AnyObject {
     func retheme(_ theme: CatTheme)
     /// How it lights the keyboard after this frame's `apply`, if it does (a backlight, a countdown).
     var lighting: KeyboardLighting? { get }
+    /// How it lights the whole scene after this frame's `apply`, if it does (night).
+    var sceneLight: SceneLight? { get }
 }
 
 public extension PropDrawing {
     func retheme(_ theme: CatTheme) {}
     var lighting: KeyboardLighting? { nil }
+    var sceneLight: SceneLight? { nil }
 }

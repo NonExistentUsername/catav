@@ -10,6 +10,7 @@ import Testing
             .sleep: ["fallAsleep", "wake"],
             .routines: ["eat", "wash", "paperClip", "litter"],
             .welcomeBack: ["back"],
+            .nightEyes: ["nightfall", "night"],
             .idleLife: ["stretch", "yawn", "groom", "slowBlink", "lookAround", "earTwitch", "tailCurl", "sitShift"],
             .petting: ["stroke"],
             .reactions: ["zone", "deleteSpree", "enterTap", "copyPaste", "save", "heldKey", "capsLock"],
