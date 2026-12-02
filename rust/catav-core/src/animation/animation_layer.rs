@@ -1,6 +1,20 @@
-//! `Animation/AnimationLayer.swift` (`LayerSpec::standard` arrives with the layers, Task 6).
+//! `Animation/AnimationLayer.swift`.
 
 use super::clips::ClipID;
+use super::layers::blink_layer::BlinkLayer;
+use super::layers::breathing_layer::BreathingLayer;
+use super::layers::clip_layer::ClipLayer;
+use super::layers::ear_flick_layer::EarFlickLayer;
+use super::layers::gaze_layer::GazeLayer;
+use super::layers::land_bump_layer::LandBumpLayer;
+use super::layers::limits_layer::LimitsLayer;
+use super::layers::mode_pose_layer::ModePoseLayer;
+use super::layers::paws_layer::PawsLayer;
+use super::layers::posture_layer::PostureLayer;
+use super::layers::props_layer::PropsLayer;
+use super::layers::purr_layer::PurrLayer;
+use super::layers::tail_layer::TailLayer;
+use super::layers::zzz_layer::ZzzLayer;
 use super::pose::Pose;
 use crate::behavior::behavior_catalog::BehaviorCatalog;
 use crate::behavior::cat_brain::BrainOutput;
@@ -183,5 +197,27 @@ impl LayerSpec {
             name,
             make: Arc::new(make),
         }
+    }
+
+    /// The cat's layers, in the order they apply each frame.
+    pub fn standard() -> Vec<LayerSpec> {
+        vec![
+            LayerSpec::new("modePose", |layout, _| Box::new(ModePoseLayer::new(layout))),
+            LayerSpec::new("clips", |_, catalog| {
+                Box::new(ClipLayer::new(catalog.clips().clone()))
+            }),
+            LayerSpec::new("breathing", |_, _| Box::new(BreathingLayer::default())),
+            LayerSpec::new("earFlicks", |_, _| Box::new(EarFlickLayer::default())),
+            LayerSpec::new("purr", |_, _| Box::new(PurrLayer::default())),
+            LayerSpec::new("gaze", |_, _| Box::new(GazeLayer::default())),
+            LayerSpec::new("landBump", |_, _| Box::new(LandBumpLayer::default())),
+            LayerSpec::new("blink", |_, _| Box::new(BlinkLayer::default())),
+            LayerSpec::new("limits", |_, _| Box::new(LimitsLayer)),
+            LayerSpec::new("posture", |_, _| Box::new(PostureLayer::default())),
+            LayerSpec::new("tail", |layout, _| Box::new(TailLayer::new(layout))),
+            LayerSpec::new("zzz", |_, _| Box::new(ZzzLayer::default())),
+            LayerSpec::new("paws", |layout, _| Box::new(PawsLayer::new(layout))),
+            LayerSpec::new("props", |_, _| Box::new(PropsLayer::default())),
+        ]
     }
 }

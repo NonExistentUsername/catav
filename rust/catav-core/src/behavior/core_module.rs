@@ -8,6 +8,7 @@ use super::modes::mode_tree::ModeSpec;
 use super::module::{BehaviorModule, ModuleID};
 use super::reactions::landing_rule::LandingRule;
 use super::senses::calendar_fact::CalendarProjection;
+use crate::animation::animation_layer::LayerSpec;
 
 /// The cat itself: its senses, its mode tree, its spontaneous activities and gestures, and its
 /// animation layers. Always on.
@@ -55,7 +56,9 @@ impl BehaviorModule for CoreModule {
             catalog.add_mode(spec);
         }
         catalog.add_activity(Activity::wave());
-        // Task 6: `for layer in LayerSpec::standard() { catalog.add_layer(layer) }`.
+        for layer in LayerSpec::standard() {
+            catalog.add_layer(layer);
+        }
         for projection in BehaviorCatalog::standard_projections() {
             catalog.add_boxed_projection(projection);
         }

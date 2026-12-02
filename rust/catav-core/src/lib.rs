@@ -2,6 +2,7 @@
 
 pub mod animation;
 pub mod behavior;
+pub mod cat;
 pub mod geom;
 pub mod input;
 pub mod keyboard;

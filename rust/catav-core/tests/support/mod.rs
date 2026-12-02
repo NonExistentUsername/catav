@@ -1,8 +1,13 @@
 #![allow(dead_code)]
 //! Test code shared by several test files (Swift declares these at test-module level).
 
+pub mod events;
+pub mod test_cat;
+
 use catav_core::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use catav_core::animation::clips::{Clip, ClipKey, ClipSpec};
+use catav_core::behavior::activity::Activity;
+use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::modes::brain_facts::BrainFacts;
 use catav_core::behavior::modes::mode_tree::ResolvedMode;
 use catav_core::behavior::modes::strategies::Condition;
@@ -78,4 +83,15 @@ impl AnimationLayer for HeadDipLayer {
 /// Whether a strategy (or any trait object with an `Any` supertrait) is a `T`: Swift's `is`.
 pub fn is<T: 'static>(value: &dyn std::any::Any) -> bool {
     value.is::<T>()
+}
+
+/// The standard catalog's activity named `name` (Swift's `Activity.<name>`), for activities whose
+/// module hasn't been ported yet; panics while it's missing.
+pub fn standard_activity(name: &str) -> Activity {
+    BehaviorCatalog::standard()
+        .activities()
+        .iter()
+        .find(|a| a.name == name)
+        .cloned()
+        .unwrap_or_else(|| panic!("no activity {name} in the standard catalog"))
 }

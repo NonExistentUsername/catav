@@ -4,13 +4,13 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 
 | Swift file | Rust file | Ported | Unported (owning phase) |
 |---|---|---|---|
-| `CatKitTests/AnimationLayerTests.swift` | | | |
-| `CatKitTests/AnimatorTests.swift` | | | |
-| `CatKitTests/AttentionBudgetTests.swift` | `tests/attention_budget.rs` | 1 | `ambientReactionsAreThrottled`, `ambientReactionsWaitWhileTyping`, `theWholeAmbientBandIsBudgeted`, `onlyAmbientReactionsAreBudgeted` (need `TestCat` (Task 6) and `NudgeEveryTick`'s `Activity.earTwitch` clip, plus `.enterTap`; port in Task 8) |
+| `CatKitTests/AnimationLayerTests.swift` | `tests/animation_layer.rs` | 11 | none. Rule-9 ignores: `standard_layer_order` (Task 10), `blinks_do_not_depend_on_clip_mirroring` (Task 8; takes `lookAround` from the standard catalog by name, `support::standard_activity`, until idle life lands) |
+| `CatKitTests/AnimatorTests.swift` | `tests/animator.rs` | 12 | none. Rule-9 ignores: `asleep_pose_has_closed_eyes_and_zzz` (Task 8), `idle_action_clip_changes_pose` (Task 8; takes `yawn` by name, `support::standard_activity`) |
+| `CatKitTests/AttentionBudgetTests.swift` | `tests/attention_budget.rs` | 1 | `ambientReactionsAreThrottled`, `ambientReactionsWaitWhileTyping`, `theWholeAmbientBandIsBudgeted`, `onlyAmbientReactionsAreBudgeted` (`TestCat` landed in Task 6; they still need `NudgeEveryTick`'s `Activity.earTwitch` clip, plus `.enterTap`; port in Task 8) |
 | `CatKitTests/BacklightTests.swift` | | | |
 | `CatKitTests/BatteryTests.swift` | | | |
 | `CatKitTests/BehaviorGolden/BehaviorGoldenTests.swift` | | | |
-| `CatKitTests/BehaviorGolden/GoldenScenarios.swift` | | | |
+| `CatKitTests/BehaviorGolden/GoldenScenarios.swift` | `tests/support/events.rs` | support (no tests) | `GoldenEvent`, the event helpers (`tap`/`tap_held`, `type`, `flags`, `strokes`, `every`, `config`) and `GoldenRunner.apply` are ported; the 20 scenarios and the trace format come in Task 7 |
 | `CatKitTests/BehaviorStrategyTests.swift` | | | |
 | `CatKitTests/CalendarTests.swift` | `tests/calendar.rs` | 7 | none |
 | `CatKitTests/CapsLockTests.swift` | | | |
@@ -19,10 +19,10 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/CatalogBuilderTests.swift` | `tests/catalog_builder.rs` | 9 | `allProblemsAreReportedTogether` (needs `Activity.groom`; port in Task 8), `standardIsTheFeatureModules` and `addingKeepsOwnersAndGivesNewPartsToCore` (need `Activity.groom`/`.earTwitch`/`.eatPopcorn` and every module; port in Task 10). Rule-9 ignores: `parts_in_any_order_build_the_same_catalog` (Task 10), `gesture_clip_clashes_are_reported` (Task 8), `watching_video_has_its_own_status_text` (Task 9), `standard_keeps_todays_orders` (Task 10) |
 | `CatKitTests/CatalogTests.swift` | | | |
 | `CatKitTests/ChristmasTests.swift` | | | |
-| `CatKitTests/ClipEventTests.swift` | | | |
+| `CatKitTests/ClipEventTests.swift` | `tests/clip_event.rs` | 3 | none |
 | `CatKitTests/DecisionTraceTests.swift` | | | |
 | `CatKitTests/DozingTests.swift` | | | |
-| `CatKitTests/DuckTests.swift` | | | |
+| `CatKitTests/DuckTests.swift` | `tests/duck.rs` | 1 | `duckHidesTheCatBehindTheKeyboard`, `duckKeepsTheKeyboardShadow`, `aSlightDuckDoesntCutTheRestingPaws`, `cutMatchesTheDisplayScale`, `fullDuckHidesTheSantaHat` (`CatRenderer`; phase 2) |
 | `CatKitTests/ExtensibilityTests.swift` | | | |
 | `CatKitTests/FactTests.swift` | `tests/fact.rs` | 1 | none |
 | `CatKitTests/ForelegTests.swift` | `tests/foreleg.rs` | 3 | `clipsMatchTodayOnStandardLayoutAndFollowAMovedFace` and `waveKneadAndStretchKeepTodaysPoints` (need `Activity.groom/wave/stretch` and `ClipSpec.knead`; port in Task 8; `Activity::wave` landed in Task 5). `Clip::stretch_clip`'s peak point is covered by `tests/leaf_types.rs` |
@@ -56,7 +56,7 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/StimulusTests.swift` | `tests/stimulus.rs` | 5 | `theViewSendsBedtimeChangedOnlyOnAChange` (`CatView`; phase 2). `stimuli_carry_no_text` checks `Debug` for quoted text instead of reflecting; Task 9 adds its `VideoPlayingChanged`, `HeadphonesChanged` and `KeyboardBacklightChanged` samples, and its `ActivityStarted` sample uses `wave` until `groom` lands (Task 8) |
 | `CatKitTests/StrokeDetectorTests.swift` | `tests/stroke_detector.rs` | 4 | none |
 | `CatKitTests/SunTests.swift` | `tests/sun.rs` | 3 | `zoneCoordinates` (`ZoneCoordinates` reads the Mac's `zone.tab` for `LocalTime.make`; Mac shell, phase 3) |
-| `CatKitTests/Support/TestCat.swift` | | | |
+| `CatKitTests/Support/TestCat.swift` | `tests/support/test_cat.rs` | support (no tests) | none |
 | `CatKitTests/SwitchesTests.swift` | | | |
 | `CatKitTests/TeaTests.swift` | | | |
 | `CatKitTests/TraitTests.swift` | `tests/trait_set.rs` | 4 | none. Rule-9 ignore: `animation_traits_match_today` (Task 8) |
