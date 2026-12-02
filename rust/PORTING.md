@@ -6,17 +6,17 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 |---|---|---|---|
 | `CatKitTests/AnimationLayerTests.swift` | | | |
 | `CatKitTests/AnimatorTests.swift` | | | |
-| `CatKitTests/AttentionBudgetTests.swift` | | | |
+| `CatKitTests/AttentionBudgetTests.swift` | `tests/attention_budget.rs` | 1 | `ambientReactionsAreThrottled`, `ambientReactionsWaitWhileTyping`, `theWholeAmbientBandIsBudgeted`, `onlyAmbientReactionsAreBudgeted` (need `TestCat` (Task 6) and `NudgeEveryTick`'s `Activity.earTwitch` clip, plus `.enterTap`; port in Task 8) |
 | `CatKitTests/BacklightTests.swift` | | | |
 | `CatKitTests/BatteryTests.swift` | | | |
 | `CatKitTests/BehaviorGolden/BehaviorGoldenTests.swift` | | | |
 | `CatKitTests/BehaviorGolden/GoldenScenarios.swift` | | | |
 | `CatKitTests/BehaviorStrategyTests.swift` | | | |
-| `CatKitTests/CalendarTests.swift` | | | |
+| `CatKitTests/CalendarTests.swift` | `tests/calendar.rs` | 7 | none |
 | `CatKitTests/CapsLockTests.swift` | | | |
 | `CatKitTests/CatBrainTests.swift` | | | |
 | `CatKitTests/CatViewWindowTests.swift` | | | |
-| `CatKitTests/CatalogBuilderTests.swift` | | | |
+| `CatKitTests/CatalogBuilderTests.swift` | `tests/catalog_builder.rs` | 9 | `allProblemsAreReportedTogether` (needs `Activity.groom`; port in Task 8), `standardIsTheFeatureModules` and `addingKeepsOwnersAndGivesNewPartsToCore` (need `Activity.groom`/`.earTwitch`/`.eatPopcorn` and every module; port in Task 10). Rule-9 ignores: `parts_in_any_order_build_the_same_catalog` (Task 10), `gesture_clip_clashes_are_reported` (Task 8), `watching_video_has_its_own_status_text` (Task 9), `standard_keeps_todays_orders` (Task 10) |
 | `CatKitTests/CatalogTests.swift` | | | |
 | `CatKitTests/ChristmasTests.swift` | | | |
 | `CatKitTests/ClipEventTests.swift` | | | |
@@ -24,25 +24,25 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/DozingTests.swift` | | | |
 | `CatKitTests/DuckTests.swift` | | | |
 | `CatKitTests/ExtensibilityTests.swift` | | | |
-| `CatKitTests/FactTests.swift` | | | |
-| `CatKitTests/ForelegTests.swift` | `tests/foreleg.rs` | 3 | `clipsMatchTodayOnStandardLayoutAndFollowAMovedFace` and `waveKneadAndStretchKeepTodaysPoints` (need `Activity.groom/wave/stretch` and `ClipSpec.knead`; port in Task 8, `wave` lands in Task 5). `Clip::stretch_clip`'s peak point is covered by `tests/leaf_types.rs` |
+| `CatKitTests/FactTests.swift` | `tests/fact.rs` | 1 | none |
+| `CatKitTests/ForelegTests.swift` | `tests/foreleg.rs` | 3 | `clipsMatchTodayOnStandardLayoutAndFollowAMovedFace` and `waveKneadAndStretchKeepTodaysPoints` (need `Activity.groom/wave/stretch` and `ClipSpec.knead`; port in Task 8; `Activity::wave` landed in Task 5). `Clip::stretch_clip`'s peak point is covered by `tests/leaf_types.rs` |
 | `CatKitTests/HeadphonesTests.swift` | | | |
 | `CatKitTests/KeyboardGeometryTests.swift` | `tests/keyboard_geometry.rs` | 12 | none |
 | `CatKitTests/KeyboardLightingTests.swift` | | | |
 | `CatKitTests/LayoutLabelTests.swift` |  | 0 | all 7 (Carbon `LayoutLabels`, Mac shell; phase 3) |
-| `CatKitTests/ModeTreeTests.swift` | | | |
-| `CatKitTests/ModuleSettingsStoreTests.swift` | | | |
+| `CatKitTests/ModeTreeTests.swift` | `tests/mode_tree.rs` | 13 | none. Rule-9 ignore: `adding_a_transition_slots_in_by_priority` (Task 10) |
+| `CatKitTests/ModuleSettingsStoreTests.swift` | `tests/module_settings_store.rs` | 2 | `optionsKnowTheirModuleAndKey`, `untypedAccessMatchesTyped`, `bedtimeFollowsSleepOptions` (need `SleepModule`'s settings and `isBedtime`; port in Task 8), `legacyValuesCarryOver` (needs `PopcornModule`; port in Task 9). Rule-9 ignore: `save_then_load_round_trips` (Task 8). UserDefaults became an in-memory `SettingsStorage`. New: `settings_keys_match_swift` (Review Focus 4), `memory_storage_coerces_as_user_defaults_does` |
 | `CatKitTests/MusicTests.swift` | | | |
 | `CatKitTests/NewYearTests.swift` | | | |
 | `CatKitTests/NightTests.swift` | | | |
-| `CatKitTests/PawPlannerTests.swift` | | | |
+| `CatKitTests/PawPlannerTests.swift` | `tests/paw_planner.rs` | 12 | none |
 | `CatKitTests/PlacementTests.swift` | `tests/placement.rs` | 7 | none (plus 2 new: `target_frame_falls_back_to_default_and_lowest_display`, `json_matches_swifts_codable`) |
 | `CatKitTests/PopcornTests.swift` | | | |
 | `CatKitTests/PreviewContractTests.swift` | | | |
 | `CatKitTests/PreviewTests.swift` | | | |
 | `CatKitTests/PropsTests.swift` | | | |
 | `CatKitTests/RandomnessTests.swift` | | | |
-| `CatKitTests/RankTests.swift` | | | |
+| `CatKitTests/RankTests.swift` | `tests/rank.rs` | 8 | none. Rule-9 ignore: `the_standard_order_is_kept` (Task 10). `switches_do_not_reorder` holds trivially until Tasks 8–10 add the modes it watches |
 | `CatKitTests/ReactionTests.swift` | | | |
 | `CatKitTests/RendererBenchmark.swift` | | | |
 | `CatKitTests/RendererTests.swift` | | | |
@@ -53,14 +53,14 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/SenseLoopTests.swift` | | | |
 | `CatKitTests/ShortcutReactionsTests.swift` | | | |
 | `CatKitTests/StatsStoreTests.swift` | `tests/stats.rs` | 14 | none. File tests became `from_json`/`to_json` round trips; `streakAcrossDSTChange` keeps its intent with plain `LocalDay`s (the shell owns time zones). New: `reads_the_swift_stats_file`, `local_day_arithmetic`, `local_day_weekday_is_calendar_numbered`, `rejects_files_missing_required_keys` |
-| `CatKitTests/StimulusTests.swift` | | | |
-| `CatKitTests/StrokeDetectorTests.swift` | | | |
-| `CatKitTests/SunTests.swift` | | | |
+| `CatKitTests/StimulusTests.swift` | `tests/stimulus.rs` | 5 | `theViewSendsBedtimeChangedOnlyOnAChange` (`CatView`; phase 2). `stimuli_carry_no_text` checks `Debug` for quoted text instead of reflecting; Task 9 adds its `VideoPlayingChanged`, `HeadphonesChanged` and `KeyboardBacklightChanged` samples, and its `ActivityStarted` sample uses `wave` until `groom` lands (Task 8) |
+| `CatKitTests/StrokeDetectorTests.swift` | `tests/stroke_detector.rs` | 4 | none |
+| `CatKitTests/SunTests.swift` | `tests/sun.rs` | 3 | `zoneCoordinates` (`ZoneCoordinates` reads the Mac's `zone.tab` for `LocalTime.make`; Mac shell, phase 3) |
 | `CatKitTests/Support/TestCat.swift` | | | |
 | `CatKitTests/SwitchesTests.swift` | | | |
 | `CatKitTests/TeaTests.swift` | | | |
-| `CatKitTests/TraitTests.swift` | | | |
-| `CatKitTests/TypingMetricsTests.swift` | | | |
+| `CatKitTests/TraitTests.swift` | `tests/trait_set.rs` | 4 | none. Rule-9 ignore: `animation_traits_match_today` (Task 8) |
+| `CatKitTests/TypingMetricsTests.swift` | `tests/typing_metrics.rs` | 7 | none |
 | `CatKitTests/VideoDetectionTests.swift` | | | |
 | `CatKitTests/WakeCallTests.swift` | | | |
 | `CatKitTests/WelcomeBackTests.swift` | | | |
