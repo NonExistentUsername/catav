@@ -1,15 +1,19 @@
-//! The renderer the shells and `catav-snap` drive: `Render/CatRenderer.swift`'s public half. It
-//! keeps a [`DisplayList`] of the cat, its keyboard and props, updated once per drawn frame.
-//!
-//! For now a stub with the final signatures that draws nothing (ruling R1); Task 6 fills it in.
+//! The renderer the shells and `catav-snap` drive: `CatView`'s drawing half over
+//! [`CatRenderer`]. Each step it draws the frame's pose, the pressed keys' change, and (on
+//! screen) the session's pop-ups, keeping a [`DisplayList`] of the cat, its keyboard and props.
 
-use crate::display_list::{DisplayList, Node, NodeId};
+use crate::display_list::DisplayList;
+use crate::render::cat_renderer::CatRenderer;
+use crate::render::prop_layers::PropArtRegistry;
 use crate::theme::CatTheme;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::cat::CatFrame;
 use catav_core::geom::Rect;
+use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::KeyboardGeometry;
+use catav_core::layout::CatLayout;
 use catav_core::session::CatSession;
+use std::collections::BTreeSet;
 
 /// How a frame is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -24,41 +28,83 @@ pub struct RenderOptions {
     pub text: bool,
 }
 
+impl Default for RenderOptions {
+    /// `render(in:)`'s picture, text included: what a renderer shows before its first frame.
+    fn default() -> RenderOptions {
+        RenderOptions {
+            on_screen: false,
+            text: true,
+        }
+    }
+}
+
 /// Draws the cat a [`CatSession`] steps.
 pub struct Renderer {
-    list: DisplayList,
+    cat: CatRenderer,
 }
 
 impl Renderer {
-    pub fn new(
-        _theme: CatTheme,
-        _geometry: KeyboardGeometry,
-        _catalog: &BehaviorCatalog,
+    /// A renderer showing the resting cat (`CatRenderer.init` draws it once), the standard
+    /// catalog's props drawn by their standard art.
+    pub fn new(theme: CatTheme, geometry: KeyboardGeometry, catalog: &BehaviorCatalog) -> Renderer {
+        Renderer::with_art(theme, geometry, catalog, PropArtRegistry::standard())
+    }
+
+    /// The same, with `art` drawing the catalog's props.
+    pub fn with_art(
+        theme: CatTheme,
+        geometry: KeyboardGeometry,
+        catalog: &BehaviorCatalog,
+        art: PropArtRegistry,
     ) -> Renderer {
         Renderer {
-            list: DisplayList {
-                root: Node::group(NodeId::new("root"), vec![]),
-            },
+            cat: CatRenderer::new(geometry, theme, CatLayout::standard(), catalog, art),
         }
     }
 
     /// `layout(bounds:scale:)`: the view's bounds in points and its backing scale. What is drawn
     /// depends on them (key labels fade out on small views); the canvas's placement doesn't, the
     /// rasterizer's base transform does that.
-    pub fn layout(&mut self, _bounds: Rect, _scale: f64) {}
+    pub fn layout(&mut self, bounds: Rect, scale: f64) {
+        self.cat.layout(bounds, scale);
+    }
 
-    pub fn set_theme(&mut self, _theme: CatTheme) {}
+    pub fn set_theme(&mut self, theme: CatTheme) {
+        self.cat.set_theme(theme);
+    }
 
     /// A new keyboard: rebuilt, and every prop drawing dropped (they're made again next frame).
-    pub fn set_geometry(&mut self, _geometry: KeyboardGeometry) {}
+    pub fn set_geometry(&mut self, geometry: KeyboardGeometry) {
+        self.cat.set_geometry(geometry);
+    }
 
-    /// Draws `frame` (`CatView.step`'s drawing: `apply(pose)`, the pressed keys' diff and the
-    /// pop-ups of the session). Drawing state (backlight smoothing, the settled snow's clock,
-    /// fireworks slots, hysteresis) advances once per call, so call it exactly when Swift's
-    /// renderer ran: every step of an advance, only the last step of a skip.
-    pub fn apply(&mut self, _frame: &CatFrame, _session: &CatSession, _opts: RenderOptions) {}
+    /// Draws `frame` (`CatView.step`'s drawing: `apply(pose)`, then the pressed keys' change).
+    /// Drawing state (backlight smoothing, the settled snow's clock, fireworks slots,
+    /// hysteresis) advances once per call, so call it exactly when Swift's renderer ran: every
+    /// step of an advance, only the last step of a skip.
+    ///
+    /// Pop-ups float over the keys `session.popups()` names. Core Animation animates them from an
+    /// opacity of 0, so `render(in:)` never shows one; on screen they are Task 9's.
+    pub fn apply(&mut self, frame: &CatFrame, session: &CatSession, opts: RenderOptions) {
+        let _ = session;
+        self.cat.set_options(opts);
+        self.cat.apply(&frame.pose);
+        let pressed: BTreeSet<KeyCode> = frame.pressed_keys.iter().copied().collect();
+        let down = self.cat.down_keys().clone();
+        for &code in down.difference(&pressed) {
+            self.cat.set_key(code, false);
+        }
+        for &code in pressed.difference(&down) {
+            self.cat.set_key(code, true);
+        }
+    }
 
     pub fn display_list(&self) -> &DisplayList {
-        &self.list
+        self.cat.display_list()
+    }
+
+    /// The cat's renderer, for what it shows (keys down, lighting, night).
+    pub fn cat(&self) -> &CatRenderer {
+        &self.cat
     }
 }

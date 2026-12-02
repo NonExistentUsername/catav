@@ -6,6 +6,7 @@ pub mod fonts;
 pub mod parity;
 pub mod path;
 pub mod raster;
+pub mod render;
 pub mod renderer;
 pub mod scene;
 pub mod theme;

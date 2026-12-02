@@ -480,6 +480,20 @@ pub fn arc(center: Point, r: f64, start: f64, end: f64, clockwise: bool) -> Opti
 ///
 /// Crossings are found on outlines cut into pieces of about 0.25 canvas units (under 0.01
 /// units from the curves at the cat's radii), so a cut can sit up to about 0.01 units off.
+///
+/// **Domain** (`tests/union.rs`): parts whose outlines meet at isolated points. They may cross
+/// any number of times, lie one inside another, lie apart, or touch at a tangent point; the
+/// head's tufts and a raised paw's `taperedLimb ∪ mitten`, across the range a raised paw takes,
+/// are all of this kind. Not handled:
+/// - parts sharing a stretch of edge (collinear or coincident segments, identical parts): the
+///   shared edge may be kept twice or dropped;
+/// - a part with no net area (a bow-tie): it is left out;
+/// - holes: every closed subpath is a part of its own, so a subpath inside another fills
+///   instead of cutting a hole;
+/// - a part crossing itself: its own crossings aren't cut.
+///
+/// A mask needs no outline: a fill and a stroke drawn into one mask (`Mask::Shapes`) cover
+/// what CG's union of them covers, as the scarf masks do.
 #[derive(Clone, Debug)]
 pub struct Union {
     path: Path,

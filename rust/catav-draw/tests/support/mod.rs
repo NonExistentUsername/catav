@@ -111,3 +111,30 @@ pub fn assert_parity(suite: &str, name: &str, rust: &Pixmap, text_rects: &[Rect]
     );
     result
 }
+
+/// The first node named `id` in `node`'s tree (depth first, masks not looked into).
+pub fn find(node: &Node, id: NodeId) -> Option<&Node> {
+    if node.id() == id {
+        return Some(node);
+    }
+    match node {
+        Node::Group { children, .. } => children.iter().find_map(|c| find(c, id)),
+        _ => None,
+    }
+}
+
+/// The chain of nodes from `node` down to the first node named `id` (both included).
+pub fn path_to(node: &Node, id: NodeId) -> Option<Vec<&Node>> {
+    if node.id() == id {
+        return Some(vec![node]);
+    }
+    if let Node::Group { children, .. } = node {
+        for c in children {
+            if let Some(mut chain) = path_to(c, id) {
+                chain.insert(0, node);
+                return Some(chain);
+            }
+        }
+    }
+    None
+}
