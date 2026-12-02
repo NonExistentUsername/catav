@@ -243,7 +243,7 @@ fn mitten_edge() -> path::Union {
 }
 
 /// Every PNG the oracle writes, each held to the metric by a test below.
-const CASES: [&str; 19] = [
+const CASES: [&str; 21] = [
     "ellipse",
     "rounded_rect",
     "direction_mix",
@@ -251,6 +251,8 @@ const CASES: [&str; 19] = [
     "arct_mouth",
     "arc_scaled",
     "stroke_thin",
+    "stroke_hairline_small",
+    "stroke_hairline_large",
     "dash",
     "gradient_diagonal",
     "gradient_alpha4",
@@ -596,6 +598,78 @@ fn dashes() {
             ),
         ],
     );
+}
+
+/// `cg_refs.swift`'s `hairlines`: strokes at most 1 device pixel wide, as Core Graphics draws
+/// them (1 px wide at their width's share of the color, butt caps, segment by segment so
+/// crossings build up), and 2-px streamers along a tight curve.
+fn hairlines() -> Vec<Node> {
+    let mut out = vec![];
+    for (j, w) in [0.2, 0.3, 0.4, 0.5, 0.7, 0.9].into_iter().enumerate() {
+        let mut p = MutablePath::new();
+        for i in 0..4 {
+            let (i, j) = (i as f64, j as f64);
+            let (x, y) = (3.0 + i * 6.3 + i * 0.137, 3.0 + j * 4.3 + i * 0.093);
+            p.move_to(pt(x - 0.8, y));
+            p.add_line(pt(x + 0.8, y));
+            let x2 = 30.0 + i * 6.3 + i * 0.137;
+            p.move_to(pt(x2, y - 0.8));
+            p.add_line(pt(x2, y + 0.8));
+        }
+        out.push(shape(p.path().unwrap(), None, line(rgb(0xFFE7A0), w)));
+    }
+    let mut stars = MutablePath::new();
+    for i in 0..8 {
+        let i = i as f64;
+        let (x, y) = (4.0 + i * 6.1 + i * 0.137, 29.0 + i * 0.093);
+        stars.move_to(pt(x - 0.8, y));
+        stars.add_line(pt(x + 0.8, y));
+        stars.move_to(pt(x, y - 0.8));
+        stars.add_line(pt(x, y + 0.8));
+    }
+    out.push(shape(stars.path().unwrap(), None, line(rgb(0xFFE7A0), 0.3)));
+    let mut twice = MutablePath::new();
+    twice.move_to(pt(2.0, 34.3));
+    twice.add_line(pt(20.0, 34.3));
+    twice.move_to(pt(2.0, 34.3));
+    twice.add_line(pt(20.0, 34.3));
+    twice.move_to(pt(2.0, 37.3));
+    twice.add_line(pt(20.0, 37.3));
+    twice.add_line(pt(2.0, 37.3));
+    for k in 0..3 {
+        let a = k as f64 * PI / 3.0 + PI / 2.0;
+        twice.move_to(pt(30.0 - a.cos() * 3.0, 36.0 - a.sin() * 3.0));
+        twice.add_line(pt(30.0 + a.cos() * 3.0, 36.0 + a.sin() * 3.0));
+    }
+    out.push(shape(twice.path().unwrap(), None, line(rgb(0x1D7A3D), 0.3)));
+    let mut streamers = MutablePath::new();
+    for i in 0..5 {
+        let mut w = MutablePath::new();
+        w.move_to(Point::ZERO);
+        w.add_curve(pt(0.0, 7.5), pt(2.2, 1.8), pt(-2.2, 5.4));
+        let i = i as f64;
+        let tr = Affine::translation(5.0 + i * 10.3, 41.1 + i * 0.21).rotated(i * 0.7 - 0.2);
+        streamers.add_path(&w, &tr);
+    }
+    out.push(shape(
+        streamers.path().unwrap(),
+        None,
+        line(rgb(0x2DC2B3), 0.8),
+    ));
+    out
+}
+
+/// Strokes at most a device pixel wide (the sparkler's sparks and stars, snowflakes, knit
+/// stitches, keycap edges at Small) at Small and Large.
+#[test]
+fn hairlines_draw_as_core_graphics_draws_them() {
+    for (name, k) in [
+        ("stroke_hairline_small", 0.7),
+        ("stroke_hairline_large", 1.2),
+    ] {
+        let image = support::render_sized(k, 64.0, 48.0, hairlines(), &NoText);
+        support::assert_parity("primitives", name, &image, &[]);
+    }
 }
 
 #[test]

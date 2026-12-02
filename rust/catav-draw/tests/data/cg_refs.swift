@@ -262,6 +262,50 @@ render("stroke_thin", k: 0.7) { c in
     c.addSublayer(shape(zig, stroke: ink, width: 0.25))
 }
 
+// Strokes at most 1 device pixel wide (Task 7): short segments at widths around the switch
+// (caps), the sparkler's crossed stars, segments drawn over each other (two subpaths, there and
+// back, a six-armed snowflake), and confetti streamers' tight S (2 px wide).
+func hairlines(_ c: CALayer) {
+    for (j, w) in [0.2, 0.3, 0.4, 0.5, 0.7, 0.9].enumerated() as EnumeratedSequence<[CGFloat]> {
+        let p = CGMutablePath()
+        for i in 0..<4 {
+            let x = 3 + CGFloat(i) * 6.3 + CGFloat(i) * 0.137, y = 3 + CGFloat(j) * 4.3 + CGFloat(i) * 0.093
+            p.move(to: CGPoint(x: x - 0.8, y: y)); p.addLine(to: CGPoint(x: x + 0.8, y: y))
+            let x2 = 30 + CGFloat(i) * 6.3 + CGFloat(i) * 0.137
+            p.move(to: CGPoint(x: x2, y: y - 0.8)); p.addLine(to: CGPoint(x: x2, y: y + 0.8))
+        }
+        c.addSublayer(shape(p, stroke: rgb(0xFFE7A0), width: w))
+    }
+    let stars = CGMutablePath()
+    for i in 0..<8 {
+        let x = 4 + CGFloat(i) * 6.1 + CGFloat(i) * 0.137, y = 29 + CGFloat(i) * 0.093
+        stars.move(to: CGPoint(x: x - 0.8, y: y)); stars.addLine(to: CGPoint(x: x + 0.8, y: y))
+        stars.move(to: CGPoint(x: x, y: y - 0.8)); stars.addLine(to: CGPoint(x: x, y: y + 0.8))
+    }
+    c.addSublayer(shape(stars, stroke: rgb(0xFFE7A0), width: 0.3))
+    let twice = CGMutablePath()
+    twice.move(to: CGPoint(x: 2, y: 34.3)); twice.addLine(to: CGPoint(x: 20, y: 34.3))
+    twice.move(to: CGPoint(x: 2, y: 34.3)); twice.addLine(to: CGPoint(x: 20, y: 34.3))
+    twice.move(to: CGPoint(x: 2, y: 37.3)); twice.addLine(to: CGPoint(x: 20, y: 37.3)); twice.addLine(to: CGPoint(x: 2, y: 37.3))
+    for k in 0..<3 {
+        let a = CGFloat(k) * .pi / 3 + .pi / 2
+        twice.move(to: CGPoint(x: 30 - cos(a) * 3, y: 36 - sin(a) * 3)); twice.addLine(to: CGPoint(x: 30 + cos(a) * 3, y: 36 + sin(a) * 3))
+    }
+    c.addSublayer(shape(twice, stroke: rgb(0x1D7A3D), width: 0.3))
+    let streamers = CGMutablePath()
+    for i in 0..<5 {
+        let w = CGMutablePath()
+        w.move(to: .zero)
+        w.addCurve(to: CGPoint(x: 0, y: 7.5), control1: CGPoint(x: 2.2, y: 1.8), control2: CGPoint(x: -2.2, y: 5.4))
+        let tr = CGAffineTransform(translationX: 5 + CGFloat(i) * 10.3, y: 41.1 + CGFloat(i) * 0.21).rotated(by: CGFloat(i) * 0.7 - 0.2)
+        streamers.addPath(w, transform: tr)
+    }
+    c.addSublayer(shape(streamers, stroke: rgb(0x2DC2B3), width: 0.8))
+}
+
+render("stroke_hairline_small", k: 0.7, width: 64, height: 48, hairlines)
+render("stroke_hairline_large", k: 1.2, width: 64, height: 48, hairlines)
+
 render("dash", k: 1.2) { c in
     let rocket = CGMutablePath()
     rocket.move(to: CGPoint(x: 3.1, y: 19.6))

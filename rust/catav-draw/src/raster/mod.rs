@@ -10,6 +10,9 @@
 //!   (nested masks nest offscreens), then composited.
 //! - **Shapes:** non-zero fill, then the stroke on top. Strokes are always turned into outlines
 //!   and filled, so thin lines get true coverage instead of tiny-skia's alpha-scaled hairlines.
+//!   A stroke at most 1 device pixel wide is drawn as Core Graphics draws one (1 px wide at its
+//!   width's share of the color, butt caps, segment by segment), and one at most 2 px wide has
+//!   its coverage measured on a 16 × 16 grid instead of tiny-skia's 4 × 4 (`outlines`).
 //! - **Shadows** (see [`blur`]): a shadowed group's content is drawn offscreen; its shadow is the
 //!   content's alpha (or the shadow's `path`, filled, when it has one), blurred, tinted and
 //!   offset. The shadow is composited first, then the content, **each** at the group's opacity:
@@ -360,11 +363,17 @@ impl Raster<'_> {
         if let Some(shader) = fill.and_then(|f| shader(f, alpha)) {
             target.fill_path(path, &paint(shader), FillRule::Winding, ts, None);
         }
-        if let Some(s) = stroke
-            && let Some(outline) = outline(path, s, ts)
-        {
-            let shader = Shader::SolidColor(color(s.color, alpha));
-            target.fill_path(&outline, &paint(shader), FillRule::Winding, ts, None);
+        if let Some(s) = stroke {
+            let (outlines, coverage, fine) = outlines(path, s, ts);
+            let c = color(s.color, alpha * coverage);
+            if fine {
+                fill_fine(target, &outlines, c, ts);
+            } else {
+                let shader = Shader::SolidColor(c);
+                for outline in &outlines {
+                    target.fill_path(outline, &paint(shader.clone()), FillRule::Winding, ts, None);
+                }
+            }
         }
     }
 }
@@ -600,15 +609,38 @@ fn gradient_stops(stops: &[(f32, RGBA)], alpha: f32) -> Vec<GradientStop> {
     out
 }
 
-/// The stroke's outline (dashed first, if it is), with round caps and joins, except that CG
-/// draws a dashed stroke at most 1 device pixel wide with butt caps (measured: 1.000 px has
-/// none, 1.001 px has them). Device width is the line width times the transform's scale
-/// (√|det|).
-fn outline(path: &Path, s: &Stroke, ts: Transform) -> Option<Path> {
-    if s.width.is_nan() || s.width <= 0.0 {
-        return None;
+/// Strokes at most this many device pixels wide have their coverage measured finely
+/// ([`fill_fine`]).
+const FINE_STROKE: f32 = 2.0;
+
+/// How much finer than tiny-skia's default a stroke's outline follows its curves. At the
+/// default, the offset of a tight curve (a confetti streamer's S) strays by a third of a pixel
+/// where Core Graphics' doesn't.
+const STROKE_PRECISION: f32 = 4.0;
+
+/// The stroke's outlines (dashed first, if it is), each composited on its own, the share of its
+/// color they are filled with, and whether they need fine coverage ([`fill_fine`]).
+///
+/// A stroke wider than 1 device pixel is one outline at its width, with round caps and joins
+/// (`LayerKit`'s). One at most 1 pixel wide is drawn as Core Graphics draws it:
+/// - 1 pixel wide, at its width's share of the color (a 0.72-px line is a 1-px line at 72 %),
+///   so it covers what the thin line covers along its length, spread over the pixels a 1-px
+///   line touches;
+/// - segment by segment, each with butt caps whatever `lineCap` says and no joins, each
+///   composited on its own: where segments cross or meet their color builds up (the middle of
+///   a six-armed snowflake is nearly opaque; a line drawn there and back is darker).
+///
+/// Measured at 0.28 to 2.16 px, solid and dashed: 1.000 px is thin, 1.001 px isn't. Device
+/// width is the line width times the transform's scale (√|det|).
+fn outlines(path: &Path, s: &Stroke, ts: Transform) -> (Vec<Path>, f32, bool) {
+    let scale = (ts.sx * ts.sy - ts.kx * ts.ky).abs().sqrt();
+    let device_width = s.width * scale;
+    // No width, or a collapsed transform: nothing is drawn.
+    let drawn = device_width > 0.0 && device_width.is_finite();
+    if !drawn {
+        return (vec![], 0.0, false);
     }
-    let res = PathStroker::compute_resolution_scale(&ts);
+    let res = PathStroker::compute_resolution_scale(&ts) * STROKE_PRECISION;
     let dashed = s.dash.as_ref().and_then(|d| {
         // CG repeats an odd-length pattern to make it even.
         let mut d = d.clone();
@@ -617,17 +649,150 @@ fn outline(path: &Path, s: &Stroke, ts: Transform) -> Option<Path> {
         }
         StrokeDash::new(d, 0.0).and_then(|dash| path.dash(&dash, res))
     });
-    let device_width = s.width * (ts.sx * ts.sy - ts.kx * ts.ky).abs().sqrt();
-    let line_cap = if dashed.is_some() && device_width <= 1.0 {
-        LineCap::Butt
-    } else {
-        LineCap::Round
-    };
+    let source = dashed.as_ref().unwrap_or(path);
+    let fine = device_width <= FINE_STROKE;
+    if device_width > 1.0 {
+        let stroke = tiny_skia::Stroke {
+            width: s.width,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..tiny_skia::Stroke::default()
+        };
+        return (source.stroke(&stroke, res).into_iter().collect(), 1.0, fine);
+    }
     let stroke = tiny_skia::Stroke {
-        width: s.width,
-        line_cap,
+        width: s.width / device_width,
+        line_cap: LineCap::Butt,
         line_join: LineJoin::Round,
         ..tiny_skia::Stroke::default()
     };
-    dashed.as_ref().unwrap_or(path).stroke(&stroke, res)
+    let pieces = segments(source)
+        .iter()
+        .filter_map(|p| p.stroke(&stroke, res))
+        .collect();
+    (pieces, device_width, fine)
+}
+
+/// Subpixels per pixel side for [`fill_fine`].
+const FINE: u32 = 4;
+
+/// Fills `pieces` in `c`, each composited over the ones before, with their coverage measured on
+/// a grid `FINE` times finer than the target's and averaged per pixel. tiny-skia's
+/// anti-aliasing puts edges on a quarter-pixel grid (4 × 4 samples) where Core Graphics measures
+/// exact areas: on a line a pixel or two wide, a quarter pixel is an eighth to a quarter of the
+/// line. Here an edge lands within a sixteenth of a pixel.
+fn fill_fine(target: &mut PixmapMut, pieces: &[Path], c: Color, ts: Transform) {
+    let (tw, th) = (target.width() as i32, target.height() as i32);
+    let region = pieces
+        .iter()
+        .fold(None, |b, p| Bounds::union(b, Bounds::of(p, ts)));
+    let Some(region) = region.and_then(|b| b.pixels().clip(0, 0, tw, th)) else {
+        return;
+    };
+    let (rx, ry, rw, rh) = region.xywh();
+    let f = FINE as usize;
+    // What each sample lets through of what is under it: where pieces overlap, each composites
+    // over the others there.
+    let stride = rw as usize * f;
+    let mut through = vec![1.0f32; stride * rh as usize * f];
+    let opacity = c.alpha();
+    for piece in pieces {
+        let Some(at) = Bounds::of(piece, ts)
+            .and_then(|b| b.pixels().clip(rx, ry, rx + rw as i32, ry + rh as i32))
+        else {
+            continue;
+        };
+        let (px, py, pw, ph) = at.xywh();
+        let Some(mut mask) = tiny_skia::Mask::new(pw * FINE, ph * FINE) else {
+            continue;
+        };
+        let local = ts
+            .post_translate(-px as f32, -py as f32)
+            .post_scale(FINE as f32, FINE as f32);
+        mask.fill_path(piece, FillRule::Winding, true, local);
+        let (ox, oy) = ((px - rx) as usize * f, (py - ry) as usize * f);
+        let width = pw as usize * f;
+        for (y, row) in mask.data().chunks_exact(width).enumerate() {
+            let line = &mut through[(oy + y) * stride + ox..][..width];
+            for (t, &m) in line.iter_mut().zip(row) {
+                if m > 0 {
+                    *t *= 1.0 - opacity * (m as f32 / 255.0);
+                }
+            }
+        }
+    }
+    // Each pixel: the mean of its samples.
+    let samples = (FINE * FINE) as f32;
+    let alpha_at = |x: usize, y: usize| {
+        let mut sum = 0.0;
+        for dy in 0..f {
+            let row = &through[(y * f + dy) * stride + x * f..][..f];
+            sum += row.iter().map(|t| 1.0 - t).sum::<f32>();
+        }
+        sum / samples
+    };
+    let Some(mut layer) = Pixmap::new(rw, rh) else {
+        return;
+    };
+    let rgb = [c.red(), c.green(), c.blue()];
+    for (i, px) in layer.data_mut().chunks_exact_mut(4).enumerate() {
+        let a = alpha_at(i % rw as usize, i / rw as usize);
+        if a <= 0.0 {
+            continue;
+        }
+        let v = |x: f32| (x * a * 255.0).round() as u8;
+        px.copy_from_slice(&[v(rgb[0]), v(rgb[1]), v(rgb[2]), v(1.0)]);
+    }
+    target.draw_pixmap(
+        rx,
+        ry,
+        layer.as_ref(),
+        &PixmapPaint::default(),
+        Transform::identity(),
+        None,
+    );
+}
+
+/// `path`'s segments (lines and curves, closing lines included), each a path of its own.
+fn segments(path: &Path) -> Vec<Path> {
+    let mut out = vec![];
+    let (mut start, mut last) = (tiny_skia::Point::zero(), tiny_skia::Point::zero());
+    let piece = |from: tiny_skia::Point, f: &dyn Fn(&mut tiny_skia::PathBuilder)| {
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to(from.x, from.y);
+        f(&mut pb);
+        pb.finish()
+    };
+    for seg in path.segments() {
+        let made = match seg {
+            tiny_skia::PathSegment::MoveTo(p) => {
+                (start, last) = (p, p);
+                continue;
+            }
+            tiny_skia::PathSegment::LineTo(p) => {
+                let made = piece(last, &|pb| pb.line_to(p.x, p.y));
+                last = p;
+                made
+            }
+            tiny_skia::PathSegment::QuadTo(c, p) => {
+                let made = piece(last, &|pb| pb.quad_to(c.x, c.y, p.x, p.y));
+                last = p;
+                made
+            }
+            tiny_skia::PathSegment::CubicTo(c1, c2, p) => {
+                let made = piece(last, &|pb| pb.cubic_to(c1.x, c1.y, c2.x, c2.y, p.x, p.y));
+                last = p;
+                made
+            }
+            tiny_skia::PathSegment::Close => {
+                let made = (last != start)
+                    .then(|| piece(last, &|pb| pb.line_to(start.x, start.y)))
+                    .flatten();
+                last = start;
+                made
+            }
+        };
+        out.extend(made);
+    }
+    out
 }
