@@ -84,6 +84,33 @@ import Testing
         #expect(!(after?.output.props.contains { $0.id == .foodBowl } ?? true))
     }
 
+    @Test func theAppsIdleReportsDontLookLikeAReturn() {
+        // The app reports idle time every 0.5 s from another clock: "now − idle" creeps by a few
+        // milliseconds. That's the same absence, not the person coming back.
+        let c = cat(often: 2, sleepDelay: 3600, fps: 2, until: 1500) { cat in
+            for k in 0..<3000 {
+                let t = Double(k) * 0.5
+                let creep = Double(k % 7) * 0.002 + Double(k) * 0.00001
+                cat.send(ActivityReport(sinceAnyInput: max(0, t - creep), sinceKeyboard: max(0, t - creep)), at: t)
+            }
+        }
+        #expect(!started(c).isEmpty)
+        // And the schedule sees one absence throughout, not a new one at every report.
+        var config = BrainConfig()
+        config.sleepDelay = 3600
+        config.modules[RoutinesModule.often] = 2
+        let brain = CatBrain(geometry: .make(.ansi), config: config, seed: 1, start: 0)
+        var absences: Set<Double> = []
+        for k in 1..<1200 {
+            let t = Double(k) * 0.5
+            let creep = Double(k % 7) * 0.002 + Double(k) * 0.00001
+            brain.receive(ActivityReport(sinceAnyInput: max(0, t - creep), sinceKeyboard: max(0, t - creep)), at: t)
+            _ = brain.tick(at: t)
+            if let a = brain.facts[Routines.self].absenceOf { absences.insert(a) }
+        }
+        #expect(absences.count == 1)
+    }
+
     @Test func allTogglesOffNapsAsBefore() {   // Review Focus 2
         let c = cat(often: 2, eats: false, washes: false, litter: false, until: 3600)
         #expect(!c.frames.contains { $0.output.mode == .routine })

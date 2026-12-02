@@ -100,7 +100,9 @@ public struct RoutinesProjection: Projection {
             r.due = nil; r.playing = nil; r.playingSince = nil; r.playingUntil = nil; r.nextPickAt = nil; r.napWakeAt = nil
             return
         }
-        if r.absenceOf != facts.lastInputAt {   // the person is back (or this is the first tick)
+        // The person is back (or this is the first tick). The app's idle reports come from another
+        // clock and nudge `lastInputAt` by milliseconds: only a move of over a second is a return.
+        if r.absenceOf.map({ facts.lastInputAt > $0 + 1 }) ?? true {
             // A routine they asked for (the request counts as input) keeps playing.
             let requested = r.playingSince.map { $0 >= facts.lastInputAt } ?? false
             var fresh = Routines(last: r.last, absenceOf: facts.lastInputAt)
