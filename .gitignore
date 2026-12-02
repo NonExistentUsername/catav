@@ -6,3 +6,7 @@ DerivedData/
 xcuserdata/
 .DS_Store
 .catav-signing
+
+# Release signing material never belongs in the repository
+*.p12
+*.keychain-db
