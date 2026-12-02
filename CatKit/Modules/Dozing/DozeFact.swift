@@ -9,6 +9,15 @@ public struct Doze: Fact, Equatable {
     /// Dozes so far in this stretch (varies each one's length).
     public var dozes = 0
     public static let initial = Doze()
+
+    /// Ends a doze, however it ends (the cycle, a pause, a password field, Nap Now): the cat stays
+    /// alert for 1–3 minutes. Nothing if it isn't dozing.
+    public mutating func wake(at t: TimeInterval) {
+        guard dozingUntil != nil else { return }
+        dozingUntil = nil
+        alertUntil = t + DozeProjection.random(self, 60...180)
+        dozes += 1
+    }
 }
 
 /// Keeps `Doze`: a stretch runs while keys come less than 2 minutes apart. Once it's long enough
@@ -35,19 +44,16 @@ public struct DozeProjection: Projection {
         if !on || d.stretchStart.map({ t - $0 < after }) ?? true || t - d.lastKey >= Self.gap {
             d.dozingUntil = nil
         } else if let until = d.dozingUntil {
-            if t >= until || t - d.lastKey > 2 {
-                d.dozingUntil = nil
-                d.alertUntil = t + random(d, 60...180)
-                d.dozes += 1
-            }
-        } else if t >= d.alertUntil, t - d.lastKey < CatBrain.typingWindow {
-            d.dozingUntil = t + random(d, 20...40)
+            // The cycle's end, or the keys pausing (held keys count: their repeats keep `lastKeyAt` fresh).
+            if t >= until || t - facts.lastKeyAt >= CatBrain.typingWindow { d.wake(at: t) }
+        } else if t >= d.alertUntil, t - facts.lastKeyAt < CatBrain.typingWindow {
+            d.dozingUntil = t + Self.random(d, 20...40)
         }
         if d != before { facts[Doze.self] = d }
     }
 
     /// A repeatable number for this stretch and doze.
-    private func random(_ d: Doze, _ range: ClosedRange<Double>) -> Double {
+    static func random(_ d: Doze, _ range: ClosedRange<Double>) -> Double {
         var rng = SplitMix64(seed: UInt64((d.stretchStart ?? 0) * 1000) &+ UInt64(d.dozes) &* 7919)
         return Double.random(in: range, using: &rng)
     }

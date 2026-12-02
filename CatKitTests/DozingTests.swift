@@ -75,6 +75,19 @@ import Testing
         #expect(dozing(c, 600...602))
     }
 
+    @Test func aShortPauseMidDozeWakesItForAWhile() {   // a thinking pause: woken, then alert 1–3 min
+        let c = cat(spans: [0...1205, 1206.75...1300], until: 1300)
+        #expect(dozing(c, 1201...1205))
+        #expect(!dozing(c, 1207...1266))
+    }
+
+    @Test func noJoltIntoAPasswordField() {   // Review Focus 1: the eyes stay covered
+        let c = cat(spans: [0...1230], until: 1210) { $0.send(SecureInputChanged(on: true), at: 1206) }
+        let window = c.frames.filter { $0.t >= 1206 && $0.t <= 1209 }
+        #expect(window.contains { $0.output.mode == .coveringEyes })
+        #expect(!window.flatMap(\.output.gestures).contains(.caughtNapping))
+    }
+
     @Test func headBobsWhileDozing() {
         let c = cat(spans: [0...1215], until: 1215)
         let dy = c.frames.filter { $0.t >= 1207 && $0.t <= 1213 && $0.output.mode == .dozingAtKeys }.map(\.pose.headOffset.dy)

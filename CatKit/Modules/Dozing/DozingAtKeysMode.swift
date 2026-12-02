@@ -46,12 +46,17 @@ public struct DozingAtKeysPose: PoseStrategy {
     }
 }
 
-/// Waking from the doze (the cycle, or the keys stopping) plays the start.
+/// Leaving the doze, however it ends, wakes the cycle (1–3 minutes alert). Back to typing, idle,
+/// drowsy or picked up, the cat starts awake; into a password field (eyes covered), a break nudge or
+/// Nap Now, that mode's own motion plays instead.
 public struct DozingLifecycle: ModeLifecycle {
+    static let startsAwakeInto: Set<Mode> = [.typing, .idle, .drowsy, .dragged]
+
     public init() {}
     public var gestures: [Gesture] { [.caughtNapping] }
     public func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
-        [.gestureFirst(.caughtNapping)]
+        facts[Doze.self].wake(at: t)
+        return Self.startsAwakeInto.contains(next) ? [.gestureFirst(.caughtNapping)] : []
     }
 }
 
