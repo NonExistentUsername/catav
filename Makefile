@@ -89,5 +89,9 @@ sign-setup:
 clean:
 	@rm -rf build $(PROJECT)
 
+# Homebrew's rustup is keg-only (cargo isn't on PATH); a cargo already on PATH wins.
+RUSTUP_BIN := $(shell command -v brew >/dev/null 2>&1 && echo "$$(brew --prefix rustup 2>/dev/null)/bin" || echo /opt/homebrew/opt/rustup/bin)
+
+# clippy.toml (the float rules) is only enforced here, so lint before testing.
 rust-test:
-	cd rust && cargo test
+	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && cargo clippy --all-targets -- -D warnings && cargo test
