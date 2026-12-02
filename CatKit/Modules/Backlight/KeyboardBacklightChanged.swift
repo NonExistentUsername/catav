@@ -13,9 +13,15 @@ public struct KeyboardBacklight: Fact, Equatable {
     public static let initial = KeyboardBacklight()
 }
 
-/// Keeps `KeyboardBacklight` from `KeyboardBacklightChanged`.
+/// Keeps `KeyboardBacklight` from `KeyboardBacklightChanged`, and forgets the level while Sync isn't
+/// wanted, so coming back to Sync never flashes an old level before the first fresh reading.
 public struct KeyboardBacklightProjection: Projection {
     public init() {}
+    public mutating func tick(_ facts: inout BrainFacts, at t: TimeInterval) {
+        if facts[KeyboardBacklight.self].reported != nil, !KeyboardBacklightModule.wantsReadings(facts.config.modules) {
+            facts[KeyboardBacklight.self].reported = nil
+        }
+    }
     public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
         guard let s = stimulus as? KeyboardBacklightChanged else { return }
         facts[KeyboardBacklight.self].reported = s.level

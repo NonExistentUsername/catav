@@ -22,7 +22,7 @@ public struct KeyboardBacklightModule: BehaviorModule {
     public var settings: [SettingSpec] {
         [
             SettingSpec(Self.mode, title: String(localized: "Backlight"),
-                        footnote: String(localized: "Sync needs a Mac with a backlit keyboard."), kind: .choice([
+                        footnote: String(localized: "Sync needs a Mac with a backlit keyboard. The glow shows on the Space Gray and Midnight keyboards; on Silver, as on a real silver keyboard, it hardly shows."), kind: .choice([
                 (String(localized: "Sync with this Mac"), 0), (String(localized: "Off"), 1), (String(localized: "Custom"), 2),
             ])),
             SettingSpec(Self.brightness, title: String(localized: "Brightness"), kind: .slider(0.1...1),

@@ -27,7 +27,6 @@ final class AppModel {
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private let backlightReader = KeyboardBacklightReader()
     @ObservationIgnored private var lastBacklight: Double?? = .none
-    @ObservationIgnored private var backlightView: ObjectIdentifier?
     @ObservationIgnored private var demo: DemoDriver?
     @ObservationIgnored let purr = PurrSynth()
     @ObservationIgnored let onboarding = OnboardingWindowController()
@@ -169,17 +168,16 @@ final class AppModel {
         if activityPolls % 2 == 0 { pollBacklight() }   // every second
     }
 
-    /// Keyboard backlight: tells the cat this Mac's backlight level, read about once a second and
-    /// only while the feature is on and set to Sync; sent on a change, and again to a new cat view.
+    /// Keyboard backlight: tells the cat this Mac's backlight level, read about once a second (and at
+    /// once on entering Sync) only while the feature is on and set to Sync; sent on a change. Leaving
+    /// Sync, the cat forgets the level itself, and the next Sync starts with a fresh one.
     private func pollBacklight() {
         guard KeyboardBacklightModule.wantsReadings(settings.modules), let cat = window?.catView else {
             lastBacklight = .none
             return
         }
         let level = backlightReader.level()
-        let view = ObjectIdentifier(cat)
-        if view != backlightView || KeyboardBacklightModule.shouldReport(old: lastBacklight, new: level) {
-            backlightView = view
+        if KeyboardBacklightModule.shouldReport(old: lastBacklight, new: level) {
             lastBacklight = .some(level)
             cat.receive(KeyboardBacklightChanged(level: level))
         }
@@ -261,6 +259,7 @@ final class AppModel {
                     self.applyEnvironment()
                     if !self.purrAllowed { self.purr.stop() } else { self.purr.volume = Float(self.settings.modules[PettingModule.purrVolume]) }
                     self.pollVideo()   // popcorn off: the switch already hid the bucket and mood; this starts the 20 s gap
+                    self.pollBacklight()   // entering Sync: a fresh level at once (the cat forgot the old one)
                     self.observeSettings()
                 }
             }

@@ -42,13 +42,41 @@ import Testing
             d.apply(PropPose(id: .keyboardBacklight, fill: fill, shown: 1, drop: 0, clock: clock))
             return d.lighting?.backlight ?? -1
         }
-        for k in 0...10 { _ = at(Double(k) * 0.1, 0.2) }
-        #expect(abs(at(1.0, 0.2) - KeyboardBacklightModule.shown(0.2)) < 0.01)
-        let mid = at(1.1, 1)
-        #expect(mid > KeyboardBacklightModule.shown(0.2) && mid < 0.99)
+        for k in 0...30 { _ = at(Double(k) * 0.1, 0.2) }
+        #expect(abs(at(3.0, 0.2) - KeyboardBacklightModule.shown(0.2)) < 0.01)
+        let mid = at(3.1, 1)
+        _ = at(3.2, 1)
+        let later = at(3.3, 1)
+        #expect(mid > KeyboardBacklightModule.shown(0.2))
+        #expect(later < 0.8)   // a once-a-second reading fades over most of that second, not in a step
         var v: CGFloat = 0
-        for k in 2...6 { v = at(1.0 + Double(k) * 0.1, 1) }
+        for k in 2...20 { v = at(3.0 + Double(k) * 0.1, 1) }
         #expect(v > 0.98)
+    }
+
+    @MainActor @Test func lightingSettlesAtZero() {   // energy: no near-zero glow left drawing for minutes
+        let d = KeyboardBacklightDrawing()
+        d.apply(PropPose(id: .keyboardBacklight, fill: 0.6, shown: 1, drop: 0, clock: 0))
+        for k in 1...60 { d.apply(PropPose(id: .keyboardBacklight, fill: 0.0001, shown: 1, drop: 0, clock: Double(k) * 0.1)) }
+        #expect(d.lighting?.backlight == KeyboardBacklightModule.shown(0.0001))
+    }
+
+    @Test func aDarkMacBacklightIsNoProp() {   // energy: Sync in daylight shows (and costs) nothing
+        #expect(state(facts(reported: .some(0))) == nil)
+        #expect(state(facts(reported: .some(0.0005))) == nil)
+    }
+
+    @Test func leavingSyncForgetsTheMacsLevel() {   // no flash of an old level when Sync comes back
+        var sync = BrainConfig(), off = BrainConfig()
+        off.modules[KeyboardBacklightModule.mode] = 1
+        sync.modules[KeyboardBacklightModule.mode] = 0
+        let cat = TestCat()
+        cat.send(KeyboardBacklightChanged(level: 0.8), at: 0.5)
+        cat.set(off, at: 1)
+        cat.set(sync, at: 2)
+        cat.run(until: 2.3)
+        let f = cat.frames.min { abs($0.t - 2.2) < abs($1.t - 2.2) }!
+        #expect(!f.output.props.contains { $0.id == .keyboardBacklight })
     }
 
     @MainActor @Test func lightingFadesWithThePropsPopInAndLeave() {
