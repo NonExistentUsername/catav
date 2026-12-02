@@ -67,7 +67,8 @@ import Testing
         cat.pointer(CGPoint(x: 40, y: 150), at: 1)
         cat.run(until: 400)
         #expect(modes(cat).contains(.drowsy))
-        #expect(cat.startedActivities.isEmpty)
+        // None of Idle life's own (a routine, from its own module, may still come after 90 s away).
+        #expect(cat.startedActivities.allSatisfy { BehaviorCatalog.standard.owner(of: $0) != .idleLife })
         // A resting cat sits still: eyes ahead rather than on the pointer.
         #expect(cat.frames.allSatisfy { $0.output.gaze == .none })
     }

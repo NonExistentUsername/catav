@@ -55,7 +55,8 @@ public struct DozingLifecycle: ModeLifecycle {
     public init() {}
     public var gestures: [Gesture] { [.caughtNapping] }
     public func willExit(to next: Mode, _ facts: inout BrainFacts, at t: TimeInterval) -> [BrainEffect] {
-        facts[Doze.self].wake(at: t)
+        let seed = facts.seed
+        facts[Doze.self].wake(at: t, seed: seed)
         return Self.startsAwakeInto.contains(next) ? [.gestureFirst(.caughtNapping)] : []
     }
 }

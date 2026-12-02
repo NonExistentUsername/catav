@@ -120,6 +120,7 @@ public final class CatBrain {
         self.catalog = catalog
         state = Strategies(catalog.modes.resolved(.idle))
         facts = BrainFacts(config: config, start: start)
+        facts.seed = seed
         projections = catalog.projections
         keyMirror = KeyMirror(geometry: geometry)
         activityEngine = ActivityEngine(seed: seed, activities: catalog.activities)

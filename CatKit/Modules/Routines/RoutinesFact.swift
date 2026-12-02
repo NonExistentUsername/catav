@@ -54,6 +54,8 @@ public struct Routines: Fact, Equatable {
     public var napWakeAt: TimeInterval?
     /// Routines in this absence (naps grow likelier with each).
     public var done = 0
+    /// Random choices made so far: the next one's draw number (kept across absences).
+    public var draws: UInt64 = 0
     /// The last input time this absence began after; a newer one is the person back.
     public var absenceOf: TimeInterval?
     public static let initial = Routines()
@@ -107,6 +109,7 @@ public struct RoutinesProjection: Projection {
             // A routine they asked for (the request counts as input) keeps playing.
             let requested = r.playingSince.map { $0 >= facts.lastInputAt } ?? false
             var fresh = Routines(last: r.last, absenceOf: facts.lastInputAt)
+            fresh.draws = r.draws
             if requested { fresh.playing = r.playing; fresh.playingSince = r.playingSince; fresh.playingUntil = r.playingUntil }
             r = fresh
         }
@@ -117,7 +120,7 @@ public struct RoutinesProjection: Projection {
                 r.playingUntil = nil
                 r.due = nil
                 r.done += 1
-                r.nextPickAt = t + random(t, 30...90)
+                r.nextPickAt = t + random(&r, facts, 30...90)
             }
             return
         }
@@ -129,26 +132,26 @@ public struct RoutinesProjection: Projection {
             // Naps run 15–30 minutes, twice that at bedtime; then the cat may wake for a routine, or
             // sleep on (naps weigh more at bedtime and with "Rarely").
             let nap = 900.0...1800.0, length = facts.bedtime ? 2.0 : 1.0
-            if jumped { r.napWakeAt = t + random(t, nap) * length; return }   // the display just woke: not now
-            let wake = r.napWakeAt ?? asleep + random(asleep, nap) * length
+            if jumped { r.napWakeAt = t + random(&r, facts, nap) * length; return }   // the display just woke: not now
+            let wake = r.napWakeAt ?? asleep + random(&r, facts, nap) * length
             r.napWakeAt = wake
             guard t >= wake else { return }
-            if let pick = pick(facts, at: t, naps: true) { r.due = pick; r.napWakeAt = nil } else { r.napWakeAt = t + random(t, nap) * length }
+            if let pick = pick(&r, facts, at: t, naps: true) { r.due = pick; r.napWakeAt = nil } else { r.napWakeAt = t + random(&r, facts, nap) * length }
             return
         }
         r.napWakeAt = nil
-        if jumped { r.nextPickAt = t + random(t, 120...240); return }
+        if jumped { r.nextPickAt = t + random(&r, facts, 120...240); return }
         let drowsy = min(60, facts.config.sleepDelay / 2) * (facts.bedtime ? 0.5 : 1)
         guard t - facts.lastInputAt >= max(90, drowsy), t >= (r.nextPickAt ?? 0) else { return }
-        if let pick = pick(facts, at: t, naps: true, done: r.done) {
+        if let pick = pick(&r, facts, at: t, naps: true, done: r.done) {
             r.due = pick
         } else {
-            r.nextPickAt = t + random(t, 120...240)   // a nap: sleep comes as ever; look again if still awake
+            r.nextPickAt = t + random(&r, facts, 120...240)   // a nap: sleep comes as ever; look again if still awake
         }
     }
 
     /// A routine, or nil for a nap (or when nothing is pickable).
-    private func pick(_ facts: BrainFacts, at t: TimeInterval, naps: Bool, done: Int = 0) -> Routine? {
+    private func pick(_ r: inout Routines, _ facts: BrainFacts, at t: TimeInterval, naps: Bool, done: Int = 0) -> Routine? {
         let modules = facts.config.modules
         let scale = [0.5, 1, 2][min(max(Int(modules[RoutinesModule.often]), 0), 2)]
         let last = facts[Routines.self].last
@@ -157,7 +160,7 @@ public struct RoutinesProjection: Projection {
         let nap = naps ? 1.2 * (facts.bedtime ? 6 : 1) * pow(1.5, Double(done)) : 0
         let total = weights.reduce(0, +) + nap
         guard total > 0, !options.isEmpty else { return nil }
-        var x = random(t + 0.5, 0...total)
+        var x = random(&r, facts, 0...total)
         for (i, o) in options.enumerated() {
             x -= weights[i]
             if x < 0 { return o }
@@ -165,8 +168,9 @@ public struct RoutinesProjection: Projection {
         return nil
     }
 
-    private func random(_ t: TimeInterval, _ range: ClosedRange<Double>) -> Double {
-        var rng = SplitMix64(seed: UInt64(bitPattern: Int64(t * 1000)) &+ 0x5EED)
-        return Double.random(in: range, using: &rng)
+    /// The next random choice: from the cat's seed and this module's draw counter, never the time.
+    private func random(_ r: inout Routines, _ facts: BrainFacts, _ range: ClosedRange<Double>) -> Double {
+        defer { r.draws += 1 }
+        return facts.random(.routines, draw: r.draws, in: range)
     }
 }

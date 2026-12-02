@@ -55,6 +55,8 @@ public protocol Fact: Sendable {
 /// and brain strategies read it.
 public struct BrainFacts: Sendable {
     public var now: TimeInterval
+    /// The cat's seed: every random choice derives from it (`random(_:draw:in:)`), never from the time.
+    public internal(set) var seed: UInt64 = 0
     public var lastKeyAt: TimeInterval = -.infinity
     public var lastInputAt: TimeInterval
     public var lastKeyboardAt: TimeInterval = -.infinity
@@ -96,5 +98,22 @@ public struct BrainFacts: Sendable {
         now = start
         lastInputAt = start
         activity = ActivityClock(nextActivityAt: start + 4)
+    }
+}
+
+public extension BrainFacts {
+    /// A number in `range` for `module`'s `draw`-th choice: a pure function of the cat's seed, the
+    /// module and the draw, so a cat with a given seed chooses the same whenever its clock started,
+    /// and one module's draws never shift another's. Keep the draw counter in the module's fact.
+    static func random(seed: UInt64, _ module: ModuleID, draw: UInt64, in range: ClosedRange<Double>) -> Double {
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325   // FNV-1a over the module's name
+        for byte in module.name.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
+        var rng = SplitMix64(seed: seed ^ hash &+ draw &* 0x9E37_79B9_7F4A_7C15)
+        return Double.random(in: range, using: &rng)
+    }
+
+    /// `random(seed:_:draw:in:)` with this cat's seed.
+    func random(_ module: ModuleID, draw: UInt64, in range: ClosedRange<Double>) -> Double {
+        Self.random(seed: seed, module, draw: draw, in: range)
     }
 }
