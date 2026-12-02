@@ -53,7 +53,7 @@ fn codes(keys: &[KeyCode]) -> String {
 }
 
 /// `GoldenFormat.columns`: frozen with the fixtures.
-fn columns(p: &Pose) -> [f64; 24] {
+pub fn columns(p: &Pose) -> [f64; 24] {
     [
         p.body_lean,
         p.body_lift,
@@ -84,7 +84,7 @@ fn columns(p: &Pose) -> [f64; 24] {
 
 /// `GoldenFormat.added`: a pose channel added later, written at the line's end as `name value`
 /// only while non-zero.
-fn added(p: &Pose) -> [(&'static str, f64); 1] {
+pub fn added(p: &Pose) -> [(&'static str, f64); 1] {
     [("duck", p.duck)]
 }
 

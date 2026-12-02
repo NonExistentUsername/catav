@@ -457,3 +457,47 @@ impl CatBrain {
         }
     }
 }
+
+/// `ReviewFixTests.swift`'s two backstop tests (C2): they read the crate-private caps.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::behavior::senses::stimulus::KeyInput;
+    use crate::input::key_event::KeyEventKind;
+    use crate::keyboard::key_code::KeyCode;
+    use crate::keyboard::keyboard_geometry::PhysicalLayout;
+
+    fn brain() -> CatBrain {
+        CatBrain::new(
+            KeyboardGeometry::make(PhysicalLayout::Ansi),
+            BrainConfig::new(),
+            1,
+            0.0,
+            BehaviorCatalog::standard(),
+        )
+    }
+
+    // C2 backstop: a brain that isn't ticking must not grow without bound.
+    #[test]
+    fn pending_commands_are_capped() {
+        let mut b = brain();
+        for i in 0..20_000 {
+            let mut k = KeyInput::new(KeyEventKind::Down, KeyCode::A);
+            k.types_text = true;
+            b.receive(&k, (i as f64) * 0.001);
+        }
+        assert!(b.tick(30.0).paw_commands.len() <= KeyMirror::MAX_PENDING_COMMANDS);
+    }
+
+    #[test]
+    fn pending_gestures_are_capped() {
+        let mut b = brain();
+        for i in 0..20_000 {
+            b.receive(
+                &KeyInput::new(KeyEventKind::Down, KeyCode::RETURN),
+                (i as f64) * 0.001,
+            );
+        }
+        assert_eq!(b.tick(30.0).gestures.len(), CatBrain::MAX_PENDING_GESTURES);
+    }
+}

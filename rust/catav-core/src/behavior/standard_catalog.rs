@@ -1,9 +1,9 @@
-//! `Behavior/StandardCatalog.swift` (Settings' order, `settingsOrder`, arrives in Task 11).
+//! `Behavior/StandardCatalog.swift`.
 
 use super::behavior_catalog::BehaviorCatalog;
 use super::catalog_builder::CatalogBuilder;
 use super::core_module::CoreModule;
-use super::module::BehaviorModule;
+use super::module::{BehaviorModule, ModuleID};
 use super::senses::keyboard_projection::KeyboardProjection;
 use super::senses::pointer_projection::PointerProjection;
 use super::senses::projection::Projection;
@@ -58,6 +58,63 @@ impl BehaviorCatalog {
             Arc::new(BatteryModule),
             Arc::new(MusicModule),
         ]
+    }
+
+    /// The switchable features in the order Settings › Behavior shows them: the absent cat (sleep,
+    /// routines), the cat with you, the scene, then the seasons. The catalog's own order (which sets
+    /// how parts run) stays as it is.
+    pub fn settings_order(&self) -> Vec<Arc<dyn BehaviorModule>> {
+        let order = Self::SETTINGS_RANKING;
+        let rank = |m: &Arc<dyn BehaviorModule>| {
+            order
+                .iter()
+                .position(|id| *id == m.id())
+                .unwrap_or(order.len())
+        };
+        let mut features: Vec<Arc<dyn BehaviorModule>> = self
+            .modules()
+            .iter()
+            .filter(|m| m.switchable())
+            .cloned()
+            .collect();
+        // Swift sorts by `(rank, offset)`; a stable sort by rank is the same order.
+        features.sort_by_key(rank);
+        features
+    }
+
+    /// Settings › Behavior's order. Every switchable feature needs a place here
+    /// (`settings_order_problems`); one without would go last.
+    pub const SETTINGS_RANKING: [ModuleID; 16] = [
+        ModuleID::SLEEP,
+        ModuleID::ROUTINES,
+        ModuleID::WELCOME_BACK,
+        ModuleID::IDLE_LIFE,
+        ModuleID::PETTING,
+        ModuleID::REACTIONS,
+        ModuleID::DOZING,
+        ModuleID::BREAK_REMINDERS,
+        ModuleID::POPCORN,
+        ModuleID::HEADPHONES,
+        ModuleID::MUSIC,
+        ModuleID::BATTERY,
+        ModuleID::KEYBOARD_BACKLIGHT,
+        ModuleID::NIGHT_EYES,
+        ModuleID::CHRISTMAS,
+        ModuleID::NEW_YEAR,
+    ];
+
+    /// Switchable features of `modules` with no place in `SETTINGS_RANKING`.
+    pub fn settings_order_problems(modules: &[Arc<dyn BehaviorModule>]) -> Vec<String> {
+        modules
+            .iter()
+            .filter(|m| m.switchable() && !Self::SETTINGS_RANKING.contains(&m.id()))
+            .map(|m| {
+                format!(
+                    "{} has no place in Settings › Behavior (BehaviorCatalog.settingsRanking)",
+                    m.id()
+                )
+            })
+            .collect()
     }
 
     /// The core senses: keyboard, pointer, system (idle times, Secure Input, bedtime) and requests

@@ -19,6 +19,7 @@ pub mod module;
 pub mod module_settings;
 pub mod module_settings_store;
 pub mod paw_planner;
+pub mod preview_player;
 pub mod props;
 pub mod reactions;
 pub mod senses;
