@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-26
+    # GitHub's Xcode 27 image (macOS 27): Catav is built with Xcode 27; the macos-26 image only has Xcode 26.
+    runs-on: xcode-27
     steps:
       # actions/checkout can't fetch from a SHA-256 repository (it fetches the commit ID into a SHA-1
       # repo), so: a SHA-256 repo, the tag alone, the token only on that one command (never on disk).

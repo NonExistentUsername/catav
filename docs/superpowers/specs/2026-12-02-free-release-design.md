@@ -32,7 +32,7 @@ Ship Catav as an open-source app anyone can install from a DMG, without paying f
    - runs `make test` and `make dmg`;
    - publishes a GitHub Release with the DMG, its checksum and install notes (`.github/release-notes.md`).
 
-   It can't run until the repository exists. **[call]** The runner is `macos-26`, since the app targets macOS 26 and needs Xcode 26.
+   **[call]** The runner is GitHub's `xcode-27` image (macOS 27, Xcode 27), since Catav is built with Xcode 27; the `macos-26` image only has Xcode 26 (found on the first run).
 5. **Docs:**
    - **LICENSE:** MIT, "Copyright (c) 2026 Catav contributors". **[call]** No personal name; the user can change it.
    - **README "Install":** download the DMG, drag Catav to Applications, the one-time Open Anyway step, then allow Input Monitoring.
