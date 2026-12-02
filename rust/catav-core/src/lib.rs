@@ -7,5 +7,7 @@ pub mod input;
 pub mod keyboard;
 pub mod layout;
 pub mod math;
+pub mod placement;
 pub mod random;
 pub mod rig;
+pub mod stats;
