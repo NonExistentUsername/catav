@@ -1,0 +1,48 @@
+# On a version tag (v1.2.3): tests, builds the signed DMG and publishes a GitHub Release with it.
+# Needs two repository secrets, from scripts/setup-release-signing.sh: RELEASE_P12_BASE64 and
+# RELEASE_P12_PASSWORD.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest Xcode on the runner (Catav is built with Xcode 27 locally)
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Tools
+        run: brew install xcodegen
+
+      - name: The tag matches the app's version
+        run: scripts/check-version.sh "$GITHUB_REF_NAME"
+
+      - name: Signing identity
+        env:
+          RELEASE_P12_BASE64: ${{ secrets.RELEASE_P12_BASE64 }}
+          RELEASE_P12_PASSWORD: ${{ secrets.RELEASE_P12_PASSWORD }}
+        run: scripts/ci-import-identity.sh
+
+      - name: Tests
+        run: make test
+
+      - name: DMG
+        run: make dmg RELEASE_KEYCHAIN="$RELEASE_KEYCHAIN"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/Catav-*.dmg build/Catav-*.dmg.sha256 \
+            --title "Catav ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
