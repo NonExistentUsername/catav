@@ -20,9 +20,11 @@ import Testing
         #expect(table[1].from == [.asleep])
         #expect(table[6].from == [.typing, .dozingAtKeys])
         #expect(table.enumerated().allSatisfy { i, t in i == 1 || i == 6 || t.from == [.cat] })
-        let priorities: [Priority] = [.physical, .safety + 50, .safety, .command, .attention, .wellbeing, .work + 10, .work,
-                                      .rest + 80, .rest + 20, .rest + 15, .rest, .ambient, .fallback]
-        #expect(table.map(\.priority) == priorities)
+        // Ranked: each in its band, numbered by the tree (the order above is what matters).
+        let bands: [Priority] = [.physical, .safety, .safety, .command, .attention, .wellbeing, .work, .work,
+                                 .rest, .rest, .rest, .rest, .ambient, .fallback]
+        #expect(table.map { $0.rank?.band } == bands)
+        #expect(zip(table, table.dropFirst()).allSatisfy { $0.priority > $1.priority })
     }
 
     @Test func napBeatsABreakNudge() {

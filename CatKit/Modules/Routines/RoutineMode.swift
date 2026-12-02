@@ -24,7 +24,7 @@ public extension ModeSpec {
             AnimationLifecycle(clipsClearedOnExit: Routine.allCases.map(\.activity.clip)),
             StatusText(String(localized: "Taking care of itself")),
         ],
-        entries: [Entry(when: RoutineDue(), priority: .rest + 15)])
+        entries: [Entry(when: RoutineDue(), rank: .rest.above(.asleep).below(.watchingVideo))])
 }
 
 /// Leaving the routine mood ends the routine: nothing due or playing, the activity cancelled.

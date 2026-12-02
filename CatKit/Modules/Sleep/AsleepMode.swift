@@ -21,9 +21,9 @@ public extension ModeSpec {
             StatusText(String(localized: "Napping")),
         ],
         entries: [
-            Entry(from: [.asleep], when: StaysAsleep(), priority: .safety + 50),   // stays asleep unless carried or called
-            Entry(when: NapInForce(), priority: .command),   // Nap Now beats every mood
-            Entry(when: SleepDue(), priority: .rest),
+            Entry(from: [.asleep], when: StaysAsleep(), rank: .safety.above(.coveringEyes)),   // stays asleep unless carried or called
+            Entry(when: NapInForce(), rank: .command),   // Nap Now beats every mood
+            Entry(when: SleepDue(), rank: .rest),
         ])
 }
 

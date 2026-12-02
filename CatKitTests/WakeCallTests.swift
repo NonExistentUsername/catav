@@ -17,7 +17,7 @@ private struct CallerModule: BehaviorModule {
     func register(into catalog: inout CatalogBuilder) {
         catalog.add(projection: CallerProjection())
         catalog.add(ModeSpec(id: .up, parent: .awake,
-                             entries: [Entry(when: When("called") { f, _ in f.wakeCalls.contains(.tester) }, priority: .rest + 30)]))
+                             entries: [Entry(when: When("called") { f, _ in f.wakeCalls.contains(.tester) }, rank: .rest.above(.asleep, .routine, .watchingVideo).below(.newYearsEve))]))
     }
 }
 

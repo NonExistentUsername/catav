@@ -10,7 +10,7 @@ public extension ModeSpec {
             AnimationLifecycle(clearsActivityClipsOnEnter: true, clipOnEnter: .bigStretch),
             StatusText(String(localized: "Time for a stretch")),
         ],
-        entries: [Entry(when: BreakDue(), priority: .wellbeing)])
+        entries: [Entry(when: BreakDue(), rank: .wellbeing)])
 }
 
 /// Wide-eyed and alert, looking at the person.

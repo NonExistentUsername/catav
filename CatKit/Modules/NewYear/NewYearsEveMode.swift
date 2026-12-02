@@ -28,7 +28,7 @@ public extension ModeSpec {
             StatusText(String(localized: "Counting down to the New Year")),
             FrameRatePreference.calm,
         ],
-        entries: [Entry(when: MidnightNear(), priority: .rest + 80)])
+        entries: [Entry(when: MidnightNear(), rank: .rest.above(.asleep, .watchingVideo, .routine))])
 }
 
 /// Bright eyes, round pupils, ears forward, a hint of a smile.

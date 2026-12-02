@@ -10,7 +10,7 @@ public extension ModeSpec {
             UsesPose(DrowsyPose()),
             StatusText(String(localized: "Getting sleepy")),
         ],
-        entries: [Entry(when: IdleBeyondDrowsyDelay(), priority: .ambient)])
+        entries: [Entry(when: IdleBeyondDrowsyDelay(), rank: .ambient)])
 }
 
 /// Heavy lids, head sinking, ears relaxed.

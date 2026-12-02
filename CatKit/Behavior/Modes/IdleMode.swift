@@ -5,5 +5,5 @@ public extension ModeSpec {
     static let idle = ModeSpec(
         id: .idle, parent: .resting,
         traits: [StatusText(String(localized: "Keeping you company"))],
-        entries: [Entry(when: Always(), priority: .fallback)])
+        entries: [Entry(when: Always(), rank: .fallback)])
 }

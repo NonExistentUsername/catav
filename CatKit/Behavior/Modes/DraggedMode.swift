@@ -13,7 +13,7 @@ public extension ModeSpec {
             FrameRatePreference.active,
             StatusText(String(localized: "Being carried")),
         ],
-        entries: [Entry(when: IsDragged(), priority: .physical)])
+        entries: [Entry(when: IsDragged(), rank: .physical)])
 }
 
 /// Held up: eyes wide, ears out, legs dangling, tail hanging.

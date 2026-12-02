@@ -14,7 +14,7 @@ public extension ModeSpec {
             FrameRatePreference.active,
             StatusText(String(localized: "Not looking")),
         ],
-        entries: [Entry(when: SecureInputWatched(), priority: .safety)])
+        entries: [Entry(when: SecureInputWatched(), rank: .safety)])
 }
 
 /// Head ducked, ears back, both paws over the eyes, with a small shy fidget.

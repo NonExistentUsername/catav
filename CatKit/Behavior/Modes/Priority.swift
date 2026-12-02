@@ -35,3 +35,46 @@ public struct Priority: Comparable, Hashable, Sendable, CustomStringConvertible 
 
     public var description: String { "\(value)" }
 }
+
+/// Where a mood's entry sits: a band, and the moods (with entries in the same band) it beats or
+/// yields to — `.rest.above(.asleep).below(.watchingVideo)`. The tree numbers each band's ranked
+/// entries from the band's base upward and reports any two it can't order ("say which wins").
+/// A relation to a mood this catalog doesn't have (its module isn't in it) is moot.
+public struct Rank: Sendable, CustomStringConvertible {
+    public let band: Priority
+    /// Moods this entry beats.
+    public private(set) var above: [Mode] = []
+    /// Moods this entry yields to.
+    public private(set) var below: [Mode] = []
+
+    public init(_ band: Priority) { self.band = band }
+
+    public func above(_ modes: Mode...) -> Rank { var r = self; r.above += modes; return r }
+    public func below(_ modes: Mode...) -> Rank { var r = self; r.below += modes; return r }
+
+    public var description: String {
+        var s = "\(band)"
+        if !above.isEmpty { s += " above \(above.map(\.name).joined(separator: ", "))" }
+        if !below.isEmpty { s += " below \(below.map(\.name).joined(separator: ", "))" }
+        return s
+    }
+}
+
+public extension Priority {
+    /// This band, beating `modes`.
+    func above(_ modes: Mode...) -> Rank { var r = Rank(self); for m in modes { r = r.above(m) }; return r }
+    /// This band, yielding to `modes`.
+    func below(_ modes: Mode...) -> Rank { var r = Rank(self); for m in modes { r = r.below(m) }; return r }
+}
+
+public extension Rank {
+    static let physical = Rank(.physical)
+    static let safety = Rank(.safety)
+    static let command = Rank(.command)
+    static let attention = Rank(.attention)
+    static let wellbeing = Rank(.wellbeing)
+    static let work = Rank(.work)
+    static let rest = Rank(.rest)
+    static let ambient = Rank(.ambient)
+    static let fallback = Rank(.fallback)
+}

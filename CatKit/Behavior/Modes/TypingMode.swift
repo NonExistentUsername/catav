@@ -14,7 +14,7 @@ public extension ModeSpec {
             FrameRatePreference.active,
             StatusText(String(localized: "Typing with you")),
         ],
-        entries: [Entry(when: KeyedRecently(), priority: .work)])
+        entries: [Entry(when: KeyedRecently(), rank: .work)])
 }
 
 /// Attentive, ears slightly forward; in the zone: ears back, pupils narrow, eyes a little lidded.

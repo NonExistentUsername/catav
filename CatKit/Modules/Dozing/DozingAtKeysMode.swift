@@ -33,7 +33,7 @@ public extension ModeSpec {
             ShowsFocus(false),
             StatusText(String(localized: "Typing in its sleep")),
         ],
-        entries: [Entry(from: [.typing, .dozingAtKeys], when: DozingNow(), priority: .work + 10)])
+        entries: [Entry(from: [.typing, .dozingAtKeys], when: DozingNow(), rank: .work.above(.typing))])
 }
 
 /// Eyes closed, head sunk and tipped, ears relaxed.

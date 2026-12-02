@@ -70,7 +70,7 @@ struct ZoomiesModule: BehaviorModule {
 
     func register(into catalog: inout CatalogBuilder) {
         catalog.add(ModeSpec(id: .zoomies, parent: .awake, traits: [UsesActivities(ZoomStrategy())],
-                             entries: [Entry(when: When("PointerShaken") { f, t in … }, priority: .ambient - 40)]))
+                             entries: [Entry(when: When("PointerShaken") { f, t in … }, rank: .ambient.below(.drowsy))]))
         catalog.add(Self.zoom)                              // an activity brings its clip
         catalog.add(projection: ShakeProjection())
     }
@@ -102,7 +102,7 @@ Add the module to `BehaviorCatalog.standardModules` (`StandardCatalog.swift`). P
 
 Switches are filters. A module's switch (`BrainConfig.modules`, on by default unless `enabledByDefault` is false) hides its modes' entries, activities, rules and props while it is off, and the cat goes on without it; its facts stay as they were, so turning it back on resumes. Only `CoreModule` can't be switched off.
 
-Priorities, from the top: `.physical` 900 (being carried), `.safety` 800 (eyes covered at a password), `.command` 750 (Nap Now, a command from the person), `.attention` 700 (petting), `.wellbeing` 600 (break nudge), `.work` 500 (typing), `.rest` 400 (sleep), `.ambient` 300 (drowsy and other moods), `.fallback` 100 (idle). An offset within ±40 (`.ambient - 40`) never reaches a neighboring band; ±50 is the halfway point, and `.command` sits halfway between `.attention` and `.safety` (it is `.attention + 50`), so around those three there's half the room. No two entries may share a priority: a tie is reported when the catalog is built.
+Bands, from the top: `.physical` 900 (being carried), `.safety` 800 (eyes covered at a password), `.command` 750 (Nap Now, a command from the person), `.attention` 700 (petting), `.wellbeing` 600 (break nudge), `.work` 500 (typing), `.rest` 400 (sleep), `.ambient` 300 (drowsy and other moods), `.fallback` 100 (idle). Within a band, an entry says which moods it beats and which it yields to, `rank: .rest.above(.asleep).below(.watchingVideo)`, and the tree numbers each band's entries from its base upward (+10, +20 …, never past +40). Two entries in one band with no order between them are reported when the catalog is built ("routine and watchingVideo (band 400): say which wins"), so a new mood's author is told exactly which moods to weigh it against; name every mood in the band you compete with directly, so a catalog without one of them (its module left out) still orders the rest. A relation to a mood the catalog doesn't have is moot. Tests and benchmarks may still give a fixed number (`priority: .ambient - 40`); it must not land on a ranked one.
 
 Reactions in the ambient band (`.ambient` ± 50) or lower are rate-limited by the attention budget: none while the person types, at most three in a burst, then one every 20 s. So a large set of behaviors can't make the cat needy.
 

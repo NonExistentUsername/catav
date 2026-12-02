@@ -5,14 +5,23 @@ import Foundation
 public struct Entry: Sendable {
     public var from: Set<Mode>
     public var when: any Condition
-    /// Higher priorities are tried first; see `Priority` for the bands.
+    /// Higher priorities are tried first; see `Priority` for the bands. For a ranked entry, its band
+    /// until the tree numbers it.
     public var priority: Priority
+    /// Where the entry sits relative to other moods; nil for a fixed `priority`.
+    public var rank: Rank?
 
-    /// `from` defaults to the root: the entry applies in every mode.
+    /// A fixed priority (tests, extensions that pick a number). `from` defaults to the root.
     public init(from: Set<Mode> = [.cat], when: some Condition, priority: Priority) {
         self.from = from
         self.when = when
         self.priority = priority
+    }
+
+    /// A ranked entry: its band and the moods it beats or yields to; the tree numbers it.
+    public init(from: Set<Mode> = [.cat], when: some Condition, rank: Rank) {
+        self.init(from: from, when: when, priority: rank.band)
+        self.rank = rank
     }
 }
 
@@ -34,7 +43,11 @@ public struct ModeSpec: Sendable {
 
     /// Its entries as transitions to it.
     var entryTransitions: [Transition] {
-        entries.map { Transition(from: $0.from, to: id, when: $0.when, priority: $0.priority) }
+        entries.map { e in
+            var t = Transition(from: e.from, to: id, when: e.when, priority: e.priority)
+            t.rank = e.rank
+            return t
+        }
     }
 }
 
@@ -53,8 +66,11 @@ public struct Transition: Sendable {
     public var from: Set<Mode>
     public var to: Mode
     public var when: any Condition
-    /// Higher priorities are tried first; see `Priority` for the bands.
+    /// Higher priorities are tried first; see `Priority` for the bands. For a ranked transition, its
+    /// band until the tree numbers it.
     public var priority: Priority
+    /// Where the transition sits relative to other moods; nil for a fixed `priority`.
+    public var rank: Rank?
     /// The module that registered the target mode (set by the tree, from `CatalogBuilder`).
     public internal(set) var owner: ModuleID = .core
 
@@ -64,6 +80,12 @@ public struct Transition: Sendable {
         self.to = to
         self.when = when
         self.priority = priority
+    }
+
+    /// A ranked transition: its band and the moods it beats or yields to; the tree numbers it.
+    public init(from: Set<Mode> = [.cat], to: Mode, when: some Condition, rank: Rank) {
+        self.init(from: from, to: to, when: when, priority: rank.band)
+        self.rank = rank
     }
 }
 
@@ -97,7 +119,8 @@ public struct ModeTree: Sendable {
         self.explicit = transitions
         self.owners = owners
         // Highest priority first; `problems` guarantees no two share one, so the order is total.
-        var transitions = (transitions + specs.flatMap(\.entryTransitions)).sorted { $0.priority > $1.priority }
+        var transitions = Self.ranked(transitions + specs.flatMap(\.entryTransitions), modes: Set(specs.map(\.id)))
+            .transitions.sorted { $0.priority > $1.priority }
         for i in transitions.indices { if let owner = owners[transitions[i].to] { transitions[i].owner = owner } }
         self.transitions = transitions
 
@@ -158,8 +181,8 @@ public struct ModeTree: Sendable {
 
     /// Everything wrong with a tree definition (the specs' entries count as transitions); empty when it is valid.
     public static func problems(specs: [ModeSpec], transitions explicit: [Transition]) -> [String] {
-        let transitions = explicit + specs.flatMap(\.entryTransitions)
-        var out: [String] = []
+        let (transitions, rankProblems) = ranked(explicit + specs.flatMap(\.entryTransitions), modes: Set(specs.map(\.id)))
+        var out: [String] = rankProblems
         var byID: [Mode: ModeSpec] = [:]
         for s in specs {
             if byID[s.id] != nil { out.append("duplicate mode \(s.id)") }
@@ -197,5 +220,69 @@ public struct ModeTree: Sendable {
             }
         }
         return out
+    }
+
+    /// The transitions with every ranked one numbered: within each band, ordered by their relations
+    /// (transitively) and given the band's base, +10, +20 … (closer when a band holds more than five,
+    /// never past +40). Also what stops a band being ordered. Relations to moods outside `modes`
+    /// (a module this catalog doesn't have) are moot.
+    static func ranked(_ transitions: [Transition], modes: Set<Mode>) -> (transitions: [Transition], problems: [String]) {
+        var out = transitions
+        var problems: [String] = []
+        var bands: [Priority: [Int]] = [:]
+        var bandOrder: [Priority] = []
+        for (i, t) in transitions.enumerated() {
+            guard let band = t.rank?.band else { continue }
+            if bands[band] == nil { bandOrder.append(band) }
+            bands[band, default: []].append(i)
+        }
+        for band in bandOrder {
+            let members = bands[band]!
+            if members.count > 41 { problems.append("band \(band) holds more than 41 ranked entries"); continue }
+            var byMode: [Mode: [Int]] = [:]
+            for i in members { byMode[transitions[i].to, default: []].append(i) }
+            // An edge lower → higher.
+            var higher: [Int: Set<Int>] = [:], indegree = Dictionary(uniqueKeysWithValues: members.map { ($0, 0) })
+            func edge(_ lo: Int, _ hi: Int) {
+                guard lo != hi, higher[lo, default: []].insert(hi).inserted else { return }
+                indegree[hi, default: 0] += 1
+            }
+            for i in members {
+                let r = transitions[i].rank!
+                for (others, beats) in [(r.above, true), (r.below, false)] {
+                    for m in others {
+                        guard let js = byMode[m] else {
+                            if modes.contains(m) {
+                                problems.append("\(transitions[i].to) ranks against \(m), which has no entry in band \(band)")
+                            }
+                            continue
+                        }
+                        for j in js { if beats { edge(j, i) } else { edge(i, j) } }
+                    }
+                }
+            }
+            // Lowest first; two ready at once can't be told apart.
+            var ready = members.filter { indegree[$0] == 0 }, order: [Int] = [], reported = false
+            while !ready.isEmpty {
+                ready.sort()
+                if ready.count > 1, !reported {
+                    problems.append("\(transitions[ready[0]].to) and \(transitions[ready[1]].to) (band \(band)): say which wins")
+                    reported = true
+                }
+                let i = ready.removeFirst()
+                order.append(i)
+                for j in higher[i] ?? [] {
+                    indegree[j]! -= 1
+                    if indegree[j] == 0 { ready.append(j) }
+                }
+            }
+            if order.count < members.count, let first = members.first(where: { !order.contains($0) }) {
+                problems.append("ranks cycle in band \(band) through \(transitions[first].to)")
+                order += members.filter { !order.contains($0) }   // numbered anyway, so no tie is reported on top
+            }
+            let step = members.count <= 5 ? 10 : max(1, 40 / (members.count - 1))
+            for (k, i) in order.enumerated() { out[i].priority = band + step * k }
+        }
+        return (out, problems)
     }
 }

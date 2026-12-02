@@ -16,7 +16,7 @@ public extension ModeSpec {
             FrameRatePreference.active,
             StatusText(String(localized: "Purring")),
         ],
-        entries: [Entry(when: StrokeLingers(), priority: .attention)])
+        entries: [Entry(when: StrokeLingers(), rank: .attention)])
 }
 
 /// Eyes squeezed into happy crescents, head tilted into the hand.
