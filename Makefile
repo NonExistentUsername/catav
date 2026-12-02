@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean golden-record bench energy
+.PHONY: gen build test run stop install snap sign-setup clean golden-record bench energy dmg
 
 gen:
 	@xcodegen generate --quiet
@@ -49,6 +49,18 @@ energy: gen
 	@for run in 1 2; do for p in $(or $(PRESETS),idle idle-christmas asleep asleep-christmas idle-newyear-waves idle-backlight); do \
 	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p 2>/dev/null | grep ENERGY; \
 	done; done
+
+# A signed DMG for a release: build/Catav-<version>.dmg and its .sha256. Signed with the release
+# identity (scripts/setup-release-signing.sh), optionally from a given keychain (CI).
+RELEASE_ID       ?= Catav Release
+RELEASE_KEYCHAIN ?=
+dmg: gen
+	@mkdir -p build
+	@xcodebuild -project $(PROJECT) -derivedDataPath $(DERIVED) -scheme Catav -configuration Release \
+	  CODE_SIGN_IDENTITY="$(RELEASE_ID)" CODE_SIGN_STYLE=Manual \
+	  $(if $(RELEASE_KEYCHAIN),OTHER_CODE_SIGN_FLAGS="--keychain $(RELEASE_KEYCHAIN)") \
+	  build > build/dmg-build.log 2>&1 || (grep -E "error:" build/dmg-build.log | head -40; echo "** DMG BUILD FAILED **"; exit 65)
+	@scripts/make-dmg.sh "$(DERIVED)/Build/Products/Release/Catav.app" build "$(RELEASE_ID)" "$(RELEASE_KEYCHAIN)"
 
 golden-record:
 	@CATAV_RECORD_GOLDEN=1 $(MAKE) test
