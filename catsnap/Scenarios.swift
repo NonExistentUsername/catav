@@ -137,6 +137,12 @@ enum Scenarios {
         case "newYearFinale":   // the last seconds of the year and the first of the next
             return Scenario(name: name, events: [(0.1, .clock(month: 12, day: 31, seconds: 86400 - 12))],
                             captures: [2.6, 7.6, 10.6, 12.2, 12.9, 13.6, 15.5, 19], fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 900; return c }())
+        case "holidaySeason":   // Christmas and New Year both up (Holiday season): hat, scarf, snow, garland
+            var c = BrainConfig()
+            c.modules[ChristmasModule.when] = 1
+            c.modules[NewYearModule.when] = 1
+            c.modules[NewYearModule.colors] = 1
+            return Scenario(name: name, events: [(0.1, .localTime(month: 12, day: 22))], captures: [1.0, 3.0], fps: 30, config: c)
         case "routineEat":   // a meal from the bowl: looks down, munches, chews and glances up, licks its lips
             return Scenario(name: name, events: [(0.5, .play(.eatMeal))], captures: [1.3, 2.3, 4.0, 4.2, 11.0, 12.0, 28.3, 30.2],
                             fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 3600; return c }())
