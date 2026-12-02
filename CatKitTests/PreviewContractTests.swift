@@ -11,7 +11,7 @@ import Testing
             .routines: ["eat", "wash", "litter"],
             .idleLife: ["stretch", "yawn", "groom", "slowBlink", "lookAround", "earTwitch", "tailCurl", "sitShift"],
             .petting: ["stroke"],
-            .reactions: ["zone", "deleteSpree", "enterTap"],
+            .reactions: ["zone", "deleteSpree", "enterTap", "copyPaste", "save", "heldKey", "capsLock"],
             .dozing: ["nodOff", "caught"],
             .breakReminders: ["nudge"],
             .popcorn: ["popcorn", "tea"],

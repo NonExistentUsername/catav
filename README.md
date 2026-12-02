@@ -28,6 +28,7 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 
 - **Move the cat:** hold **⌥ Option** and drag it. It remembers its corner on each display.
 - **Pet the cat:** move the pointer back and forth over its head. Turn on *Purr when petted* in Settings for sound.
+- **Shortcuts:** the cat carries a little glowing chip from ⌘C (or ⌘X) to ⌘V, stamps a paw on ⌘S, leans on a key you hold down, and startles at Caps Lock shouting (its keyboard's Caps Lock key shows a small green light while Caps Lock is on). Each has its own switch under Settings › Behavior › Reactions to typing; it only ever sees the shortcut, never what you copy or save.
 - **Show or hide:** press **⌃⌥⌘C** (you can change it in Settings), or use the menu bar.
 - **Menu bar:** today's keys, typing speed, streak, the week's chart, and a short summary of last week on Mondays. It also has Pause Typing Along, Nap Now, Settings and Quit.
 - **Password fields:** macOS hides your keys from every app. The cat covers its eyes while you type there.

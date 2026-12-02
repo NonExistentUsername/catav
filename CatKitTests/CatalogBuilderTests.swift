@@ -67,7 +67,7 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(reversed.owner(of: nook) == ModuleID("nook"))
         #expect(reversed.owner(of: chirp) == ModuleID("nook"))
         #expect(reversed.modes.transitions.first { $0.to == nook }?.owner == ModuleID("nook"))
-        #expect(reversed.owners.props == [.core, .popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .newYear, .newYear, .newYear, .keyboardBacklight, .routines, .routines, ModuleID("nook")])
+        #expect(reversed.owners.props == [.core, .reactions, .reactions, .popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .newYear, .newYear, .newYear, .keyboardBacklight, .routines, .routines, ModuleID("nook")])
     }
 
     @Test func allProblemsAreReportedTogether() {
@@ -125,8 +125,8 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(std.owner(of: Activity.wave) == .core)
         #expect(std.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(std.modes.transitions.filter { $0.owner == .popcorn }.map(\.to) == [.watchingVideo])
-        #expect(std.owners.reactions == [.core, .reactions, .reactions, .headphones, .newYear])
-        #expect(std.owners.props == [.core, .popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .newYear, .newYear, .newYear, .keyboardBacklight, .routines, .routines])
+        #expect(std.owners.reactions == [.core, .reactions, .reactions, .reactions, .reactions, .reactions, .reactions, .headphones, .newYear])
+        #expect(std.owners.props == [.core, .reactions, .reactions, .popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .newYear, .newYear, .newYear, .keyboardBacklight, .routines, .routines])
         let idle = ["lookAround", "earTwitch", "groom", "stretch", "yawn", "tailCurl", "sitShift", "slowBlink"]
         let names = std.activities.map(\.name)
         #expect(names.filter { idle.contains($0) } == idle)
@@ -158,8 +158,8 @@ private func nookModule(reversed: Bool) -> TestModule {
         #expect(added.owner(of: Mode.watchingVideo) == .popcorn)
         #expect(added.owner(of: Activity.eatPopcorn) == .popcorn)
         #expect(added.owner(of: chirp) == .core)
-        #expect(added.owners.reactions == [.core, .reactions, .reactions, .headphones, .newYear, .core])
-        #expect(added.owners.props == [.core, .popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .newYear, .newYear, .newYear, .keyboardBacklight, .routines, .routines, .core])
+        #expect(added.owners.reactions == [.core, .reactions, .reactions, .reactions, .reactions, .reactions, .reactions, .headphones, .newYear, .core])
+        #expect(added.owners.props == [.core, .reactions, .reactions, .popcorn, .popcorn, .headphones, .christmas, .christmas, .christmas, .newYear, .newYear, .newYear, .newYear, .newYear, .keyboardBacklight, .routines, .routines, .core])
     }
 
     /// The switches pair each reaction and prop with its owner: a catalog whose owners don't line up is rejected.
@@ -181,12 +181,12 @@ private func nookModule(reversed: Bool) -> TestModule {
         ])
         #expect(std.projections.map { "\(type(of: $0))" } == [
             "KeyboardProjection", "PointerProjection", "SystemProjection", "RequestsProjection", "CalendarProjection",
-            "PopcornProjection",
+            "ShortcutsProjection", "PopcornProjection",
             "HeadphonesProjection", "ChristmasProjection", "NewYearProjection", "DozeProjection", "KeyboardBacklightProjection", "RoutinesProjection",
         ])
-        #expect(std.reactions.map { "\(type(of: $0))" } == ["LandingRule", "EnterTapRule", "DeleteSpreeRule", "PutOnHeadphonesRule", "GlanceUpRule"])
-        #expect(std.clips.count == 29)
-        #expect(std.props.map(\.id.name) == ["capsLockLight", "popcornBucket", "teaMug", "headphones", "santaHat", "fallingSnow", "settledSnow", "garland", "holidayScarf", "fireworks", "countdown", "sparkler", "keyboardBacklight", "foodBowl", "litterPuffs"])
+        #expect(std.reactions.map { "\(type(of: $0))" } == ["LandingRule", "EnterTapRule", "DeleteSpreeRule", "CopyPasteRule", "SaveRule", "HeldKeyRule", "CapsShoutRule", "PutOnHeadphonesRule", "GlanceUpRule"])
+        #expect(std.clips.count == 35)
+        #expect(std.props.map(\.id.name) == ["capsLockLight", "copyChip", "pasteRipple", "popcornBucket", "teaMug", "headphones", "santaHat", "fallingSnow", "settledSnow", "garland", "holidayScarf", "fireworks", "countdown", "sparkler", "keyboardBacklight", "foodBowl", "litterPuffs"])
         #expect(std.modes.transitions.map(\.priority) == std.modes.transitions.map(\.priority).sorted(by: >))
     }
 }
