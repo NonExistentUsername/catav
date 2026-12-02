@@ -23,7 +23,7 @@ Ship Catav as an open-source app anyone can install from a DMG, without paying f
 
    The keychain and output folder can be overridden, for testing.
 2. **`make dmg`** builds the Release app signed with `RELEASE_ID` (default "Catav Release"; an optional `RELEASE_KEYCHAIN`), verifies the signature, then writes:
-   - `build/Catav-<version>.dmg`: the app plus an Applications shortcut, compressed, the image itself signed too;
+   - `build/Catav-<version>.dmg`: the app plus an Applications shortcut, compressed. The image stays unsigned, decided after review: a signature from an untrusted certificate would only give Gatekeeper one more thing to refuse, and the checksum covers integrity. It also checks that the app is signed by the certificate recorded in `scripts/release-certificate.txt`;
    - `build/Catav-<version>.dmg.sha256`.
 3. **`scripts/check-version.sh <tag>`** fails unless the tag is `v` plus the app's `CFBundleShortVersionString`. The version becomes **1.0.0** (it was "1.0").
 4. **`.github/workflows/release.yml`**, on a pushed tag `v*`:
