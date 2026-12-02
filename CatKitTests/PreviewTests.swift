@@ -56,6 +56,7 @@ struct TestPreviewModule: BehaviorModule {
         let a = run(), b = run()
         #expect(!a.isEmpty)
         #expect(a == b)
+        for _ in 0..<4 { #expect(run() == a) }
     }
 
     @Test func previewProblemsAreCaught() {

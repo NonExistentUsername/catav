@@ -24,6 +24,8 @@ public final class CatView: NSView {
     /// The step time while a `skip(_:)` runs, so stimuli sent from `beforeStep` are stamped with it.
     private var skippingAt: TimeInterval?
     private var lastFrame: TimeInterval?
+    /// The brain's time when the view was made.
+    private let startTime: TimeInterval
     /// Character to show when a paw lands on a key, kept for at most `popupTTL` seconds.
     private var popupText: [KeyCode: (text: String, at: TimeInterval)] = [:]
     private static let popupTTL: TimeInterval = 0.3
@@ -78,7 +80,9 @@ public final class CatView: NSView {
     private var frameRateMode: Mode?
     private var frameRange = CAFrameRateRange.default
 
-    /// `seed` fixes the cat's random choices; nil picks 42 on a manual clock and a random one on a live clock.
+    /// `seed` fixes the cat's random choices and starts its clock at 0, so a seeded live cat replays
+    /// like a manual one (some choices are seeded by the time); nil picks 42 on a manual clock, and a
+    /// random seed and the display's time on a live one.
     public init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, clock: CatClock,
                 layout: CatLayout = .standard, catalog: BehaviorCatalog = .standard, seed: UInt64? = nil) {
         self.geometry = geometry
@@ -86,8 +90,10 @@ public final class CatView: NSView {
         self.clock = clock
         self.catLayout = layout
         renderer = CatRenderer(geometry: geometry, theme: theme, layout: layout, catalog: catalog)
-        let start = clock == .live ? CACurrentMediaTime() : 0
+        let start = clock == .live && seed == nil ? CACurrentMediaTime() : 0
+        if clock == .live, seed != nil { timeOffset = -CACurrentMediaTime() }
         manualTime = start
+        startTime = start
         let seed = seed ?? (clock == .manual ? 42 : UInt64.random(in: 1...UInt64.max))
         cat = Cat(layout: layout, geometry: geometry, config: config, seed: seed, start: start, catalog: catalog)
         super.init(frame: CGRect(origin: .zero, size: layout.canvas))
@@ -189,7 +195,8 @@ public final class CatView: NSView {
     /// far ahead of the display's time.
     public func skip(_ seconds: TimeInterval) {
         guard seconds > 0 else { return }
-        let from = now
+        // From the brain's own last time, not the display's, so a seeded cat skips the same way every run.
+        let from = lastFrame ?? startTime
         let n = Int((seconds / Self.skipStep - 1e-9).rounded(.up))
         for i in 1...n {
             let t = i == n ? from + seconds : from + Double(i) * Self.skipStep
@@ -198,7 +205,7 @@ public final class CatView: NSView {
             step(to: t, render: i == n)
         }
         skippingAt = nil
-        if clock == .live { timeOffset += seconds }
+        if clock == .live { timeOffset += from + seconds - now }
     }
 
     /// Renders the current frame into an image at `scale` pixels per point.
