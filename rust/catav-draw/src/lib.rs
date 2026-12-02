@@ -1,5 +1,9 @@
 //! Catav's drawing: the Rust counterpart of `CatKit/Render`.
 
 pub mod color;
+pub mod display_list;
+pub mod parity;
+pub mod path;
+pub mod raster;
 pub mod scene;
 pub mod theme;

@@ -557,19 +557,27 @@ The display link starts at 15–60 with 60 preferred (`CatView.swift:138`).
    - tiny-skia interpolates unpremultiplied, then premultiplies (verify).
    - CG may dither gradients; tiny-skia doesn't. Expect ±1 levels on faint overlays.
    - `CGColor(gray:)` colors are in a generic gray (γ 2.2) space, not sRGB: `fangs` 0.95, keyboard highlight, key shades, lens, volume mid-stops. They differ by ≤ 1 level from sRGB gray, except 0 and 1, which are exact.
+   - **Settled by Task 3** (`catav-draw/tests/primitives.rs`, oracle `tests/data/cg_refs.swift`):
+     - `CGColor(gray:)` is CG's Generic Gray, **γ 1.8** (linear toe below 1/32), not γ 2.2: 0.5 stores 146, 0.95 stores 245. `RGBA::gray` follows it.
+     - `CAGradientLayer` blends its stops in **Generic RGB** (γ 1.8, Apple primaries, gamut-clipped), not sRGB; alpha blends linearly, unpremultiplied. Mid-gradient colors move up to ~12 levels from an sRGB blend, and pure sRGB red renders (254, 38, 0). `RGBA::gradient_mix` reproduces it; the rasterizer feeds tiny-skia 8 sub-stops per span.
+     - Gradients are evaluated in the layer's unit space (non-square frames tilt the isolines). No visible dithering.
 5. **Path boolean unions** (`headPath`, raised paw `mitten` and `limb ∪ mitten`, per frame). There is no tiny-skia equivalent.
    - The head outline is stroked (chin line) and used in the rim mask.
    - A flattened-polygon union will differ slightly from CG's output, whose curve fidelity is unknown (verify by dumping `CGPath` elements).
+   - **Settled by Task 3:** CG's union keeps the operands' cubics, split at the crossings. `path::union_outline` fills all parts (rewound alike) as one non-zero path and strokes the outline cut from the parts' own curves (pieces inside another part dropped; round caps make the joins). Masked strokes (A outside B) failed the metric at the tuft corners.
 6. **Group opacity and masking semantics.**
    - CA composites a layer's subtree, its fill + stroke, and its shadow before applying opacity and mask.
    - Whether `render(in:)` honours group opacity (`allowsGroupOpacity`) for groups like the eye group, which fades at `1 − content` with overlapping iris, pupil and lids, is unverified. A render of a mid-squint frame would settle it.
    - Nested masks (eyes inside `upper` while ducking; kernel masks inside the masked wall group) need offscreens or intersected masks.
+   - **Settled by Task 3:** `render(in:)` **honours group opacity**: a group's subtree, and a shape's fill + stroke, are composited before the opacity applies (`allowsGroupOpacity` defaults to true in catsnap's process). Nested masks work.
 7. **`zPosition` arm ordering under `render(in:)`** is unverified. Compare a frame with the left paw lower than the right.
+   - **Settled by Task 3:** `render(in:)` **ignores `zPosition`**: siblings draw in sublayer order. The Rust renderer emits the arms in sublayer order and never sorts by z (the on-screen order differs; phase 3 decides whether to follow the screen).
 8. **Thin strokes and hairlines.** Many strokes are 0.2–0.35 canvas units:
    - confetti edge 0.2, sockets 0.2, glints 0.25, bulb bodies 0.25, snowflakes 0.28;
    - knit 0.3, twist 0.3, far flakes 0.3, keycap edge 0.35, bolt 0.35;
    - At Small (k = 0.7, ×2 = 1.4 px per unit) these are 0.28–0.5 px.
    - tiny-skia switches sub-pixel strokes to alpha-scaled hairlines; CG renders thin geometry with coverage. Expect the largest per-pixel deltas here, and at dash ends.
+   - **Settled by Task 3:** the rasterizer always strokes to an outline and fills it (hairlines matched CG worse). CG draws a **dashed** stroke at most 1 device pixel wide with **butt caps**, whatever `lineCap` says (1.000 px: none, 1.001 px: round); solid thin strokes keep round caps.
 9. **Antialiasing.** CG (analytic coverage) and tiny-skia (supersampled coverage) differ by a few levels on edges, and curve flattening tolerances differ. A perceptual or edge-tolerant metric is needed, as the spec says.
 10. **Sub-pixel placement.**
     - catsnap's fractional top crop (§2.8) and non-integer `k` (0.7, 0.9, 1.2, 1.8) mean nothing is pixel-aligned.

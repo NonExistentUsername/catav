@@ -94,8 +94,10 @@ fn gallery_themes_exist() {
 fn gray_converts_cgs_generic_gray_to_srgb() {
     assert_eq!(RGBA::gray(0.0, 0.5), RGBA::white(0.0, 0.5));
     assert_eq!(RGBA::gray(1.0, 1.0), RGBA::white(1.0, 1.0));
+    // Generic Gray is γ 1.8: CG converts 0.95 to sRGB 0.960185 (245/255). The whole curve is
+    // pinned against CG in tests/primitives.rs (`gray_matches_core_graphics`).
     let g = RGBA::gray(0.95, 0.3);
-    assert!((g.r - 0.95).abs() <= 1.0 / 255.0 && g.r != 0.95);
+    assert!((g.r - 0.960_185).abs() < 1e-5, "{}", g.r);
     assert_eq!((g.r, g.g, g.b, g.a), (g.r, g.r, g.r, 0.3));
 }
 
