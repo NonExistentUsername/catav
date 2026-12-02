@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean golden-record bench energy dmg rust-test
+.PHONY: gen build test run stop install snap snap-parity sign-setup clean golden-record bench energy dmg rust-test
 
 gen:
 	@xcodegen generate --quiet
@@ -82,6 +82,13 @@ snap: gen
 	@mkdir -p build $(SNAPOUT)
 	@$(XCB) -scheme catsnap -configuration Debug build > build/snap-build.log 2>&1 || (grep -E "error:" build/snap-build.log | head -30; exit 1)
 	@$(PRODUCTS)/catsnap --scenario $(SCENARIO) --out $(SNAPOUT) $(SNAPARGS)
+
+# Phase 2 parity: the Swift catsnap and the Rust catav-snap render the same scenes into
+# build/parity/ and catav-snap compares them (text excluded). ONLY=<glob,…> SIZES="140 240"
+# THEMES=gallery JOBS=<n>; see scripts/snap-parity.sh.
+snap-parity:
+	@SIGN_ID="$(SIGN_ID)" ONLY="$(ONLY)" SIZES="$(SIZES)" THEMES="$(THEMES)" JOBS="$(JOBS)" \
+	  PATH="$$PATH:$(RUSTUP_BIN)" scripts/snap-parity.sh
 
 sign-setup:
 	@scripts/setup-signing.sh

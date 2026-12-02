@@ -22,10 +22,11 @@ use catav_draw::color::RGBA;
 use catav_draw::display_list::{Align, FontKind, make_translation};
 use catav_draw::display_list::{Node, NodeId, Paint, Shadow, Stroke, TextRun};
 use catav_draw::fonts::MacFonts;
+use catav_draw::fonts::NoText;
 use catav_draw::parity::ParityResult;
 use catav_draw::path::{self, MutablePath};
 use catav_draw::raster::{self, Cache, blur};
-use support::{NoText, assert_parity, base, canvas, data, references_in, render_sized};
+use support::{assert_parity, base, canvas, data, references_in, render_sized};
 use tiny_skia::{Path, Pixmap};
 
 const ID: NodeId = NodeId::new("case");

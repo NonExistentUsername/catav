@@ -20,6 +20,22 @@ impl FurColor {
         FurColor::Calico,
     ];
 
+    /// Swift's `rawValue`: the case's name.
+    pub fn raw_value(self) -> &'static str {
+        match self {
+            FurColor::Ink => "ink",
+            FurColor::Smoke => "smoke",
+            FurColor::Ginger => "ginger",
+            FurColor::Snow => "snow",
+            FurColor::Calico => "calico",
+        }
+    }
+
+    /// Swift's `init(rawValue:)`.
+    pub fn from_raw_value(raw: &str) -> Option<FurColor> {
+        FurColor::ALL.into_iter().find(|c| c.raw_value() == raw)
+    }
+
     pub fn display_name(self) -> &'static str {
         match self {
             FurColor::Ink => "Ink",
@@ -46,6 +62,21 @@ impl EyeColor {
         EyeColor::Blue,
         EyeColor::Copper,
     ];
+
+    /// Swift's `rawValue`: the case's name.
+    pub fn raw_value(self) -> &'static str {
+        match self {
+            EyeColor::Gold => "gold",
+            EyeColor::Green => "green",
+            EyeColor::Blue => "blue",
+            EyeColor::Copper => "copper",
+        }
+    }
+
+    /// Swift's `init(rawValue:)`.
+    pub fn from_raw_value(raw: &str) -> Option<EyeColor> {
+        EyeColor::ALL.into_iter().find(|c| c.raw_value() == raw)
+    }
 
     /// Swift: `rawValue.capitalized`.
     pub fn display_name(self) -> &'static str {
@@ -76,6 +107,22 @@ impl Accessory {
         Accessory::Glasses,
     ];
 
+    /// Swift's `rawValue`: the case's name.
+    pub fn raw_value(self) -> &'static str {
+        match self {
+            Accessory::None => "none",
+            Accessory::Headphones => "headphones",
+            Accessory::Scarf => "scarf",
+            Accessory::BowTie => "bowTie",
+            Accessory::Glasses => "glasses",
+        }
+    }
+
+    /// Swift's `init(rawValue:)`.
+    pub fn from_raw_value(raw: &str) -> Option<Accessory> {
+        Accessory::ALL.into_iter().find(|c| c.raw_value() == raw)
+    }
+
     pub fn display_name(self) -> &'static str {
         match self {
             Accessory::None => "None",
@@ -100,6 +147,22 @@ impl KeyboardFinish {
         KeyboardFinish::Silver,
         KeyboardFinish::Midnight,
     ];
+
+    /// Swift's `rawValue`: the case's name.
+    pub fn raw_value(self) -> &'static str {
+        match self {
+            KeyboardFinish::SpaceGray => "spaceGray",
+            KeyboardFinish::Silver => "silver",
+            KeyboardFinish::Midnight => "midnight",
+        }
+    }
+
+    /// Swift's `init(rawValue:)`.
+    pub fn from_raw_value(raw: &str) -> Option<KeyboardFinish> {
+        KeyboardFinish::ALL
+            .into_iter()
+            .find(|c| c.raw_value() == raw)
+    }
 
     pub fn display_name(self) -> &'static str {
         match self {

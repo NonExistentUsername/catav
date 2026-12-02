@@ -233,6 +233,20 @@ impl Fonts for MacFonts {
     }
 }
 
+/// Draws no text: the fallback when the platform's fonts can't be read ([`MacFonts::load`] is
+/// `None`), and for drawings without any.
+pub struct NoText;
+
+impl Fonts for NoText {
+    fn glyph_paths(&self, _run: &TextRun) -> Vec<Path> {
+        Vec::new()
+    }
+
+    fn line_width(&self, _run: &TextRun) -> f32 {
+        0.0
+    }
+}
+
 /// The `trak` table's normal track at `size` points, in font units: linear between its sizes,
 /// held at the ends. 0 without one.
 fn tracking(face: &Face, size: f32) -> f32 {

@@ -136,3 +136,24 @@ fn accessories_and_contrast_recolor() {
     };
     assert!((hi.palette().rim_top.a - 0.32 * 2.2).abs() < 1e-12);
 }
+
+#[test]
+fn raw_values_are_swifts() {
+    let furs: Vec<&str> = FurColor::ALL.iter().map(|f| f.raw_value()).collect();
+    assert_eq!(furs, ["ink", "smoke", "ginger", "snow", "calico"]);
+    let eyes: Vec<&str> = EyeColor::ALL.iter().map(|e| e.raw_value()).collect();
+    assert_eq!(eyes, ["gold", "green", "blue", "copper"]);
+    let accessories: Vec<&str> = Accessory::ALL.iter().map(|a| a.raw_value()).collect();
+    assert_eq!(
+        accessories,
+        ["none", "headphones", "scarf", "bowTie", "glasses"]
+    );
+    let keyboards: Vec<&str> = KeyboardFinish::ALL.iter().map(|k| k.raw_value()).collect();
+    assert_eq!(keyboards, ["spaceGray", "silver", "midnight"]);
+    for f in FurColor::ALL {
+        assert_eq!(FurColor::from_raw_value(f.raw_value()), Some(f));
+    }
+    assert_eq!(Accessory::from_raw_value("bowTie"), Some(Accessory::BowTie));
+    assert_eq!(KeyboardFinish::from_raw_value("Silver"), None);
+    assert_eq!(EyeColor::from_raw_value(""), None);
+}

@@ -22,7 +22,8 @@ use tiny_skia::{Path, Pixmap, Transform};
 
 mod support;
 
-use support::{NoText, data, reference};
+use catav_draw::fonts::NoText;
+use support::{data, reference};
 
 const ID: NodeId = NodeId::new("case");
 

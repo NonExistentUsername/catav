@@ -4,24 +4,11 @@
 #![allow(dead_code)]
 
 use catav_core::geom::Rect;
-use catav_draw::display_list::{DisplayList, Node, NodeId, TextRun};
+use catav_draw::display_list::{DisplayList, Node, NodeId};
 use catav_draw::parity::{self, ParityResult};
 use catav_draw::raster::{self, Cache, Fonts};
 use std::path::PathBuf;
-use tiny_skia::{Path, Pixmap, Transform};
-
-/// Draws no text: for cases without any.
-pub struct NoText;
-
-impl Fonts for NoText {
-    fn glyph_paths(&self, _run: &TextRun) -> Vec<Path> {
-        Vec::new()
-    }
-
-    fn line_width(&self, _run: &TextRun) -> f32 {
-        0.0
-    }
-}
+use tiny_skia::{Pixmap, Transform};
 
 /// A file the oracle wrote, under `tests/data/cg/`.
 pub fn data(name: &str) -> PathBuf {

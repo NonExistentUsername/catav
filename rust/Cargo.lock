@@ -51,6 +51,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "catav-snap"
+version = "0.1.0"
+dependencies = [
+ "catav-core",
+ "catav-draw",
+ "tiny-skia",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
