@@ -121,9 +121,12 @@ public struct PreviewTarget: Sendable, CustomStringConvertible {
         PreviewTarget("gesture \(gesture.name)") { $0.gestures.contains(gesture) }
     }
 
-    /// The prop is out, with its fill in `fill`.
-    public static func prop(_ id: PropID, fill: ClosedRange<Double> = 0...1) -> PreviewTarget {
-        PreviewTarget("prop \(id) fill \(fill)") { out in out.props.contains { $0.id == id && fill.contains($0.fill) } }
+    /// The prop is out; with `fill`, only while its fill is in that range (some props use their
+    /// fill for other values, so none is required by default).
+    public static func prop(_ id: PropID, fill: ClosedRange<Double>? = nil) -> PreviewTarget {
+        PreviewTarget(fill.map { "prop \(id) fill \($0)" } ?? "prop \(id)") { out in
+            out.props.contains { $0.id == id && (fill?.contains($0.fill) ?? true) }
+        }
     }
 
     public static let inZone = PreviewTarget("in the zone") { $0.inZone }
