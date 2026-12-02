@@ -19,6 +19,8 @@ enum UISnapshot {
             ("settings-behavior", AnyView(BehaviorSettings(settings: model.settings).frame(width: 560)), nil),
             // The whole scrolling form, every feature's section (the window shows about the first 600 points).
             ("settings-behavior-full", AnyView(BehaviorSettings(settings: model.settings, height: 2400).frame(width: 560)), CGSize(width: 560, height: 2400)),
+            // A feature's preview stage open (Routines, the first section with options below it).
+            ("settings-behavior-preview", AnyView(BehaviorSettings(settings: model.settings, height: 900, previewing: .routines).frame(width: 560)), CGSize(width: 560, height: 900)),
             ("settings-privacy", AnyView(PrivacySettings(model: model).frame(width: 560)), nil),
             ("settings-about", AnyView(AboutSettings().frame(width: 560)), nil),
         ]

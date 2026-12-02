@@ -235,22 +235,44 @@ struct AccessoryTile: View {
 
 // MARK: - Behavior
 
-/// Generated from the feature modules: one section per switchable feature, with its switch and,
-/// while it's on, the options it declares. A new module's options appear here with no UI code.
+/// Generated from the feature modules: one section per switchable feature, with its switch, a ▶
+/// for its previews and, while it's on, the options it declares. A new module's options and
+/// previews appear here with no UI code.
 struct BehaviorSettings: View {
     @Bindable var settings: AppSettings
     /// The window's form scrolls; UI snapshots pass a taller height to show every section.
-    var height: CGFloat = 600
+    var height: CGFloat
+    /// The feature whose preview stage is open (one at a time).
+    @State private var previewing: ModuleID?
 
     private let features = BehaviorCatalog.standard.settingsOrder
 
+    init(settings: AppSettings, height: CGFloat = 600, previewing: ModuleID? = nil) {
+        self.settings = settings
+        self.height = height
+        _previewing = State(initialValue: previewing)
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onChange(of: previewing) { _, id in
+                    guard let id else { return }
+                    DispatchQueue.main.async { withAnimation { proxy.scrollTo(Self.stageID(id)) } }
+                }
+        }
+    }
+
+    private static func stageID(_ id: ModuleID) -> String { "preview-\(id.name)" }
+
+    private var form: some View {
         Form {
             ForEach(features, id: \.id.name) { module in
                 Section {
-                    Toggle(isOn: isOn(module)) {
-                        Text(module.title)
-                        Text(module.summary)
+                    titleRow(module)
+                    if previewing == module.id {
+                        BehaviorPreviewStage(module: module, settings: settings) { previewing = nil }
+                            .id(Self.stageID(module.id))
                     }
                     if settings.modules.isOn(module) {
                         ForEach(module.settings.filter { isShown($0, in: module) }, id: \.storageKey) { spec in
@@ -265,6 +287,28 @@ struct BehaviorSettings: View {
         }
         .formStyle(.grouped)
         .frame(height: height)
+        .onDisappear { previewing = nil }   // leaving the tab or closing Settings closes the stage
+    }
+
+    /// The feature's name and summary, its ▶ (when it has previews) and its switch.
+    private func titleRow(_ module: any BehaviorModule) -> some View {
+        LabeledContent {
+            HStack(spacing: 10) {
+                if !module.previews.isEmpty {
+                    let open = previewing == module.id
+                    Button { previewing = open ? nil : module.id } label: {
+                        Image(systemName: open ? "stop.circle" : "play.circle").imageScale(.large)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(open ? "Close preview" : "Preview")
+                    .accessibilityLabel(open ? "Close preview" : "Preview \(module.title)")
+                }
+                Toggle(module.title, isOn: isOn(module)).labelsHidden().toggleStyle(.switch)
+            }
+        } label: {
+            Text(module.title)
+            Text(module.summary)
+        }
     }
 
     // MARK: - Controls by kind
