@@ -40,9 +40,12 @@ public enum Routine: String, Sendable, CaseIterable {
     static func of(_ activity: Activity) -> Routine? { allCases.first { $0.activity == activity } }
 }
 
-/// The routine due or playing, when each last ran, and when the cat picks again.
+/// The routine due, the one playing (picked or requested), when each last ran, and when the cat
+/// picks again.
 public struct Routines: Fact, Equatable {
     public var due: Routine?
+    public var playing: Routine?
+    public var playingSince: TimeInterval?
     public var playingUntil: TimeInterval?
     public var last: [Routine: TimeInterval] = [:]
     /// While awake and away: the earliest next pick.
@@ -71,6 +74,8 @@ public struct RoutinesProjection: Projection {
 
     public mutating func receive(_ stimulus: any Stimulus, _ facts: inout BrainFacts, at t: TimeInterval) {
         guard let s = stimulus as? ActivityStarted, let r = Routine.of(s.activity) else { return }
+        facts[Routines.self].playing = r
+        facts[Routines.self].playingSince = t
         facts[Routines.self].playingUntil = t + s.activity.duration
         facts[Routines.self].last[r] = t
     }
@@ -92,14 +97,20 @@ public struct RoutinesProjection: Projection {
         let modules = facts.config.modules
         let anyOn = Routine.allCases.contains { modules[$0.toggle] }
         guard modules.isOn(.routines, default: true), anyOn else {
-            r.due = nil; r.playingUntil = nil; r.nextPickAt = nil; r.napWakeAt = nil
+            r.due = nil; r.playing = nil; r.playingSince = nil; r.playingUntil = nil; r.nextPickAt = nil; r.napWakeAt = nil
             return
         }
         if r.absenceOf != facts.lastInputAt {   // the person is back (or this is the first tick)
-            r = Routines(last: r.last, absenceOf: facts.lastInputAt)
+            // A routine they asked for (the request counts as input) keeps playing.
+            let requested = r.playingSince.map { $0 >= facts.lastInputAt } ?? false
+            var fresh = Routines(last: r.last, absenceOf: facts.lastInputAt)
+            if requested { fresh.playing = r.playing; fresh.playingSince = r.playingSince; fresh.playingUntil = r.playingUntil }
+            r = fresh
         }
         if let until = r.playingUntil {
             if t >= until {
+                r.playing = nil
+                r.playingSince = nil
                 r.playingUntil = nil
                 r.due = nil
                 r.done += 1

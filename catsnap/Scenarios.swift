@@ -137,6 +137,15 @@ enum Scenarios {
         case "newYearFinale":   // the last seconds of the year and the first of the next
             return Scenario(name: name, events: [(0.1, .clock(month: 12, day: 31, seconds: 86400 - 12))],
                             captures: [2.6, 7.6, 10.6, 12.2, 12.9, 13.6, 15.5, 19], fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 900; return c }())
+        case "routineEat":   // a meal from the bowl: looks down, munches, chews and glances up, licks its lips
+            return Scenario(name: name, events: [(0.5, .play(.eatMeal))], captures: [1.3, 2.3, 4.0, 4.2, 11.0, 12.0, 28.3, 30.2],
+                            fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 3600; return c }())
+        case "routineWash":   // a thorough wash, both sides, the chest, a slow blink
+            return Scenario(name: name, events: [(0.5, .play(.wash))], captures: [1.6, 3.4, 3.8, 11.6, 13.4, 21.2, 23.3, 24.7],
+                            fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 3600; return c }())
+        case "routineLitter":   // glances around, hops down, ear tips peek, puffs of litter, pops up proud
+            return Scenario(name: name, events: [(0.5, .play(.litterTrip))], captures: [1.0, 2.3, 4.5, 5.85, 6.0, 6.2, 7.6, 12.0],
+                            fps: 30, config: { var c = BrainConfig(); c.sleepDelay = 3600; return c }())
         case "backlight", "backlightLow":   // the keyboard backlight, full or at a quarter (Custom)
             var c = BrainConfig()
             c.modules[KeyboardBacklightModule.mode] = 2

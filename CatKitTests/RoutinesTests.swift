@@ -89,3 +89,48 @@ import Testing
         #expect(!c.frames.contains { $0.output.mode == .routine })
     }
 }
+
+@Suite struct RoutineArtTests {
+    private func cat(_ a: Activity, at t: TimeInterval = 1, until end: TimeInterval, keyAt: TimeInterval? = nil) -> TestCat {
+        var c = BrainConfig()
+        c.sleepDelay = 3600
+        let cat = TestCat(config: c, fps: 10)
+        cat.play(a, at: t)
+        if let keyAt { cat.press(.a, at: keyAt) }
+        cat.run(until: end)
+        return cat
+    }
+    private func frame(_ c: TestCat, _ t: TimeInterval) -> TestCat.Frame { c.frames.min { abs($0.t - t) < abs($1.t - t) }! }
+    private func prop(_ c: TestCat, _ t: TimeInterval, _ id: PropID) -> PropState? { frame(c, t).output.props.first { $0.id == id } }
+
+    @Test func bowlShowsWhileEating() {
+        let c = cat(.eatMeal, until: 34)
+        #expect(prop(c, 0.5, .foodBowl) == nil)
+        let early = prop(c, 5, .foodBowl)?.fill ?? -1, late = prop(c, 26, .foodBowl)?.fill ?? -1
+        #expect(early > late && late > 0)
+        #expect(prop(c, 32.5, .foodBowl) == nil)
+    }
+
+    @Test func puffsShowDuringTheLitterTrip() {
+        let c = cat(.litterTrip, until: 19)
+        let p = prop(c, 7, .litterPuffs)
+        #expect(p != nil)
+        #expect(abs((p?.fill ?? 0) - 6) < 0.2)   // seconds into the trip
+        #expect(prop(c, 18, .litterPuffs) == nil)
+    }
+
+    @Test func duckReturnsToZero() {
+        let c = cat(.litterTrip, until: 19)
+        let low = c.frames.filter { $0.t > 4 && $0.t < 11 }.map(\.pose.duck)
+        #expect((low.max() ?? 0) > 0.99)
+        #expect(frame(c, 13.5).pose.duck < 0.01)
+        #expect(frame(c, 18).pose.duck == 0)
+    }
+
+    @Test func typingDuringTheLitterTripPopsTheCatUp() {   // Review Focus 1
+        let c = cat(.litterTrip, until: 9, keyAt: 7)
+        #expect(frame(c, 6.5).pose.duck > 0.9)
+        #expect(frame(c, 7.6).pose.duck < 0.05)
+        #expect(prop(c, 7.6, .litterPuffs) == nil)
+    }
+}

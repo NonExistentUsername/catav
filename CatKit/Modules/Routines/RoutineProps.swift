@@ -11,7 +11,7 @@ public struct FoodBowl: Prop {
     public var id: PropID { .foodBowl }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         let r = facts[Routines.self]
-        guard r.due == .eat, let until = r.playingUntil, t < until else { return nil }
+        guard r.playing == .eat, let until = r.playingUntil, t < until else { return nil }
         return min(1, max(0, (until - t) / Activity.eatMeal.duration))
     }
     @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { FoodBowlDrawing(scene: scene) }
@@ -24,7 +24,7 @@ public struct LitterPuffs: Prop {
     public var id: PropID { .litterPuffs }
     public func state(_ facts: BrainFacts, at t: TimeInterval) -> Double? {
         let r = facts[Routines.self]
-        guard r.due == .litter, let until = r.playingUntil, t < until else { return nil }
+        guard r.playing == .litter, let until = r.playingUntil, t < until else { return nil }
         return Activity.litterTrip.duration - (until - t)
     }
     @MainActor public func makeDrawing(_ scene: PropScene) -> any PropDrawing { LitterPuffsDrawing(scene: scene) }
@@ -197,22 +197,22 @@ final class LitterPuffsDrawing: PropDrawing {
         for (i, s) in Self.scratches.enumerated() where t >= s && t < s + 0.9 {
             let u = CGFloat((t - s) / 0.9)
             var rng = SplitMix64(seed: UInt64(i) &+ 41)
-            for _ in 0..<3 {
-                let x = center + CGFloat(Double.random(in: -16...16, using: &rng))
-                let rise = CGFloat(Double.random(in: 7...13, using: &rng))
-                let y = edge + 3 - rise * (1 - (1 - u) * (1 - u))
-                let r = 1.8 + 2.4 * u
-                let a = 1 - u
-                guard a > 0.05 else { continue }
-                p.addEllipse(in: CGRect(x: x - r, y: y - r * 0.8, width: 2 * r * a + 0.1, height: 1.6 * r * a + 0.1))
-                tp.addEllipse(in: CGRect(x: x - r * 0.6, y: y - r * 0.8, width: 1.2 * r * a + 0.1, height: 0.7 * r * a + 0.1))
+            for _ in 0..<4 {   // puffs billow up, grow, and thin out at the end
+                let x = center + CGFloat(Double.random(in: -18...18, using: &rng)) + CGFloat(u) * CGFloat(Double.random(in: -3...3, using: &rng))
+                let rise = CGFloat(Double.random(in: 10...17, using: &rng))
+                let y = edge + 4 - rise * (1 - (1 - u) * (1 - u))
+                let fade = u < 0.65 ? 1 : max(0, 1 - (u - 0.65) / 0.35)
+                let r = (2.4 + 3.6 * u) * fade
+                guard r > 0.2 else { continue }
+                p.addEllipse(in: CGRect(x: x - r, y: y - r * 0.8, width: 2 * r, height: 1.6 * r))
+                tp.addEllipse(in: CGRect(x: x - r * 0.75, y: y - r * 0.85, width: 1.3 * r, height: 0.75 * r))
             }
-            for _ in 0..<4 {
-                let x0 = center + CGFloat(Double.random(in: -12...12, using: &rng))
-                let vx = CGFloat(Double.random(in: -9...9, using: &rng)), vy = CGFloat(Double.random(in: 14...22, using: &rng))
+            for _ in 0..<6 {   // a few grains arc up and fall back behind the keyboard
+                let x0 = center + CGFloat(Double.random(in: -14...14, using: &rng))
+                let vx = CGFloat(Double.random(in: -10...10, using: &rng)), vy = CGFloat(Double.random(in: 18...28, using: &rng))
                 let tt = u * 0.9
-                let x = x0 + vx * tt, y = edge + 2 - vy * tt + 30 * tt * tt
-                g.addEllipse(in: CGRect(x: x - 0.35, y: y - 0.35, width: 0.7, height: 0.7))
+                let x = x0 + vx * tt, y = edge + 2 - vy * tt + 34 * tt * tt
+                g.addEllipse(in: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1))
             }
         }
         puffs.path = p
