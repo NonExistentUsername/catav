@@ -2,7 +2,9 @@
 //! Test code shared by several test files (Swift declares these at test-module level).
 
 pub mod events;
+pub mod scenarios;
 pub mod test_cat;
+pub mod trace;
 
 use catav_core::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use catav_core::animation::clips::{Clip, ClipKey, ClipSpec};

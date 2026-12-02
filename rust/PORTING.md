@@ -9,8 +9,8 @@ One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust fil
 | `CatKitTests/AttentionBudgetTests.swift` | `tests/attention_budget.rs` | 1 | `ambientReactionsAreThrottled`, `ambientReactionsWaitWhileTyping`, `theWholeAmbientBandIsBudgeted`, `onlyAmbientReactionsAreBudgeted` (`TestCat` landed in Task 6; they still need `NudgeEveryTick`'s `Activity.earTwitch` clip, plus `.enterTap`; port in Task 8) |
 | `CatKitTests/BacklightTests.swift` | | | |
 | `CatKitTests/BatteryTests.swift` | | | |
-| `CatKitTests/BehaviorGolden/BehaviorGoldenTests.swift` | | | |
-| `CatKitTests/BehaviorGolden/GoldenScenarios.swift` | `tests/support/events.rs` | support (no tests) | `GoldenEvent`, the event helpers (`tap`/`tap_held`, `type`, `flags`, `strokes`, `every`, `config`) and `GoldenRunner.apply` are ported; the 20 scenarios and the trace format come in Task 7 |
+| `CatKitTests/BehaviorGolden/BehaviorGoldenTests.swift` | `tests/golden.rs` | 3 harness self-tests (`num_matches_c_printf`, `trace_is_deterministic`, `every_fixture_has_a_scenario`) + 20 `golden_*` | none. The 20 `golden_*` are `#[ignore = "phase gate (Task 12)"]`; Task 12 removes the markers. Exact text on macOS, 1e-9 token rule elsewhere |
+| `CatKitTests/BehaviorGolden/GoldenScenarios.swift` | `tests/support/{events,scenarios,trace}.rs` | support (no tests) | `GoldenEvent`, the event helpers and `GoldenRunner.apply` (`events.rs`); the 20 scenarios, built on demand by name because `forcedWhileAsleep` needs `groom` (`scenarios.rs`); `num`, `line`, `trace` and `GoldenFormat` (`trace.rs`) |
 | `CatKitTests/BehaviorStrategyTests.swift` | | | |
 | `CatKitTests/CalendarTests.swift` | `tests/calendar.rs` | 7 | none |
 | `CatKitTests/CapsLockTests.swift` | | | |
