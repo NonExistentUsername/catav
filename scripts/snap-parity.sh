@@ -14,8 +14,10 @@
 # JOBS   scenes rendered at once. Default: the CPU count.
 #
 # Failed frames get a Swift | Rust | difference sheet in build/parity/diff/<size>/; each size's
-# full listing is build/parity/compare-<size>.txt. Exits 1 when any frame fails or a side fails
-# to render a scene, 2 on bad arguments.
+# full listing is build/parity/compare-<size>.txt. The failures of frames without props are
+# printed; those of frames showing props (their FAIL lines end in `props: …`) are counted. The
+# summary gives every frame, then the prop-free frames and those with props apart. Exits 1 when
+# any frame fails or a side fails to render a scene, 2 on bad arguments.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -162,10 +164,17 @@ for size in $SIZES; do
     cat "$OUT/compare-$size.txt" >&2
     continue
   fi
-  grep -E "^FAIL" "$OUT/compare-$size.txt"
-  last=$(tail -1 "$OUT/compare-$size.txt")
+  grep -E "^FAIL" "$OUT/compare-$size.txt" | grep -v "  props: "
+  with_props=$(grep -E "^FAIL" "$OUT/compare-$size.txt" | grep -c "  props: ")
+  [ "$with_props" -gt 0 ] && echo "($with_props failing frames at $size pt show props: see $OUT/compare-$size.txt)"
+  lines=$(tail -3 "$OUT/compare-$size.txt")
+  all=$(sed -n 1p <<<"$lines")
+  free=$(sed -n 2p <<<"$lines")
+  props=$(sed -n 3p <<<"$lines")
   summary="$summary
-  $size pt: ${last#*: }  (all: $OUT/compare-$size.txt)"
+  $size pt: ${all#*: }  (all: $OUT/compare-$size.txt)
+    ${free#*: }
+    ${props#*: }"
 done
 t5=$SECONDS
 

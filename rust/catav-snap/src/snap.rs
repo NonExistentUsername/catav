@@ -114,10 +114,12 @@ impl Stepper for PreviewPlayer {
     }
 }
 
-/// A captured frame: the image and where its text is, in pixels.
+/// A captured frame: the image, where its text is (pixels), and the props it shows.
 pub struct Frame {
     pub image: Pixmap,
     pub text_rects: Vec<Rect>,
+    /// The ids of the props in the last drawn pose (none before the first frame is drawn).
+    pub props: Vec<String>,
 }
 
 /// catsnap's `CatView` on a manual clock: the cat, the renderer it drives, and the snapshot.
@@ -129,6 +131,8 @@ pub struct SnapView<C: Stepper> {
     cache: Cache,
     /// How many frames the renderer has drawn (`apply` calls).
     drawn: usize,
+    /// The props of the last drawn frame's pose.
+    props: Vec<String>,
 }
 
 impl<C: Stepper> SnapView<C> {
@@ -145,6 +149,7 @@ impl<C: Stepper> SnapView<C> {
             fonts: fonts(),
             cache: Cache::new(),
             drawn: 0,
+            props: vec![],
         }
     }
 
@@ -157,6 +162,7 @@ impl<C: Stepper> SnapView<C> {
     pub fn draw(&mut self, frame: &CatFrame) {
         self.renderer.apply(frame, self.cat.session(), OPTIONS);
         self.drawn += 1;
+        self.props = frame.pose.props.iter().map(|p| p.id.to_string()).collect();
     }
 
     /// `advance(by:fps:)`: `by` seconds in steps of `1/fps`, the last one shorter, each drawn.
@@ -182,6 +188,7 @@ impl<C: Stepper> SnapView<C> {
         Frame {
             image,
             text_rects: list.text_rects(base),
+            props: self.props.clone(),
         }
     }
 }
@@ -443,7 +450,11 @@ impl Snap {
                 .save_png(&png)
                 .map_err(|e| SnapError::Io(format!("{}: {e}", png.display())))?;
             let json = path_with(&stem, "text.json");
-            compare::write_text_rects(&json, &f.text_rects)
+            let sidecar = compare::Sidecar {
+                text_rects: f.text_rects.clone(),
+                props: Some(f.props.clone()),
+            };
+            compare::write_sidecar(&json, &sidecar)
                 .map_err(|e| SnapError::Io(format!("{}: {e}", json.display())))?;
         }
         println!(
