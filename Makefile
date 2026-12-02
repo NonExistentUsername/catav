@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap sign-setup clean golden-record bench energy dmg
+.PHONY: gen build test run stop install snap sign-setup clean golden-record bench energy dmg rust-test
 
 gen:
 	@xcodegen generate --quiet
@@ -88,3 +88,6 @@ sign-setup:
 
 clean:
 	@rm -rf build $(PROJECT)
+
+rust-test:
+	cd rust && cargo test

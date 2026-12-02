@@ -10,3 +10,5 @@ xcuserdata/
 # Release signing material never belongs in the repository
 *.p12
 *.keychain-db
+
+rust/target/

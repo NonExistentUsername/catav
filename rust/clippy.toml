@@ -1,0 +1,12 @@
+disallowed-methods = [
+    { path = "f64::min", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f64::max", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f64::clamp", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f64::mul_add", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f64::powi", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f32::min", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f32::max", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f32::clamp", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f32::mul_add", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+    { path = "f32::powi", reason = "Swift semantics: use math::min/max; keep Swift's operation order" },
+]
