@@ -177,16 +177,22 @@ fn spec_value(spec: &SettingSpec, value: SettingJson) -> Option<SettingValue> {
     }
 }
 
-/// The largest setting number taken. No setting comes near it (they are seconds, minutes,
-/// degrees and levels), and the brain turns some into integers, so a bigger one is refused.
-const MAX_SETTING: f64 = 1e9;
+/// The largest number taken in JSON. No setting comes near it (they are seconds, minutes,
+/// degrees and levels), nor a screen's points or a day's typing counts, and the brain turns some
+/// settings into integers, so a bigger one is refused.
+const MAX_NUMBER: f64 = 1e9;
 
-/// A setting's number: finite, within ±`MAX_SETTING`.
+/// A setting's number: finite, within ±`MAX_NUMBER`.
 pub(crate) fn number(value: SettingJson) -> Option<f64> {
     match value {
-        SettingJson::Number(n) if n.is_finite() && n.abs() <= MAX_SETTING => Some(n),
-        _ => None,
+        SettingJson::Number(n) => bounded(n),
+        SettingJson::Bool(_) => None,
     }
+}
+
+/// `n` if it is finite and within ±`MAX_NUMBER` (settings, placement's points, stats' counts).
+pub(crate) fn bounded(n: f64) -> Option<f64> {
+    (n.is_finite() && n.abs() <= MAX_NUMBER).then_some(n)
 }
 
 /// `Theme`: Swift's `CatTheme` `Codable` form (`catav_draw::theme`).

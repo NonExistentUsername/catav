@@ -7,7 +7,7 @@ import Testing
 // the reference until phase 3b records them as fixtures. Both modules declare the same names
 // (`ModuleSettings`, `CatTheme`, `SleepModule`, …), so every shared name here is qualified with its
 // module, and the key-code statics both declare on `UInt16` aren't used. CatKit is imported only in
-// this file.
+// the differential test files (this one and StatsPlacementTests.swift).
 
 @Suite struct SettingsBridgeTests {
     // MARK: - The catalog
@@ -77,7 +77,9 @@ import Testing
     /// keys copied the same way.
     @Test func storedSettingsReadAsCatKitReadsThem() throws {
         try Self.withDefaults { catKit, shell in
-            for d in [catKit, shell] { try Self.seed(d) }
+            let written = try JSONEncoder().encode(
+                CatKit.CatTheme(fur: .calico, eyes: .copper, accessory: .bowTie, keyboard: .midnight, increaseContrast: true))
+            for d in [catKit, shell] { try Self.seed(d, theme: written) }
             CatKit.ModuleSettingsStore.migrateLegacyKeys(in: catKit)
             let old = CatKit.ModuleSettingsStore.load(from: catKit, modules: CatKit.BehaviorCatalog.standard.modules)
             let new = MacShell.ModuleSettingsStore.load(from: shell)
@@ -441,8 +443,9 @@ import Testing
 
     /// What 1.0.0 may have left: CatKit's save of every module key but the new homes of half the
     /// legacy keys, then all 10 legacy keys (one switch stored as a number and one number as a
-    /// switch, as `defaults write` can), then a theme by CatKit's encoder.
-    static func seed(_ d: UserDefaults) throws {
+    /// switch, as `defaults write` can), then a theme by CatKit's encoder (`theme`: encoded once,
+    /// since `JSONEncoder` doesn't fix its key order and `stored` compares the bytes).
+    static func seed(_ d: UserDefaults, theme: Data) throws {
         let legacy = CatKit.ModuleSettingsStore.legacyKeys
         #expect(legacy.count == 10)
         let moved = Set(legacy.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element.new))
@@ -455,8 +458,7 @@ import Testing
             case (false, _): d.set(Double(100 + 37 * i), forKey: k.old)
             }
         }
-        let theme = CatKit.CatTheme(fur: .calico, eyes: .copper, accessory: .bowTie, keyboard: .midnight, increaseContrast: true)
-        d.set(try JSONEncoder().encode(theme), forKey: "catav.theme")
+        d.set(theme, forKey: "catav.theme")
     }
 
     /// Two throwaway preferences domains, removed after.

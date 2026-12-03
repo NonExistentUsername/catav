@@ -4,7 +4,7 @@
  * Hand-written; rust/catav-ffi/tests/header.rs keeps it in step with the Rust exports (every
  * function and struct, both ways). The contract is the phase 3a plan's "Bridge contracts".
  *
- * - Threads: a handle is used from the main thread only.
+ * - Threads: a cat is used from the main thread only; a stats book from one thread at a time.
  * - Ownership: a returned `char *` is the caller's, freed with `catav_string_free`. Returned
  *   bytes stay valid until the next call on the same handle.
  * - Bad input never crashes: a NULL handle is a no-op (or returns false, NULL or a zeroed
@@ -12,7 +12,8 @@
  *   change nothing.
  * - Data: cold-path values cross as UTF-8 JSON, hot-path ones (keys, pointer, step, ops) as C
  *   values. No callbacks: the purr is `CatavFrameInfo.purring`.
- * - Privacy: typed characters are copied only inside `catav_handle_key`, and never logged.
+ * - Privacy: typed characters are copied only inside `catav_handle_key` and
+ *   `catav_stats_record_key`, and never logged.
  */
 
 #ifndef CATAV_H
@@ -26,6 +27,9 @@
 
 /* A live cat: its session, renderer and layer diff. */
 typedef struct CatavCat CatavCat;
+
+/* The person's typing statistics (a StatsBook) and typing speed (TypingMetrics). */
+typedef struct CatavStats CatavStats;
 
 /* Bytes owned by a handle, valid until the next call on it. `len` 0: none (`ptr` is NULL). */
 typedef struct {
@@ -208,5 +212,69 @@ bool catav_backlight_should_report(uint8_t old_state, double old, bool new_prese
  * {"musicApp","browser","microphone"}.
  */
 char *catav_audio_classify(const char *processes_json, const char *own);
+
+/*
+ * MARK: - Placement (no cat needed)
+ *
+ * Geometry in CoreGraphics' Codable forms: a rect [[x,y],[width,height]], a size
+ * [width,height], an anchor {"displayID","corner","offset":[dx,dy]} (as stored in
+ * catav.anchor), the displays' visible frames {"<display id>":rect}; numbers within ±1e9.
+ */
+
+/*
+ * A placement question, {"op":..., ...the function's arguments}, answered {"result":...}:
+ * - "anchor": frame, visible, displayID -> anchor;
+ * - "frame": anchor, size, visibleFrames, mainID -> rect;
+ * - "clamp": rect, bounds -> rect;
+ * - "targetFrame": anchor?, size, visibleFrames, mainID?, preferredID? -> rect, or null when no
+ *   display is attached;
+ * - "defaultFrame": size, mainVisible -> rect;
+ * - "isFullScreen": appWindowBounds [rect...], screenFrame -> bool.
+ * NULL on bad input. Free the reply with catav_string_free.
+ */
+char *catav_placement(const char *request_json);
+
+/*
+ * MARK: - Stats
+ *
+ * Days are local Gregorian dates, year 1...9999; another is ignored (or NULL). Times are seconds
+ * on one clock of the caller's.
+ */
+
+/*
+ * A book from a stats file ({"version":1,"days":[Day...]}, as CatKit's StatsStore or
+ * catav_stats_to_json wrote it), or an empty one for NULL. NULL on bad JSON or a number in it
+ * beyond ±1e9. Day is {"day":"yyyy-mm-dd","keys","activeSeconds","wpmSum","wpmCount","peakWPM"}.
+ */
+CatavStats *catav_stats_new(const char *json);
+
+void catav_stats_free(CatavStats *stats);
+
+/*
+ * A key at `at` on a day: a press that isn't an auto-repeat counts toward the day's keys and
+ * active time and, if it types a character, toward the typing speed; other events are ignored.
+ * `characters` (NULL or not UTF-8: none) are read in this call only, never kept.
+ */
+void catav_stats_record_key(CatavStats *stats, CatavKeyEvent event, const char *characters,
+                            int32_t year, int32_t month, int32_t day, double at);
+
+/* A typing-speed sample for a day; ignored unless positive and at most 1e9. */
+void catav_stats_record_wpm(CatavStats *stats, double wpm, int32_t year, int32_t month, int32_t day);
+
+/* Words per minute over the last minute of active typing at `now`; NaN when there's none yet. */
+double catav_stats_wpm(const CatavStats *stats, double now);
+
+/*
+ * What the menu shows on a day: {"today":Day,"week":[Day x 7],"streak":n,"recap":Recap|null},
+ * the week ending on the day, Recap {"keys","previousWeekKeys","bestDay","averageWPM"} on
+ * Mondays after a week with keys. Free it with catav_string_free.
+ */
+char *catav_stats_report(const CatavStats *stats, int32_t year, int32_t month, int32_t day);
+
+/* The book as a stats file (CatKit's store loads it too). Free it with catav_string_free. */
+char *catav_stats_to_json(const CatavStats *stats);
+
+/* Empties the book; the typing speed's last minute stays. */
+void catav_stats_reset(CatavStats *stats);
 
 #endif /* CATAV_H */

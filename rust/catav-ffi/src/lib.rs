@@ -2,38 +2,46 @@
 //! `include/catav.h` (`tests/header.rs` keeps the two in step). The contract is the phase 3a
 //! plan's "Bridge contracts" (`docs/superpowers/plans/2026-12-03-mac-on-rust.md`).
 //!
-//! - **Handles:** a live cat ([`CatavCat`]) is a pointer the caller frees; it is used from the
-//!   main thread only. The instance-free queries (catalog, theme, settings, senses) need none.
+//! - **Handles:** a live cat ([`CatavCat`]) and a stats book ([`CatavStats`]) are pointers the
+//!   caller frees; each is used from one thread at a time (a cat from the main thread). The
+//!   instance-free queries (catalog, theme, settings, senses, placement) need none.
 //! - **No panics:** the release profile aborts on a panic, so nothing here may panic on any
 //!   input. A null handle is a no-op (or returns false, NULL or a zeroed value); malformed JSON,
 //!   unknown names and non-finite numbers return false or NULL and change nothing.
-//! - **Data:** cold-path values (setup, settings, theme, labels, stimuli) cross as UTF-8 JSON
-//!   (`json`, `stimulus`), hot-path ones (keys, pointer, step, layer ops) as C values. No
-//!   callbacks cross: the purr is [`CatavFrameInfo::purring`].
+//! - **Data:** cold-path values (setup, settings, theme, labels, stimuli, stats, placement) cross
+//!   as UTF-8 JSON (`json`, `stimulus`), hot-path ones (keys, pointer, step, layer ops) as C
+//!   values. No callbacks cross: the purr is [`CatavFrameInfo::purring`].
 //! - **Ownership:** a returned string is the caller's, freed with [`catav_string_free`]; returned
 //!   bytes stay valid until the next call on the same handle.
-//! - **Privacy:** typed characters are copied only inside [`catav_handle_key`], never logged;
-//!   nothing here prints a handle (its op buffer holds pop-up text).
+//! - **Privacy:** typed characters are copied only inside [`catav_handle_key`] and
+//!   [`catav_stats_record_key`], never logged; nothing here prints a handle (its op buffer holds
+//!   pop-up text).
 //!
 //! The parts: `cat` (the live cat and its calls), `json` (setup, config, settings, theme,
-//! labels), `stimulus` (the stimuli by name), and the instance-free queries: `catalog` (the
-//! catalog and theme for Settings and the menu), `settings` (the settings store and bedtime) and
-//! `senses` (what the sensors ask).
+//! labels), `stimulus` (the stimuli by name), `stats` (the typing statistics and speed), and the
+//! instance-free queries: `catalog` (the catalog and theme for Settings and the menu), `settings`
+//! (the settings store and bedtime), `senses` (what the sensors ask) and `placement` (where the
+//! window goes).
 
 mod cat;
 mod catalog;
 mod json;
+mod placement;
 mod senses;
 mod settings;
+mod stats;
 mod stimulus;
 
 pub use cat::*;
 pub use catalog::*;
+pub use placement::*;
 pub use senses::*;
 pub use settings::*;
+pub use stats::*;
 
-use catav_core::input::key_event::{KeyEventKind, ModifierSet};
+use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::demo_keys::DemoKeys;
+use catav_core::keyboard::key_code::KeyCode;
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
@@ -89,6 +97,24 @@ impl CatavKeyEvent {
 
     fn modifier_set(&self) -> ModifierSet {
         modifier_set(self.modifiers)
+    }
+
+    /// The core's event at `time`, with `characters` copied in (none if NULL or not UTF-8); `None`
+    /// if `kind` isn't one. The caller drops it within the call: typed text isn't kept.
+    ///
+    /// # Safety
+    ///
+    /// `characters` is NULL or a NUL-terminated string.
+    unsafe fn key_event(&self, characters: *const c_char, time: f64) -> Option<KeyEvent> {
+        Some(KeyEvent {
+            kind: self.event_kind()?,
+            code: KeyCode(self.code),
+            is_repeat: self.is_repeat,
+            // SAFETY: the caller's contract.
+            characters: unsafe { utf8(characters) }.unwrap_or_default().to_string(),
+            modifiers: self.modifier_set(),
+            time,
+        })
     }
 }
 

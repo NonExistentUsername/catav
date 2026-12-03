@@ -11,8 +11,6 @@ use crate::{CatavBytes, CatavFrameInfo, CatavKeyEvent, owned_c_string, utf8};
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::cat::CatFrame;
 use catav_core::geom::{Point, Rect};
-use catav_core::input::key_event::KeyEvent;
-use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::layout::CatLayout;
 use catav_core::math::min;
@@ -261,24 +259,16 @@ pub unsafe extern "C" fn catav_handle_key(
     let Some(cat) = (unsafe { handle(cat) }) else {
         return;
     };
-    let Some(kind) = event.event_kind() else {
-        return;
-    };
     if !now.is_finite() {
         return;
     }
     // SAFETY: the caller's contract.
-    let characters = unsafe { utf8(characters) }.unwrap_or_default().to_string();
+    let Some(key) = (unsafe { event.key_event(characters, now) }) else {
+        return;
+    };
     let session = cat.driver.session_mut();
     session.set_now(now);
-    session.handle(KeyEvent {
-        kind,
-        code: KeyCode(event.code),
-        is_repeat: event.is_repeat,
-        characters,
-        modifiers: event.modifier_set(),
-        time: now,
-    });
+    session.handle(key);
 }
 
 /// A stimulus at `now`: `{"type":"<name>", …fields}` (the contract's names). False, and

@@ -1,0 +1,162 @@
+import CCatav
+import CoreGraphics
+import Foundation
+
+/// The core's queries that need no cat (the contract's "Instance-free JSON queries"): JSON in
+/// and out, decoded here. Each is pure: any thread may ask. A refused input (a settings key the
+/// catalog doesn't have, a number out of range) gives nil, or false.
+///
+/// The catalog and theme, the settings store, bedtime, the senses, and placement.
+enum CoreQuery {
+    /// The standard catalog: the features in Settings' order, the status lines, Sleep's default.
+    static func catalog() -> BehaviorCatalog? {
+        (BridgeJSON.decode(catav_catalog_json()) as CatalogJSON?)?.catalog
+    }
+
+    /// Every look option, in Settings' order, with its name.
+    static func themeOptions() -> ThemeOptions? { BridgeJSON.decode(catav_theme_options_json()) }
+
+    /// The swatch colors of `theme`.
+    static func palette(_ theme: CatTheme) -> CatPalette? {
+        guard let json = BridgeJSON.string(theme) else { return nil }
+        return BridgeJSON.decode(catav_theme_palette_json(json))
+    }
+
+    /// The settings stored in `snapshot` (every `catav.*` Bool or number), the legacy keys
+    /// migrated, with the writes and removes that brings to the preferences.
+    static func loadSettings(_ snapshot: [String: SettingValue]) -> StoredSettings? {
+        guard let json = BridgeJSON.string(snapshot) else { return nil }
+        return BridgeJSON.decode(catav_settings_load(json))
+    }
+
+    /// What storing `settings` writes, by preferences key.
+    static func saveSettings(_ settings: ModuleSettings) -> [String: SettingValue]? {
+        struct Saved: Decodable { let writes: [String: SettingValue] }
+        guard let json = BridgeJSON.string(settings) else { return nil }
+        return (BridgeJSON.decode(catav_settings_save(json)) as Saved?)?.writes
+    }
+
+    static func isBedtime(_ settings: ModuleSettings, minuteOfDay m: Int) -> Bool {
+        guard let json = BridgeJSON.string(settings) else { return false }
+        return catav_is_bedtime(json, Int32(clamping: m))
+    }
+
+    /// Which senses the settings want read ("on screen" is the caller's).
+    struct SensesWanted: Decodable, Equatable {
+        let backlight: Bool
+        let video: Bool
+        let battery: Bool
+        let music: Bool
+    }
+
+    static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? {
+        guard let json = BridgeJSON.string(settings) else { return nil }
+        return BridgeJSON.decode(catav_senses_wanted(json))
+    }
+
+    /// `old`: the last reading sent (`.none`: none yet; `.some(nil)`: no reading).
+    static func backlightShouldReport(old: Double??, new: Double?) -> Bool {
+        let (state, last): (UInt8, Double) = switch old {
+        case .none: (0, 0)
+        case .some(.none): (1, 0)
+        case .some(.some(let level)): (2, level)
+        }
+        return catav_backlight_should_report(state, last, new != nil, new ?? 0)
+    }
+
+    static func classifyAudio(_ processes: [(bundleID: String, output: Bool, input: Bool)], own: String) -> AudioActivity? {
+        struct Process: Encodable {
+            let bundleID: String
+            let output: Bool
+            let input: Bool
+        }
+        struct Activity: Decodable {
+            let musicApp: Bool
+            let browser: Bool
+            let microphone: Bool
+        }
+        guard let json = BridgeJSON.string(processes.map { Process(bundleID: $0.bundleID, output: $0.output, input: $0.input) }),
+              let a: Activity = BridgeJSON.decode(catav_audio_classify(json, own)) else { return nil }
+        return AudioActivity(musicApp: a.musicApp, browser: a.browser, microphone: a.microphone)
+    }
+
+    // MARK: - Placement
+
+    /// The anchor of a window at `frame` on a display whose visible frame is `visible`.
+    static func anchor(for frame: CGRect, on visible: CGRect, displayID: UInt32) -> CornerAnchor? {
+        struct Request: Encodable {
+            var op = "anchor"
+            let frame, visible: CGRect
+            let displayID: UInt32
+        }
+        return place(Request(frame: frame, visible: visible, displayID: displayID))
+    }
+
+    static func frame(for anchor: CornerAnchor, size: CGSize, visibleFrames: [UInt32: CGRect], mainID: UInt32) -> CGRect? {
+        struct Request: Encodable {
+            var op = "frame"
+            let anchor: CornerAnchor
+            let size: CGSize
+            let visibleFrames: [String: CGRect]
+            let mainID: UInt32
+        }
+        return place(Request(anchor: anchor, size: size, visibleFrames: frames(visibleFrames), mainID: mainID))
+    }
+
+    static func clamp(_ rect: CGRect, into bounds: CGRect) -> CGRect? {
+        struct Request: Encodable {
+            var op = "clamp"
+            let rect, bounds: CGRect
+        }
+        return place(Request(rect: rect, bounds: bounds))
+    }
+
+    /// `.some(nil)` when no display is attached.
+    static func targetFrame(anchor: CornerAnchor?, size: CGSize, visibleFrames: [UInt32: CGRect],
+                            mainID: UInt32?, preferredID: UInt32?) -> CGRect?? {
+        struct Request: Encodable {
+            var op = "targetFrame"
+            let anchor: CornerAnchor?
+            let size: CGSize
+            let visibleFrames: [String: CGRect]
+            let mainID, preferredID: UInt32?
+        }
+        return place(Request(anchor: anchor, size: size, visibleFrames: frames(visibleFrames), mainID: mainID, preferredID: preferredID))
+    }
+
+    static func defaultFrame(size: CGSize, mainVisible: CGRect) -> CGRect? {
+        struct Request: Encodable {
+            var op = "defaultFrame"
+            let size: CGSize
+            let mainVisible: CGRect
+        }
+        return place(Request(size: size, mainVisible: mainVisible))
+    }
+
+    static func isFullScreen(appWindowBounds: [CGRect], screenFrame: CGRect) -> Bool? {
+        struct Request: Encodable {
+            var op = "isFullScreen"
+            let appWindowBounds: [CGRect]
+            let screenFrame: CGRect
+        }
+        return place(Request(appWindowBounds: appWindowBounds, screenFrame: screenFrame))
+    }
+
+    /// `catav_placement`'s reply.
+    private struct Placed<Result: Decodable>: Decodable {
+        let result: Result
+    }
+
+    /// The core's answer to a placement request (`{"op", …the arguments}`, geometry in its
+    /// `Codable` forms); nil if it can't be encoded (a number that isn't finite) or the core
+    /// refuses it (a number beyond ±1e9).
+    private static func place<Result: Decodable>(_ request: some Encodable) -> Result? {
+        guard let json = BridgeJSON.string(request) else { return nil }
+        return (BridgeJSON.decode(catav_placement(json)) as Placed<Result>?)?.result
+    }
+
+    /// The displays' frames by display id in decimal (a `UInt32`-keyed dictionary encodes as a list).
+    private static func frames(_ byID: [UInt32: CGRect]) -> [String: CGRect] {
+        Dictionary(uniqueKeysWithValues: byID.map { (String($0.key), $0.value) })
+    }
+}
