@@ -116,30 +116,33 @@ pub(crate) fn cast(
         }
     }
     let mut b = vec![0.0f32; rw * rh];
-    // Rows, then columns; outside the region is zero.
+    // Rows, then columns; outside the region is zero. Each sum takes its taps in order, from the
+    // first that lands in the region to the last.
+    let taps_over = |at: usize, len: usize| {
+        let first = reach.saturating_sub(at);
+        let last = (len + reach - at).min(taps.len());
+        first..last
+    };
     for y in 0..rh {
         let row = &a[y * rw..(y + 1) * rw];
         for x in 0..rw {
             let mut s = 0.0;
-            for (i, t) in taps.iter().enumerate() {
-                let sx = x as isize + i as isize - reach as isize;
-                if sx >= 0 && (sx as usize) < rw {
-                    s += t * row[sx as usize];
-                }
+            for i in taps_over(x, rw) {
+                s += taps[i] * row[x + i - reach];
             }
             b[y * rw + x] = s;
         }
     }
-    for x in 0..rw {
-        for y in 0..rh {
-            let mut s = 0.0;
-            for (i, t) in taps.iter().enumerate() {
-                let sy = y as isize + i as isize - reach as isize;
-                if sy >= 0 && (sy as usize) < rh {
-                    s += t * b[sy as usize * rw + x];
-                }
+    // A row of sums at a time, each tap's row added in order.
+    for y in 0..rh {
+        let out = &mut a[y * rw..(y + 1) * rw];
+        out.fill(0.0);
+        for i in taps_over(y, rh) {
+            let t = taps[i];
+            let from = &b[(y + i - reach) * rw..(y + i - reach + 1) * rw];
+            for (o, v) in out.iter_mut().zip(from) {
+                *o += t * v;
             }
-            a[y * rw + x] = s;
         }
     }
     let mut pixmap = Pixmap::new(rw as u32, rh as u32)?;
