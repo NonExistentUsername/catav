@@ -43,11 +43,15 @@ bench: gen
 # Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,
 # Christmas off and on, idle and asleep, twice each, and prints its own and WindowServer's CPU. Doesn't
 # touch the installed app or any setting. Keep the display awake and the Mac otherwise quiet.
+# BACKEND=rust measures the cat on the Rust core (Core Animation fed by its layer ops) instead of CatKit.
+BACKEND ?= swift
 energy: gen
 	@mkdir -p build
 	@$(XCB) -scheme Catav -configuration Release build > build/energy-build.log 2>&1 || (grep -E "error:" build/energy-build.log | head -40; echo "** ENERGY BUILD FAILED **"; exit 65)
+	@echo "Backend: $(BACKEND)"
 	@for run in 1 2; do for p in $(or $(PRESETS),idle idle-christmas asleep asleep-christmas idle-newyear-waves idle-backlight); do \
-	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p 2>/dev/null | grep ENERGY; \
+	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p \
+	    $(if $(filter rust,$(BACKEND)),-CatavBackend rust) 2>/dev/null | grep ENERGY; \
 	done; done
 
 # A signed DMG for a release: build/Catav-<version>.dmg and its .sha256. Signed with the release

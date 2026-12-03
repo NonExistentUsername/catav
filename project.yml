@@ -91,6 +91,8 @@ targets:
     sources: [Catav]
     dependencies:
       - target: CatKit
+      # The Rust core's view (until Task 11 each file imports CatKit or MacShell, never both).
+      - target: MacShell
       - package: KeyboardShortcuts
     info:
       path: Catav/Resources/Info.plist
@@ -108,6 +110,7 @@ targets:
       properties:
         com.apple.security.personal-information.location: true
     settings:
+      groups: [rustLink]
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.catav.Catav
         PRODUCT_NAME: Catav
