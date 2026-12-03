@@ -676,3 +676,52 @@ fn odd_clocks_neither_panic_nor_grow() {
     track.advance(f64::NAN, true, Vector::ZERO, RGBA::white(1.0, 1.0));
     assert_eq!(track.count(), 0);
 }
+
+// MARK: - Paused
+
+/// The text of every run in the list, walking all of it.
+fn run_texts(n: &Node, out: &mut Vec<String>) {
+    match n {
+        Node::Text(run) => out.push(run.text.clone()),
+        Node::Group { children, .. } => children.iter().for_each(|c| run_texts(c, out)),
+        Node::Shape { .. } => {}
+    }
+}
+
+/// `pausedViewDoesNotQueueOrPopKeys` and `mirroringPausedKeepsNoPopupText` for the renderer: a
+/// paused session clears its pop-ups, and the renderer's bubbles and text go with them.
+#[test]
+fn pausing_leaves_no_bubble_or_text_in_the_renderer() {
+    let (mut session, mut renderer, at) = typed_bubble("ж", SCREEN);
+    let mut texts = Vec::new();
+    run_texts(&renderer.display_list().root, &mut texts);
+    assert!(texts.iter().any(|t| t == "ж"), "the bubble holds the text");
+
+    session.set_paused(true);
+    renderer.clear_popups();
+    assert_eq!(renderer.cat().popup_count(), 0);
+    let mut texts = Vec::new();
+    run_texts(&renderer.display_list().root, &mut texts);
+    assert!(!texts.iter().any(|t| t == "ж"), "text left in the list");
+    assert!(!format!("{:?}", renderer.display_list()).contains('ж'));
+    assert!(fx(renderer.display_list()).is_empty());
+
+    // Resumed at the same clock: nothing comes back.
+    session.set_paused(false);
+    let frame = session.step_to(at + 0.1);
+    renderer.apply(&frame, &session, SCREEN);
+    assert_eq!(renderer.cat().popup_count(), 0);
+    assert!(fx(renderer.display_list()).is_empty());
+}
+
+/// A shell that forgets `clear_popups` still loses the bubble at the next frame: the session no
+/// longer lists it.
+#[test]
+fn a_bubble_the_session_no_longer_lists_is_dropped() {
+    let mut track = PopupTrack::new();
+    advance(&mut track, 1.0, &[popup(KeyCode::A, "a", 1.0)]);
+    assert_eq!(track.count(), 1);
+    advance(&mut track, 1.1, &[]);
+    assert_eq!(track.count(), 0);
+    assert!(track.nodes(true).is_empty());
+}

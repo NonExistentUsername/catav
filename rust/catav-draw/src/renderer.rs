@@ -104,6 +104,13 @@ impl Renderer {
         self.cat.apply_popups(session.popups());
     }
 
+    /// Drops the bubbles and their typed text, display list included. The shell calls it
+    /// alongside `CatSession::set_paused(true)`, which clears the session's copy: no frame is
+    /// drawn while paused, so nothing else would end them.
+    pub fn clear_popups(&mut self) {
+        self.cat.clear_popups();
+    }
+
     /// What measures the pop-ups' text (see [`CatRenderer::set_fonts`]).
     pub fn set_fonts(&mut self, fonts: Arc<dyn Fonts + Send + Sync>) {
         self.cat.set_fonts(fonts);

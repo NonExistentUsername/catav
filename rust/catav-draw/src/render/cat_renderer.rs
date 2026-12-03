@@ -393,6 +393,12 @@ impl CatRenderer {
         self.changed();
     }
 
+    /// Drops every bubble and the text it holds (see [`Renderer::clear_popups`]).
+    pub fn clear_popups(&mut self) {
+        self.popups.clear();
+        self.changed();
+    }
+
     /// Bubbles on show (`activePopupCount`).
     pub fn popup_count(&self) -> usize {
         self.popups.count()

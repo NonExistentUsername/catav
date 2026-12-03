@@ -212,6 +212,7 @@ struct Yield {
 #[derive(Clone, Debug)]
 struct Bubble {
     id: u32,
+    code: KeyCode,
     /// When it popped (the session's `Popup::at`).
     at: f64,
     spec: BubbleSpec,
@@ -254,6 +255,11 @@ impl PopupTrack {
         self.now = now;
         let key = |p: &Popup| (p.code, p.at.to_bits());
         self.seen.retain(|s| popups.iter().any(|p| key(p) == *s));
+        // The session lists a pop-up for its whole life, so one it no longer lists was cleared
+        // (paused): its text goes now, not when its animation would have ended.
+        self.bubbles.retain(|b| {
+            b.yielded.is_some() || popups.iter().any(|p| key(p) == (b.code, b.at.to_bits()))
+        });
         for p in popups {
             if self.seen.contains(&key(p)) {
                 continue;
@@ -273,6 +279,7 @@ impl PopupTrack {
             self.last = Some(id);
             self.bubbles.push(Bubble {
                 id,
+                code: p.code,
                 at: p.at,
                 spec,
                 yielded: None,
@@ -283,6 +290,13 @@ impl PopupTrack {
             Some(y) => (0.0..YIELD_REMOVED).contains(&(now - y.at)),
             None => (0.0..POPUP_DURATION).contains(&(now - b.at)),
         });
+    }
+
+    /// Forgets every bubble and its text (the session was paused: no frame comes to end them).
+    pub fn clear(&mut self) {
+        self.bubbles.clear();
+        self.seen.clear();
+        self.last = None;
     }
 
     /// `pop`'s first step: the last bubble fades out over [`YIELD_FADE`] from where it is.
