@@ -3,8 +3,11 @@
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::geom::Rect;
+use catav_draw::layer_ops::{OpTree, decode};
+use catav_draw::theme::CatTheme;
 use catav_snap::compare::{self, Outcome};
-use catav_snap::snap::Snapshot;
+use catav_snap::scenarios;
+use catav_snap::snap::{self, OPTIONS, Snapshot};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tiny_skia::Pixmap;
@@ -562,4 +565,82 @@ fn frames_are_named_like_catsnaps() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
+}
+
+/// `--ops <dir>` writes each captured frame as the full op stream of a fresh `LayerDiff`, named
+/// as its PNG would be, beside the sidecar `compare` reads (the same list's text rects and the
+/// props) and the view to draw it at; no PNG. Every stream decodes, and the tree an empty
+/// executor builds from it is the frame's display list.
+#[test]
+fn ops_mode_writes_a_stream_per_frame() {
+    let dir = scratch("ops");
+    let out = snap()
+        .args(["--scenario", "idle", "--size", "240", "--ops"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+
+    let catalog = BehaviorCatalog::standard();
+    let sc = scenarios::named("idle", &catalog).unwrap();
+    let snapshot = Snapshot::new(240.0).unwrap();
+    let lists = snap::capture_scenario(&sc, CatTheme::INK, &catalog, snapshot, OPTIONS, |v| {
+        v.display_list().clone()
+    });
+    assert_eq!(lists.len(), 12);
+    let mut expected = vec![];
+    for (i, list) in lists.iter().enumerate() {
+        let stem = format!("idle-{:02}", i + 1);
+        expected.extend([format!("{stem}.ops"), format!("{stem}.text.json")]);
+        let bytes = std::fs::read(dir.join(format!("{stem}.ops"))).unwrap();
+        let ops = decode(&bytes).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        let mut tree = OpTree::new();
+        tree.apply(&ops).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        tree.matches(list).unwrap_or_else(|e| panic!("{stem}: {e}"));
+
+        let sidecar = compare::read_sidecar(&dir.join(format!("{stem}.text.json"))).unwrap();
+        assert_eq!(
+            sidecar.text_rects,
+            list.text_rects(snapshot.base()),
+            "{stem}"
+        );
+        // The key labels (shown at 240 pt).
+        assert!(!sidecar.text_rects.is_empty(), "{stem}");
+        assert_eq!(sidecar.props, Some(vec![]), "{stem}");
+        assert_eq!(sidecar.view, Some([240.0, 206.4, 2.0]), "{stem}");
+    }
+    expected.sort();
+    assert_eq!(names(&dir), expected);
+
+    // An action and a preview are named as their PNGs are.
+    let dir = scratch("ops-names");
+    for scenario in ["action:earTwitch", "preview:idleLife.earTwitch"] {
+        let out = snap()
+            .args(["--scenario", scenario, "--size", "140", "--ops"])
+            .arg(&dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{scenario}: {out:?}");
+    }
+    let mut expected = vec![];
+    for stem in ["action-earTwitch", "preview-idleLife.earTwitch"] {
+        for i in 1..=12 {
+            expected.push(format!("{stem}-{i:02}.ops"));
+            expected.push(format!("{stem}-{i:02}.text.json"));
+        }
+    }
+    expected.sort();
+    assert_eq!(names(&dir), expected);
+    let sidecar = compare::read_sidecar(&dir.join("action-earTwitch-01.text.json")).unwrap();
+    assert_eq!(sidecar.view, Some([140.0, 120.4, 2.0]));
+}
+
+/// The files in `dir`, sorted.
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
 }

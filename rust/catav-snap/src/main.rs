@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! catav-snap --scenario <name> [--size <pt>] [--theme fur:eyes:accessory:keyboard] [--out <dir>]
+//! catav-snap --scenario <name> [--size <pt>] [--theme …] --ops <dir>
 //! catav-snap --list
 //! catav-snap --list-gallery
 //! catav-snap compare <swift_dir> <rust_dir> [--diff <dir>] [--known <list> --size <pt>]

@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap snap-parity snap-review sign-setup clean golden-record bench energy dmg rust-test draw-bench
+.PHONY: gen build test run stop install snap snap-parity ca-parity snap-review sign-setup clean golden-record bench energy dmg rust-test draw-bench
 
 gen:
 	@xcodegen generate --quiet
@@ -93,6 +93,14 @@ snap: gen
 snap-parity:
 	@SIGN_ID="$(SIGN_ID)" ONLY="$(ONLY)" SIZES="$(SIZES)" THEMES="$(THEMES)" JOBS="$(JOBS)" \
 	  PATH="$$PATH:$(RUSTUP_BIN)" scripts/snap-parity.sh
+
+# Phase 3a: the Mac's Core Animation drawing against Swift catsnap. catav-snap writes the scenes'
+# frames as layer op streams, the Debug app's LayerExecutor draws them (-CatavLayerSnap) and
+# catav-snap compares them with Swift's, no known deviations, into build/parity/ca/.
+# ONLY=<glob,…> SIZES="140 240" THEMES=gallery JOBS=<n>; see scripts/ca-parity.sh.
+ca-parity:
+	@SIGN_ID="$(SIGN_ID)" ONLY="$(ONLY)" SIZES="$(SIZES)" THEMES="$(THEMES)" JOBS="$(JOBS)" \
+	  PATH="$$PATH:$(RUSTUP_BIN)" scripts/ca-parity.sh
 
 # Review sheets of the last parity run (Swift | Rust | difference per scene, an overview, and the
 # app's on-screen animations drawn by Rust) into build/parity/review/; see its README.md. Run

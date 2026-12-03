@@ -13,6 +13,9 @@
 //!   current list and steps nothing.
 //! - **Pixels:** a `size`-point-wide view, `size·172/200` tall (not rounded), at scale 2
 //!   ([`Snapshot`]).
+//! - **Op streams** (`--ops <dir>`): instead of a PNG, each frame is written as the op stream
+//!   that builds its display list in an empty layer executor ([`SnapView::ops`]), for the Mac's
+//!   `LayerExecutor` to draw (`Catav -CatavLayerSnap`, `make ca-parity`).
 //!
 //! Not ported: `gallery` (only a contact sheet), `icon` (not the cat), the contact sheets, `--video`,
 //! `--trace` and `--bg` (sheet backgrounds).
@@ -27,7 +30,9 @@ use catav_core::geom::Rect;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::math::{max, min};
 use catav_core::session::CatSession;
+use catav_draw::display_list::DisplayList;
 use catav_draw::fonts::{Fonts, MacFonts, NoText};
+use catav_draw::layer_ops::LayerDiff;
 use catav_draw::raster::{self, Cache};
 use catav_draw::renderer::{RenderOptions, Renderer};
 use catav_draw::theme::{Accessory, CatTheme, EyeColor, FurColor, KeyboardFinish};
@@ -122,6 +127,16 @@ pub struct Frame {
     pub props: Vec<String>,
 }
 
+/// A captured frame as an op stream (`--ops`): what draws it, where its text is (pixels of the
+/// frame's image), and the props it shows.
+pub struct OpsFrame {
+    /// The full stream of a fresh `LayerDiff`: the ops that build the frame's display list in an
+    /// executor holding nothing but its canvas.
+    pub stream: Vec<u8>,
+    pub text_rects: Vec<Rect>,
+    pub props: Vec<String>,
+}
+
 /// catsnap's `CatView` on a manual clock: the cat, the renderer it drives, and the snapshot.
 pub struct SnapView<C: Stepper> {
     pub cat: C,
@@ -186,6 +201,26 @@ impl<C: Stepper> SnapView<C> {
         }
     }
 
+    /// The renderer's current list, laid out as [`SnapView::snapshot`] draws it.
+    pub fn display_list(&mut self) -> &DisplayList {
+        self.renderer.layout(self.snapshot.bounds, Snapshot::SCALE);
+        self.renderer.display_list()
+    }
+
+    /// The frame [`SnapView::snapshot`] would draw, as the op stream that builds it in an empty
+    /// executor, with the same list's text rects and the same props.
+    pub fn ops(&mut self) -> OpsFrame {
+        let (base, props) = (self.snapshot.base(), self.props.clone());
+        let list = self.display_list();
+        let mut stream = vec![];
+        LayerDiff::new().ops(list, &mut stream);
+        OpsFrame {
+            stream,
+            text_rects: list.text_rects(base),
+            props,
+        }
+    }
+
     /// `snapshot(scale: 2)`: the renderer's current picture (`layout`, then `render(in:)`).
     pub fn snapshot(&mut self) -> Frame {
         self.renderer.layout(self.snapshot.bounds, Snapshot::SCALE);
@@ -231,6 +266,19 @@ pub fn run_scenario_with(
     snapshot: Snapshot,
     options: RenderOptions,
 ) -> Vec<Frame> {
+    capture_scenario(sc, theme, catalog, snapshot, options, SnapView::snapshot)
+}
+
+/// [`run_scenario_with`], each frame taken from the view by `capture` (a snapshot, an op
+/// stream, the display list) where catsnap snapshots it.
+pub fn capture_scenario<T>(
+    sc: &Scenario,
+    theme: CatTheme,
+    catalog: &Arc<BehaviorCatalog>,
+    snapshot: Snapshot,
+    options: RenderOptions,
+    mut capture: impl FnMut(&mut SnapView<CatSession>) -> T,
+) -> Vec<T> {
     let session = CatSession::new(
         KeyboardGeometry::make(PhysicalLayout::Ansi),
         sc.config.clone(),
@@ -243,18 +291,18 @@ pub fn run_scenario_with(
     let mut next = 0;
     let mut t = 0.0;
     let mut frames = vec![];
-    for &capture in &sc.captures {
+    for &at in &sc.captures {
         while let Some(e) = events.get(next)
-            && e.t <= capture
+            && e.t <= at
         {
             v.advance(max(0.0, e.t - t), sc.fps);
             t = max(t, e.t);
             e.ev.apply(&mut v.cat);
             next += 1;
         }
-        v.advance(max(0.0, capture - t), sc.fps);
-        t = max(t, capture);
-        frames.push(v.snapshot());
+        v.advance(max(0.0, at - t), sc.fps);
+        t = max(t, at);
+        frames.push(capture(&mut v));
     }
     frames
 }
@@ -278,6 +326,25 @@ pub fn run_preview_with(
     snapshot: Snapshot,
     options: RenderOptions,
 ) -> (Vec<Frame>, PreviewPlayer) {
+    capture_preview(
+        player,
+        theme,
+        catalog,
+        snapshot,
+        options,
+        SnapView::snapshot,
+    )
+}
+
+/// [`run_preview_with`], each frame taken from the view by `capture` where catsnap snapshots it.
+pub fn capture_preview<T>(
+    player: PreviewPlayer,
+    theme: CatTheme,
+    catalog: &BehaviorCatalog,
+    snapshot: Snapshot,
+    options: RenderOptions,
+    mut capture: impl FnMut(&mut SnapView<PreviewPlayer>) -> T,
+) -> (Vec<T>, PreviewPlayer) {
     let mut v = SnapView::new(player, theme, catalog, snapshot).with_options(options);
     // `player.start()`.
     if let Some(frame) = v.cat.skip() {
@@ -291,7 +358,7 @@ pub fn run_preview_with(
         if d > 0.0 {
             v.advance(d, 30.0);
         }
-        frames.push(v.snapshot());
+        frames.push(capture(&mut v));
     }
     (frames, v.cat)
 }
@@ -377,10 +444,12 @@ impl std::fmt::Display for SnapError {
 }
 
 /// The command line: catsnap's flags (`--scenario`, `--out`, `--size`, `--theme`; others are
-/// ignored, as catsnap ignores what it doesn't know), `--list` and `--list-gallery`.
+/// ignored, as catsnap ignores what it doesn't know), `--ops`, `--list` and `--list-gallery`.
 pub struct Snap {
     pub scenario: String,
     pub out: PathBuf,
+    /// Where to write the frames as op streams instead of writing PNGs into `out`.
+    pub ops: Option<PathBuf>,
     pub size: f64,
     pub theme: CatTheme,
     /// Print every scene instead of rendering one.
@@ -395,6 +464,7 @@ impl Snap {
         let mut s = Snap {
             scenario: "typing".to_string(),
             out: PathBuf::from("build/snaps"),
+            ops: None,
             size: 360.0,
             theme: CatTheme::INK,
             list: false,
@@ -410,6 +480,10 @@ impl Snap {
                 }
                 "--out" => {
                     s.out = PathBuf::from(v);
+                    i += 1;
+                }
+                "--ops" => {
+                    s.ops = Some(PathBuf::from(v));
                     i += 1;
                 }
                 "--size" => {
@@ -451,8 +525,9 @@ impl Snap {
         }
         let snapshot = Snapshot::new(self.size)
             .ok_or_else(|| SnapError::Usage(format!("size {} draws no pixels", self.size)))?;
-        std::fs::create_dir_all(&self.out)
-            .map_err(|e| SnapError::Io(format!("{}: {e}", self.out.display())))?;
+        let dir = self.ops.as_ref().unwrap_or(&self.out);
+        std::fs::create_dir_all(dir)
+            .map_err(|e| SnapError::Io(format!("{}: {e}", dir.display())))?;
         if let Some(name) = self.scenario.strip_prefix("preview:") {
             return self.run_preview(name, &catalog, snapshot);
         }
@@ -462,8 +537,15 @@ impl Snap {
                 self.scenario
             )));
         };
-        let frames = run_scenario(&sc, self.theme, &catalog, snapshot);
-        self.write(&safe(&self.scenario), &frames)
+        let file = safe(&self.scenario);
+        match &self.ops {
+            Some(dir) => {
+                let frames =
+                    capture_scenario(&sc, self.theme, &catalog, snapshot, OPTIONS, SnapView::ops);
+                write_ops(dir, &file, &frames, snapshot)
+            }
+            None => self.write(&file, &run_scenario(&sc, self.theme, &catalog, snapshot)),
+        }
     }
 
     fn run_preview(
@@ -473,8 +555,26 @@ impl Snap {
         snapshot: Snapshot,
     ) -> Result<(), SnapError> {
         let player = preview_player(name, catalog)?;
-        let (frames, player) = run_preview(player, self.theme, catalog, snapshot);
-        self.write(&safe(&format!("preview-{name}")), &frames)?;
+        let file = safe(&format!("preview-{name}"));
+        let player = match &self.ops {
+            Some(dir) => {
+                let (frames, player) = capture_preview(
+                    player,
+                    self.theme,
+                    catalog,
+                    snapshot,
+                    OPTIONS,
+                    SnapView::ops,
+                );
+                write_ops(dir, &file, &frames, snapshot)?;
+                player
+            }
+            None => {
+                let (frames, player) = run_preview(player, self.theme, catalog, snapshot);
+                self.write(&file, &frames)?;
+                player
+            }
+        };
         let shows: Vec<String> = player
             .preview()
             .shows
@@ -502,6 +602,7 @@ impl Snap {
             let sidecar = compare::Sidecar {
                 text_rects: f.text_rects.clone(),
                 props: Some(f.props.clone()),
+                view: None,
             };
             compare::write_sidecar(&json, &sidecar)
                 .map_err(|e| SnapError::Io(format!("{}: {e}", json.display())))?;
@@ -513,6 +614,41 @@ impl Snap {
         );
         Ok(())
     }
+}
+
+/// `<dir>/<file>-NN.ops` and `<dir>/<file>-NN.text.json`, NN from 01: each frame's stream, and
+/// the sidecar `compare` reads with the view to draw the stream at.
+fn write_ops(
+    dir: &Path,
+    file: &str,
+    frames: &[OpsFrame],
+    snapshot: Snapshot,
+) -> Result<(), SnapError> {
+    let view = [
+        snapshot.bounds.width(),
+        snapshot.bounds.height(),
+        Snapshot::SCALE,
+    ];
+    for (i, f) in frames.iter().enumerate() {
+        let stem = dir.join(format!("{file}-{:02}", i + 1));
+        let ops = path_with(&stem, "ops");
+        std::fs::write(&ops, &f.stream)
+            .map_err(|e| SnapError::Io(format!("{}: {e}", ops.display())))?;
+        let json = path_with(&stem, "text.json");
+        let sidecar = compare::Sidecar {
+            text_rects: f.text_rects.clone(),
+            props: Some(f.props.clone()),
+            view: Some(view),
+        };
+        compare::write_sidecar(&json, &sidecar)
+            .map_err(|e| SnapError::Io(format!("{}: {e}", json.display())))?;
+    }
+    println!(
+        "wrote {}/{file}-NN.ops ({} frames)",
+        dir.display(),
+        frames.len()
+    );
+    Ok(())
 }
 
 /// `stem` with `.ext` appended (scene names hold dots, so `with_extension` would cut them).
@@ -654,6 +790,7 @@ mod tests {
             ("typing", 360.0, false)
         );
         assert_eq!(s.out, PathBuf::from("build/snaps"));
+        assert_eq!(s.ops, None);
         let s = Snap::new(&args(
             "--bg light --scenario preview:sleep.wake --size 140 --out x --theme snow --list",
         ));
@@ -661,6 +798,11 @@ mod tests {
         assert_eq!((s.size, s.list), (140.0, true));
         assert_eq!(s.theme.fur, FurColor::Snow);
         assert_eq!(Snap::new(&args("--size big")).size, 360.0);
+        let s = Snap::new(&args("--scenario idle --ops o --size 140"));
+        assert_eq!(
+            (s.scenario.as_str(), s.ops, s.size),
+            ("idle", Some(PathBuf::from("o")), 140.0)
+        );
     }
 
     #[test]

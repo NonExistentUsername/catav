@@ -147,6 +147,12 @@ pub struct Sidecar {
     pub text_rects: Vec<Rect>,
     /// The ids of the props the frame shows (its pose's props); `None` when not recorded.
     pub props: Option<Vec<String>>,
+    /// For a frame written as an op stream (`--ops`), the view to draw it at: `[width, height,
+    /// scale]`, its size in points and its pixels per point, as [`Snapshot`] has them. `None` for
+    /// a frame drawn here.
+    ///
+    /// [`Snapshot`]: crate::snap::Snapshot
+    pub view: Option<[f64; 3]>,
 }
 
 /// Compares every frame of `swift` and `rust`, in name order, writing a sheet into `diff` for
@@ -368,9 +374,9 @@ fn write_zoom(swift: &Pixmap, rust: &Pixmap, at: (u32, u32), path: &Path) {
     }
 }
 
-/// The sidecar: `{"text_rects": [[x, y, w, h], …], "props": ["id", …]}`, pixels in the frame's
-/// image. Rects that aren't finite are left out (they mask nothing); `props` is written when
-/// known.
+/// The sidecar: `{"text_rects": [[x, y, w, h], …], "props": ["id", …], "view": [w, h, scale]}`,
+/// rects in pixels of the frame's image. Rects that aren't finite are left out (they mask
+/// nothing); `props` and `view` are written when known (a view that isn't finite isn't).
 pub fn write_sidecar(path: &Path, sidecar: &Sidecar) -> std::io::Result<()> {
     let mut s = String::from("{\"text_rects\": [");
     let mut first = true;
@@ -398,6 +404,9 @@ pub fn write_sidecar(path: &Path, sidecar: &Sidecar) -> std::io::Result<()> {
         }
         s.push(']');
     }
+    if let Some(v) = sidecar.view.filter(|v| v.iter().all(|x| x.is_finite())) {
+        let _ = write!(s, ", \"view\": [{}, {}, {}]", v[0], v[1], v[2]);
+    }
     s.push_str("}\n");
     std::fs::write(path, s)
 }
@@ -408,7 +417,7 @@ pub fn write_text_rects(path: &Path, rects: &[Rect]) -> std::io::Result<()> {
         path,
         &Sidecar {
             text_rects: rects.to_vec(),
-            props: None,
+            ..Sidecar::default()
         },
     )
 }
@@ -449,9 +458,10 @@ fn parse_sidecar(text: &str) -> Option<Sidecar> {
             p.eat(b',')?;
         }
     }
-    let mut props = None;
-    if p.eat_if(b',') {
-        p.eat_str("\"props\"")?;
+    // Then `props` and `view`, each optional, in that order.
+    let (mut props, mut view) = (None, None);
+    let mut more = p.eat_if(b',');
+    if more && p.eat_key("\"props\"") {
         p.eat(b':')?;
         p.eat(b'[')?;
         let mut ids = vec![];
@@ -465,12 +475,28 @@ fn parse_sidecar(text: &str) -> Option<Sidecar> {
             }
         }
         props = Some(ids);
+        more = p.eat_if(b',');
+    }
+    if more {
+        p.eat_str("\"view\"")?;
+        p.eat(b':')?;
+        p.eat(b'[')?;
+        let mut v = [0.0; 3];
+        for (i, x) in v.iter_mut().enumerate() {
+            if i > 0 {
+                p.eat(b',')?;
+            }
+            *x = p.number()?;
+        }
+        p.eat(b']')?;
+        view = Some(v);
     }
     p.eat(b'}')?;
     p.skip_space();
     p.s.is_empty().then_some(Sidecar {
         text_rects: rects,
         props,
+        view,
     })
 }
 
@@ -506,9 +532,19 @@ impl Parser<'_> {
     }
 
     fn eat_str(&mut self, word: &str) -> Option<()> {
+        self.eat_key(word).then_some(())
+    }
+
+    /// Whether `word` comes next (eaten if so).
+    fn eat_key(&mut self, word: &str) -> bool {
         self.skip_space();
-        self.s = self.s.strip_prefix(word.as_bytes())?;
-        Some(())
+        match self.s.strip_prefix(word.as_bytes()) {
+            Some(rest) => {
+                self.s = rest;
+                true
+            }
+            None => false,
+        }
     }
 
     /// A string without escapes.
@@ -755,7 +791,7 @@ mod tests {
     }
 
     #[test]
-    fn sidecars_carry_the_props() {
+    fn sidecars_carry_the_props_and_view() {
         let dir = std::env::temp_dir().join(format!("catav-snap-props-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a-01.text.json");
@@ -764,13 +800,23 @@ mod tests {
             Some(vec![]),
             Some(vec!["santaHat".to_string(), "garland".into()]),
         ] {
-            let sidecar = Sidecar {
-                text_rects: vec![Rect::new(1.0, 2.0, 3.0, 4.0)],
-                props,
-            };
-            write_sidecar(&path, &sidecar).unwrap();
-            assert_eq!(read_sidecar(&path).unwrap(), sidecar);
+            for view in [None, Some([240.0, 240.0 * 172.0 / 200.0, 2.0])] {
+                let sidecar = Sidecar {
+                    text_rects: vec![Rect::new(1.0, 2.0, 3.0, 4.0)],
+                    props: props.clone(),
+                    view,
+                };
+                write_sidecar(&path, &sidecar).unwrap();
+                assert_eq!(read_sidecar(&path).unwrap(), sidecar);
+            }
         }
+        // A view that isn't finite isn't written.
+        let sidecar = Sidecar {
+            view: Some([f64::NAN, 1.0, 2.0]),
+            ..Sidecar::default()
+        };
+        write_sidecar(&path, &sidecar).unwrap();
+        assert_eq!(read_sidecar(&path).unwrap(), Sidecar::default());
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             parse_sidecar("{\"text_rects\": [], \"props\": [\"a\",\"b\"]}").map(|s| s.props),
@@ -781,6 +827,10 @@ mod tests {
             "{\"text_rects\": [], \"props\": [a]}",
             "{\"text_rects\": [], \"prop\": []}",
             "{\"text_rects\": [], \"props\": [\"a\\\"\"]}",
+            "{\"text_rects\": [], \"view\": [1, 2]}",
+            "{\"text_rects\": [], \"view\": [1, 2, 3], \"props\": []}",
+            "{\"text_rects\": [], \"props\": [], \"props\": []}",
+            "{\"text_rects\": [], \"props\": [],}",
         ] {
             assert_eq!(parse_sidecar(bad), None, "{bad:?}");
         }
