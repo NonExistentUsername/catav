@@ -224,10 +224,26 @@ impl ModuleSettings {
 
     /// An option's value, else its default (Swift's `self[key]`).
     pub fn get<V: SettingType>(&self, key: SettingKey<V>) -> V {
-        self.values
-            .get(&key.storage_key())
+        self.stored(key.module, key.name)
             .and_then(|v| V::from_value(*v))
             .unwrap_or(key.default_value)
+    }
+
+    /// The value stored under "module.name" (`SettingKey::storage_key`). The brain reads options
+    /// every frame, so the key is spelled on the stack rather than in a new `String`.
+    fn stored(&self, module: ModuleID, name: &str) -> Option<&SettingValue> {
+        let module = module.name();
+        let len = module.len() + 1 + name.len();
+        let mut buf = [0u8; 128];
+        if len > buf.len() {
+            return self.values.get(&format!("{module}.{name}"));
+        }
+        buf[..module.len()].copy_from_slice(module.as_bytes());
+        buf[module.len()] = b'.';
+        buf[module.len() + 1..len].copy_from_slice(name.as_bytes());
+        // Two strings joined by '.' are UTF-8.
+        let key = std::str::from_utf8(&buf[..len]).ok()?;
+        self.values.get(key)
     }
 
     /// Sets an option (Swift's `self[key] = value`).

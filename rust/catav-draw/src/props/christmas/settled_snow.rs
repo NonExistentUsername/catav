@@ -2,7 +2,7 @@
 //! `catav_core::modules::christmas::settled_snow`).
 
 use crate::color::RGBA;
-use crate::display_list::{Node, NodeId};
+use crate::display_list::{Node, NodeId, Nodes, Shared};
 use crate::path::{Affine, MutablePath};
 use crate::props::{masked_gradient, presence, shape, solid};
 use crate::render::layer_kit::{LayerKit, transform};
@@ -21,7 +21,7 @@ const ID: fn(&'static str) -> NodeId = NodeId::new;
 struct Cap {
     anchor: PropAnchor,
     id: &'static str,
-    layers: Vec<Node>,
+    layers: Nodes,
     base: Point,
 }
 
@@ -34,9 +34,9 @@ pub struct SettledSnowDrawing {
     caps: Vec<Cap>,
     first_clock: Option<f64>,
     drawn_amount: f64,
-    /// The drift's outline as last redrawn (`drift.path`, `driftMask.path`); `None` before the
-    /// first draw.
-    drift: Option<MutablePath>,
+    /// The drift's layers (shadow, white, cool shade) as last redrawn (`drift.path`,
+    /// `driftMask.path`); none before the first draw.
+    drift_layers: Nodes,
 }
 
 impl SettledSnowDrawing {
@@ -72,7 +72,7 @@ impl SettledSnowDrawing {
             caps.push(Cap {
                 anchor,
                 id,
-                layers,
+                layers: Shared::new(layers),
                 base: Point::new(cx, cy + 1.4),
             });
         }
@@ -81,7 +81,7 @@ impl SettledSnowDrawing {
             caps,
             first_clock: None,
             drawn_amount: -1.0,
-            drift: None,
+            drift_layers: Shared::new(vec![]),
         }
     }
 
@@ -135,11 +135,9 @@ impl PropArt for SettledSnowDrawing {
         let amount = min(1.0, max(0.0, (clock - first) / Self::DRIFT_TIME));
         if (amount - self.drawn_amount).abs() > 0.002 {
             self.drawn_amount = amount;
-            self.drift = Some(Self::drift_path(amount));
-        }
-        let o = presence(pose) as f32;
-        let mut keyboard = vec![];
-        if let Some(path) = &self.drift {
+            let path = Self::drift_path(amount);
+            // The drift's layers change only with its outline.
+            let mut keyboard = vec![];
             keyboard.extend(shape(
                 ID("driftShadow"),
                 &path.copy_using(&Affine::translation(0.0, 0.7)),
@@ -148,15 +146,17 @@ impl PropArt for SettledSnowDrawing {
             ));
             keyboard.extend(shape(
                 ID("drift"),
-                path,
+                &path,
                 solid(RGBA::hex(0xFBFDFF, 1.0)),
                 None,
             ));
-            keyboard.extend(Self::cool(ID("driftCool"), self.c, path));
+            keyboard.extend(Self::cool(ID("driftCool"), self.c, &path));
+            self.drift_layers = Shared::new(keyboard);
         }
+        let o = presence(pose) as f32;
         let mut nodes = vec![(
             PropAnchor::OnKeyboard,
-            Node::group(ID("settledSnowDrift"), keyboard).with_opacity(o),
+            Node::group(ID("settledSnowDrift"), self.drift_layers.clone()).with_opacity(o),
         )];
         let s = min(max(pose.fill, 0.0), 1.0);
         for cap in &self.caps {

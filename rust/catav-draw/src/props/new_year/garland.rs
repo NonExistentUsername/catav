@@ -2,10 +2,11 @@
 //! `catav_core::modules::new_year::garland`, its lights `garland_lights`).
 
 use crate::color::RGBA;
-use crate::display_list::{Node, NodeId};
+use crate::display_list::{Node, NodeId, Nodes, Path, Shared};
 use crate::path::{Affine, MutablePath};
-use crate::props::{dashed, line, presence, shape, solid};
+use crate::props::{dashed, line, presence, solid};
 use crate::render::layer_kit::LayerKit;
+use crate::render::memo::SharedList;
 use crate::render::prop_layers::{PropArt, PropOutput};
 use crate::scene::{PropAnchor, PropScene};
 use crate::theme::CatTheme;
@@ -33,11 +34,11 @@ struct Look {
 /// One bulb's paths and what its layers show.
 struct Bulb {
     /// The halo (under the wire): outer and inner discs.
-    outer: MutablePath,
-    inner: MutablePath,
+    outer: Option<Shared<Path>>,
+    inner: Option<Shared<Path>>,
     /// The glass, which the dimmer darkens when unlit.
-    body: MutablePath,
-    core: MutablePath,
+    body: Option<Shared<Path>>,
+    core: Option<Shared<Path>>,
     /// The brightness its layers show (−1 before the first draw).
     shown: f64,
     /// The halo's, the core's and the dimmer's layer opacities (1 until first set).
@@ -54,12 +55,28 @@ struct Bulb {
 pub struct GarlandDrawing {
     /// The wire's bounds (tests).
     route_bounds: Rect,
-    wire: MutablePath,
-    sockets: MutablePath,
     bulbs: Vec<Bulb>,
     /// The bulbs' colors (`recolor`), none before the first draw.
     looks: Vec<Look>,
     variant: i64,
+    /// The wire's shadow and the strand (wire, twist, sockets), which never change.
+    shadow: Option<Node>,
+    strand: Node,
+    /// Each bulb's parts in its colors, made again when they change (`recolor`); only their
+    /// opacities change between frames.
+    parts: Vec<BulbParts>,
+    /// The halos' and the glass's lists as last drawn.
+    halos: SharedList,
+    glass: SharedList,
+}
+
+/// One bulb's shapes in its colors: the halo's discs, the glass, the dimmer and the core (each
+/// a list of the one shape its opacity group holds).
+struct BulbParts {
+    glow: Nodes,
+    body: Option<Node>,
+    dimmer: Option<Nodes>,
+    core: Option<Nodes>,
 }
 
 impl GarlandDrawing {
@@ -70,6 +87,7 @@ impl GarlandDrawing {
         let route_bounds = bounding_box(&pts);
         let mut sockets = MutablePath::new();
         let mut bulbs = vec![];
+        let shared = |p: &MutablePath| p.path().map(Shared::new);
         for (p, angle) in Self::place(&pts, scene.keyboard) {
             let t = Affine::translation(p.x, p.y).rotated(angle);
             let mid = t.apply(Point::new(0.0, 2.8));
@@ -79,24 +97,111 @@ impl GarlandDrawing {
             socket.add_rounded_rect(Rect::new(-0.75, -0.2, 1.5, 1.45), 0.35, 0.35);
             sockets.add_path(&socket.copy_using(&t), &Affine::IDENTITY);
             bulbs.push(Bulb {
-                outer: LayerKit::ellipse(mid, 4.6, 4.6),
-                inner: LayerKit::ellipse(mid, 2.9, 2.9),
-                body: Self::drop().copy_using(&t),
-                core: core.copy_using(&t),
+                outer: shared(&LayerKit::ellipse(mid, 4.6, 4.6)),
+                inner: shared(&LayerKit::ellipse(mid, 2.9, 2.9)),
+                body: shared(&Self::drop().copy_using(&t)),
+                core: shared(&core.copy_using(&t)),
                 shown: -1.0,
                 glow_opacity: 1.0,
                 core_opacity: 1.0,
                 dimmer_opacity: 1.0,
             });
         }
-        GarlandDrawing {
-            route_bounds,
+        // The wire, its shadow and the sockets never change: static.
+        let shadow = shape(
+            ID("garlandShadow"),
+            shared(&wire.copy_using(&Affine::translation(0.3, 0.9))),
+            None,
+            line(RGBA::hex(0x000000, 0.28), 0.9),
+        )
+        .map(Node::as_static);
+        let wire = shared(&wire);
+        let mut strand = vec![];
+        strand.extend(shape(
+            ID("garlandWire"),
+            wire.clone(),
+            None,
+            line(RGBA::hex(0x163521, 1.0), 0.9),
+        ));
+        strand.extend(shape(
+            ID("garlandTwist"),
             wire,
-            sockets,
+            None,
+            dashed(RGBA::hex(0x3F6B4A, 0.5), 0.3, &[0.5, 0.7]),
+        ));
+        strand.extend(shape(
+            ID("garlandSockets"),
+            shared(&sockets),
+            solid(RGBA::hex(0x1D4A2A, 1.0)),
+            line(RGBA::hex(0x0E2414, 0.8), 0.2),
+        ));
+        let mut g = GarlandDrawing {
+            route_bounds,
             bulbs,
             looks: vec![],
             variant: -1,
-        }
+            shadow,
+            strand: Node::group(ID("garlandStrand"), strand).as_static(),
+            parts: vec![],
+            halos: SharedList::default(),
+            glass: SharedList::default(),
+        };
+        g.parts = g.bulb_parts();
+        g
+    }
+
+    /// Each bulb's shapes in its colors (none before the first draw).
+    fn bulb_parts(&self) -> Vec<BulbParts> {
+        let black = RGBA::hex(0x000000, 1.0);
+        self.bulbs
+            .iter()
+            .enumerate()
+            .map(|(i, bulb)| {
+                let look = self.looks.get(i);
+                let ix = i as u32;
+                let glow: Vec<Node> = [
+                    shape(
+                        NodeId::indexed("bulbHaloOuter", ix),
+                        bulb.outer.clone(),
+                        look.and_then(|l| solid(l.halo_outer)),
+                        None,
+                    ),
+                    shape(
+                        NodeId::indexed("bulbHaloInner", ix),
+                        bulb.inner.clone(),
+                        look.and_then(|l| solid(l.halo_inner)),
+                        None,
+                    ),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                BulbParts {
+                    glow: Shared::new(glow),
+                    body: shape(
+                        NodeId::indexed("bulbBody", ix),
+                        bulb.body.clone(),
+                        look.and_then(|l| solid(l.body_fill)),
+                        look.and_then(|l| line(l.body_stroke, 0.25)),
+                    )
+                    .map(Node::as_static),
+                    dimmer: shape(
+                        NodeId::indexed("bulbDimmer", ix),
+                        bulb.body.clone(),
+                        solid(black),
+                        None,
+                    )
+                    .map(|n| Shared::new(vec![n])),
+                    core: shape(
+                        NodeId::indexed("bulbCore", ix),
+                        bulb.core.clone(),
+                        look.and_then(|l| solid(l.core)),
+                        None,
+                    )
+                    .map(|n| Shared::new(vec![n])),
+                }
+            })
+            .collect()
     }
 
     /// The wire's bounds.
@@ -124,6 +229,7 @@ impl GarlandDrawing {
                 }
             })
             .collect();
+        self.parts = self.bulb_parts();
     }
 
     // MARK: - Geometry (from the approved draft)
@@ -222,6 +328,16 @@ impl GarlandDrawing {
     }
 }
 
+/// A `CAShapeLayer`: `None` when it has no path.
+fn shape(
+    id: NodeId,
+    path: Option<Shared<Path>>,
+    fill: Option<crate::display_list::Paint>,
+    stroke: Option<crate::display_list::Stroke>,
+) -> Option<Node> {
+    Some(Node::shape(id, path?, fill, stroke))
+}
+
 /// `boundingBoxOfPath` of a polyline: its points' extent.
 fn bounding_box(pts: &[Point]) -> Rect {
     let Some(first) = pts.first() else {
@@ -263,96 +379,36 @@ impl PropArt for GarlandDrawing {
             bulb.core_opacity = b as f32;
             bulb.dimmer_opacity = ((1.0 - b) * 0.55) as f32;
         }
-        let black = RGBA::hex(0x000000, 1.0);
-        let (mut halos, mut glass) = (vec![], vec![]);
-        for (i, bulb) in self.bulbs.iter().enumerate() {
-            let look = self.looks.get(i);
+        // Every part keeps its path and color; only the light's opacities change, which the
+        // rasterizer composites a static bitmap at.
+        let (mut halos, mut glass) = (
+            Vec::with_capacity(self.bulbs.len()),
+            Vec::with_capacity(3 * self.bulbs.len()),
+        );
+        for (i, (bulb, parts)) in self.bulbs.iter().zip(&self.parts).enumerate() {
             let ix = i as u32;
-            let glow: Vec<Node> = [
-                shape(
-                    NodeId::indexed("bulbHaloOuter", ix),
-                    &bulb.outer,
-                    look.and_then(|l| solid(l.halo_outer)),
-                    None,
-                ),
-                shape(
-                    NodeId::indexed("bulbHaloInner", ix),
-                    &bulb.inner,
-                    look.and_then(|l| solid(l.halo_inner)),
-                    None,
-                ),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            // Every part keeps its path and color; only the light's opacities change, which the
-            // rasterizer composites a static bitmap at.
             halos.push(
-                Node::group(NodeId::indexed("bulbGlow", ix), glow)
+                Node::group(NodeId::indexed("bulbGlow", ix), parts.glow.clone())
                     .with_opacity(bulb.glow_opacity)
                     .as_static(),
             );
-            glass.extend(
-                shape(
-                    NodeId::indexed("bulbBody", ix),
-                    &bulb.body,
-                    look.and_then(|l| solid(l.body_fill)),
-                    look.and_then(|l| line(l.body_stroke, 0.25)),
-                )
-                .map(Node::as_static),
-            );
-            glass.extend(
-                shape(
-                    NodeId::indexed("bulbDimmer", ix),
-                    &bulb.body,
-                    solid(black),
-                    None,
-                )
-                .map(|n| n.with_opacity(bulb.dimmer_opacity).as_static()),
-            );
-            glass.extend(
-                shape(
-                    NodeId::indexed("bulbCore", ix),
-                    &bulb.core,
-                    look.and_then(|l| solid(l.core)),
-                    None,
-                )
-                .map(|n| n.with_opacity(bulb.core_opacity).as_static()),
-            );
+            glass.extend(parts.body.clone());
+            glass.extend(parts.dimmer.as_ref().map(|n| {
+                Node::group(NodeId::indexed("bulbDimmer", ix), n.clone())
+                    .with_opacity(bulb.dimmer_opacity)
+                    .as_static()
+            }));
+            glass.extend(parts.core.as_ref().map(|n| {
+                Node::group(NodeId::indexed("bulbCore", ix), n.clone())
+                    .with_opacity(bulb.core_opacity)
+                    .as_static()
+            }));
         }
-        // The wire, its shadow and the sockets never change: static.
         let mut group = vec![];
-        group.extend(
-            shape(
-                ID("garlandShadow"),
-                &self.wire.copy_using(&Affine::translation(0.3, 0.9)),
-                None,
-                line(RGBA::hex(0x000000, 0.28), 0.9),
-            )
-            .map(Node::as_static),
-        );
-        group.push(Node::group(ID("garlandHalos"), halos));
-        let mut strand = vec![];
-        strand.extend(shape(
-            ID("garlandWire"),
-            &self.wire,
-            None,
-            line(RGBA::hex(0x163521, 1.0), 0.9),
-        ));
-        strand.extend(shape(
-            ID("garlandTwist"),
-            &self.wire,
-            None,
-            dashed(RGBA::hex(0x3F6B4A, 0.5), 0.3, &[0.5, 0.7]),
-        ));
-        strand.extend(shape(
-            ID("garlandSockets"),
-            &self.sockets,
-            solid(RGBA::hex(0x1D4A2A, 1.0)),
-            line(RGBA::hex(0x0E2414, 0.8), 0.2),
-        ));
-        group.push(Node::group(ID("garlandStrand"), strand).as_static());
-        group.push(Node::group(ID("garlandGlass"), glass));
+        group.extend(self.shadow.clone());
+        group.push(Node::group(ID("garlandHalos"), self.halos.share(halos)));
+        group.push(self.strand.clone());
+        group.push(Node::group(ID("garlandGlass"), self.glass.share(glass)));
         let garland = Node::group(ID("garland"), group).with_opacity(presence(pose) as f32);
         PropOutput {
             nodes: vec![(PropAnchor::OnKeyboard, garland)],

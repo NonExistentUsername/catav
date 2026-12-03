@@ -22,13 +22,14 @@
 
 use crate::animations::{BubbleSpec, PopupTrack, ZzzTrack};
 use crate::color::RGBA;
-use crate::display_list::{DisplayList, Mask, Node, NodeId, Paint, Shadow, Stroke};
+use crate::display_list::{DisplayList, Mask, Node, NodeId, Nodes, Paint, Shadow, Shared, Stroke};
 use crate::fonts::NoText;
 use crate::path::{MutablePath, Union, union_outline};
 use crate::raster::Fonts;
 use crate::render::accessory_layers::AccessoryLayers;
 use crate::render::keyboard_layers::KeyboardLayers;
 use crate::render::layer_kit::{LayerKit, transform};
+use crate::render::memo::{Memo, SharedList};
 use crate::render::prop_layers::{PropArtRegistry, PropDrawings};
 use crate::renderer::RenderOptions;
 use crate::scene::{PropAnchor, PropScene};
@@ -72,6 +73,8 @@ struct Statics {
     /// Per eye: the iris (also the content's mask) and the night glow.
     iris: [Option<Path>; 2],
     glow: [Option<Path>; 2],
+    /// The whole canvas, which each foreleg's gradient fills.
+    canvas: Option<Shared<Path>>,
 }
 
 pub struct CatRenderer {
@@ -99,6 +102,8 @@ pub struct CatRenderer {
     arms_repainted: bool,
     statics: Statics,
     list: OnceCell<DisplayList>,
+    /// The list's parts as last built, kept while what they are built from stays the same.
+    kept: Kept,
     /// The clock of the frame being drawn, and what Core Animation animates off it: the bubbles
     /// and the z's (on screen only; `render(in:)` never shows them).
     clock: f64,
@@ -106,6 +111,81 @@ pub struct CatRenderer {
     zzz: ZzzTrack,
     /// Measures a bubble's text.
     fonts: Arc<dyn Fonts + Send + Sync>,
+}
+
+/// The display list's parts kept from the frame that built them (`memo`): a part comes back as
+/// the very one of the last frame while what it is built from stays the same, and each list of
+/// children while it is equal to the last.
+#[derive(Default)]
+struct Kept {
+    look: Memo<(CatPalette, CatTheme), Arc<LookParts>>,
+    /// The ground shadows, by whether they're on screen and where the keyboard is.
+    shadows: Memo<(bool, Rect), Node>,
+    eyes: Memo<EyeKey, Nodes>,
+    /// Each eye's glow, iris and mask, by the iris color and the night's glow; and its lids,
+    /// by their colors, how open the eye is, the smile and the tilt. While the eyes follow the
+    /// paws only the pupils and glints are drawn again.
+    eye_still: [Memo<(RGBA, f32), EyeStill>; 2],
+    eye_lids: [Memo<LidsKey, EyeLids>; 2],
+    root: SharedList,
+    canvas: SharedList,
+    lower: SharedList,
+    rim_mask: SharedList,
+    rim_head: SharedList,
+    body: SharedList,
+    upper: SharedList,
+    head: SharedList,
+    ears: [SharedList; 2],
+    fx: SharedList,
+    /// Each anchor's props, by `PropAnchor as usize`.
+    props: [SharedList; 10],
+}
+
+/// The parts of the cat only its look (palette and theme) decides: built once per look, then
+/// shared by every frame.
+#[derive(PartialEq)]
+struct LookParts {
+    /// The rim light's gradient (`rimFill`), and what masks it: the body's stroke, each ear's
+    /// and the head's.
+    rim_fill: Option<Nodes>,
+    rim_body: Nodes,
+    rim_ears: [Option<Nodes>; 2],
+    rim_head: Node,
+    /// The body's fur, patches, chest and volume, back to front.
+    body: Vec<Node>,
+    accessories_neck: Node,
+    /// Each ear's outer and inner shapes.
+    ears: [Vec<Node>; 2],
+    /// The head's fur, patches, volume, stripes and muzzle, back to front.
+    head: Vec<Node>,
+    closed_eyes: Option<Node>,
+    happy_eyes: Option<Nodes>,
+    nose: Option<Node>,
+    mouth_closed: Option<Node>,
+    whiskers: [Option<Nodes>; 2],
+    accessories_head: Node,
+}
+
+/// An eye's glow, iris and the mask of its content.
+type EyeStill = (Option<Node>, Option<Node>, Option<Mask>);
+
+/// An eye's lower lid (when shown), upper lid and lid edge.
+type EyeLids = (Option<Node>, Option<Node>, Option<Node>);
+
+/// What the lids are drawn from: the fur and lid edge colors, how open the eye is (up to 1), the
+/// smile and the lids' tilt.
+type LidsKey = (RGBA, RGBA, f64, f64, f64);
+
+/// What the eyes are drawn from.
+#[derive(Clone, Copy, PartialEq)]
+struct EyeKey {
+    palette: CatPalette,
+    eye_open: f64,
+    eye_smile: f64,
+    pupil: f64,
+    gaze: Vector,
+    lid_tilt: f64,
+    glow: f32,
 }
 
 const ID: fn(&'static str) -> NodeId = NodeId::new;
@@ -134,6 +214,16 @@ fn shape(
     stroke: Option<Stroke>,
 ) -> Option<Node> {
     Some(Node::shape(id, path.clone()?, fill, stroke))
+}
+
+/// The same with a path drawn for it (this frame's): taken, not copied.
+fn shape_of(
+    id: NodeId,
+    path: Option<impl Into<Shared<Path>>>,
+    fill: Option<Paint>,
+    stroke: Option<Stroke>,
+) -> Option<Node> {
+    Some(Node::shape(id, path?, fill, stroke))
 }
 
 impl CatRenderer {
@@ -209,6 +299,7 @@ impl CatRenderer {
             arms_repainted: false,
             statics: Self::statics(&layout),
             list: OnceCell::new(),
+            kept: Kept::default(),
             clock: 0.0,
             popups: PopupTrack::new(),
             zzz: ZzzTrack::new(),
@@ -294,6 +385,13 @@ impl CatRenderer {
             whiskers_r: Self::whisker_path(1.0),
             iris: [eye(layout.eye_l, 0.0), eye(layout.eye_r, 0.0)],
             glow: [eye(layout.eye_l, 0.6), eye(layout.eye_r, 0.6)],
+            canvas: crate::path::rect(Rect::new(
+                0.0,
+                0.0,
+                layout.canvas.width,
+                layout.canvas.height,
+            ))
+            .map(Shared::new),
         }
     }
 
@@ -583,7 +681,7 @@ impl CatRenderer {
         );
         let fill = crate::path::rect(frame)?;
         let mask = Node::shape(id, path.clone(), solid(black()), None);
-        Some(Node::shape(id, fill, Some(paint), None).with_mask(Mask::Shapes(vec![mask])))
+        Some(Node::shape(id, fill, Some(paint), None).with_mask(Mask::Shapes(vec![mask].into())))
     }
 
     /// The cat lowered by `duck` (body, head, arms, paws), with what's drawn over the keyboard cut
@@ -713,35 +811,42 @@ impl CatRenderer {
     // MARK: - The display list
 
     fn build(&self) -> DisplayList {
+        let kept = &self.kept;
+        let look = self.look();
         let canvas = vec![
-            Node::group(
-                ID("propsBackdrop"),
-                self.props
-                    .nodes(PropAnchor::Backdrop, self.options.on_screen),
+            self.props_group("propsBackdrop", PropAnchor::Backdrop),
+            kept.shadows.get(
+                (
+                    self.options.on_screen,
+                    self.layout.keyboard_base(&self.geometry),
+                ),
+                || self.shadow_group(),
             ),
-            self.shadow_group(),
-            self.lower(),
-            Node::group(
-                ID("propsScene"),
-                self.props.nodes(PropAnchor::Scene, self.options.on_screen),
-            ),
+            self.lower(&look),
+            self.props_group("propsScene", PropAnchor::Scene),
             self.keyboard.container(self.options),
-            Node::group(
-                ID("propsOnKeyboard"),
-                self.props
-                    .nodes(PropAnchor::OnKeyboard, self.options.on_screen),
-            ),
-            self.upper(),
+            self.props_group("propsOnKeyboard", PropAnchor::OnKeyboard),
+            self.upper(&look),
             self.fx(),
-            Node::group(
-                ID("propsForeground"),
-                self.props
-                    .nodes(PropAnchor::Foreground, self.options.on_screen),
-            ),
+            self.props_group("propsForeground", PropAnchor::Foreground),
         ];
+        let canvas = Node::group(ID("canvas"), kept.canvas.share(canvas));
         DisplayList {
-            root: Node::group(ID("root"), vec![Node::group(ID("canvas"), canvas)]),
+            root: Node::group(ID("root"), kept.root.share(vec![canvas])),
         }
+    }
+
+    /// The parts only the look (palette and theme) decides, as last built for it.
+    fn look(&self) -> Arc<LookParts> {
+        self.kept
+            .look
+            .get((self.palette, self.theme), || Arc::new(self.look_parts()))
+    }
+
+    /// The shown props' parts at `anchor`, in a group named `id`.
+    fn props_group(&self, id: &'static str, anchor: PropAnchor) -> Node {
+        let nodes = self.props.nodes(anchor, self.options.on_screen);
+        Node::group(ID(id), self.kept.props[anchor as usize].share(nodes))
     }
 
     /// Pop-up bubbles, then the Zzz (`fx`'s sublayers). Swift interleaves them in the order they
@@ -761,7 +866,7 @@ impl CatRenderer {
                 }
             }
         }
-        Node::group(ID("fx"), nodes)
+        Node::group(ID("fx"), self.kept.fx.share(nodes))
     }
 
     /// Grounding shadows under the keyboard: shapes that draw nothing and cast a shadow from
@@ -787,7 +892,7 @@ impl CatRenderer {
                 radius,
                 offset: Vector::ZERO,
                 path: if self.options.on_screen {
-                    crate::path::rounded_rect(rect, corner, corner)
+                    crate::path::rounded_rect(rect, corner, corner).map(Into::into)
                 } else {
                     None
                 },
@@ -803,15 +908,11 @@ impl CatRenderer {
         .as_static()
     }
 
-    /// The rim light, the tail and the body: behind the keyboard, cut at its top edge while the
-    /// cat ducks (the tail can still peek over it).
-    fn lower(&self) -> Node {
+    /// What only the look decides: the rim light's gradient and the strokes that mask it, the
+    /// body's and the head's fur, patches, volume and features, the accessories.
+    fn look_parts(&self) -> LookParts {
         let p = &self.palette;
         let s = &self.statics;
-        let bt = transform(&self.body_transform());
-        let ht = transform(&self.head_transform());
-        let (ear_lt, ear_rt) = self.ear_transforms();
-        let tail = self.tail_path();
         // Rim light: one gradient masked by strokes of every silhouette part. The fills are drawn
         // on top, so only the outer half of each stroke, the true outer silhouette, stays visible.
         let rim_width = if self.theme.increase_contrast {
@@ -822,30 +923,13 @@ impl CatRenderer {
         let rim = |id: &'static str, path: &Option<Path>| {
             shape(ID(id), path, None, line(black(), rim_width))
         };
-        let mut mask = vec![];
-        mask.extend(rim("rimTail", &tail));
-        mask.push(
-            Node::shape(
-                ID("rimBody"),
-                s.body.clone(),
-                None,
-                line(black(), rim_width),
-            )
-            .with_transform(bt),
-        );
-        let mut rim_head = vec![];
-        rim_head.extend(rim("rimEarL", &s.ear_l).map(|n| n.with_transform(transform(&ear_lt))));
-        rim_head.extend(rim("rimEarR", &s.ear_r).map(|n| n.with_transform(transform(&ear_rt))));
-        rim_head.push(s.head.node(ID("rimHead"), None, line(black(), rim_width)));
-        mask.push(Node::group(ID("rimHeadGroup"), rim_head).with_transform(ht));
         let canvas = Rect::new(
             0.0,
             0.0,
             self.layout.canvas.width,
             self.layout.canvas.height,
         );
-        let mut children = vec![];
-        if let Some(fill) = crate::path::rect(canvas) {
+        let rim_fill = crate::path::rect(canvas).map(|fill| {
             let paint = Paint::linear(
                 Point::new(0.15, 0.0),
                 Point::new(0.85, 1.0),
@@ -854,34 +938,12 @@ impl CatRenderer {
                 canvas,
             );
             // The gradient lies still on the canvas while its mask follows the cat: static.
-            let gradient = Node::shape(ID("rimFill"), fill, Some(paint), None).as_static();
-            children
-                .push(Node::group(ID("rimGradient"), vec![gradient]).with_mask(Mask::Shapes(mask)));
-        }
-        let tail_fill = if p.has_patches {
-            p.patch_a
-        } else {
-            p.fur_shade
-        };
-        children.extend(shape(ID("tailFill"), &tail, solid(tail_fill), None));
-        children.push(self.body_group().with_transform(bt));
-        let lower = Node::group(ID("lower"), children);
-        match self.cut {
-            Some(cut) => lower.with_mask(self.cut_mask(ID("lowerCut"), cut)),
-            None => lower,
-        }
-    }
+            Shared::new(vec![
+                Node::shape(ID("rimFill"), fill, Some(paint), None).as_static(),
+            ])
+        });
 
-    fn cut_mask(&self, id: NodeId, cut: Rect) -> Mask {
-        let path = crate::path::rect(cut).expect("a cut has area");
-        Mask::Shapes(vec![Node::shape(id, path, solid(black()), None)])
-    }
-
-    /// The body (behind the keyboard), with what is worn at the neck.
-    fn body_group(&self) -> Node {
-        let p = &self.palette;
-        let s = &self.statics;
-        let mut out = vec![Node::shape(
+        let mut body = vec![Node::shape(
             ID("bodyShape"),
             s.body.clone(),
             solid(p.fur_shade),
@@ -891,88 +953,45 @@ impl CatRenderer {
             && let Some(n) = shape(ID("bodyPatches"), &s.body_patches, solid(p.patch_a), None)
         {
             let mask = Node::shape(ID("bodyMask"), s.body.clone(), solid(black()), None);
-            out.push(n.with_mask(Mask::Shapes(vec![mask])));
+            body.push(n.with_mask(Mask::Shapes(vec![mask].into())));
         }
         if p.has_muzzle {
-            out.extend(shape(ID("chest"), &s.chest, solid(p.muzzle), None));
+            body.extend(shape(ID("chest"), &s.chest, solid(p.muzzle), None));
         }
-        out.extend(self.volume_layer(ID("bodyVolume"), &s.body, Rect::new(56.0, 80.0, 88.0, 64.0)));
-        if !self.neck_hidden {
-            out.push(Node::group(
-                ID("accessoriesNeck"),
-                self.accessories.neck.clone(),
-            ));
-        }
-        out.push(Node::group(
-            ID("propsNeck"),
-            self.props.nodes(PropAnchor::Neck, self.options.on_screen),
+        body.extend(self.volume_layer(
+            ID("bodyVolume"),
+            &s.body,
+            Rect::new(56.0, 80.0, 88.0, 64.0),
         ));
-        Node::group(ID("bodyGroup"), out)
-    }
 
-    /// The head, the forelegs and what the paws hold: drawn over the keyboard, cut at its top
-    /// edge while the cat ducks.
-    fn upper(&self) -> Node {
-        let pose = &self.pose;
-        let mut children = vec![self.head_group(), self.arms_group()];
-        for (paw, id, anchor) in [
-            (Paw::Left, "propsPawL", PropAnchor::LeftPaw),
-            (Paw::Right, "propsPawR", PropAnchor::RightPaw),
-        ] {
-            let rest = if paw == Paw::Left {
-                self.layout.rest_paw_l
-            } else {
-                self.layout.rest_paw_r
-            };
-            let d = pose.paw(paw).target - rest;
-            children.push(
-                Node::group(ID(id), self.props.nodes(anchor, self.options.on_screen))
-                    .with_transform(transform(&LayerKit::translation(d.x, d.y))),
-            );
-        }
-        let upper = Node::group(ID("upper"), children);
-        match self.cut {
-            Some(cut) => upper.with_mask(self.cut_mask(ID("upperCut"), cut)),
-            None => upper,
-        }
-    }
-
-    fn head_group(&self) -> Node {
-        let p = &self.palette;
-        let s = &self.statics;
-        let pose = &self.pose;
-        let (ear_lt, ear_rt) = self.ear_transforms();
-        let mut out = vec![];
+        let ear = |outer: &'static str,
+                   inner: &'static str,
+                   paths: (&Option<Path>, &Option<Path>),
+                   fill| {
+            let mut ear = vec![];
+            ear.extend(shape(ID(outer), paths.0, solid(fill), None));
+            ear.extend(shape(ID(inner), paths.1, solid(p.ear_inner), None));
+            ear
+        };
         let ears = [
-            (
-                ["earL", "earLShape", "earLInner", "propsEarL"],
+            ear(
+                "earLShape",
+                "earLInner",
                 (&s.ear_l, &s.ear_l_inner),
                 if p.has_patches { p.patch_a } else { p.fur },
-                PropAnchor::LeftEar,
-                ear_lt,
             ),
-            (
-                ["earR", "earRShape", "earRInner", "propsEarR"],
+            ear(
+                "earRShape",
+                "earRInner",
                 (&s.ear_r, &s.ear_r_inner),
                 if p.has_patches { p.patch_b } else { p.fur },
-                PropAnchor::RightEar,
-                ear_rt,
             ),
         ];
-        for ([group, outer, inner, props], (outer_path, inner_path), fill, anchor, t) in ears {
-            let mut ear = vec![];
-            ear.extend(shape(ID(outer), outer_path, solid(fill), None));
-            ear.extend(shape(ID(inner), inner_path, solid(p.ear_inner), None));
-            ear.push(Node::group(
-                ID(props),
-                self.props.nodes(anchor, self.options.on_screen),
-            ));
-            out.push(Node::group(ID(group), ear).with_transform(transform(&t)));
-        }
-        out.push(
+
+        let mut head = vec![
             s.head
                 .node(ID("headShape"), solid(p.fur), line(p.chin_line, 0.9)),
-        );
+        ];
         if p.has_patches {
             let mut patches = vec![];
             patches.extend(shape(
@@ -988,77 +1007,235 @@ impl CatRenderer {
                 None,
             ));
             let mask = Node::shape(ID("headMask"), s.head.path().clone(), solid(black()), None);
-            out.push(Node::group(ID("headPatches"), patches).with_mask(Mask::Shapes(vec![mask])));
+            head.push(
+                Node::group(ID("headPatches"), patches).with_mask(Mask::Shapes(vec![mask].into())),
+            );
         }
-        out.extend(self.volume_layer(
+        head.extend(self.volume_layer(
             ID("headVolume"),
             s.head.path(),
             Rect::new(62.0, 34.0, 76.0, 56.0),
         ));
         if p.has_stripes {
-            out.extend(shape(ID("stripes"), &s.stripes, None, line(p.stripe, 1.8)));
+            head.extend(shape(ID("stripes"), &s.stripes, None, line(p.stripe, 1.8)));
         }
         if p.has_muzzle {
-            out.extend(shape(ID("muzzle"), &s.muzzle, solid(p.muzzle), None));
+            head.extend(shape(ID("muzzle"), &s.muzzle, solid(p.muzzle), None));
         }
+
+        let wrapped = |n: Option<Node>| n.map(|n| Shared::new(vec![n]));
+        LookParts {
+            rim_fill,
+            rim_body: Shared::new(vec![Node::shape(
+                ID("rimBody"),
+                s.body.clone(),
+                None,
+                line(black(), rim_width),
+            )]),
+            rim_ears: [
+                wrapped(rim("rimEarL", &s.ear_l)),
+                wrapped(rim("rimEarR", &s.ear_r)),
+            ],
+            rim_head: s.head.node(ID("rimHead"), None, line(black(), rim_width)),
+            body,
+            accessories_neck: Node::group(ID("accessoriesNeck"), self.accessories.neck.clone()),
+            ears,
+            head,
+            closed_eyes: shape(
+                ID("closedEyes"),
+                &s.closed_eyes,
+                None,
+                line(p.lid_line, 1.4),
+            ),
+            happy_eyes: wrapped(shape(
+                ID("happyEyes"),
+                &s.happy_eyes,
+                None,
+                line(p.lid_line, 1.5),
+            )),
+            nose: shape(ID("nose"), &s.nose, solid(p.nose), None),
+            mouth_closed: shape(ID("mouthClosed"), &s.mouth_closed, None, line(p.mouth, 1.1)),
+            whiskers: [
+                wrapped(shape(
+                    ID("whiskersL"),
+                    &s.whiskers_l,
+                    None,
+                    line(p.whisker, 0.9),
+                )),
+                wrapped(shape(
+                    ID("whiskersR"),
+                    &s.whiskers_r,
+                    None,
+                    line(p.whisker, 0.9),
+                )),
+            ],
+            accessories_head: Node::group(ID("accessoriesHead"), self.accessories.head.clone()),
+        }
+    }
+
+    /// The rim light, the tail and the body: behind the keyboard, cut at its top edge while the
+    /// cat ducks (the tail can still peek over it).
+    fn lower(&self, look: &LookParts) -> Node {
+        let p = &self.palette;
+        let kept = &self.kept;
+        let bt = transform(&self.body_transform());
+        let ht = transform(&self.head_transform());
+        let (ear_lt, ear_rt) = self.ear_transforms();
+        let tail = self.tail_path().map(Shared::new);
+        let rim_width = if self.theme.increase_contrast {
+            4.0
+        } else {
+            2.6
+        };
+        let mut mask = Vec::with_capacity(3);
+        mask.extend(shape_of(
+            ID("rimTail"),
+            tail.clone(),
+            None,
+            line(black(), rim_width),
+        ));
+        mask.push(Node::group(ID("rimBody"), look.rim_body.clone()).with_transform(bt));
+        let mut rim_head = Vec::with_capacity(3);
+        for (id, part, t) in [
+            ("rimEarL", &look.rim_ears[0], ear_lt),
+            ("rimEarR", &look.rim_ears[1], ear_rt),
+        ] {
+            if let Some(part) = part {
+                rim_head.push(Node::group(ID(id), part.clone()).with_transform(transform(&t)));
+            }
+        }
+        rim_head.push(look.rim_head.clone());
+        mask.push(
+            Node::group(ID("rimHeadGroup"), kept.rim_head.share(rim_head)).with_transform(ht),
+        );
+        let mut children = Vec::with_capacity(3);
+        if let Some(fill) = &look.rim_fill {
+            children.push(
+                Node::group(ID("rimGradient"), fill.clone())
+                    .with_mask(Mask::Shapes(kept.rim_mask.share(mask))),
+            );
+        }
+        let tail_fill = if p.has_patches {
+            p.patch_a
+        } else {
+            p.fur_shade
+        };
+        children.extend(shape_of(ID("tailFill"), tail, solid(tail_fill), None));
+        children.push(self.body_group(look).with_transform(bt));
+        let lower = Node::group(ID("lower"), kept.lower.share(children));
+        match self.cut {
+            Some(cut) => lower.with_mask(self.cut_mask(ID("lowerCut"), cut)),
+            None => lower,
+        }
+    }
+
+    fn cut_mask(&self, id: NodeId, cut: Rect) -> Mask {
+        let path = crate::path::rect(cut).expect("a cut has area");
+        Mask::Shapes(vec![Node::shape(id, path, solid(black()), None)].into())
+    }
+
+    /// The body (behind the keyboard), with what is worn at the neck.
+    fn body_group(&self, look: &LookParts) -> Node {
+        let mut out = Vec::with_capacity(look.body.len() + 2);
+        out.extend(look.body.iter().cloned());
+        if !self.neck_hidden {
+            out.push(look.accessories_neck.clone());
+        }
+        out.push(self.props_group("propsNeck", PropAnchor::Neck));
+        Node::group(ID("bodyGroup"), self.kept.body.share(out))
+    }
+
+    /// The head, the forelegs and what the paws hold: drawn over the keyboard, cut at its top
+    /// edge while the cat ducks.
+    fn upper(&self, look: &LookParts) -> Node {
+        let pose = &self.pose;
+        let mut children = Vec::with_capacity(4);
+        children.push(self.head_group(look));
+        children.push(self.arms_group());
+        for (paw, id, anchor) in [
+            (Paw::Left, "propsPawL", PropAnchor::LeftPaw),
+            (Paw::Right, "propsPawR", PropAnchor::RightPaw),
+        ] {
+            let rest = if paw == Paw::Left {
+                self.layout.rest_paw_l
+            } else {
+                self.layout.rest_paw_r
+            };
+            let d = pose.paw(paw).target - rest;
+            children.push(
+                self.props_group(id, anchor)
+                    .with_transform(transform(&LayerKit::translation(d.x, d.y))),
+            );
+        }
+        let upper = Node::group(ID("upper"), self.kept.upper.share(children));
+        match self.cut {
+            Some(cut) => upper.with_mask(self.cut_mask(ID("upperCut"), cut)),
+            None => upper,
+        }
+    }
+
+    fn head_group(&self, look: &LookParts) -> Node {
+        let pose = &self.pose;
+        let kept = &self.kept;
+        let (ear_lt, ear_rt) = self.ear_transforms();
+        let mut out = Vec::with_capacity(look.head.len() + 18);
+        for (i, (group, props, anchor, t)) in [
+            ("earL", "propsEarL", PropAnchor::LeftEar, ear_lt),
+            ("earR", "propsEarR", PropAnchor::RightEar, ear_rt),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut ear = Vec::with_capacity(look.ears[i].len() + 1);
+            ear.extend(look.ears[i].iter().cloned());
+            ear.push(self.props_group(props, anchor));
+            out.push(Node::group(ID(group), kept.ears[i].share(ear)).with_transform(transform(&t)));
+        }
+        out.extend(look.head.iter().cloned());
         let mouth = self.mouth();
         out.extend(mouth.open);
         out.extend(mouth.tongue);
         out.extend(mouth.fangs);
-        out.extend(self.eyes());
+        out.extend(self.eyes().iter().cloned());
         // A content squint reads as "^ ^", never as a glowering slit.
         let open = clamp(pose.eye_open, 0.0, 1.3);
         let smile = clamp(pose.eye_smile, 0.0, 1.0);
         let content = Self::content(open, smile);
         if !(open >= 0.1 || content > 0.5) {
-            out.extend(shape(
-                ID("closedEyes"),
-                &s.closed_eyes,
-                None,
-                line(p.lid_line, 1.4),
-            ));
+            out.extend(look.closed_eyes.clone());
         }
         out.extend(
-            shape(ID("happyEyes"), &s.happy_eyes, None, line(p.lid_line, 1.5))
-                .map(|n| n.with_opacity(content as f32)),
+            look.happy_eyes
+                .as_ref()
+                .map(|n| Node::group(ID("happyEyes"), n.clone()).with_opacity(content as f32)),
         );
-        out.extend(shape(ID("nose"), &s.nose, solid(p.nose), None));
+        out.extend(look.nose.clone());
         if mouth.closed {
-            out.extend(shape(
-                ID("mouthClosed"),
-                &s.mouth_closed,
-                None,
-                line(p.mouth, 1.1),
-            ));
+            out.extend(look.mouth_closed.clone());
         }
-        for (id, path, angle, about) in [
+        for (id, part, angle, about) in [
             (
                 "whiskersL",
-                &s.whiskers_l,
+                &look.whiskers[0],
                 -pose.whiskers * 0.35,
                 Point::new(86.0, 74.0),
             ),
             (
                 "whiskersR",
-                &s.whiskers_r,
+                &look.whiskers[1],
                 pose.whiskers * 0.35,
                 Point::new(114.0, 74.0),
             ),
         ] {
-            out.extend(
-                shape(ID(id), path, None, line(p.whisker, 0.9))
-                    .map(|n| n.with_transform(transform(&LayerKit::rotation(angle, about)))),
-            );
+            out.extend(part.as_ref().map(|n| {
+                Node::group(ID(id), n.clone())
+                    .with_transform(transform(&LayerKit::rotation(angle, about)))
+            }));
         }
-        out.push(Node::group(
-            ID("accessoriesHead"),
-            self.accessories.head.clone(),
-        ));
-        out.push(Node::group(
-            ID("propsHead"),
-            self.props.nodes(PropAnchor::Head, self.options.on_screen),
-        ));
-        Node::group(ID("headGroup"), out).with_transform(transform(&self.head_transform()))
+        out.push(look.accessories_head.clone());
+        out.push(self.props_group("propsHead", PropAnchor::Head));
+        Node::group(ID("headGroup"), kept.head.share(out))
+            .with_transform(transform(&self.head_transform()))
     }
 
     /// How far the eyes have gone to a content "^ ^" squint (0 … 1).
@@ -1066,9 +1243,24 @@ impl CatRenderer {
         clamp((smile - 0.2) / 0.2, 0.0, 1.0) * clamp((0.8 - open) / 0.3, 0.0, 1.0)
     }
 
+    /// The eyes, as last drawn while the pose's eyes, the palette and the night stay the same.
+    fn eyes(&self) -> Nodes {
+        let pose = &self.pose;
+        let key = EyeKey {
+            palette: self.palette,
+            eye_open: pose.eye_open,
+            eye_smile: pose.eye_smile,
+            pupil: pose.pupil,
+            gaze: pose.gaze,
+            lid_tilt: pose.lid_tilt,
+            glow: self.eye_glow_opacity(),
+        };
+        self.kept.eyes.get(key, || Shared::new(self.draw_eyes()))
+    }
+
     /// The eyes: an iris and a slit pupil, an upper lid that can tilt, a lower lid for content
     /// squints, and a glow around each at night (behind the eye, unmasked).
-    fn eyes(&self) -> Vec<Node> {
+    fn draw_eyes(&self) -> Vec<Node> {
         let p = &self.palette;
         let s = &self.statics;
         let pose = &self.pose;
@@ -1086,11 +1278,11 @@ impl CatRenderer {
                 continue;
             }
             let n = |name| NodeId::indexed(name, i as u32);
-            let mut group = vec![];
-            let mut glow_fill = p.iris;
-            glow_fill.a = 0.35;
-            if let Some(glow) = &s.glow[i] {
-                group.push(
+            let glow_opacity = self.eye_glow_opacity();
+            let (glow, iris, mask) = self.kept.eye_still[i].get((p.iris, glow_opacity), || {
+                let mut glow_fill = p.iris;
+                glow_fill.a = 0.35;
+                let glow = s.glow[i].as_ref().map(|glow| {
                     Node::shape(n("eyeGlow"), glow.clone(), solid(glow_fill), None)
                         .with_shadow(Shadow {
                             color: p.iris,
@@ -1099,9 +1291,24 @@ impl CatRenderer {
                             offset: Vector::ZERO,
                             path: None,
                         })
-                        .with_opacity(self.eye_glow_opacity()),
-                );
-            }
+                        .with_opacity(glow_opacity)
+                });
+                let iris = shape(n("iris"), &s.iris[i], solid(p.iris), None);
+                let mask = s.iris[i].as_ref().map(|mask| {
+                    Mask::Shapes(
+                        vec![Node::shape(
+                            n("eyeMask"),
+                            mask.clone(),
+                            solid(black()),
+                            None,
+                        )]
+                        .into(),
+                    )
+                });
+                (glow, iris, mask)
+            });
+            let mut group = Vec::with_capacity(2);
+            group.extend(glow);
             let pc = center + Point::new(pose.gaze.dx * 1.9, pose.gaze.dy * 1.3);
             let pupil = LayerKit::ellipse(
                 pc,
@@ -1111,73 +1318,73 @@ impl CatRenderer {
             let g = Point::new(pose.gaze.dx * 0.4, pose.gaze.dy * 0.3);
             let glint = LayerKit::ellipse(center + Point::new(2.2, -2.8) + g, 1.3, 1.3);
             let glint2 = LayerKit::ellipse(center + Point::new(-1.6, 2.4) + g, 0.55, 0.55);
+            let lids_key = (p.fur, p.lid_edge, visible_open, smile, pose.lid_tilt);
+            let (lower_lid, lid, lid_edge) = self.kept.eye_lids[i].get(lids_key, || {
+                let top = center.y - Self::IRIS_RY;
+                let h = Self::IRIS_RY * 2.0;
+                let lid_y = top + (1.0 - visible_open) * h;
+                let mut lid = MutablePath::new();
+                lid.move_to(Point::new(center.x - 8.0, top - 4.0));
+                lid.add_line(Point::new(center.x + 8.0, top - 4.0));
+                lid.add_line(Point::new(center.x + 8.0, lid_y - 0.6));
+                lid.add_quad_curve(
+                    Point::new(center.x - 8.0, lid_y - 0.6),
+                    Point::new(center.x, lid_y + 1.8),
+                );
+                lid.close_subpath();
+                let mut edge = MutablePath::new();
+                edge.move_to(Point::new(center.x + 8.0, lid_y - 0.6));
+                edge.add_quad_curve(
+                    Point::new(center.x - 8.0, lid_y - 0.6),
+                    Point::new(center.x, lid_y + 1.8),
+                );
+                // Positive tilt drops the outer corners (sleepy); negative lifts them (focused).
+                let tilt = transform(&LayerKit::rotation(side * pose.lid_tilt, center));
 
-            let top = center.y - Self::IRIS_RY;
-            let h = Self::IRIS_RY * 2.0;
-            let lid_y = top + (1.0 - visible_open) * h;
-            let mut lid = MutablePath::new();
-            lid.move_to(Point::new(center.x - 8.0, top - 4.0));
-            lid.add_line(Point::new(center.x + 8.0, top - 4.0));
-            lid.add_line(Point::new(center.x + 8.0, lid_y - 0.6));
-            lid.add_quad_curve(
-                Point::new(center.x - 8.0, lid_y - 0.6),
-                Point::new(center.x, lid_y + 1.8),
-            );
-            lid.close_subpath();
-            let mut edge = MutablePath::new();
-            edge.move_to(Point::new(center.x + 8.0, lid_y - 0.6));
-            edge.add_quad_curve(
-                Point::new(center.x - 8.0, lid_y - 0.6),
-                Point::new(center.x, lid_y + 1.8),
-            );
-            // Positive tilt drops the outer corners (sleepy); negative lifts them (focused).
-            let tilt = transform(&LayerKit::rotation(side * pose.lid_tilt, center));
+                // `lowerLid.isHidden = smile < 0.02`.
+                let lower_lid = if smile < 0.02 {
+                    None
+                } else {
+                    let bottom = center.y + Self::IRIS_RY;
+                    let low_y = bottom - smile * 0.5 * h;
+                    let mut low = MutablePath::new();
+                    low.move_to(Point::new(center.x - 8.0, bottom + 4.0));
+                    low.add_line(Point::new(center.x + 8.0, bottom + 4.0));
+                    low.add_line(Point::new(center.x + 8.0, low_y + 1.5 * smile));
+                    low.add_quad_curve(
+                        Point::new(center.x - 8.0, low_y + 1.5 * smile),
+                        Point::new(center.x, low_y - 3.4 * smile),
+                    );
+                    low.close_subpath();
+                    shape_of(n("lowerLid"), low.path(), solid(p.fur), None)
+                };
+                let lid = shape_of(n("lid"), lid.path(), solid(p.fur), None)
+                    .map(|l| l.with_transform(tilt));
+                let lid_edge = shape_of(n("lidEdge"), edge.path(), None, line(p.lid_edge, 0.9))
+                    .map(|e| {
+                        e.with_transform(tilt).with_opacity(if visible_open > 0.95 {
+                            0.45
+                        } else {
+                            1.0
+                        })
+                    });
+                (lower_lid, lid, lid_edge)
+            });
 
-            let bottom = center.y + Self::IRIS_RY;
-            let low_y = bottom - smile * 0.5 * h;
-            let mut low = MutablePath::new();
-            low.move_to(Point::new(center.x - 8.0, bottom + 4.0));
-            low.add_line(Point::new(center.x + 8.0, bottom + 4.0));
-            low.add_line(Point::new(center.x + 8.0, low_y + 1.5 * smile));
-            low.add_quad_curve(
-                Point::new(center.x - 8.0, low_y + 1.5 * smile),
-                Point::new(center.x, low_y - 3.4 * smile),
-            );
-            low.close_subpath();
-
-            let mut parts = vec![];
-            parts.extend(shape(n("iris"), &s.iris[i], solid(p.iris), None));
-            parts.extend(shape(n("pupil"), &pupil.path(), solid(p.pupil), None));
-            parts.extend(shape(n("glint"), &glint.path(), solid(p.glint), None));
+            let mut parts = Vec::with_capacity(7);
+            parts.extend(iris);
+            parts.extend(shape_of(n("pupil"), pupil.path(), solid(p.pupil), None));
+            parts.extend(shape_of(n("glint"), glint.path(), solid(p.glint), None));
             parts.extend(
-                shape(n("glint2"), &glint2.path(), solid(p.glint), None)
+                shape_of(n("glint2"), glint2.path(), solid(p.glint), None)
                     .map(|g| g.with_opacity(0.6)),
             );
-            // `lowerLid.isHidden = smile < 0.02`.
-            let lower_lid_hidden = smile < 0.02;
-            if !lower_lid_hidden {
-                parts.extend(shape(n("lowerLid"), &low.path(), solid(p.fur), None));
-            }
-            parts.extend(
-                shape(n("lid"), &lid.path(), solid(p.fur), None).map(|l| l.with_transform(tilt)),
-            );
-            parts.extend(
-                shape(n("lidEdge"), &edge.path(), None, line(p.lid_edge, 0.9)).map(|e| {
-                    e.with_transform(tilt).with_opacity(if visible_open > 0.95 {
-                        0.45
-                    } else {
-                        1.0
-                    })
-                }),
-            );
+            parts.extend(lower_lid);
+            parts.extend(lid);
+            parts.extend(lid_edge);
             let mut content_group = Node::group(n("eyeContent"), parts);
-            if let Some(mask) = &s.iris[i] {
-                content_group = content_group.with_mask(Mask::Shapes(vec![Node::shape(
-                    n("eyeMask"),
-                    mask.clone(),
-                    solid(black()),
-                    None,
-                )]));
+            if let Some(mask) = mask {
+                content_group = content_group.with_mask(mask);
             }
             group.push(content_group);
             out.push(
@@ -1202,7 +1409,7 @@ impl CatRenderer {
             tongue: None,
             fangs: None,
         };
-        let tongue = |path: MutablePath| shape(ID("tongue"), &path.path(), solid(p.tongue), None);
+        let tongue = |path: MutablePath| shape_of(ID("tongue"), path.path(), solid(p.tongue), None);
         if mo > 0.06 {
             let top = 74.3;
             let (a, b, hgt) = (3.0 + 4.0 * mo, 2.0 + 2.4 * mo, 1.5 + 8.5 * mo);
@@ -1219,7 +1426,7 @@ impl CatRenderer {
             m.add_arc_tangent(bl, tl, r);
             m.add_arc_tangent(tl, tr, r);
             m.close_subpath();
-            out.open = shape(ID("mouthOpen"), &m.path(), solid(p.mouth_inside), None);
+            out.open = shape_of(ID("mouthOpen"), m.path(), solid(p.mouth_inside), None);
             out.tongue = tongue(LayerKit::ellipse(
                 Point::new(100.0, top + hgt - 2.2 * mo * 0.7),
                 0.65 * b,
@@ -1233,7 +1440,7 @@ impl CatRenderer {
                     f.add_line(Point::new(x, top + 2.4));
                     f.close_subpath();
                 }
-                out.fangs = shape(ID("fangs"), &f.path(), solid(RGBA::gray(0.95, 1.0)), None);
+                out.fangs = shape_of(ID("fangs"), f.path(), solid(RGBA::gray(0.95, 1.0)), None);
             }
         } else if pose.tongue > 0.05 {
             out.tongue = tongue(LayerKit::ellipse(
@@ -1253,7 +1460,10 @@ impl CatRenderer {
         if self.options.on_screen {
             arms.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-        Node::group(ID("armsGroup"), arms.into_iter().map(|(_, n)| n).collect())
+        Node::group(
+            ID("armsGroup"),
+            arms.into_iter().map(|(_, n)| n).collect::<Vec<_>>(),
+        )
     }
 
     /// One foreleg's container and its `zPosition`.
@@ -1315,7 +1525,7 @@ impl CatRenderer {
                 ry,
             )
             .path();
-            edge = shape(n("armEdge"), &path, None, line(p.arm_edge, 1.1));
+            edge = shape_of(n("armEdge"), path, None, line(p.arm_edge, 1.1));
             edge_mask = canvas;
             toe_color = p.toe;
         }
@@ -1335,22 +1545,25 @@ impl CatRenderer {
             None,
             canvas,
         );
-        let mut container = vec![];
-        let mut mask = vec![];
-        mask.extend(shape(n("limbMask"), &limb, solid(black()), None));
-        mask.extend(shape(n("pawMask"), &paw_mask, solid(black()), None));
-        if let Some(fill) = crate::path::rect(canvas) {
+        let mut container = Vec::with_capacity(3);
+        let mut mask = Vec::with_capacity(2);
+        mask.extend(shape_of(n("limbMask"), limb, solid(black()), None));
+        mask.extend(shape_of(n("pawMask"), paw_mask, solid(black()), None));
+        if let Some(fill) = self.statics.canvas.clone() {
             container.push(
-                Node::shape(n("armFill"), fill, Some(gradient), None).with_mask(Mask::Shapes(mask)),
+                Node::shape(n("armFill"), fill, Some(gradient), None)
+                    .with_mask(Mask::Shapes(mask.into())),
             );
         }
-        if let (Some(edge), Some(m)) = (edge, crate::path::rect(edge_mask)) {
-            container.push(edge.with_mask(Mask::Shapes(vec![Node::shape(
-                n("armEdgeMask"),
-                m,
-                solid(black()),
-                None,
-            )])));
+        let edge_mask = if edge_mask == canvas {
+            self.statics.canvas.clone()
+        } else {
+            crate::path::rect(edge_mask).map(Shared::new)
+        };
+        if let (Some(edge), Some(m)) = (edge, edge_mask) {
+            container.push(edge.with_mask(Mask::Shapes(
+                vec![Node::shape(n("armEdgeMask"), m, solid(black()), None)].into(),
+            )));
         }
         // Toe notches run along the leg: down on the keyboard, up when raised.
         let mut toes = MutablePath::new();
@@ -1358,7 +1571,7 @@ impl CatRenderer {
             toes.move_to(pp.target + u * (0.35 * ry) + v * (side * d * scale));
             toes.add_line(pp.target + u * (0.9 * ry) + v * (side * d * scale));
         }
-        container.extend(shape(n("toes"), &toes.path(), None, line(toe_color, 0.8)));
+        container.extend(shape_of(n("toes"), toes.path(), None, line(toe_color, 0.8)));
         (pp.target.y, Node::group(n("arm"), container))
     }
 }
@@ -1390,8 +1603,8 @@ fn recolor_strokes(node: Node, color: RGBA) -> Node {
             mask,
             shadow,
             children: children
-                .into_iter()
-                .map(|c| recolor_strokes(c, color))
+                .iter()
+                .map(|c| recolor_strokes(c.clone(), color))
                 .collect(),
             is_static,
             animation,

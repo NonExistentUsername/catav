@@ -49,7 +49,7 @@ impl PropArt for CopyChipDrawing {
                     opacity: 0.7,
                     radius: 1.8,
                     offset: Vector::ZERO,
-                    path: Some(path.clone()),
+                    path: Some(path.clone().into()),
                 })
                 .with_opacity(presence(pose) as f32)
         });

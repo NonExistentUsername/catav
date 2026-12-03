@@ -2,7 +2,7 @@
 //! `catav_core::modules::new_year::holiday_scarf`).
 
 use crate::color::RGBA;
-use crate::display_list::{Mask, Node, NodeId};
+use crate::display_list::{Mask, Node, NodeId, Nodes, Shared};
 use crate::path::{Affine, MutablePath};
 use crate::props::{line, mask_of, masked_gradient, shape, solid};
 use crate::render::cat_renderer::CatRenderer;
@@ -26,7 +26,7 @@ const ID: fn(&'static str) -> NodeId = NodeId::new;
 /// theme's scarf or bow tie: every draw returns it, faded to nothing or not.
 pub struct HolidayScarfDrawing {
     /// The scarf's layers, which never change.
-    scarf: Vec<Node>,
+    scarf: Nodes,
     /// The body and a 1.6-wide band around it, which the scarf is cut to.
     mask: Mask,
 }
@@ -36,7 +36,7 @@ impl HolidayScarfDrawing {
 
     pub fn new(layout: &CatLayout) -> HolidayScarfDrawing {
         HolidayScarfDrawing {
-            scarf: Self::scarf(layout.canvas),
+            scarf: Shared::new(Self::scarf(layout.canvas)),
             mask: Self::mask(),
         }
     }
@@ -45,12 +45,15 @@ impl HolidayScarfDrawing {
     /// the body filled and stroked 1.6 wide in one mask covers what that union covers.
     fn mask() -> Mask {
         let black = RGBA::gray(0.0, 1.0);
-        Mask::Shapes(vec![Node::shape(
-            ID("holidayScarfMask"),
-            CatRenderer::body_path(),
-            solid(black),
-            line(black, 1.6),
-        )])
+        Mask::Shapes(
+            vec![Node::shape(
+                ID("holidayScarfMask"),
+                CatRenderer::body_path(),
+                solid(black),
+                line(black, 1.6),
+            )]
+            .into(),
+        )
     }
 
     /// A knitted holiday scarf on the theme scarf's wrap: red with a white Fair Isle band of

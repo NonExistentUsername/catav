@@ -975,10 +975,13 @@ fn stroked_path_mask() {
         )],
     )
     .with_transform(rotation(0.3, pt(13.0, 12.0)));
-    let mask = Mask::Shapes(vec![
-        shape(ellipse(13.0, 12.0, 9.0, 7.0), None, line(black, 2.6)),
-        turned,
-    ]);
+    let mask = Mask::Shapes(
+        vec![
+            shape(ellipse(13.0, 12.0, 9.0, 7.0), None, line(black, 2.6)),
+            turned,
+        ]
+        .into(),
+    );
     assert_matches(
         "mask_stroked",
         1.2,
@@ -1008,20 +1011,16 @@ fn nested_masks() {
             line(rgb(0x3B2A1E), 0.9),
         ),
     ])
-    .with_mask(Mask::Shapes(vec![shape(
-        ellipse(13.0, 12.0, 6.2, 6.4),
-        black.clone(),
-        None,
-    )]));
+    .with_mask(Mask::Shapes(
+        vec![shape(ellipse(13.0, 12.0, 6.2, 6.4), black.clone(), None)].into(),
+    ));
     let upper = group(vec![
         shape(ellipse(13.0, 13.0, 12.0, 11.0), solid(rgb(FUR)), None),
         content,
     ])
-    .with_mask(Mask::Shapes(vec![shape(
-        rect(-10.0, -200.0, 220.0, 216.5),
-        black,
-        None,
-    )]));
+    .with_mask(Mask::Shapes(
+        vec![shape(rect(-10.0, -200.0, 220.0, 216.5), black, None)].into(),
+    ));
     assert_matches("mask_nested", 1.2, vec![upper]);
 }
 

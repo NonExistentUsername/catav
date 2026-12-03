@@ -1,7 +1,7 @@
 //! `CatKit/Modules/Headphones/HeadphonesProp.swift`'s `HeadphonesDrawing` (the prop is
 //! `catav_core::modules::headphones::headphones_prop`).
 
-use crate::display_list::{Node, NodeId};
+use crate::display_list::{Node, NodeId, Nodes, Shared};
 use crate::render::headphones_art::HeadphonesArt;
 use crate::render::layer_kit::{LayerKit, transform};
 use crate::render::prop_layers::{PropArt, PropOutput};
@@ -16,7 +16,7 @@ use catav_core::layout::CatLayout;
 /// leaves by lifting up and fading.
 pub struct HeadphonesDrawing {
     /// The theme the layers were built for (`retheme`), and the layers.
-    look: Option<(CatTheme, Vec<Node>)>,
+    look: Option<(CatTheme, Nodes)>,
 }
 
 impl HeadphonesDrawing {
@@ -53,13 +53,12 @@ impl PropArt for HeadphonesDrawing {
         _clock: f64,
     ) -> PropOutput {
         if self.look.as_ref().is_none_or(|(t, _)| t != theme) {
-            self.look = Some((*theme, Self::layers(theme)));
+            self.look = Some((*theme, Shared::new(Self::layers(theme))));
         }
-        let layers = self
-            .look
-            .as_ref()
-            .map(|(_, l)| l.clone())
-            .unwrap_or_default();
+        let layers = match &self.look {
+            Some((_, l)) => l.clone(),
+            None => Shared::new(vec![]),
+        };
         let t = LayerKit::scale(pose.shown, pose.shown, Self::ANCHOR)
             .concatenating(&LayerKit::translation(0.0, -Self::LIFT * pose.leaving));
         let group = Node::group(NodeId::new("headphones"), layers)

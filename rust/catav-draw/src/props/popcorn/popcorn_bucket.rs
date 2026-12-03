@@ -80,7 +80,7 @@ impl PopcornBucketDrawing {
                     .iter()
                     .enumerate()
                     .map(|(i, k)| Self::kernel(c, Point::new(k.0, k.1), k.2, k.3, i as i64))
-                    .collect();
+                    .collect::<Vec<_>>();
                 Node::group(NodeId::indexed("popcornHeap", stage as u32), kernels)
             })
             .collect();
@@ -93,7 +93,7 @@ impl PopcornBucketDrawing {
                     .iter()
                     .enumerate()
                     .map(|(i, k)| Self::kernel(c, Point::new(k.0, k.1), k.2, k.3, 40 + i as i64))
-                    .collect();
+                    .collect::<Vec<_>>();
                 Node::group(NodeId::indexed("popcornSpill", stage as u32), kernels)
             })
             .collect();

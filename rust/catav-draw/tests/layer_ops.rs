@@ -15,8 +15,8 @@ use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_core::session::CatSession;
 use catav_draw::color::RGBA;
 use catav_draw::display_list::{
-    Align, Animation, DisplayList, FontKind, Mask, Node, NodeId, Paint, Shadow, Stroke, TextRun,
-    Transform, make_translation,
+    Align, Animation, DisplayList, FontKind, Mask, Node, NodeId, Nodes, Paint, Shadow, Shared,
+    Stroke, TextRun, Transform, make_translation,
 };
 use catav_draw::fonts::MacFonts;
 use catav_draw::layer_ops::{
@@ -86,9 +86,9 @@ fn sample() -> DisplayList {
         opacity: 0.3,
         radius: 2.0,
         offset: Vector::new(0.0, 1.0),
-        path: Some(square(0.0, 0.0, 5.0)),
+        path: Some(square(0.0, 0.0, 5.0).into()),
     })
-    .with_mask(Mask::Shapes(vec![shape("face", 6.0)]));
+    .with_mask(Mask::Shapes(vec![shape("face", 6.0)].into()));
     let whisker = Node::shape(
         NodeId::new("whisker"),
         square(1.0, 1.0, 4.0),
@@ -465,7 +465,7 @@ fn masks_are_keyed_apart_from_children() {
     let body = |child: f64, mask: Option<f64>| {
         let g = Node::group(NodeId::new("body"), vec![shape("fur", child)]);
         match mask {
-            Some(m) => g.with_mask(Mask::Shapes(vec![shape("fur", m)])),
+            Some(m) => g.with_mask(Mask::Shapes(vec![shape("fur", m)].into())),
             None => g,
         }
     };
@@ -583,6 +583,77 @@ fn equal_subtrees_send_nothing() {
             Op::EndFrame
         ]
     );
+}
+
+/// A part shared between frames (`Shared`) compares by value, as a `Vec` does, and with itself by
+/// pointer.
+#[test]
+fn shared_parts_compare_by_value() {
+    let a: Nodes = Shared::new(vec![shape("face", 5.0), shape("ear", 8.0)]);
+    let b: Nodes = Shared::new(vec![shape("face", 5.0), shape("ear", 8.0)]);
+    assert!(a == b, "built apart, equal");
+    assert!(!Shared::ptr_eq(&a, &b));
+    let kept = a.clone();
+    assert!(Shared::ptr_eq(&a, &kept) && a == kept);
+    let moved: Nodes = Shared::new(vec![shape("face", 6.0), shape("ear", 8.0)]);
+    assert!(a != moved);
+    let path: Shared<Path> = square(0.0, 0.0, 10.0).into();
+    assert!(path == Shared::new(square(0.0, 0.0, 10.0)));
+    assert!(path != Shared::new(square(1.0, 0.0, 10.0)));
+}
+
+/// The renderer hands back what didn't change as the very part of the last frame: a resting
+/// keyboard is the same list from frame to frame (so the differ skips it by pointer), and a
+/// pressed key makes a new one.
+#[test]
+fn an_unchanged_part_is_the_last_frames() {
+    let catalog = BehaviorCatalog::standard();
+    let keyboard = KeyboardGeometry::make(PhysicalLayout::Ansi);
+    let mut session = CatSession::new(keyboard.clone(), BrainConfig::new(), None, catalog.clone());
+    let mut renderer = Renderer::new(CatTheme::INK, keyboard, &catalog);
+    renderer.layout(Rect::new(0.0, 0.0, 240.0, 240.0 * 172.0 / 200.0), 2.0);
+    let keys = |renderer: &mut Renderer, session: &mut CatSession, t: f64| {
+        let step = session.step_to(t);
+        renderer.apply(&step, session, APP);
+        match find(&renderer.display_list().root, NodeId::new("keyboard")) {
+            Some(Node::Group { children, .. }) => children.clone(),
+            _ => panic!("a keyboard group"),
+        }
+    };
+    let first = keys(&mut renderer, &mut session, 1.0 / 30.0);
+    let second = keys(&mut renderer, &mut session, 2.0 / 30.0);
+    assert!(
+        Shared::ptr_eq(&first, &second),
+        "the resting keyboard is kept"
+    );
+    let code = DemoKeys::code('a').expect("a key for a");
+    session.handle(KeyEvent {
+        characters: "a".to_string(),
+        ..KeyEvent::new(KeyEventKind::Down, code, 0.0)
+    });
+    let mut pressed = keys(&mut renderer, &mut session, 3.0 / 30.0);
+    for i in 4..12 {
+        pressed = keys(&mut renderer, &mut session, i as f64 / 30.0);
+        if renderer.cat().down_keys().contains(&code) {
+            break;
+        }
+    }
+    assert!(
+        renderer.cat().down_keys().contains(&code),
+        "the key went down"
+    );
+    assert!(!Shared::ptr_eq(&second, &pressed) && second != pressed);
+}
+
+/// The first node named `id` in `node`'s tree.
+fn find(node: &Node, id: NodeId) -> Option<&Node> {
+    if node.id() == id {
+        return Some(node);
+    }
+    match node {
+        Node::Group { children, .. } => children.iter().find_map(|c| find(c, id)),
+        _ => None,
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # The Mac cat's energy and memory on the Rust core (spike, 2026-12-03)
 
-**Task 11's measurement of the app on the Rust core, side by side with `main`'s Swift app, is the last section.** What follows first is Task 4's spike.
+**Task 11b's measurement, after the core's per-frame work was cut, is the last section; Task 11's, which found the gap, is the one before it.** What follows first is Task 4's spike.
 
 Phase 3a, Task 4's spike gate: the Rust core's `CatView` (`MacShell/View/CatView.swift`: `catav_step`, `catav_layer_ops` and the Core Animation `LayerExecutor`) measured by `make energy`, then today's Swift `CatView` (CatKit) right after, on the same machine in the same conditions.
 
@@ -202,3 +202,205 @@ make energy                                  # Rust, every preset, two rounds (b
 ```
 
 The scripts were scratch files in `/tmp`, not kept. Each runs `caffeinate -d <app>/Contents/MacOS/Catav -CatavEnergyProbe <preset>` and keeps its `ENERGY` line, with `uptime` and `top -l 2 -s 2 -o cpu -n 8` before each round.
+
+## Task 11b: the core's per-frame work cut, side by side again (2026-12-03, 17:00–18:15 CET)
+
+Task 11's side-by-side put the Rust app over Swift by more than the gate allows: idle +0.24 to
++0.61 pp, idle-christmas +0.54 to +0.70, typing +0.80 to +1.51, New Year waves +3.3 (above).
+`sample` showed why: Core Animation's commit cost what Swift's does, but every frame the core
+rebuilt the whole display list (about 370 nodes, 976 in New Year), dropped the last one, and the
+differ compared the new list with its copy deeply. Swift's renderer sets about 70 properties.
+
+**Verdict: the gate holds.** In the two interleaved rounds Rust minus Swift is −0.06 and +0.06 pp
+idle, +0.07 and −0.11 asleep, −0.11 and +0.26 idle-christmas, −0.06 and −0.91 typing, and New
+Year waves −0.09 and −0.37 (target ≤ +1.0). Typing is the noisiest preset: three more typing-only
+rounds gave −0.06, +0.54 and +0.16, so over its five runs the gap is −0.07 on average, from −0.91
+to +0.54. The absolute figures are within the gate's for idle (1.87–1.94 ≤ 2.5), asleep
+(0.76–0.83 ≤ 1.3) and idle-christmas (1.88–2.08 ≤ 2.7); typing (4.43–6.39) is over "under 5" in
+four of five runs, as Swift's is in all five (5.14–5.85) on this machine at this preset.
+
+### What changed
+
+- **Parts shared between frames.** A group's children, a mask's nodes and a path are
+  `display_list::Shared` (an `Arc`): equal by value as before, and equal to themselves by a
+  pointer check. A part that didn't change comes back as the very one of the last frame, so the
+  differ skips it at once, keeping the last list is a count, and nothing in it is built, cloned or
+  freed.
+- **The renderer keeps what it built** (`render/memo.rs`): a `Memo` hands back a part while the
+  inputs it was built from are the same (debug builds build it again and check), and a
+  `SharedList` hands back a list of children while the new one is equal to it.
+  - the keyboard: the whole container, by a count of its state's changes and the options; each
+    key cap by its colors and label opacity;
+  - the cat: what only the look decides (palette and theme: fur, patches, volume, rim strokes,
+    features, accessories), the ground shadows, the eyes by the pose's eye values and the night,
+    and within them each eye's glow, iris and mask by its color and the night, and its lids by
+    how open the eye is, the smile and the tilt (while the eyes follow the paws only the pupils
+    and glints are drawn again);
+  - the props: the garland's paths are built once and each bulb's shapes once per color set (only
+    the opacities change), the settled snow's drift once per outline, the Santa hat's, the holiday
+    scarf's and the headphones' layers once; a pop-up's body and text once; a Z's node once.
+- **The differ** compares each node once (a group's own properties, then its lists, skipped by
+  pointer when they are the last frame's) and keeps the last list as a clone of it.
+- **Allocations:** paths and the builders' vectors sized up front, a path drawn for a frame moved
+  into its node rather than copied, the props' order kept once a frame, and the brain's option
+  lookups (`ModuleSettings::get`, every frame) spell "module.name" on the stack instead of in a
+  new `String`.
+
+- **Demo typing** (`MacShell`'s `CatView.runDemo`, which the `typing` preset, Settings and
+  onboarding use) sends every key's `ActivityReport` as JSON, and encoding it cost more than the
+  rest of demo typing: it is the same report every time, so it is encoded once
+  (`RustCat.receive(json:now:)`). CatKit sent it as a Swift value.
+
+What each frame contains is unchanged:
+- **frame by frame:** a scratch harness (not kept) hashed every frame's display list (every field,
+  text included) and op stream before and after, through the C ABI as the app drives it (idle,
+  typing, the pointer, Christmas, the five New Year light modes, the backlight modes, all 18
+  looks, a theme, labels, width, layout, pop-up, motion, grab, pause and bedtime change mid-run,
+  eleven stimuli, shortcuts, every requested activity, every Settings preview) and through
+  `Renderer` with the raster's options (app, parity, no text): 39,140 frames in 118 runs, all
+  equal;
+- `make rust-test` (with `replaying_ops_reproduces_every_frame`), `make test`, `make snap-parity`
+  and `make ca-parity SIZES="140 240"` pass; both parity listings (`compare-140.txt`,
+  `compare-240.txt`, raster and Core Animation) are byte-identical to the runs before this task;
+  `snap_hashes.txt` and the golden traces are unchanged;
+- debug builds check every kept part against a fresh build of it, so the 733 Rust tests also
+  check that nothing kept is stale.
+
+### The Mac path's bench
+
+`make draw-bench`'s new `mac` line (`CATAV_BENCH_MAC=1` prints it alone): the session's step,
+`Renderer::apply` with the list's build, and the layer diff, with the app's options, per frame
+after the first, 240 pt, best of 5 runs; allocations counted by the bench's allocator. Before is
+BASE (8c577b3) with the same bench file; the two ran interleaved twice (18:14, load 2.7); the
+better run of each is shown. A performance core's figures: the app's main thread runs mostly on
+efficiency cores, where they cost 3–5× more.
+
+| Scene (fps) | Before: µs/frame (step + apply + diff) | allocations/frame | After: µs/frame | allocations/frame |
+|---|---|---|---|---|
+| idle (30) | 28.5 (2.1 + 20.6 + 5.9) | 34 + 750 + 22 | **8.2** (1.4 + 4.9 + 2.0) | 4 + 115 + 0 |
+| typing (60) | 34.1 (2.1 + 23.4 + 8.6) | 33 + 790 + 45 | **14.6** (1.6 + 9.0 + 4.0) | 9 + 173 + 2 |
+| asleep (30) | 24.8 (1.7 + 17.8 + 5.3) | 27 + 654 + 18 | **7.5** (1.2 + 4.6 + 1.7) | 3 + 110 + 0 |
+| christmas (30) | 37.7 (2.5 + 27.2 + 8.0) | 44 + 978 + 26 | **12.7** (1.7 + 7.6 + 3.4) | 8 + 145 + 0 |
+| newYear-waves (30) | 158.5 (3.3 + 135.9 + 19.3) | 63 + 3684 + 60 | **64.3** (2.4 + 53.1 + 8.8) | 11 + 507 + 1 |
+
+The bench's New Year scene is New Year's Eve's last seconds (countdown, fireworks, a sparkler in
+a raised paw), not the probe's Dec 28 garland: most of its remaining time is the raised paw's
+outline (`union_outline`, about half), which the probe's scene doesn't draw.
+
+**In the app** (`sample`, 10 s of the main thread, ms in `CatView.frameTick`; before at BASE,
+after on this code but the last two changes, the eyes' finer memos and demo typing's report):
+
+| Preset | frameTick, before → after | the core's (`catav_step` + `catav_layer_ops`) | executor (perform + decode) | commit |
+|---|---|---|---|---|
+| idle | 123 → 131 (a raised paw in the window) | 56 → 38 | 25 → 36 | 38 → 52 |
+| idle-christmas | 203 → 112 | 101 → 42 | 31 → 28 | 64 → 36 |
+| typing | 468 → 421, and 359 on the final code | 180 → 87, 83 final | 87 → 106, 60 final | 176 → 186, 195 final |
+| idle-newyear-waves | 378 → 199 | 234 → 47 | 48 → 63 | 88 → 79 |
+
+### Side by side
+
+Rust (this code) against Swift (`main`'s Release app), interleaved, from `scripts/energy-ab.sh`.
+App CPU is % of one core over 30 s after a 10 s warm-up; WindowServer is the probe's own figure.
+
+| Preset | Round | Rust | Swift | Rust − Swift | WindowServer, Rust / Swift |
+|---|---|---|---|---|---|
+| idle | 1 | 1.94 | 2.00 | −0.06 | 48.60 / 49.14 |
+| asleep | 1 | 0.76 | 0.69 | +0.07 | 49.90 / 48.98 |
+| idle-christmas | 1 | 1.88 | 1.99 | −0.11 | 48.67 / 47.97 |
+| typing | 1 | 5.08 | 5.14 | −0.06 | 49.11 / 48.59 |
+| idle-newyear-waves | 1 | 2.80 | 2.89 | −0.09 | 39.78 / 46.35 |
+| idle | 2 | 1.87 | 1.81 | +0.06 | 49.71 / 48.86 |
+| asleep | 2 | 0.83 | 0.94 | −0.11 | 50.16 / 50.60 |
+| idle-christmas | 2 | 2.08 | 1.82 | +0.26 | 48.06 / 47.94 |
+| typing | 2 | 4.43 | 5.34 | −0.91 | 30.64 / 47.59 |
+| idle-newyear-waves | 2 | 2.64 | 3.01 | −0.37 | 38.09 / 46.32 |
+| typing, extra | 1 | 5.69 | 5.75 | −0.06 | 47.43 / 50.62 |
+| typing, extra | 2 | 6.39 | 5.85 | +0.54 | 48.73 / 51.28 |
+| typing, extra | 3 | 6.00 | 5.84 | +0.16 | 49.24 / 50.92 |
+
+**Load** (`uptime` before each round): round 1 at 17:54, 11.73 / 21.63 / 16.43 (right after this
+task's parity runs and `make test`); round 2 at 18:01, 5.23 / 10.63 / 12.75; the typing rounds at
+18:09–18:11, 5.50 → 2.32 (1 min). `top` after each round: WindowServer 46–47 %, kernel_task 7 %,
+Stats 4–5 %, two other command-line sessions (`2.1.332`, `2.1.333`) 2–4 % each, a virtual machine
+4 %, Logitech's plug-in service 3 %. On AC power, the display awake.
+
+**Earlier runs of the same script on this task's way** (not the gate; listed because they show
+typing's spread):
+- one round at 17:00 (load 4.95), with the keyboard and the cat kept but not yet the props, and
+  the probes started from a niced shell: idle +0.37, idle-christmas +0.42, typing −0.78, New Year
+  +0.91;
+- two rounds at 17:28 and 17:35 (load 9.71, 5.75), on this code but the eyes' finer memos and demo
+  typing's report: idle −0.47 / −0.02, asleep −0.03 / −0.10, idle-christmas −0.06 / +0.12,
+  typing +0.80 / +0.37, New Year −0.05 / −0.18.
+
+**Memory:** the Rust app's idle footprint is 22.2 MB at 15 s (peak 22.3), as in Task 11; New Year
+waves 24.5 MB (no earlier figure).
+
+### How it was measured
+
+`scripts/energy-ab.sh` (also `make energy-ab`), committed with this task, does the whole run and
+cleans up after itself:
+
+```
+scripts/energy-ab.sh                          # ROUNDS=2, the five presets below, BASE=main
+ROUNDS=3 PRESETS="typing" scripts/energy-ab.sh
+```
+
+1. **Rust:** this checkout's Release app, built as `make energy` builds it (into
+   `build/DerivedData`).
+2. **Swift:** `main` (91642f8) unpacked with `git archive main` into a `mktemp -d` directory (no
+   checkout, no branch switch), given the measurement-only `typing` patch below, `xcodegen`, then
+   `xcodebuild -scheme Catav -configuration Release -disableAutomaticPackageResolution`, signed the
+   same way (`Catav Local Signing`), SwiftPM's checkouts copied from
+   `build/DerivedData/SourcePackages` so nothing is fetched.
+3. **Interleaving:** each round runs the presets in the order idle, asleep, idle-christmas,
+   typing, idle-newyear-waves; each preset Rust first, then Swift, each app alone. A probe is
+   `Catav -CatavEnergyProbe <preset>`: 10 s of warm-up, then 30 s measured by `getrusage`
+   (`EnergyMeter`), about 41 s in all. The display is kept awake (`caffeinate -d`) for the whole
+   run.
+4. **Launch:** each probe is started by LaunchServices (`open -n -W --stdout …`), as a person's
+   app is: at the default priority. (Started straight from a background shell, a probe inherits
+   that shell's nice value, 5 in this session's tool shells; the earlier side-by-sides didn't say
+   how they were started.)
+5. **Load notes:** `uptime` before each round and `top`'s busiest processes after it.
+6. **Cleanup:** the temporary directory (the Swift tree and its build) and SwiftPM's lock file
+   beside it go when the script ends, however it ends.
+
+The measurement-only Swift patch (never committed; the script applies it to the unpacked tree):
+
+```diff
+--- a/CatKit/View/CatView.swift
++++ b/CatKit/View/CatView.swift
+@@ -62,6 +62,8 @@
+     }
+     /// When set, the cat types this text on a loop (settings preview, onboarding).
+     public var demoText: String? { didSet { demoQueue.removeAll(); nextDemoLoop = now + 0.8 } }
++    /// Measurement-only (scripts/energy-ab.sh): demo typing's time between key presses, as MacShell's.
++    public var demoKeyInterval: ClosedRange<TimeInterval> = 0.13...0.24
+     /// When false the cat ignores the real mouse pointer (previews).
+     public var tracksPointer = true
+     public var onPurrChanged: ((Bool) -> Void)?
+@@ -318,7 +320,7 @@
+                 let s = String(ch)
+                 demoQueue.append((at, KeyEvent(kind: .down, code: code, characters: s, time: at)))
+                 demoQueue.append((at + 0.07, KeyEvent(kind: .up, code: code, characters: s, time: at + 0.07)))
+-                at += Double.random(in: 0.13...0.24)
++                at += Double.random(in: demoKeyInterval)
+             }
+             demoQueue.sort { $0.at < $1.at }
+             nextDemoLoop = at + 2.2
+--- a/Catav/Debug/EnergyProbe.swift
++++ b/Catav/Debug/EnergyProbe.swift
+@@ -32,6 +32,11 @@
+         panel.contentView = view
+         panel.orderFrontRegardless()
+         view.receive(LocalTime(month: 12, day: 28, secondsIntoDay: 43200, southern: false))
++        // Measurement-only (scripts/energy-ab.sh): the Rust probe's `typing` preset, the same text and pace.
++        if preset == "typing" {
++            view.demoKeyInterval = (1.0 / 8)...(1.0 / 8)
++            view.demoText = String(repeating: "the quick brown fox jumps over the lazy dog ", count: 9)
++        }
+ 
+         DispatchQueue.main.asyncAfter(deadline: .now() + warmUp) {
+             let start = (cpu: ownCPU(), server: windowServerCPU(), wall: Date())
+```

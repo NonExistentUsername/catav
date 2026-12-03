@@ -2,7 +2,7 @@
 //! `catav_core::modules::christmas::santa_hat`).
 
 use crate::color::RGBA;
-use crate::display_list::{Node, NodeId};
+use crate::display_list::{Node, NodeId, Nodes, Shared};
 use crate::path::{Affine, MutablePath};
 use crate::props::{line, masked_gradient, shape, solid};
 use crate::render::layer_kit::{LayerKit, transform};
@@ -22,7 +22,7 @@ const ID: fn(&'static str) -> NodeId = NodeId::new;
 /// lifting and fading.
 pub struct SantaHatDrawing {
     /// The hat's layers, which never change.
-    hat: Vec<Node>,
+    hat: Nodes,
 }
 
 impl SantaHatDrawing {
@@ -31,7 +31,7 @@ impl SantaHatDrawing {
 
     pub fn new(layout: &CatLayout) -> SantaHatDrawing {
         SantaHatDrawing {
-            hat: Self::hat(layout.canvas),
+            hat: Shared::new(Self::hat(layout.canvas)),
         }
     }
 

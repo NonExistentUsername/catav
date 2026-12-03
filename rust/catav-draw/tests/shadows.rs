@@ -69,7 +69,7 @@ fn shadow(color: RGBA, opacity: f32, radius: f64, offset: Vector, path: Option<P
         opacity,
         radius: radius as f32,
         offset,
-        path,
+        path: path.map(Into::into),
     }
 }
 
@@ -472,7 +472,7 @@ fn shadow_only_layers_cast_nothing_under_render_in() {
                     with_path.then_some(p),
                 ))
             })
-            .collect();
+            .collect::<Vec<_>>();
         vec![
             Node::group(NodeId::new("shadowGroup"), layers).as_static(),
             shape(
@@ -568,11 +568,9 @@ fn a_mask_on_a_shadowed_group_clips_shadow_and_content() {
     let nodes = vec![
         shape(rect(4.0, 4.0, 6.0, 6.0), solid(blue), None)
             .with_shadow(shadow(rgb(0xD9473B), 1.0, 1.0, Vector::new(5.0, 5.0), None))
-            .with_mask(catav_draw::display_list::Mask::Shapes(vec![shape(
-                rect(0.0, 0.0, 12.0, 40.0),
-                solid(rgb(0)),
-                None,
-            )])),
+            .with_mask(catav_draw::display_list::Mask::Shapes(
+                vec![shape(rect(0.0, 0.0, 12.0, 40.0), solid(rgb(0)), None)].into(),
+            )),
     ];
     let small = render_sized(k, SIDE, SIDE, nodes.clone(), &NoText);
     let large = render_sized(k, 200.0, 172.0, nodes, &NoText);

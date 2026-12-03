@@ -2,7 +2,7 @@
 
 use super::wire::Writer;
 use super::{CANVAS, FORMAT_VERSION, LayerKind, code};
-use crate::display_list::{Animation, DisplayList, Mask, Node, NodeId, Paint};
+use crate::display_list::{Animation, DisplayList, Mask, Node, NodeId, Paint, Shared};
 use std::collections::HashMap;
 
 /// What the executor holds for one node: its handle, its children's layers in order, and its
@@ -23,9 +23,10 @@ struct Layer {
 /// layer's `Create`: a group whose animation changes is made again.
 pub struct LayerDiff {
     /// The last list's root, as the executor holds it (none before the first frame and after a
-    /// reset), and its layers. Kept as the canvas's child list, so the root is keyed like any
-    /// child.
-    previous: Vec<Node>,
+    /// reset): a clone of the list, which shares its parts with it (`Shared`), so keeping it
+    /// costs a count, and the next frame's unchanged parts compare with it by pointer.
+    previous: Option<Node>,
+    /// The canvas's child layers: the root's, when there is one.
     layers: Vec<Layer>,
     /// The last handle issued.
     last_handle: u32,
@@ -40,7 +41,7 @@ impl Default for LayerDiff {
 impl LayerDiff {
     pub fn new() -> LayerDiff {
         LayerDiff {
-            previous: vec![],
+            previous: None,
             layers: vec![],
             last_handle: 0,
         }
@@ -55,12 +56,14 @@ impl LayerDiff {
             last_handle: &mut self.last_handle,
             out: Writer(out),
         };
+        // The root is keyed like any child of the canvas.
         pass.sync_list(
             CANVAS,
-            &mut self.previous,
+            self.previous.as_slice(),
             &mut self.layers,
             std::slice::from_ref(&list.root),
         );
+        self.previous = Some(list.root.clone());
         if out.len() == 1 {
             out.clear();
         } else {
@@ -71,7 +74,7 @@ impl LayerDiff {
     /// Forgets every layer: the next ops create the whole tree again, under new handles, for an
     /// executor that starts empty (a new canvas, or one whose layers were dropped).
     pub fn reset(&mut self) {
-        self.previous.clear();
+        self.previous = None;
         self.layers.clear();
     }
 }
@@ -89,44 +92,34 @@ impl Pass<'_> {
         *self.last_handle
     }
 
-    /// Brings `old` (and `layers`, its layers), the children of `parent`, to `new`, and sends
-    /// `Children` when the handles changed.
-    fn sync_list(
-        &mut self,
-        parent: u32,
-        old: &mut Vec<Node>,
-        layers: &mut Vec<Layer>,
-        new: &[Node],
-    ) {
+    /// Brings the layers of `old`, the children of `parent`, to `new`, and sends `Children`
+    /// when the handles changed.
+    fn sync_list(&mut self, parent: u32, old: &[Node], layers: &mut Vec<Layer>, new: &[Node]) {
         let same_keys =
             old.len() == new.len() && old.iter().zip(new).all(|(o, n)| o.id() == n.id());
         let mut changed = false;
         if same_keys {
-            for ((o, layer), n) in old.iter_mut().zip(layers.iter_mut()).zip(new) {
+            for ((o, layer), n) in old.iter().zip(layers.iter_mut()).zip(new) {
                 changed |= self.sync(o, layer, n);
             }
         } else {
             changed = true;
-            let mut by_key: HashMap<(NodeId, u32), (usize, Node, Layer)> = keys(old)
+            let mut by_key: HashMap<(NodeId, u32), (usize, &Node, Layer)> = keys(old)
                 .into_iter()
-                .zip(old.drain(..).zip(layers.drain(..)).enumerate())
+                .zip(old.iter().zip(layers.drain(..)).enumerate())
                 .map(|(key, (i, (o, layer)))| (key, (i, o, layer)))
                 .collect();
             for (key, n) in keys(new).into_iter().zip(new) {
                 match by_key.remove(&key) {
-                    Some((_, mut o, mut layer)) => {
-                        self.sync(&mut o, &mut layer, n);
-                        old.push(o);
+                    Some((_, o, mut layer)) => {
+                        self.sync(o, &mut layer, n);
                         layers.push(layer);
                     }
-                    None => {
-                        layers.push(self.create(n));
-                        old.push(n.clone());
-                    }
+                    None => layers.push(self.create(n)),
                 }
             }
             // Removed in their old order, so the stream doesn't depend on the map's.
-            let mut gone: Vec<(usize, Node, Layer)> = by_key.into_values().collect();
+            let mut gone: Vec<(usize, &Node, Layer)> = by_key.into_values().collect();
             gone.sort_by_key(|g| g.0);
             for (_, _, layer) in &gone {
                 self.remove(layer);
@@ -137,16 +130,14 @@ impl Pass<'_> {
         }
     }
 
-    /// Brings `old` and its `layer` to `new` (same key). True when the layer was re-created
-    /// under a new handle: a kind or an animation changed.
-    fn sync(&mut self, old: &mut Node, layer: &mut Layer, new: &Node) -> bool {
-        if *old == *new {
-            return false;
-        }
+    /// Brings the `layer` of `old` to `new` (same key). True when the layer was re-created
+    /// under a new handle: a kind or an animation changed. Each node is compared once: a group's
+    /// own properties here, its children and mask in their lists, skipped whole when they are
+    /// the very list the last frame had.
+    fn sync(&mut self, old: &Node, layer: &mut Layer, new: &Node) -> bool {
         if LayerKind::of(old) != LayerKind::of(new) || animation(old) != animation(new) {
             self.remove(layer);
             *layer = self.create(new);
-            *old = new.clone();
             return true;
         }
         let h = layer.handle;
@@ -158,7 +149,6 @@ impl Pass<'_> {
                     shadow: old_shadow,
                     mask: old_mask,
                     children: old_children,
-                    is_static: old_static,
                     ..
                 },
                 Node::Group {
@@ -167,29 +157,27 @@ impl Pass<'_> {
                     shadow,
                     mask,
                     children,
-                    is_static,
                     ..
                 },
             ) => {
                 if old_transform != transform {
                     self.out.transform(h, transform);
-                    *old_transform = *transform;
                 }
                 if old_opacity != opacity {
                     self.out.opacity(h, *opacity);
-                    *old_opacity = *opacity;
                 }
                 if old_shadow != shadow {
                     self.out.shadow(h, shadow.as_ref());
-                    old_shadow.clone_from(shadow);
                 }
-                *old_static = *is_static;
-                self.sync_list(h, old_children, &mut layer.children, children);
+                if !Shared::ptr_eq(old_children, children) {
+                    self.sync_list(h, old_children, &mut layer.children, children);
+                }
                 self.sync_mask(h, old_mask, &mut layer.mask, mask);
             }
             (old, new) => {
-                self.leaf(h, Some(&*old), new);
-                *old = new.clone();
+                if old != new {
+                    self.leaf(h, Some(old), new);
+                }
             }
         }
         false
@@ -198,24 +186,24 @@ impl Pass<'_> {
     fn sync_mask(
         &mut self,
         h: u32,
-        old: &mut Option<Mask>,
+        old: &Option<Mask>,
         layer: &mut Option<Box<Layer>>,
         new: &Option<Mask>,
     ) {
-        match (old.as_mut(), layer.as_mut(), new) {
+        match (old, layer.as_mut(), new) {
             (Some(Mask::Shapes(old_nodes)), Some(container), Some(Mask::Shapes(nodes))) => {
-                let c = container.handle;
-                self.sync_list(c, old_nodes, &mut container.children, nodes);
+                if !Shared::ptr_eq(old_nodes, nodes) {
+                    let c = container.handle;
+                    self.sync_list(c, old_nodes, &mut container.children, nodes);
+                }
             }
             (_, Some(container), None) => {
                 self.out.mask(h, 0);
                 self.remove(container);
                 *layer = None;
-                *old = None;
             }
             (_, None, Some(Mask::Shapes(nodes))) => {
                 *layer = Some(Box::new(self.create_mask(h, nodes)));
-                old.clone_from(new);
             }
             _ => {}
         }

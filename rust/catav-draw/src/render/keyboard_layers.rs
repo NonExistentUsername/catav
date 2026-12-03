@@ -9,9 +9,10 @@
 use crate::animations::ReleaseFades;
 use crate::color::RGBA;
 use crate::display_list::{
-    Align, FontKind, Node, NodeId, Paint, Shadow, Stroke, TextRun, make_translation,
+    Align, FontKind, Node, NodeId, Paint, Shadow, Shared, Stroke, TextRun, make_translation,
 };
 use crate::path::MutablePath;
+use crate::render::memo::{Memo, SharedList};
 use crate::renderer::RenderOptions;
 use crate::theme::CatPalette;
 use catav_core::geom::{Point, Rect, Vector};
@@ -33,7 +34,7 @@ struct Key {
     code: KeyCode,
     /// The cap on the canvas, inset for the gaps.
     rect: Rect,
-    path: Option<Path>,
+    path: Option<Shared<Path>>,
     label: String,
     /// The label layer's opacity (`setLabelOpacity`, `setDown` and `layoutLabels` set it).
     label_opacity: f32,
@@ -71,6 +72,42 @@ pub struct KeyboardLayers {
     /// only: `render(in:)` never shows a fade).
     clock: f64,
     fades: ReleaseFades,
+    /// The container's parts as last built (`container`): kept while what they are built from
+    /// stays the same, dropped when the keys or their labels change.
+    built: Built,
+    /// Counts the changes to what the container shows: the whole container is kept for one
+    /// count (and options).
+    version: u64,
+}
+
+/// What one keycap's nodes are built from, beside its shape and label: its colors (pressed, lit,
+/// fading), its label's opacity and the options.
+#[derive(Clone, Copy, PartialEq)]
+struct CapLook {
+    down: bool,
+    fill: RGBA,
+    stroke: RGBA,
+    label: RGBA,
+    shadow: RGBA,
+    shadow_opacity: f32,
+    label_opacity: f32,
+    on_screen: bool,
+    text: bool,
+}
+
+/// The container's parts kept from the frame that built them.
+#[derive(Clone, Debug, Default)]
+struct Built {
+    /// The whole container, by the version of the keyboard's state it shows and the options.
+    container: Memo<(u64, RenderOptions), Node>,
+    /// Lip, body, highlight and strip, by their colors (lip, body, edge, keycap).
+    body: Memo<[RGBA; 4], Node>,
+    shades: Memo<(), Option<Node>>,
+    /// The underglow, by its opacity and whether it is on screen.
+    underglow: Memo<(f32, bool), Option<Node>>,
+    /// Each key's `keyCap` group, in the keys' order.
+    caps: Vec<Memo<CapLook, Node>>,
+    list: SharedList,
 }
 
 impl KeyboardLayers {
@@ -106,6 +143,8 @@ impl KeyboardLayers {
             strip_slots: vec![],
             clock: 0.0,
             fades: ReleaseFades::new(),
+            built: Built::default(),
+            version: 0,
         };
         k.rebuild();
         k
@@ -139,13 +178,21 @@ impl KeyboardLayers {
     pub fn set_palette(&mut self, p: CatPalette) {
         self.palette = p;
         self.apply_colors();
+        self.changed();
+    }
+
+    /// What the container shows changed.
+    fn changed(&mut self) {
+        self.version = self.version.wrapping_add(1);
     }
 
     pub fn set_labels(&mut self, l: BTreeMap<KeyCode, String>) {
+        self.changed();
         self.labels = l;
         for i in 0..self.keys.len() {
             self.keys[i].label = self.label(self.keys[i].code);
         }
+        self.built.caps.iter_mut().for_each(Memo::clear);
         self.layout_labels();
     }
 
@@ -159,6 +206,7 @@ impl KeyboardLayers {
     }
 
     pub fn set_label_opacity(&mut self, o: f32) {
+        self.changed();
         self.label_opacity = o;
         for k in &mut self.keys {
             k.label_opacity = o;
@@ -175,15 +223,21 @@ impl KeyboardLayers {
                 self.legend_step = step;
                 self.apply_backlight();
             }
+            self.changed();
         }
         if new_lit != self.lit {
             self.lit = new_lit;
+            self.changed();
         }
     }
 
     /// The clock of the frame being drawn: where the key fades are read, and past which they end.
     pub fn set_clock(&mut self, now: f64) {
         self.clock = now;
+        // A fading key's fill follows the clock, and it ends at its time.
+        if !self.fades.is_empty() {
+            self.changed();
+        }
         self.fades.advance(now);
     }
 
@@ -195,6 +249,7 @@ impl KeyboardLayers {
     /// A key goes down or up. On screen Core Animation fades a released key back over 0.22 s
     /// (`ReleaseFades`); `render(in:)` shows it at its final color at once.
     pub fn set_down(&mut self, code: KeyCode, is_down: bool) {
+        self.changed();
         if !is_down && self.index.contains_key(&code) {
             let (from, to) = (self.palette.key_down, self.resting_fill(code));
             self.fades.start(code, self.clock, from, to);
@@ -217,6 +272,7 @@ impl KeyboardLayers {
     // MARK: - Build
 
     fn rebuild(&mut self) {
+        self.changed();
         self.fades.clear();
         self.keys.clear();
         self.index.clear();
@@ -257,11 +313,15 @@ impl KeyboardLayers {
             self.keys.push(Key {
                 code: cap.code,
                 rect: r,
-                path: rounded(r, 1.7, 1.5),
+                path: rounded(r, 1.7, 1.5).map(Shared::new),
                 label,
                 label_opacity: self.label_opacity,
             });
         }
+        self.built = Built {
+            caps: self.keys.iter().map(|_| Memo::new()).collect(),
+            ..Built::default()
+        };
         let mut shades = MutablePath::new();
         for k in &self.keys {
             shades.move_to(Point::new(k.rect.min_x() + 1.2, k.rect.max_y() - 0.25));
@@ -395,10 +455,76 @@ impl KeyboardLayers {
     /// A pressed or lit key casts a shadow in its color; on screen from its own path
     /// (`shadowPath`), under `render(in:)` from what it draws. The underglow alike.
     pub fn container(&self, opts: RenderOptions) -> Node {
+        self.built
+            .container
+            .get((self.version, opts), || self.build_container(opts))
+    }
+
+    fn build_container(&self, opts: RenderOptions) -> Node {
+        let p = &self.palette;
+        let built = &self.built;
+        let mut out = Vec::with_capacity(self.keys.len() + 4);
+        out.push(
+            built
+                .body
+                .get([p.kb_lip, p.kb_body, p.kb_edge, p.kb_key], || self.body()),
+        );
+        if self.backlight != 0.0 {
+            let o = self.underglow_opacity();
+            out.extend(
+                built
+                    .underglow
+                    .get((o, opts.on_screen), || self.underglow(o, opts)),
+            );
+        }
+        out.extend(built.shades.get((), || {
+            self.key_shades.as_ref().map(|shades| {
+                Node::shape(
+                    NodeId::new("keyShades"),
+                    shades.clone(),
+                    None,
+                    Some(line((RGBA::gray(0.0, 0.2), 0.5))),
+                )
+                .as_static()
+            })
+        }));
+        for (i, (path, fill)) in self.strip_slots.iter().enumerate() {
+            if let (Some(path), Some(fill)) = (path, fill) {
+                out.push(Node::shape(
+                    NodeId::indexed("stripSlot", i as u32),
+                    path.clone(),
+                    Some(Paint::Solid(*fill)),
+                    None,
+                ));
+            }
+        }
+        for (i, (k, memo)) in self.keys.iter().zip(&built.caps).enumerate() {
+            let (mut fill, stroke, label, shadow, shadow_opacity) = self.paint(k.code);
+            if opts.on_screen
+                && let Some(fading) = self.fades.fill(k.code, self.clock)
+            {
+                fill = fading;
+            }
+            let look = CapLook {
+                down: self.down.contains(&k.code),
+                fill,
+                stroke,
+                label,
+                shadow,
+                shadow_opacity,
+                label_opacity: k.label_opacity,
+                on_screen: opts.on_screen,
+                text: opts.text,
+            };
+            out.push(memo.get(look, || Self::cap(i as u32, k, look)));
+        }
+        Node::group(NodeId::new("keyboard"), built.list.share(out))
+    }
+
+    /// Lip, body, highlight and strip: one static bitmap.
+    fn body(&self) -> Node {
         let p = &self.palette;
         let id = NodeId::new;
-        let mut out = Vec::new();
-        // Lip, body, highlight and strip: one static bitmap.
         let mut base = Vec::new();
         let mut put = |name: &'static str,
                        path: &Option<Path>,
@@ -428,112 +554,84 @@ impl KeyboardLayers {
                 .with_opacity(0.55),
             );
         }
-        out.push(Node::group(id("keyboardBody"), base).as_static());
-        if self.backlight != 0.0
-            && let Some(glow) = &self.underglow
-        {
-            // A soft spill: the gap light blurs a little past the keycaps.
-            out.push(
-                Node::shape(
-                    id("underglow"),
-                    glow.clone(),
-                    Some(Paint::Solid(Self::glow())),
-                    None,
-                )
-                .with_shadow(Shadow {
-                    color: Self::glow(),
-                    opacity: 0.9,
-                    radius: 1.4,
+        Node::group(id("keyboardBody"), base).as_static()
+    }
+
+    /// A soft spill: the gap light blurs a little past the keycaps.
+    fn underglow(&self, opacity: f32, opts: RenderOptions) -> Option<Node> {
+        let glow = Shared::new(self.underglow.clone()?);
+        Some(
+            Node::shape(
+                NodeId::new("underglow"),
+                glow.clone(),
+                Some(Paint::Solid(Self::glow())),
+                None,
+            )
+            .with_shadow(Shadow {
+                color: Self::glow(),
+                opacity: 0.9,
+                radius: 1.4,
+                offset: Vector::ZERO,
+                path: opts.on_screen.then_some(glow),
+            })
+            .with_opacity(opacity),
+        )
+    }
+
+    /// Key `i`'s shape and label, in a `keyCap` group.
+    fn cap(i: u32, k: &Key, look: CapLook) -> Node {
+        let mut cap = Vec::with_capacity(2);
+        let press = if look.down {
+            make_translation(0.0, 0.7)
+        } else {
+            make_translation(0.0, 0.0)
+        };
+        if let Some(path) = &k.path {
+            let mut shape = Node::shape(
+                NodeId::indexed("key", i),
+                path.clone(),
+                Some(Paint::Solid(look.fill)),
+                Some(line((look.stroke, 0.35))),
+            );
+            if look.shadow_opacity > 0.0 {
+                shape = shape.with_shadow(Shadow {
+                    color: look.shadow,
+                    opacity: look.shadow_opacity,
+                    radius: 2.2,
                     offset: Vector::ZERO,
-                    path: opts.on_screen.then(|| glow.clone()),
-                })
-                .with_opacity(self.underglow_opacity()),
-            );
-        }
-        if let Some(shades) = &self.key_shades {
-            out.push(
-                Node::shape(
-                    id("keyShades"),
-                    shades.clone(),
-                    None,
-                    Some(line((RGBA::gray(0.0, 0.2), 0.5))),
-                )
-                .as_static(),
-            );
-        }
-        for (i, (path, fill)) in self.strip_slots.iter().enumerate() {
-            if let (Some(path), Some(fill)) = (path, fill) {
-                out.push(Node::shape(
-                    NodeId::indexed("stripSlot", i as u32),
-                    path.clone(),
-                    Some(Paint::Solid(*fill)),
-                    None,
-                ));
+                    path: look.on_screen.then(|| path.clone()),
+                });
             }
+            if look.down {
+                shape = shape.with_transform(press);
+            }
+            cap.push(shape);
         }
-        for (i, k) in self.keys.iter().enumerate() {
-            let i = i as u32;
-            let mut cap = Vec::with_capacity(2);
-            let down = self.down.contains(&k.code);
-            let press = if down {
-                make_translation(0.0, 0.7)
-            } else {
-                make_translation(0.0, 0.0)
+        if look.text {
+            let (size, weight) = Self::label_font(&k.label);
+            let run = TextRun {
+                id: NodeId::indexed("keyLabel", i),
+                text: k.label.clone(),
+                font: FontKind::System,
+                size: size as f32,
+                weight,
+                color: look.label,
+                frame: Rect::new(
+                    k.rect.min_x(),
+                    k.rect.mid_y() - size * 0.62,
+                    k.rect.width(),
+                    size * 1.3,
+                ),
+                align: Align::Center,
+                upright: true,
             };
-            let (mut fill, stroke, label_color, shadow_color, shadow_opacity) = self.paint(k.code);
-            if opts.on_screen
-                && let Some(fading) = self.fades.fill(k.code, self.clock)
-            {
-                fill = fading;
-            }
-            if let Some(path) = &k.path {
-                let mut shape = Node::shape(
-                    NodeId::indexed("key", i),
-                    path.clone(),
-                    Some(Paint::Solid(fill)),
-                    Some(line((stroke, 0.35))),
-                );
-                if shadow_opacity > 0.0 {
-                    shape = shape.with_shadow(Shadow {
-                        color: shadow_color,
-                        opacity: shadow_opacity,
-                        radius: 2.2,
-                        offset: Vector::ZERO,
-                        path: opts.on_screen.then(|| path.clone()),
-                    });
-                }
-                if down {
-                    shape = shape.with_transform(press);
-                }
-                cap.push(shape);
-            }
-            if opts.text {
-                let (size, weight) = Self::label_font(&k.label);
-                let run = TextRun {
-                    id: NodeId::indexed("keyLabel", i),
-                    text: k.label.clone(),
-                    font: FontKind::System,
-                    size: size as f32,
-                    weight,
-                    color: label_color,
-                    frame: Rect::new(
-                        k.rect.min_x(),
-                        k.rect.mid_y() - size * 0.62,
-                        k.rect.width(),
-                        size * 1.3,
-                    ),
-                    align: Align::Center,
-                    upright: true,
-                };
-                cap.push(
-                    Node::Text(run)
-                        .with_opacity(k.label_opacity)
-                        .with_transform(press),
-                );
-            }
-            out.push(Node::group(NodeId::indexed("keyCap", i), cap).as_static());
+            cap.push(
+                Node::Text(run)
+                    .with_opacity(look.label_opacity)
+                    .with_transform(press),
+            );
         }
-        Node::group(id("keyboard"), out)
+        Node::group(NodeId::indexed("keyCap", i), cap).as_static()
     }
 }
 

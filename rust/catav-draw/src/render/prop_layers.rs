@@ -233,6 +233,8 @@ pub struct PropDrawings {
     /// The catalog's props, in its order.
     catalog: Vec<PropID>,
     drawings: BTreeMap<PropID, PropDrawing>,
+    /// The props shown this frame, in the catalog's order (`apply`).
+    shown: Vec<PropID>,
 }
 
 impl PropDrawings {
@@ -241,6 +243,7 @@ impl PropDrawings {
             art,
             catalog,
             drawings: BTreeMap::new(),
+            shown: vec![],
         }
     }
 
@@ -299,6 +302,14 @@ impl PropDrawings {
             d.output = output;
             d.drawn = true;
         }
+        self.shown.clear();
+        self.shown.extend(
+            self.drawings
+                .iter()
+                .filter(|(_, d)| d.shown)
+                .map(|(id, _)| *id),
+        );
+        self.shown.sort_by_key(|id| self.drawings[id].order);
         // Props that light the keyboard: the brightest backlight, every lit key.
         let mut effects = PropEffects {
             backlight: 0.0,
@@ -328,10 +339,9 @@ impl PropDrawings {
     /// prop's parts in its own order. Off screen (`render(in:)`, which ignores `shadowPath`) their
     /// shadows lose their paths and cast from what the parts draw.
     pub fn nodes(&self, anchor: PropAnchor, on_screen: bool) -> Vec<Node> {
-        let mut shown: Vec<&PropDrawing> = self.drawings.values().filter(|d| d.shown).collect();
-        shown.sort_by_key(|d| d.order);
-        shown
-            .into_iter()
+        self.shown
+            .iter()
+            .filter_map(|id| self.drawings.get(id))
             .flat_map(|d| d.output.nodes.iter())
             .filter(|(a, _)| *a == anchor)
             .map(|(_, n)| {
@@ -357,11 +367,16 @@ impl PropDrawings {
     /// Drops every drawing (a new keyboard): they're made again when next shown.
     pub fn clear(&mut self) {
         self.drawings.clear();
+        self.shown.clear();
     }
 }
 
-/// `render(in:)`'s shadows: from the drawn content, whatever `shadowPath` says.
+/// `render(in:)`'s shadows: from the drawn content, whatever `shadowPath` says. Only the groups
+/// on the way to a shadow with a path are copied; the rest stays shared.
 fn drop_shadow_paths(node: &mut Node) {
+    if !has_shadow_path(node) {
+        return;
+    }
     if let Node::Group {
         shadow, children, ..
     } = node
@@ -369,9 +384,22 @@ fn drop_shadow_paths(node: &mut Node) {
         if let Some(s) = shadow {
             s.path = None;
         }
-        for c in children {
+        for c in children.make_mut() {
             drop_shadow_paths(c);
         }
+    }
+}
+
+/// Whether a shadow in `node` (masks aside) has a path.
+fn has_shadow_path(node: &Node) -> bool {
+    match node {
+        Node::Group {
+            shadow, children, ..
+        } => {
+            shadow.as_ref().is_some_and(|s| s.path.is_some())
+                || children.iter().any(has_shadow_path)
+        }
+        _ => false,
     }
 }
 

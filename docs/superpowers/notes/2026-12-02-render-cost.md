@@ -275,7 +275,10 @@ No frame's mean against the Swift references moved by more than 0.013/255.
   - `MutablePath` → `Path` rebuilds (the garland's 240 bulb shapes);
   - HeadphonesDrawing's layer `Vec`.
 
-  They're left for when the raster cost no longer dwarfs them.
+  They're left for when the raster cost no longer dwarfs them. **Done in phase 3a's Task 11b**,
+  where the Mac's core work is the whole frame: the list's parts are shared between frames, the
+  garland's paths are built once and the drawings keep their layers (`2026-12-03-mac-energy.md`,
+  its last section).
 - **An integer composite for static bitmaps:** within a level of tiny-skia. The difference was
   inside run-to-run noise, so it was dropped.
 

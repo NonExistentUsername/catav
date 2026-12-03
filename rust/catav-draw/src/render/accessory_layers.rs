@@ -127,8 +127,9 @@ impl AccessoryLayers {
             solid(black),
             line(black, 1.6),
         );
-        self.neck
-            .push(Node::group(NodeId::new("scarf"), parts).with_mask(Mask::Shapes(vec![mask])));
+        self.neck.push(
+            Node::group(NodeId::new("scarf"), parts).with_mask(Mask::Shapes(vec![mask].into())),
+        );
     }
 
     fn build_bow_tie(&mut self, p: &CatPalette) {

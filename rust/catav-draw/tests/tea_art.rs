@@ -37,9 +37,9 @@ fn apply(d: &mut TeaMugDrawing, clock: f64) -> PropOutput {
 fn first_wisp(out: &PropOutput) -> Option<tiny_skia::Path> {
     let (_, rest) = out.nodes.iter().find(|(a, _)| *a == PropAnchor::Scene)?;
     match support::find(rest, NodeId::indexed("teaWisp", 0))? {
-        Node::Shape { path, .. } => Some(path.clone()),
+        Node::Shape { path, .. } => Some((**path).clone()),
         Node::Group { children, .. } => children.iter().find_map(|c| match c {
-            Node::Shape { path, .. } => Some(path.clone()),
+            Node::Shape { path, .. } => Some((**path).clone()),
             _ => None,
         }),
         Node::Text(_) => None,

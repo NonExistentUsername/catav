@@ -58,7 +58,7 @@ fn path_of(out: &PropOutput, name: &'static str) -> Option<Path> {
         .iter()
         .find_map(|(_, n)| support::find(n, NodeId::new(name)))
         .and_then(|n| match n {
-            Node::Shape { path, .. } => Some(path.clone()),
+            Node::Shape { path, .. } => Some((**path).clone()),
             _ => None,
         })
 }

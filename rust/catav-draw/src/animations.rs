@@ -16,11 +16,12 @@
 
 use crate::color::RGBA;
 use crate::display_list::{
-    Align, Animation, FontKind, Node, NodeId, Paint, Shadow, TextRun, concat, make_scale,
-    make_translation,
+    Align, Animation, FontKind, Node, NodeId, Nodes, Paint, Shadow, Shared, TextRun, concat,
+    make_scale, make_translation,
 };
 use crate::path::MutablePath;
 use crate::raster::Fonts;
+use crate::render::memo::Memo;
 use catav_core::geom::{Point, Rect, Vector, lerp};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::math::{max, min};
@@ -220,6 +221,9 @@ struct Bubble {
     /// The pop animation is replaced by this when a newer bubble comes; the bubble then rests at
     /// its model values (full size, in place).
     yielded: Option<Yield>,
+    /// Its body and text, and its shadow's path, as first drawn (with or without the text):
+    /// only the bubble's transform and opacity change while it shows.
+    parts: Memo<bool, (Nodes, Option<Shared<tiny_skia::Path>>)>,
 }
 
 /// The pop-ups on show. Follows `CatSession::popups()`: a pop-up the track hasn't met pops a
@@ -284,6 +288,7 @@ impl PopupTrack {
                 at: p.at,
                 spec,
                 yielded: None,
+                parts: Memo::new(),
             });
         }
         // What is over is dropped, and its text with it.
@@ -356,27 +361,30 @@ impl PopupTrack {
             ),
             make_translation(s.tip.x, s.tip.y),
         );
-        let path = s.path();
-        let mut children = Vec::new();
-        if let Some(path) = &path {
-            children.push(Node::shape(
-                NodeId::indexed("popBody", b.id),
-                path.clone(),
-                Some(Paint::Solid(s.fill)),
-                None,
-            ));
-        }
-        if text {
-            let id = NodeId::indexed("popText", b.id);
-            let frame = BubbleSpec::text_frame(s.font_size, s.width, s.height);
-            children.push(Node::Text(BubbleSpec::run(
-                id,
-                s.text.clone(),
-                s.font_size,
-                s.text_color,
-                frame,
-            )));
-        }
+        let (children, path) = b.parts.get(text, || {
+            let path = s.path().map(Shared::new);
+            let mut children = Vec::new();
+            if let Some(path) = &path {
+                children.push(Node::shape(
+                    NodeId::indexed("popBody", b.id),
+                    path.clone(),
+                    Some(Paint::Solid(s.fill)),
+                    None,
+                ));
+            }
+            if text {
+                let id = NodeId::indexed("popText", b.id);
+                let frame = BubbleSpec::text_frame(s.font_size, s.width, s.height);
+                children.push(Node::Text(BubbleSpec::run(
+                    id,
+                    s.text.clone(),
+                    s.font_size,
+                    s.text_color,
+                    frame,
+                )));
+            }
+            (Shared::new(children), path)
+        });
         Node::Group {
             id: NodeId::indexed("pop", b.id),
             transform,
@@ -429,7 +437,7 @@ pub fn zzz_pose(age: f64) -> ZPose {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Z {
     id: u32,
     at: f64,
@@ -437,6 +445,8 @@ struct Z {
     /// Where it spawned: the center of its 12-wide frame, 7 above its middle.
     origin: Point,
     color: RGBA,
+    /// Its node for Core Animation, the same every frame until it ends (`animated_nodes`).
+    animated: Option<Node>,
 }
 
 impl Z {
@@ -554,13 +564,16 @@ impl ZzzTrack {
             self.z_index = self.z_index.wrapping_add(1);
             let id = self.next_id;
             self.next_id = self.next_id.wrapping_add(1);
-            self.zs.push(Z {
+            let mut z = Z {
                 id,
                 at: now,
                 size,
                 origin: Point::new(126.0 + head_offset.dx, 42.0 + head_offset.dy * 0.6),
                 color,
-            });
+                animated: None,
+            };
+            z.animated = Some(z.node(zzz_pose(0.0), Some(z.animation())));
+            self.zs.push(z);
         }
         self.zs
             .retain(|z| (0.0..Z_DURATION).contains(&(now - z.at)));
@@ -585,7 +598,11 @@ impl ZzzTrack {
     pub fn animated_nodes(&self) -> Vec<Node> {
         self.zs
             .iter()
-            .map(|z| z.node(zzz_pose(0.0), Some(z.animation())))
+            .map(|z| {
+                z.animated
+                    .clone()
+                    .unwrap_or_else(|| z.node(zzz_pose(0.0), Some(z.animation())))
+            })
             .collect()
     }
 }
@@ -638,5 +655,10 @@ impl ReleaseFades {
 
     pub fn clear(&mut self) {
         self.fades.clear();
+    }
+
+    /// Whether no key is fading.
+    pub fn is_empty(&self) -> bool {
+        self.fades.is_empty()
     }
 }

@@ -20,9 +20,15 @@
 //! A `diff` line under it prints the diff's mean µs, ops and bytes per frame after the first
 //! (which creates every layer), and the first frame's ops.
 //!
+//! A `mac` line per scene times the Mac app's whole per-frame core work, with its options
+//! (`{ on_screen, text, core_animation }` all true) and no raster: the session's step, `apply`
+//! with the display list's build, and the layer diff, each a mean over the frames after the
+//! first, and the allocations per frame. The app's main thread runs mostly on efficiency cores,
+//! where these cost 3–5× more.
+//!
 //! Runs only with `CATAV_BENCH=1`, in release: `make draw-bench`. `CATAV_BENCH_FRAMES` (600)
 //! and `CATAV_BENCH_RUNS` (3, the best is kept) change the work; `CATAV_BENCH_ONLY` picks scenes
-//! by name prefix (`idle,typing`).
+//! by name prefix (`idle,typing`); `CATAV_BENCH_MAC=1` prints the `mac` lines only.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
@@ -40,9 +46,44 @@ use catav_draw::layer_ops::{self, LayerDiff};
 use catav_draw::raster::{self, Cache};
 use catav_draw::renderer::{RenderOptions, Renderer};
 use catav_draw::theme::CatTheme;
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tiny_skia::{Color, Pixmap, Transform};
+
+/// The system allocator, counting allocations (the `mac` line's allocs per frame: on the app's
+/// efficiency cores memory traffic costs more than the bench's timings show).
+struct Counting;
+
+static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+
+// SAFETY: forwards to the system allocator unchanged.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        // SAFETY: the caller's contract.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: the caller's contract.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        // SAFETY: the caller's contract.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+
+fn allocations() -> u64 {
+    ALLOCATIONS.load(Ordering::Relaxed)
+}
 
 fn enabled() -> bool {
     std::env::var("CATAV_BENCH").as_deref() == Ok("1")
@@ -64,6 +105,12 @@ const PARITY: RenderOptions = RenderOptions {
     on_screen: false,
     text: true,
     core_animation: false,
+};
+/// The Mac app's (`catav-ffi`'s `LIVE`).
+const MAC: RenderOptions = RenderOptions {
+    on_screen: true,
+    text: true,
+    core_animation: true,
 };
 
 /// A scene: how the session is set up and what happens before each frame.
@@ -276,6 +323,91 @@ fn run(
     timing
 }
 
+/// What a run of the Mac's path measured, over the frames after the first.
+#[derive(Default, Clone, Copy)]
+struct MacTiming {
+    step: Duration,
+    build: Duration,
+    diff: Duration,
+    /// Allocations and reallocations in the step, the apply and the diff.
+    allocations: [u64; 3],
+}
+
+impl MacTiming {
+    fn total(&self) -> Duration {
+        self.step + self.build + self.diff
+    }
+}
+
+/// The Mac's frame: `catav_step` (the session's step, then `Renderer::apply`) and
+/// `catav_layer_ops` (the display list, then the diff), as `catav-ffi` runs them.
+fn run_mac(
+    scene: &Scene,
+    frames: usize,
+    fonts: &Arc<MacFonts>,
+    catalog: &Arc<BehaviorCatalog>,
+) -> MacTiming {
+    let geometry_kb = KeyboardGeometry::make(PhysicalLayout::Ansi);
+    let mut session = CatSession::new(
+        geometry_kb.clone(),
+        scene.config.clone(),
+        None,
+        catalog.clone(),
+    );
+    if let Some(lt) = &scene.at_start {
+        session.receive(lt);
+    }
+    let mut renderer = Renderer::new(CatTheme::INK, geometry_kb, catalog);
+    renderer.set_fonts(fonts.clone());
+    let (bounds, ..) = geometry(scene.size);
+    renderer.layout(bounds, 2.0);
+    let mut diff = LayerDiff::new();
+    let mut stream = vec![];
+    let mut timing = MacTiming::default();
+    let mut start = 0.0;
+    if scene.skip > 0.0 {
+        if let Some(frame) = session.skip(scene.skip) {
+            renderer.apply(&frame, &session, MAC);
+        }
+        start = session.now();
+    }
+    let mut next_key = 0;
+    for i in 1..=frames {
+        let t = start + i as f64 / scene.fps;
+        while let Some((at, e)) = scene.keys.get(next_key)
+            && *at <= t
+        {
+            session.handle(e.clone());
+            next_key += 1;
+        }
+        let a0 = allocations();
+        let t0 = Instant::now();
+        let frame = session.step_to(t);
+        let t1 = Instant::now();
+        let a1 = allocations();
+        renderer.apply(&frame, &session, MAC);
+        let list = renderer.display_list();
+        let t2 = Instant::now();
+        let a2 = allocations();
+        diff.ops(list, &mut stream);
+        let t3 = Instant::now();
+        let a3 = allocations();
+        if i > 1 {
+            timing.step += t1 - t0;
+            timing.build += t2 - t1;
+            timing.diff += t3 - t2;
+            for (n, d) in timing
+                .allocations
+                .iter_mut()
+                .zip([a1 - a0, a2 - a1, a3 - a2])
+            {
+                *n += d;
+            }
+        }
+    }
+    timing
+}
+
 #[test]
 fn render_cost() {
     if !enabled() {
@@ -286,6 +418,7 @@ fn render_cost() {
     let only: Vec<String> = std::env::var("CATAV_BENCH_ONLY")
         .map(|v| v.split(',').map(str::to_string).collect())
         .unwrap_or_default();
+    let mac_only = std::env::var("CATAV_BENCH_MAC").as_deref() == Ok("1");
     let fonts = Arc::new(MacFonts::load().expect("the Mac's system fonts"));
     let catalog = BehaviorCatalog::standard();
     println!("BENCH {frames} frames, best of {runs} runs; µs/frame = build + raster");
@@ -293,7 +426,12 @@ fn render_cost() {
         if !only.is_empty() && !only.iter().any(|o| scene.name.starts_with(o.as_str())) {
             continue;
         }
-        for (label, opts) in [("app", APP), ("parity", PARITY)] {
+        let raster_lines: &[(&str, RenderOptions)] = if mac_only {
+            &[]
+        } else {
+            &[("app", APP), ("parity", PARITY)]
+        };
+        for &(label, opts) in raster_lines {
             let mut best: Option<Timing> = None;
             for _ in 0..runs {
                 let t = run(&scene, opts, frames, &fonts, &catalog);
@@ -335,5 +473,30 @@ fn render_cost() {
                 b.first_ops
             );
         }
+        let mut best: Option<MacTiming> = None;
+        for _ in 0..runs {
+            let t = run_mac(&scene, frames, &fonts, &catalog);
+            if best.is_none_or(|b| t.total() < b.total()) {
+                best = Some(t);
+            }
+        }
+        let b = best.expect("at least one run");
+        let per = |d: Duration| d.as_secs_f64() * 1e6 / frames.saturating_sub(1).max(1) as f64;
+        let after_first = frames.saturating_sub(1).max(1) as f64;
+        println!(
+            "BENCH {:<17} {:>3} mac    {:>9.1} µs/frame (step {:>6.1} + apply {:>6.1} + diff \
+             {:>6.1})  allocs/frame {:>5.0} + {:>5.0} + {:>5.0}  CPU {:>5.2} % at {} fps",
+            scene.name,
+            scene.size,
+            per(b.total()),
+            per(b.step),
+            per(b.build),
+            per(b.diff),
+            b.allocations[0] as f64 / after_first,
+            b.allocations[1] as f64 / after_first,
+            b.allocations[2] as f64 / after_first,
+            per(b.total()) * scene.fps / 1e4,
+            scene.fps
+        );
     }
 }

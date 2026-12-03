@@ -292,6 +292,10 @@ public final class CatView: NSView {
 
     // MARK: - Demo typing
 
+    /// What each demo key tells the brain: activity just now. The same every time, so it is
+    /// encoded once (encoding it for every key cost more than the rest of demo typing).
+    private static let demoReport = BridgeJSON.stimulus(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0))
+
     /// Presses the demo text's keys due by `t`, each at `t`, queueing the next pass of the text
     /// when the last one is done and its pause is over.
     private func runDemo(at t: TimeInterval) {
@@ -311,7 +315,7 @@ public final class CatView: NSView {
         while let first = demoQueue.first, first.at <= t {
             demoQueue.removeFirst()
             handle(first.event, at: t)
-            cat.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0), now: t)
+            if let report = Self.demoReport { cat.receive(json: report, now: t) }
         }
     }
 

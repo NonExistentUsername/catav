@@ -87,7 +87,8 @@ impl LayerKit {
             let u = 1.0 - t;
             a * (u * u) + control * (2.0 * u * t) + c * (t * t)
         };
-        let (mut left, mut right) = (Vec::new(), Vec::new());
+        let n = (samples.max(0) + 1) as usize;
+        let (mut left, mut right) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for i in 0..=samples {
             let t = i as f64 / samples as f64;
             let p = point(t);
@@ -102,16 +103,15 @@ impl LayerKit {
             right.push(p - n * w);
         }
         // Round cap at the shoulder end: a half circle from the right edge back to the left edge.
-        let mut cap = Vec::new();
+        let mut all = Vec::with_capacity(2 * n + 7);
         let (start, r) = (left[0] - a, start_width / 2.0);
         let a0 = start.y.atan2(start.x);
+        all.extend(left);
+        all.extend(right.into_iter().rev());
         for k in 1..8 {
             let ang = a0 + PI - PI * k as f64 / 8.0;
-            cap.push(a + Point::new(ang.cos(), ang.sin()) * r);
+            all.push(a + Point::new(ang.cos(), ang.sin()) * r);
         }
-        let mut all = left;
-        all.extend(right.into_iter().rev());
-        all.extend(cap);
         let mut path = MutablePath::new();
         path.add_lines(&all);
         path.close_subpath();
@@ -132,7 +132,13 @@ impl LayerKit {
             let u = 1.0 - t;
             a * (u * u) + ctrl * (2.0 * u * t) + c * (t * t)
         };
-        let mut out = Rails::default();
+        let n = (samples.max(0) + 1) as usize;
+        let mut out = Rails {
+            center: Vec::with_capacity(n),
+            left: Vec::with_capacity(n),
+            right: Vec::with_capacity(n),
+            widths: Vec::with_capacity(n),
+        };
         for i in 0..=samples {
             let t = i as f64 / samples as f64;
             let p = point(t);
@@ -173,7 +179,7 @@ impl LayerKit {
         let on_paw = |t: f64| Point::new(c.x + rx * t.cos(), c.y + ry * t.sin());
         // Rail points from 45% until the rail enters the paw.
         let segment = |rail: &[Point]| {
-            let mut out = Vec::new();
+            let mut out = Vec::with_capacity(rail.len());
             for (i, p) in rail.iter().enumerate() {
                 if i as f64 / 20.0 < 0.45 {
                     continue;
@@ -203,7 +209,7 @@ impl LayerKit {
             if !passes_bottom(start, end) {
                 end += if end > start { -2.0 * PI } else { 2.0 * PI };
             }
-            let mut joined = MutablePath::new();
+            let mut joined = MutablePath::with_capacity(left.len() + 25 + right.len());
             joined.move_to(left[0]);
             for p in &left[1..] {
                 joined.add_line(*p);
@@ -216,7 +222,7 @@ impl LayerKit {
             }
             return joined;
         }
-        let mut path = MutablePath::new();
+        let mut path = MutablePath::with_capacity(21);
         let (start, end) = (-0.17, PI + 0.17);
         for k in 0..=20 {
             let p = on_paw(start + (end - start) * k as f64 / 20.0);
@@ -236,8 +242,8 @@ impl LayerKit {
             return MutablePath::new();
         }
         // Smooth the polyline first (Catmull-Rom sampled), then offset.
-        let mut smooth = Vec::new();
         let last = pts.len() - 1;
+        let mut smooth = Vec::with_capacity(4 * last + 1);
         for i in 0..last {
             let p0 = pts[i.saturating_sub(1)];
             let (p1, p2) = (pts[i], pts[i + 1]);
@@ -261,7 +267,7 @@ impl LayerKit {
         }
         smooth.push(pts[last]);
         let n = smooth.len();
-        let (mut left, mut right) = (Vec::new(), Vec::new());
+        let (mut left, mut right) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for i in 0..n {
             let t = i as f64 / (n - 1) as f64;
             let ahead = smooth[if i + 1 < n - 1 { i + 1 } else { n - 1 }];
@@ -285,7 +291,8 @@ impl LayerKit {
         };
         let tip_cap = cap(smooth[n - 1], left[n - 1], end_width / 2.0);
         let base_cap = cap(smooth[0], right[0], start_width / 2.0);
-        let mut all = left;
+        let mut all = Vec::with_capacity(2 * n + tip_cap.len() + base_cap.len());
+        all.extend(left);
         all.extend(tip_cap);
         all.extend(right.into_iter().rev());
         all.extend(base_cap);

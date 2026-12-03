@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap snap-parity ca-parity snap-review sign-setup clean golden-record bench energy dmg rust-test draw-bench
+.PHONY: gen build test run stop install snap snap-parity ca-parity snap-review sign-setup clean golden-record bench energy energy-ab dmg rust-test draw-bench
 
 gen:
 	@xcodegen generate --quiet
@@ -50,6 +50,11 @@ energy: gen
 	@for run in 1 2; do for p in $(or $(PRESETS),idle idle-christmas asleep asleep-christmas idle-newyear-waves idle-backlight typing); do \
 	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p 2>/dev/null | grep ENERGY; \
 	done; done
+
+# The energy gate's reading: this checkout's Release app against `main`'s Swift app, interleaved
+# preset by preset in one session (scripts/energy-ab.sh). ROUNDS, PRESETS and BASE=<ref> pass through.
+energy-ab:
+	@ROUNDS="$(ROUNDS)" PRESETS="$(PRESETS)" BASE="$(BASE)" scripts/energy-ab.sh
 
 # A signed DMG for a release: build/Catav-<version>.dmg and its .sha256. Signed with the release
 # identity (scripts/setup-release-signing.sh), optionally from a given keychain (CI).
@@ -120,7 +125,9 @@ rust-test:
 	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && cargo clippy --all-targets -- -D warnings && cargo test
 
 # The Rust renderer's cost per frame (rust/catav-draw/benches/render.rs), release build: idle, typing,
-# asleep, Christmas and New Year at 240 pt (idle and typing at 140 too), app and parity configs.
-# CATAV_BENCH_FRAMES, CATAV_BENCH_RUNS and CATAV_BENCH_ONLY=<name prefix,…> narrow it.
+# asleep, Christmas and New Year at 240 pt (idle and typing at 140 too), app and parity configs, and
+# the Mac's path (`mac`: step, apply and layer diff, with allocations per frame).
+# CATAV_BENCH_FRAMES, CATAV_BENCH_RUNS and CATAV_BENCH_ONLY=<name prefix,…> narrow it;
+# CATAV_BENCH_MAC=1 prints the `mac` lines only.
 draw-bench:
 	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && CATAV_BENCH=1 cargo test --release -q -p catav-draw --test render -- --nocapture

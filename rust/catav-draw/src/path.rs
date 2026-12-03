@@ -134,6 +134,14 @@ impl MutablePath {
         MutablePath::default()
     }
 
+    /// Empty, with room for `elements` elements (an ellipse is 6).
+    pub fn with_capacity(elements: usize) -> MutablePath {
+        MutablePath {
+            elements: Vec::with_capacity(elements),
+            ..MutablePath::default()
+        }
+    }
+
     pub fn elements(&self) -> &[PathElement] {
         &self.elements
     }
@@ -157,6 +165,10 @@ impl MutablePath {
             | PathElement::CurveTo(_, _, p) => self.current = Some(p),
             // After a close, CG starts the next subpath where the closed one started.
             PathElement::CloseSubpath => self.current = self.start,
+        }
+        // Room for an ellipse or a rounded rect at once, rather than growing from 4.
+        if self.elements.capacity() == 0 {
+            self.elements.reserve(8);
         }
         self.elements.push(e);
     }
@@ -198,6 +210,7 @@ impl MutablePath {
 
     /// `addLines(between:)`: a move to the first point, lines to the rest.
     pub fn add_lines(&mut self, between: &[Point]) {
+        self.elements.reserve(between.len());
         if let Some((first, rest)) = between.split_first() {
             self.move_to(*first);
             for p in rest {
@@ -397,7 +410,21 @@ impl MutablePath {
     /// The path for tiny-skia (`f32`). `None` when it has nothing to draw: empty, a lone move,
     /// or non-finite points.
     pub fn path(&self) -> Option<Path> {
-        let mut pb = PathBuilder::new();
+        if self.elements.is_empty() {
+            return None;
+        }
+        // Sized up front: one allocation for the verbs and one for the points.
+        let points = self
+            .elements
+            .iter()
+            .map(|e| match e {
+                PathElement::MoveTo(_) | PathElement::LineTo(_) => 1,
+                PathElement::QuadCurveTo(..) => 2,
+                PathElement::CurveTo(..) => 3,
+                PathElement::CloseSubpath => 0,
+            })
+            .sum::<usize>();
+        let mut pb = PathBuilder::with_capacity(self.elements.len() + 1, points + 1);
         let f = |p: Point| (p.x as f32, p.y as f32);
         for e in &self.elements {
             match *e {

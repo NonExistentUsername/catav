@@ -52,7 +52,7 @@ impl PropArt for CapsLockLightDrawing {
                     opacity: 0.55,
                     radius: 2.4,
                     offset: Vector::ZERO,
-                    path: Some(path.clone()),
+                    path: Some(path.clone().into()),
                 })
                 .with_opacity(presence(pose) as f32)
         });

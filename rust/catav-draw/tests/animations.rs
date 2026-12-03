@@ -461,7 +461,7 @@ fn animated(n: &Node) -> bool {
             children,
             ..
         } => {
-            let Mask::Shapes(masked) = mask.clone().unwrap_or(Mask::Shapes(vec![]));
+            let Mask::Shapes(masked) = mask.clone().unwrap_or(Mask::Shapes(vec![].into()));
             animation.is_some() || children.iter().chain(&masked).any(animated)
         }
         _ => false,

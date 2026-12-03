@@ -66,7 +66,7 @@ pub(crate) fn shape(
 /// opaque black.
 pub(crate) fn mask_of(id: NodeId, path: &MutablePath) -> Option<Mask> {
     let fill = shape(id, path, solid(RGBA::hex(0x000000, 1.0)), None)?;
-    Some(Mask::Shapes(vec![fill]))
+    Some(Mask::Shapes(vec![fill].into()))
 }
 
 /// A canvas-sized `CAGradientLayer` (axial, `startPoint`/`endPoint` in its unit space).

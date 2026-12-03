@@ -74,7 +74,7 @@ impl FallingSnowDrawing {
 
     /// Each flake falls at its speed, sways ±2 units, and wraps from `bottom` back to the top.
     fn path(flakes: &[Flake], clock: f64, bottom: f64) -> MutablePath {
-        let mut p = MutablePath::new();
+        let mut p = MutablePath::with_capacity(6 * flakes.len());
         let (t, span) = (clock, bottom + 4.0);
         for f in flakes {
             let mut y = (f.y + 4.0 + f.speed * t) % span - 4.0;
@@ -110,8 +110,10 @@ impl PropArt for FallingSnowDrawing {
             line(RGBA::hex(0x8FA6BC, 0.55), 0.35),
         );
         let o = presence(pose) as f32;
-        let back = Node::group(ID("fallingSnowBack"), far.into_iter().collect()).with_opacity(o);
-        let front = Node::group(ID("fallingSnowFront"), near.into_iter().collect()).with_opacity(o);
+        let back =
+            Node::group(ID("fallingSnowBack"), far.into_iter().collect::<Vec<_>>()).with_opacity(o);
+        let front = Node::group(ID("fallingSnowFront"), near.into_iter().collect::<Vec<_>>())
+            .with_opacity(o);
         PropOutput {
             nodes: vec![
                 (PropAnchor::Backdrop, back),

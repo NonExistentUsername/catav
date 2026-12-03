@@ -627,9 +627,9 @@ fn path_of(out: &PropOutput, id: NodeId) -> Option<tiny_skia::Path> {
     out.nodes
         .iter()
         .find_map(|(_, n)| match support::find(n, id)? {
-            Node::Shape { path, .. } => Some(path.clone()),
+            Node::Shape { path, .. } => Some((**path).clone()),
             Node::Group { children, .. } => children.iter().find_map(|c| match c {
-                Node::Shape { path, .. } => Some(path.clone()),
+                Node::Shape { path, .. } => Some((**path).clone()),
                 _ => None,
             }),
             Node::Text(_) => None,

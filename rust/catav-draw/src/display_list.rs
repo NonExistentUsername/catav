@@ -17,7 +17,84 @@
 use crate::color::RGBA;
 use catav_core::geom::{Point, Rect, Vector};
 use std::fmt;
+use std::ops::Deref;
+use std::sync::Arc;
 pub use tiny_skia::{Path, Transform};
+
+/// A part of the list shared between frames: a group's children, a mask's nodes, a path. A
+/// renderer that draws a part as it did last frame hands back the same one, so cloning it is a
+/// count and comparing it with itself a pointer check: the layer differ skips an unchanged
+/// subtree at once, and the last frame's list costs nothing to drop. Equality is still by value,
+/// so two parts built apart compare as before, node by node.
+pub struct Shared<T>(Arc<T>);
+
+/// A group's children, or a mask's nodes.
+pub type Nodes = Shared<Vec<Node>>;
+
+impl<T> Shared<T> {
+    pub fn new(value: T) -> Shared<T> {
+        Shared(Arc::new(value))
+    }
+
+    /// Whether `a` and `b` are the same part (not only equal ones).
+    pub fn ptr_eq(a: &Shared<T>, b: &Shared<T>) -> bool {
+        Arc::ptr_eq(&a.0, &b.0)
+    }
+}
+
+impl<T: Clone> Shared<T> {
+    /// The value to change, copied first if another list shares it.
+    pub fn make_mut(&mut self) -> &mut T {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Shared(Arc::clone(&self.0))
+    }
+}
+
+impl<T> Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        Shared::ptr_eq(self, other) || *self.0 == *other.0
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Shared<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Shared<T> {
+        Shared::new(value)
+    }
+}
+
+impl<'a> IntoIterator for &'a Nodes {
+    type Item = &'a Node;
+    type IntoIter = std::slice::Iter<'a, Node>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl FromIterator<Node> for Nodes {
+    fn from_iter<I: IntoIterator<Item = Node>>(iter: I) -> Nodes {
+        Shared::new(iter.into_iter().collect())
+    }
+}
 
 /// A node's stable name: the layer it stands for, with an index where one name repeats (keys,
 /// flakes, kernels). Phase 3's Core Animation backend and the static cache key on it.
@@ -65,14 +142,14 @@ pub enum Node {
         opacity: f32,
         mask: Option<Mask>,
         shadow: Option<Shadow>,
-        children: Vec<Node>,
+        children: Nodes,
         is_static: bool,
         animation: Option<Animation>,
     },
     /// A `CAShapeLayer`: the path filled (non-zero), then stroked on top.
     Shape {
         id: NodeId,
-        path: Path,
+        path: Shared<Path>,
         fill: Option<Paint>,
         stroke: Option<Stroke>,
     },
@@ -159,7 +236,7 @@ pub struct Animation {
 #[derive(Clone, PartialEq, Debug)]
 pub enum Mask {
     /// The alpha of the rendered nodes (`CALayer.mask`).
-    Shapes(Vec<Node>),
+    Shapes(Nodes),
 }
 
 /// A layer's shadow (`shadowColor`, `shadowOpacity`, `shadowRadius`, `shadowOffset`,
@@ -177,7 +254,7 @@ pub struct Shadow {
     pub opacity: f32,
     pub radius: f32,
     pub offset: Vector,
-    pub path: Option<Path>,
+    pub path: Option<Shared<Path>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -292,23 +369,28 @@ fn collect_text_rects(node: &Node, ts: Transform, out: &mut Vec<Rect>) {
 
 impl Node {
     /// A plain group: no transform, opaque, unmasked, no shadow, not static, not animated.
-    pub fn group(id: NodeId, children: Vec<Node>) -> Node {
+    pub fn group(id: NodeId, children: impl Into<Nodes>) -> Node {
         Node::Group {
             id,
             transform: Transform::identity(),
             opacity: 1.0,
             mask: None,
             shadow: None,
-            children,
+            children: children.into(),
             is_static: false,
             animation: None,
         }
     }
 
-    pub fn shape(id: NodeId, path: Path, fill: Option<Paint>, stroke: Option<Stroke>) -> Node {
+    pub fn shape(
+        id: NodeId,
+        path: impl Into<Shared<Path>>,
+        fill: Option<Paint>,
+        stroke: Option<Stroke>,
+    ) -> Node {
         Node::Shape {
             id,
-            path,
+            path: path.into(),
             fill,
             stroke,
         }

@@ -347,10 +347,10 @@ impl Mug {
             .map(|n| n.with_opacity((0.8 + 0.2 * (phase + 1.0).sin()) as f32));
             let holder = Node::group(
                 NodeId::indexed("teaSteam", i as u32),
-                wisp.into_iter().collect(),
+                wisp.into_iter().collect::<Vec<_>>(),
             );
             out.push(match fade {
-                Some(f) => holder.with_mask(Mask::Shapes(vec![f.clone()])),
+                Some(f) => holder.with_mask(Mask::Shapes(vec![f.clone()].into())),
                 None => holder,
             });
         }

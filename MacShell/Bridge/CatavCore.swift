@@ -111,7 +111,13 @@ final class RustCat {
     @discardableResult
     func receive(_ stimulus: any Stimulus, now: TimeInterval) -> Bool {
         guard let json = BridgeJSON.stimulus(stimulus) else { return false }
-        return catav_receive(cat, json, now)
+        return receive(json: json, now: now)
+    }
+
+    /// A stimulus already encoded (`BridgeJSON.stimulus`) at `now`.
+    @discardableResult
+    func receive(json: String, now: TimeInterval) -> Bool {
+        catav_receive(cat, json, now)
     }
 
     // MARK: - Configuration
