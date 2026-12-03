@@ -125,7 +125,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
   - `catav_preview_set_options(cat, settings_json) -> bool`;
   - `catav_preview_is_done(cat) -> bool`.
 
-  A preview handle takes every live call. `catav_step` drives a preview player by `dt = clamp(now − last, 0, 0.1)`.
+  A preview handle takes every live call without panicking. `catav_step` drives a preview player by `dt = clamp(now − last, 0, 0.1)`; keys, stimuli, the pointer, bedtime and the grab are ignored (the preview is a sandbox), and `catav_set_config` returns false (`catav_preview_set_options` changes its options). The per-call table is in `catav.h`.
 
 **Instance-free JSON queries (Tasks 7–8):** each returns `char*` (`NULL` on bad input) unless noted.
 - **Catalog and theme:**
@@ -568,7 +568,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
   - `PreviewTests`:
     - `playerIsReleasedWithItsView`, ported;
     - `liveSkipContinuesFromTheSkippedTime`, its live-clock half, ported;
-    - `portraitMatchesCatKit`: the Ink portrait at 88 px against CatKit's, max channel difference ≤ 8/255 outside text;
+    - `portraitMatchesCatKit`: the Ink portrait against CatKit's — at 88 px every 2×2 block within 8/255 and the mean within 0.25/255, and at 104 px (Settings' size) every pixel within 8/255;
     - `demoTypingPressesDemoKeys`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement.**
