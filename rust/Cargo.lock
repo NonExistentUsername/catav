@@ -46,8 +46,19 @@ name = "catav-draw"
 version = "0.1.0"
 dependencies = [
  "catav-core",
+ "serde",
  "tiny-skia",
  "ttf-parser",
+]
+
+[[package]]
+name = "catav-ffi"
+version = "0.1.0"
+dependencies = [
+ "catav-core",
+ "catav-draw",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

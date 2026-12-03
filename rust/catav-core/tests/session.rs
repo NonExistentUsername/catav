@@ -292,3 +292,36 @@ fn frame_rate_and_status_text_follow_the_mode() {
     assert_eq!(v.frame_rate(), FrameRatePreference::ACTIVE);
     assert_eq!(v.status_text(), "Typing with you");
 }
+
+// MARK: - The live clock (phase 3)
+
+/// A live shell's clock: inputs between steps are stamped at the shell's time, not the last
+/// step's. After `step_to(1.0)` and `set_now(1.4)` the session's time is 1.4, and a key handled
+/// then is timed at 1.4. The observable is the brain's `BrainFacts::last_key_at`, the time the
+/// keyboard projection gave the last key-down.
+#[test]
+fn inputs_are_stamped_at_set_now() {
+    let mut v = session(BrainConfig::new());
+    v.step_to(1.0);
+    v.set_now(1.4);
+    assert_eq!(v.now(), 1.4);
+    v.handle(key(KeyEventKind::Down, KeyCode::J, "j", ModifierSet::EMPTY));
+    assert_eq!(v.cat().brain.facts().last_key_at, 1.4);
+}
+
+/// Review Focus 5: `skip` of an infinite time returns nothing, at once (`+∞` used to loop for
+/// ever). Run on a thread so a hang fails the test instead of stalling the run.
+#[test]
+fn skip_rejects_infinity() {
+    for seconds in [f64::INFINITY, -f64::INFINITY] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut v = session(BrainConfig::new());
+            let _ = tx.send(v.skip(seconds).is_none());
+        });
+        let skipped_nothing = rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap_or_else(|_| panic!("skip({seconds}) didn't return within 2 s"));
+        assert!(skipped_nothing, "skip({seconds}) returned a frame");
+    }
+}

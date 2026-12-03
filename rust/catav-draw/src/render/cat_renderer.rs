@@ -324,6 +324,11 @@ impl CatRenderer {
         self.changed();
     }
 
+    /// The keyboard drawn.
+    pub fn geometry(&self) -> &KeyboardGeometry {
+        &self.geometry
+    }
+
     /// A new keyboard: rebuilt, and every prop drawing dropped (they're made again next frame).
     pub fn set_geometry(&mut self, g: KeyboardGeometry) {
         self.geometry = g.clone();

@@ -1,8 +1,12 @@
-//! `CatKit/Render/CatTheme.swift`: the look options and the palette they resolve to.
+//! `CatKit/Render/CatTheme.swift`: the look options and the palette they resolve to. A theme's
+//! JSON is Swift's `Codable` form (what Catav 1.0.0 stored in `catav.theme`): every key, the
+//! options as their raw values, `{"fur","eyes","accessory","keyboard","increaseContrast"}`.
 
 use crate::color::RGBA;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum FurColor {
     Ink,
     Smoke,
@@ -47,7 +51,8 @@ impl FurColor {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum EyeColor {
     Gold,
     Green,
@@ -89,7 +94,8 @@ impl EyeColor {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Accessory {
     None,
     Headphones,
@@ -134,7 +140,8 @@ impl Accessory {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum KeyboardFinish {
     SpaceGray,
     Silver,
@@ -272,7 +279,8 @@ impl CatPalette {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CatTheme {
     pub fur: FurColor,
     pub eyes: EyeColor,

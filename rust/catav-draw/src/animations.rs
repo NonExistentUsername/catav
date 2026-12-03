@@ -23,7 +23,7 @@ use crate::raster::Fonts;
 use catav_core::geom::{Point, Rect, Vector, lerp};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::math::{max, min};
-use catav_core::session::Popup;
+use catav_core::session::{CatSession, Popup};
 use std::collections::BTreeMap;
 use std::fmt;
 use tiny_skia::Transform;
@@ -77,8 +77,8 @@ fn keyframes(values: &[f64], times: &[f64], t: f64) -> f64 {
 
 // MARK: - Pop-ups
 
-/// A pop-up's `CAAnimationGroup`: how long it runs.
-pub const POPUP_DURATION: f64 = 0.77;
+/// A pop-up's `CAAnimationGroup`: how long it runs, which is how long the session keeps it.
+pub const POPUP_DURATION: f64 = CatSession::POPUP_LIFETIME;
 /// The fade of the bubble a newer one replaces, and when it is removed.
 pub const YIELD_FADE: f64 = 0.12;
 pub const YIELD_REMOVED: f64 = 0.13;

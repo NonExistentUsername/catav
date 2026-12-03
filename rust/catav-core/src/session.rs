@@ -7,7 +7,8 @@
 //! shell's (phase 3).
 //!
 //! The session keeps one clock, started at 0: Swift's manual clock. `advance` and `skip` run it;
-//! `step_to` is the display link's tick, and moves it to the shell's time.
+//! `step_to` is the display link's tick, and moves it to the shell's time; `set_now` moves it there
+//! between ticks, so inputs carry the shell's time.
 
 use crate::behavior::behavior_catalog::BehaviorCatalog;
 use crate::behavior::cat_brain::{BrainConfig, BrainOutput};
@@ -129,6 +130,16 @@ impl CatSession {
     /// The session's time: the brain's clock (`currentTime`).
     pub fn now(&self) -> f64 {
         self.manual_time
+    }
+
+    /// A live shell's clock: inputs between steps are stamped at the shell's time
+    /// (`CatView.currentTime` on a live clock), so the shell moves the clock to it before each
+    /// input. The next `step_to` still measures its step from the last one. A non-finite `t` is
+    /// ignored.
+    pub fn set_now(&mut self, t: f64) {
+        if t.is_finite() {
+            self.manual_time = t;
+        }
     }
 
     /// The pop-ups on show, oldest first.
@@ -257,10 +268,11 @@ impl CatSession {
     }
 
     /// `skip(_:)`: runs `seconds` of the cat's time at once, unshown. The cat is stepped at 10 fps
-    /// (hooks included) and only the last step is drawn; it is returned.
+    /// (hooks included) and only the last step is drawn; it is returned. Nothing runs for a time
+    /// that isn't positive and finite.
     pub fn skip(&mut self, seconds: f64) -> Option<CatFrame> {
-        // Swift's `guard seconds > 0`.
-        if seconds.is_nan() || seconds <= 0.0 {
+        // Swift's `guard seconds > 0`, and no endless skip.
+        if !seconds.is_finite() || seconds <= 0.0 {
             return None;
         }
         // From the brain's own last time, so a seeded cat skips the same way every run.

@@ -1,5 +1,5 @@
 [workspace]
-members = ["catav-core", "catav-draw", "catav-snap"]
+members = ["catav-core", "catav-draw", "catav-ffi", "catav-snap"]
 resolver = "3"
 
 [workspace.package]
@@ -16,6 +16,10 @@ panic = "abort"
 # The rasterizer runs every frame, so its crates are built for speed: at the workspace's "s" a
 # frame costs over twice as much (make draw-bench), with the same pixels.
 [profile.release.package.catav-draw]
+opt-level = 3
+
+# The Mac app's bridge: each frame's step, apply and layer diff run through it.
+[profile.release.package.catav-ffi]
 opt-level = 3
 
 [profile.release.package.tiny-skia]

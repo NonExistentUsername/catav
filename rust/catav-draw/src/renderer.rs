@@ -14,7 +14,7 @@ use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::KeyboardGeometry;
 use catav_core::layout::CatLayout;
 use catav_core::session::CatSession;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// How a frame is drawn.
@@ -76,8 +76,20 @@ impl Renderer {
     }
 
     /// A new keyboard: rebuilt, and every prop drawing dropped (they're made again next frame).
+    /// The session's cat has its own copy (`Cat::set_geometry`): set both.
     pub fn set_geometry(&mut self, geometry: KeyboardGeometry) {
         self.cat.set_geometry(geometry);
+    }
+
+    /// The keyboard drawn.
+    pub fn geometry(&self) -> &KeyboardGeometry {
+        self.cat.geometry()
+    }
+
+    /// The key labels for the person's input source, by key; other keys keep their symbol or
+    /// US label (`CatView.labels`).
+    pub fn set_labels(&mut self, labels: BTreeMap<KeyCode, String>) {
+        self.cat.set_labels(labels);
     }
 
     /// Draws `frame` (`CatView.step`'s drawing: `apply(pose)`, then the pressed keys' change).
