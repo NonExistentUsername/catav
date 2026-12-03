@@ -83,8 +83,9 @@ public final class CatView: NSView {
     /// When set, the cat types this text on a loop (settings preview, onboarding).
     public var demoText: String? { didSet { demoQueue.removeAll(); nextDemoLoop = now + 0.8 } }
     /// Demo typing's time from one key press to the next, drawn per key: CatKit's 0.13–0.24 s
-    /// (about 5.4 keys/s). The energy probe's `typing` preset sets a steady 1/8 s.
-    public var demoKeyInterval: ClosedRange<TimeInterval> = 0.13...0.24
+    /// (about 5.4 keys/s). Only the energy probe's `typing` preset changes it (a steady 1/8 s), so
+    /// it is the `Probe` SPI's, not the app's API.
+    @_spi(Probe) public var demoKeyInterval: ClosedRange<TimeInterval> = 0.13...0.24
     /// When false the cat ignores the real mouse pointer (previews).
     public var tracksPointer = true
     public var onPurrChanged: ((Bool) -> Void)?

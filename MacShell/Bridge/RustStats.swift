@@ -17,6 +17,16 @@ final class RustStats {
 
     private let stats: OpaquePointer
 
+    /// The version of the stats file the core writes (`StatsBook::FILE_VERSION`), whose days are
+    /// Gregorian dates, as an empty book's file carries it. CatKit's 1.0.0 wrote an earlier one.
+    static let fileVersion: Int = {
+        struct File: Decodable { let version: Int }
+        guard let json = RustStats().json(), let file = try? JSONDecoder().decode(File.self, from: Data(json.utf8)) else {
+            fatalError("The Rust core wrote no stats file for an empty book")
+        }
+        return file.version
+    }()
+
     /// An empty book (the core never refuses one).
     init() { stats = catav_stats_new(nil) }
 

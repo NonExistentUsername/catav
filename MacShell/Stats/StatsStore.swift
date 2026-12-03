@@ -113,8 +113,8 @@ public final class StatsStore: @unchecked Sendable {
 
     /// The file's days replace the book's; the active-time gap and the typing speed start over
     /// (`AppModel` loads once, before any key). On a calendar that isn't Gregorian, 1.0.0's file
-    /// (version 1) has its days re-keyed to their Gregorian dates first; the next save writes
-    /// version 2, which loads as it is.
+    /// (version 1) has its days re-keyed to their Gregorian dates first; the next save writes the
+    /// core's version (2), which loads as it is.
     public func load() throws {
         guard let url = fileURL, FileManager.default.fileExists(atPath: url.path) else { return }
         let data = try Data(contentsOf: url)
@@ -144,21 +144,18 @@ public final class StatsStore: @unchecked Sendable {
 // MARK: - 1.0.0's calendars
 
 extension StatsStore {
-    /// The file version whose days are Gregorian dates: what the core writes
-    /// (`catav_stats_to_json`). CatKit's 1.0.0 wrote 1, naming each day in `Calendar.current`.
-    static let gregorianFileVersion = 2
-
-    /// A stats file with Gregorian days, as text: as it is if its version says so; else (1.0.0's)
-    /// each day re-keyed from `naming`, the calendar it was named in, to its Gregorian date. The
-    /// decision is the file's version, never the keys, so a file is re-keyed once. nil if it isn't
-    /// a stats file.
+    /// A stats file with Gregorian days, as text: as it is if its version says so (the version the
+    /// core writes, `RustStats.fileVersion`, or a later one); else (1.0.0's, which wrote 1, naming
+    /// each day in `Calendar.current`) each day re-keyed from `naming`, the calendar it was named
+    /// in, to its Gregorian date. The decision is the file's version, never the keys, so a file is
+    /// re-keyed once. nil if it isn't a stats file.
     static func gregorianFile(_ data: Data, namedIn naming: Calendar, gregorian: Calendar) -> String? {
         struct File: Codable {
             var version: Int
             var days: [DayStats]
         }
         guard var file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
-        if file.version >= gregorianFileVersion { return String(data: data, encoding: .utf8) }
+        if file.version >= RustStats.fileVersion { return String(data: data, encoding: .utf8) }
         // The key leaves the era out: 1.0.0's days (a year at most) are in today's, as CatKit read them.
         let era = naming.component(.era, from: Date())
         for i in file.days.indices {
@@ -166,7 +163,7 @@ extension StatsStore {
                 file.days[i].day = key
             }
         }
-        file.version = gregorianFileVersion
+        file.version = RustStats.fileVersion
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return (try? encoder.encode(file)).map { String(decoding: $0, as: UTF8.self) }

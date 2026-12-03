@@ -199,7 +199,9 @@ fn reads_the_swift_stats_file() {
         k
     };
     assert_eq!(keys(&json), ["days", "version"]);
-    assert_eq!(json["version"], 1);
+    // Swift's file is version 1; saved again it is the core's version 2 (Gregorian days), which
+    // CatKit 1.0.0 never wrote (`the_core_writes_stats_version_2`).
+    assert_eq!(json["version"], 2);
     assert_eq!(
         keys(&json["days"][0]),
         [
@@ -211,6 +213,26 @@ fn reads_the_swift_stats_file() {
             "wpmSum"
         ]
     );
+}
+
+/// The file's version is the core's: 2, its days Gregorian dates (`LocalDay`), keys sorted as
+/// CatKit's `StatsStore` wrote them. CatKit 1.0.0 wrote 1, its days named in the person's
+/// calendar; both load (MacShell re-keys a version-1 file on another calendar before it does).
+#[test]
+fn the_core_writes_stats_version_2() {
+    assert_eq!(StatsBook::FILE_VERSION, 2);
+    assert_eq!(StatsBook::new().to_json(), r#"{"days":[],"version":2}"#);
+    let mut st = StatsBook::new();
+    add_keys(&mut st, 3, noon(2026, 12, 1));
+    let text = st.to_json();
+    assert!(text.ends_with(r#"],"version":2}"#), "{text}");
+    let load = |version: &str| {
+        StatsBook::from_json(&text.replace(r#""version":2"#, &format!(r#""version":{version}"#)))
+            .expect("a version it reads")
+            .all_days()
+    };
+    assert_eq!(load("2").len(), 1);
+    assert_eq!(load("1"), load("2"));
 }
 
 #[test]

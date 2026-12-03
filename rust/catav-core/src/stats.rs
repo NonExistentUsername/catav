@@ -137,6 +137,11 @@ impl StatsBook {
     pub const RETENTION_DAYS: i64 = 365;
     pub const STREAK_THRESHOLD: i64 = 500;
     pub const ACTIVE_GAP: f64 = 2.0;
+    /// The version [`StatsBook::to_json`] writes: 2, the days Gregorian dates ([`LocalDay`]).
+    /// CatKit 1.0.0 wrote 1, naming each day in the person's calendar; a shell takes a file of an
+    /// earlier version for one of those (MacShell re-keys it once on a calendar that isn't
+    /// Gregorian), so a new version must keep Gregorian days or say how to read them.
+    pub const FILE_VERSION: i64 = 2;
 
     pub fn new() -> StatsBook {
         StatsBook::default()
@@ -268,16 +273,21 @@ impl StatsBook {
         self.last_key_at = None;
     }
 
-    /// Swift's `File` JSON: `{"days":[...],"version":1}` with sorted keys.
+    /// The stats file: `{"days":[...],"version":2}` ([`StatsBook::FILE_VERSION`]), days oldest
+    /// first, every object's keys sorted as CatKit's `StatsStore` wrote them.
     pub fn to_json(&self) -> String {
         let file = File {
-            version: 1,
+            version: Self::FILE_VERSION,
             days: self.all_days(),
         };
-        serde_json::to_string(&file).expect("stats serialise")
+        // Through a `Value`, whose objects keep their keys sorted.
+        serde_json::to_value(&file)
+            .map(|v| v.to_string())
+            .expect("stats serialise")
     }
 
-    /// Loads Swift's (or this) file. Duplicate days keep the first, as Swift did.
+    /// Loads a stats file of version 1 (CatKit 1.0.0's) or 2 (this one's) alike: the version
+    /// isn't read, as CatKit's store didn't read it. Duplicate days keep the first, as Swift did.
     pub fn from_json(text: &str) -> Result<StatsBook, StatsError> {
         let file: File = serde_json::from_str(text).map_err(StatsError::Json)?;
         let mut days = BTreeMap::new();

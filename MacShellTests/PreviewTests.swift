@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import QuartzCore
 import Testing
-@testable import MacShell
+@_spi(Probe) @testable import MacShell
 
 // Previews, portraits and demo typing on the Rust core. The portrait, a preview's skip and the
 // demo keys are held to CatKit's, 1.0.0's Swift engine, by their recorded copies

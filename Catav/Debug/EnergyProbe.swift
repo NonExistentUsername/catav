@@ -1,5 +1,5 @@
 import AppKit
-import MacShell
+@_spi(Probe) import MacShell
 
 /// `-CatavEnergyProbe <preset>`: shows the cat in a real floating panel (Large, bottom-left corner)
 /// and prints the app's own CPU use, and WindowServer's, over 30 s after a 10 s warm-up, then quits
