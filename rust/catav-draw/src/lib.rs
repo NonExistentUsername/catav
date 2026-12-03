@@ -1,5 +1,6 @@
 //! Catav's drawing: the Rust counterpart of `CatKit/Render`.
 
+pub mod animations;
 pub mod color;
 pub mod display_list;
 pub mod fonts;

@@ -3,6 +3,7 @@
 //! screen) the session's pop-ups, keeping a [`DisplayList`] of the cat, its keyboard and props.
 
 use crate::display_list::DisplayList;
+use crate::raster::Fonts;
 use crate::render::cat_renderer::CatRenderer;
 use crate::render::prop_layers::PropArtRegistry;
 use crate::theme::CatTheme;
@@ -14,6 +15,7 @@ use catav_core::keyboard::keyboard_geometry::KeyboardGeometry;
 use catav_core::layout::CatLayout;
 use catav_core::session::CatSession;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// How a frame is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,11 +85,13 @@ impl Renderer {
     /// hysteresis) advances once per call, so call it exactly when Swift's renderer ran: every
     /// step of an advance, only the last step of a skip.
     ///
-    /// Pop-ups float over the keys `session.popups()` names. Core Animation animates them from an
-    /// opacity of 0, so `render(in:)` never shows one; on screen they are Task 9's.
+    /// Pop-ups float over the keys `session.popups()` names, and the Zzz and key-release fades
+    /// follow the session's clock. Core Animation animates them from an opacity of 0 (and a
+    /// released key to its final color), so `render(in:)` never shows one: they are drawn only
+    /// `on_screen`, but their state advances in every call, as Swift's does.
     pub fn apply(&mut self, frame: &CatFrame, session: &CatSession, opts: RenderOptions) {
-        let _ = session;
         self.cat.set_options(opts);
+        self.cat.set_clock(session.now());
         self.cat.apply(&frame.pose);
         let pressed: BTreeSet<KeyCode> = frame.pressed_keys.iter().copied().collect();
         let down = self.cat.down_keys().clone();
@@ -97,6 +101,12 @@ impl Renderer {
         for &code in pressed.difference(&down) {
             self.cat.set_key(code, true);
         }
+        self.cat.apply_popups(session.popups());
+    }
+
+    /// What measures the pop-ups' text (see [`CatRenderer::set_fonts`]).
+    pub fn set_fonts(&mut self, fonts: Arc<dyn Fonts + Send + Sync>) {
+        self.cat.set_fonts(fonts);
     }
 
     pub fn display_list(&self) -> &DisplayList {

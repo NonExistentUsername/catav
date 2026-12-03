@@ -203,6 +203,29 @@ fn popup_text_expires_and_is_redacted() {
     assert!(!format!("{v:?}").contains("<redacted>"), "no text is left");
 }
 
+/// A pop-up is on show for 0.77 s: still there just before, gone just after (`Popup::at` is when
+/// it popped). `catav-draw`'s bubbles end with it.
+#[test]
+fn popup_lifetime_is_0_77_s() {
+    let mut v = session(BrainConfig::new());
+    v.advance(0.3, 60.0);
+    v.handle(key(KeyEventKind::Down, KeyCode::A, "a", ModifierSet::EMPTY));
+    let mut at = None;
+    for _ in 0..60 {
+        v.advance(1.0 / 60.0, 60.0);
+        if let Some(p) = v.popups().first() {
+            at = Some(p.at);
+            break;
+        }
+    }
+    let at = at.expect("the paw landed on A and popped it");
+    v.step_to(at + 0.75);
+    assert_eq!(v.popups().len(), 1, "on show at 0.75 s");
+    assert_eq!(v.popups()[0].at, at);
+    v.step_to(at + 0.78);
+    assert!(v.popups().is_empty(), "gone at 0.78 s");
+}
+
 /// `skip` draws only its last step: a key the paw lands on mid-skip pops nothing, and the skip
 /// returns the frame it draws.
 #[test]

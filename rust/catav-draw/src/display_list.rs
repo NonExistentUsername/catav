@@ -16,6 +16,7 @@
 
 use crate::color::RGBA;
 use catav_core::geom::{Point, Rect, Vector};
+use std::fmt;
 pub use tiny_skia::{Path, Transform};
 
 /// A node's stable name: the layer it stands for, with an index where one name repeats (keys,
@@ -159,7 +160,9 @@ pub enum Align {
 /// at `size` points of `font` at `weight` (an `NSFont.Weight`: medium 0.23, semibold 0.3, bold
 /// 0.4). `upright` is `LayerKit.upright`: the layer is flipped about the frame's center to read
 /// upright in the y-down canvas. Layout: `raster::text`.
-#[derive(Clone, PartialEq, Debug)]
+///
+/// A pop-up's run holds typed text, so `Debug` never prints the string (`<redacted>`).
+#[derive(Clone, PartialEq)]
 pub struct TextRun {
     pub id: NodeId,
     pub text: String,
@@ -170,6 +173,22 @@ pub struct TextRun {
     pub frame: Rect,
     pub align: Align,
     pub upright: bool,
+}
+
+impl fmt::Debug for TextRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TextRun")
+            .field("id", &self.id)
+            .field("text", &format_args!("<redacted>"))
+            .field("font", &self.font)
+            .field("size", &self.size)
+            .field("weight", &self.weight)
+            .field("color", &self.color)
+            .field("frame", &self.frame)
+            .field("align", &self.align)
+            .field("upright", &self.upright)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]

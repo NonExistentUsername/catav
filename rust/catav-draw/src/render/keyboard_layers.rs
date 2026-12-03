@@ -6,6 +6,7 @@
 //! out from that same state when the nodes are built, which is the same picture: every change of
 //! a key's state (pressed, lit, the palette, the backlight's legend step) repainted it in Swift.
 
+use crate::animations::ReleaseFades;
 use crate::color::RGBA;
 use crate::display_list::{
     Align, FontKind, Node, NodeId, Paint, Shadow, Stroke, TextRun, make_translation,
@@ -66,6 +67,10 @@ pub struct KeyboardLayers {
     underglow: Option<Path>,
     /// The 13 slots of the F-key strip, and the fill a pressed slot was given.
     strip_slots: Vec<(Option<Path>, Option<RGBA>)>,
+    /// The clock of the frame being drawn, and the keys fading back from pressed (on screen
+    /// only: `render(in:)` never shows a fade).
+    clock: f64,
+    fades: ReleaseFades,
 }
 
 impl KeyboardLayers {
@@ -99,6 +104,8 @@ impl KeyboardLayers {
             key_shades: None,
             underglow: None,
             strip_slots: vec![],
+            clock: 0.0,
+            fades: ReleaseFades::new(),
         };
         k.rebuild();
         k
@@ -174,9 +181,24 @@ impl KeyboardLayers {
         }
     }
 
+    /// The clock of the frame being drawn: where the key fades are read, and past which they end.
+    pub fn set_clock(&mut self, now: f64) {
+        self.clock = now;
+        self.fades.advance(now);
+    }
+
+    /// A key's fill when it isn't pressed: its lit color, or the keycap (`restingFill`).
+    fn resting_fill(&self, code: KeyCode) -> RGBA {
+        self.lit.get(&code).copied().unwrap_or(self.palette.kb_key)
+    }
+
     /// A key goes down or up. On screen Core Animation fades a released key back over 0.22 s
-    /// (Task 9); `render(in:)` shows it at its final color at once.
+    /// (`ReleaseFades`); `render(in:)` shows it at its final color at once.
     pub fn set_down(&mut self, code: KeyCode, is_down: bool) {
+        if !is_down && self.index.contains_key(&code) {
+            let (from, to) = (self.palette.key_down, self.resting_fill(code));
+            self.fades.start(code, self.clock, from, to);
+        }
         if is_down {
             self.down.insert(code);
         } else {
@@ -195,6 +217,7 @@ impl KeyboardLayers {
     // MARK: - Build
 
     fn rebuild(&mut self) {
+        self.fades.clear();
         self.keys.clear();
         self.index.clear();
         self.strip_slots.clear();
@@ -454,7 +477,12 @@ impl KeyboardLayers {
             } else {
                 make_translation(0.0, 0.0)
             };
-            let (fill, stroke, label_color, shadow_color, shadow_opacity) = self.paint(k.code);
+            let (mut fill, stroke, label_color, shadow_color, shadow_opacity) = self.paint(k.code);
+            if opts.on_screen
+                && let Some(fading) = self.fades.fill(k.code, self.clock)
+            {
+                fill = fading;
+            }
             if let Some(path) = &k.path {
                 let mut shape = Node::shape(
                     NodeId::indexed("key", i),

@@ -20,9 +20,12 @@
 //! draw in sublayer order. On screen the shadows use their paths and the forelegs sort by
 //! `zPosition`, as Core Animation does.
 
+use crate::animations::{BubbleSpec, PopupTrack, ZzzTrack};
 use crate::color::RGBA;
 use crate::display_list::{DisplayList, Mask, Node, NodeId, Paint, Shadow, Stroke};
+use crate::fonts::NoText;
 use crate::path::{MutablePath, Union, union_outline};
+use crate::raster::Fonts;
 use crate::render::accessory_layers::AccessoryLayers;
 use crate::render::keyboard_layers::KeyboardLayers;
 use crate::render::layer_kit::{LayerKit, transform};
@@ -40,9 +43,10 @@ use catav_core::keyboard::keyboard_geometry::KeyboardGeometry;
 use catav_core::layout::CatLayout;
 use catav_core::math::{max, min};
 use catav_core::modules::night_eyes::night_eyes_module::NightEyesModule;
+use catav_core::session::Popup;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use tiny_skia::Path;
 
 /// The paths that never change.
@@ -95,6 +99,13 @@ pub struct CatRenderer {
     arms_repainted: bool,
     statics: Statics,
     list: OnceCell<DisplayList>,
+    /// The clock of the frame being drawn, and what Core Animation animates off it: the bubbles
+    /// and the z's (on screen only; `render(in:)` never shows them).
+    clock: f64,
+    popups: PopupTrack,
+    zzz: ZzzTrack,
+    /// Measures a bubble's text.
+    fonts: Arc<dyn Fonts + Send + Sync>,
 }
 
 const ID: fn(&'static str) -> NodeId = NodeId::new;
@@ -198,6 +209,10 @@ impl CatRenderer {
             arms_repainted: false,
             statics: Self::statics(&layout),
             list: OnceCell::new(),
+            clock: 0.0,
+            popups: PopupTrack::new(),
+            zzz: ZzzTrack::new(),
+            fonts: Arc::new(NoText),
             layout,
             geometry,
             theme,
@@ -340,6 +355,49 @@ impl CatRenderer {
         self.options
     }
 
+    /// The clock of the frame about to be drawn (the session's `now()`): what the animations
+    /// that Core Animation runs off the layer tree are read at. Set before `apply` and
+    /// `set_key`.
+    pub fn set_clock(&mut self, now: f64) {
+        self.clock = now;
+        self.keyboard.set_clock(now);
+        self.changed();
+    }
+
+    /// What measures a pop-up's text to size its bubble. Without any (`NoText`, the default)
+    /// a bubble is as wide as it is tall.
+    pub fn set_fonts(&mut self, fonts: Arc<dyn Fonts + Send + Sync>) {
+        self.fonts = fonts;
+    }
+
+    /// The session's pop-ups at the clock set: a new one pops a bubble over its key
+    /// (`CatRenderer.pop`) and the one before it yields; the bubbles over are dropped.
+    pub fn apply_popups(&mut self, popups: &[Popup]) {
+        let (keyboard, fonts, palette, scale) = (
+            &self.keyboard,
+            &*self.fonts,
+            self.palette,
+            self.display_scale,
+        );
+        self.popups.advance(self.clock, popups, |p| {
+            let rect = keyboard.frame(p.code)?;
+            Some(BubbleSpec::new(
+                p.text.clone(),
+                rect,
+                scale,
+                fonts,
+                palette.popup_fill,
+                palette.popup_text,
+            ))
+        });
+        self.changed();
+    }
+
+    /// Bubbles on show (`activePopupCount`).
+    pub fn popup_count(&self) -> usize {
+        self.popups.count()
+    }
+
     /// Draws a frame of the cat: ducking, the props (their drawing state advances once), the
     /// keyboard's lighting and night; the rest follows from the pose when the list is built.
     pub fn apply(&mut self, unducked: &Pose) {
@@ -347,8 +405,9 @@ impl CatRenderer {
         self.apply_props(&pose);
         self.pose = pose;
         self.arms_repainted = false;
-        // The Zzz drift up from beside the head while `pose.zzz`: Core Animation animates them,
-        // so `render(in:)` never shows one (Task 9 draws them on screen).
+        // The Zzz drift up from beside the head while `pose.zzz` (`updateZzz`).
+        let (asleep, head) = (self.pose.zzz, self.pose.head_offset);
+        self.zzz.advance(self.clock, asleep, head, self.palette.zzz);
         self.changed();
     }
 
@@ -662,9 +721,7 @@ impl CatRenderer {
                     .nodes(PropAnchor::OnKeyboard, self.options.on_screen),
             ),
             self.upper(),
-            // Pop-up bubbles and the Zzz: Core Animation animations, which `render(in:)` never
-            // shows. Task 9 draws them on screen.
-            Node::group(ID("fx"), vec![]),
+            self.fx(),
             Node::group(
                 ID("propsForeground"),
                 self.props
@@ -674,6 +731,19 @@ impl CatRenderer {
         DisplayList {
             root: Node::group(ID("root"), vec![Node::group(ID("canvas"), canvas)]),
         }
+    }
+
+    /// Pop-up bubbles and the Zzz, in the order they began (`fx`'s sublayers). Core Animation
+    /// animations, which `render(in:)` never shows: only on screen.
+    fn fx(&self) -> Node {
+        let mut nodes = Vec::new();
+        if self.options.on_screen {
+            nodes.extend(self.popups.nodes(self.options.text));
+            if self.options.text {
+                nodes.extend(self.zzz.nodes());
+            }
+        }
+        Node::group(ID("fx"), nodes)
     }
 
     /// Grounding shadows under the keyboard: shapes that draw nothing and cast a shadow from
