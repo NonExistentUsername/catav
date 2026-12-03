@@ -18,6 +18,7 @@ use catav_draw::display_list::{
     Align, Animation, DisplayList, FontKind, Mask, Node, NodeId, Nodes, Paint, Shadow, Shared,
     Stroke, TextRun, Transform, make_translation,
 };
+#[cfg(target_os = "macos")]
 use catav_draw::fonts::MacFonts;
 use catav_draw::layer_ops::{
     DecodeError, FORMAT_VERSION, LayerDiff, LayerKind, Op, OpTree, decode,
@@ -937,10 +938,33 @@ fn scenes(frames: usize) -> Vec<Scene> {
     ]
 }
 
+/// Stand-in for the Mac's fonts where there are none (Linux, Windows): each character a 0.6 em
+/// advance, no glyph ink. The op stream doesn't depend on glyphs, only on the pop-ups' widths.
+#[cfg(not(target_os = "macos"))]
+struct StubFonts;
+
+#[cfg(not(target_os = "macos"))]
+impl catav_draw::raster::Fonts for StubFonts {
+    fn glyph_paths(&self, _run: &TextRun) -> Vec<Path> {
+        Vec::new()
+    }
+
+    fn line_width(&self, run: &TextRun) -> f32 {
+        run.text.chars().count() as f32 * 0.6 * run.size
+    }
+}
+
+fn test_fonts() -> Arc<dyn catav_draw::raster::Fonts + Send + Sync> {
+    #[cfg(target_os = "macos")]
+    return Arc::new(MacFonts::load().expect("SF and SF Rounded in /System/Library/Fonts"));
+    #[cfg(not(target_os = "macos"))]
+    return Arc::new(StubFonts);
+}
+
 #[test]
 fn replaying_ops_reproduces_every_frame() {
     let frames = 300;
-    let fonts = Arc::new(MacFonts::load().expect("SF and SF Rounded in /System/Library/Fonts"));
+    let fonts = test_fonts();
     let catalog = BehaviorCatalog::standard();
     // Which ops the frames after the first sent, over all scenes.
     let mut sent = HashSet::new();

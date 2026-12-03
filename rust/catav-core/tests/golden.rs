@@ -13,6 +13,7 @@ use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
+#[cfg(target_os = "macos")]
 use std::path::PathBuf;
 use support::scenarios::GoldenScenario;
 use support::trace::{num, trace};

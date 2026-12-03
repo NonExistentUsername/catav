@@ -7,16 +7,24 @@
 //! parity metric, so these hold the layout instead: advances within 0.05 canvas units, and each
 //! label's ink within 0.25 units of where `CATextLayer` puts it.
 
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(dead_code, unused_imports) // the SF-metric tests are macOS-only
+)]
+
 mod support;
 
 use catav_core::geom::Rect;
 use catav_draw::color::RGBA;
 use catav_draw::display_list::{Align, FontKind, Node, NodeId, TextRun, make_translation};
-use catav_draw::fonts::{self, MacFonts};
+use catav_draw::fonts;
+#[cfg(target_os = "macos")]
+use catav_draw::fonts::MacFonts;
 use catav_draw::raster::Fonts;
 use support::{base, canvas, data, references_in, render_sized};
 use tiny_skia::{Pixmap, Transform};
 
+#[cfg(target_os = "macos")]
 fn mac() -> MacFonts {
     MacFonts::load().expect("SF and SF Rounded in /System/Library/Fonts")
 }
@@ -153,6 +161,7 @@ fn weights_and_optical_sizes_match_core_text() {
 /// within 0.05 canvas units of CoreText's, from the same font (or the same fallback), with the
 /// same glyph; ascent and descent, and the line widths `NSString.size` gives the pop-up.
 #[test]
+#[cfg(target_os = "macos")]
 fn advances_match_core_text() {
     let fonts = mac();
     let m = metrics();
@@ -313,6 +322,7 @@ fn every_label_reference_has_a_case() {
 /// A centered, upright `CATextLayer` puts its first baseline `ascent` below the frame's top and
 /// centers the line's width (tracking included) in the frame: the ink lands within 0.25 units.
 #[test]
+#[cfg(target_os = "macos")]
 fn centered_upright_labels_land_where_core_text_puts_them() {
     let fonts = mac();
     for (name, k, r) in labels() {
@@ -347,6 +357,7 @@ fn centered_upright_labels_land_where_core_text_puts_them() {
 /// Without `upright` the layer isn't flipped, so in the y-down canvas the run reads upside down:
 /// the same ink mirrored about the frame's middle row.
 #[test]
+#[cfg(target_os = "macos")]
 fn a_run_that_is_not_upright_is_mirrored_about_its_frame() {
     let fonts = mac();
     let mut r = run("A", FontKind::System, 4.6, 0.3, key_frame(4.6));

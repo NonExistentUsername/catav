@@ -15,12 +15,18 @@
 //! - a layer's own opacity applies to its shadow and its content one after the other (the shadow
 //!   shows through half-transparent content); an ancestor's opacity composites both first.
 
+#![cfg_attr(
+    not(target_os = "macos"),
+    allow(dead_code, unused_imports) // the SF-metric tests are macOS-only
+)]
+
 mod support;
 
 use catav_core::geom::{Point, Rect, Vector};
 use catav_draw::color::RGBA;
 use catav_draw::display_list::{Align, FontKind, make_translation};
 use catav_draw::display_list::{Node, NodeId, Paint, Shadow, Stroke, TextRun};
+#[cfg(target_os = "macos")]
 use catav_draw::fonts::MacFonts;
 use catav_draw::fonts::NoText;
 use catav_draw::parity::ParityResult;
@@ -327,6 +333,7 @@ fn popup(k: f64, with_path: bool) -> Vec<Node> {
     ]
 }
 
+#[cfg(target_os = "macos")]
 fn check_popup(k: f64, with_path: bool) {
     let fonts = MacFonts::load().expect("SF fonts");
     let nodes = popup(k, with_path);
@@ -339,6 +346,7 @@ fn check_popup(k: f64, with_path: bool) {
 /// The pop-up's offset is (0, 1) canvas units: k px in base space, rounded to 1 px at both
 /// sizes, downward.
 #[test]
+#[cfg(target_os = "macos")]
 fn popup_shadow_with_its_offset() {
     for k in SCALES {
         check_popup(k, false);
@@ -348,6 +356,7 @@ fn popup_shadow_with_its_offset() {
 /// A fill-only layer's `shadowPath` is its own outline: drawing the shadow from the path gives
 /// the same picture as from the content.
 #[test]
+#[cfg(target_os = "macos")]
 fn popup_shadow_from_its_path_is_the_same() {
     for k in SCALES {
         check_popup(k, true);

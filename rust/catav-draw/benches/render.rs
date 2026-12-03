@@ -41,6 +41,7 @@ use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_core::session::CatSession;
+#[cfg(target_os = "macos")]
 use catav_draw::fonts::MacFonts;
 use catav_draw::layer_ops::{self, LayerDiff};
 use catav_draw::raster::{self, Cache};
@@ -252,7 +253,7 @@ fn run(
     scene: &Scene,
     opts: RenderOptions,
     frames: usize,
-    fonts: &Arc<MacFonts>,
+    fonts: &Arc<dyn catav_draw::raster::Fonts + Send + Sync>,
     catalog: &Arc<BehaviorCatalog>,
 ) -> Timing {
     let geometry_kb = KeyboardGeometry::make(PhysicalLayout::Ansi);
@@ -344,7 +345,7 @@ impl MacTiming {
 fn run_mac(
     scene: &Scene,
     frames: usize,
-    fonts: &Arc<MacFonts>,
+    fonts: &Arc<dyn catav_draw::raster::Fonts + Send + Sync>,
     catalog: &Arc<BehaviorCatalog>,
 ) -> MacTiming {
     let geometry_kb = KeyboardGeometry::make(PhysicalLayout::Ansi);
@@ -408,6 +409,29 @@ fn run_mac(
     timing
 }
 
+/// Stand-in for the Mac's fonts where there are none (Linux, Windows): each character a 0.6 em
+/// advance, no glyph ink. Off the Mac the bench times the same frames without glyph rasterising.
+#[cfg(not(target_os = "macos"))]
+struct StubFonts;
+
+#[cfg(not(target_os = "macos"))]
+impl catav_draw::raster::Fonts for StubFonts {
+    fn glyph_paths(&self, _run: &catav_draw::display_list::TextRun) -> Vec<tiny_skia::Path> {
+        Vec::new()
+    }
+
+    fn line_width(&self, run: &catav_draw::display_list::TextRun) -> f32 {
+        run.text.chars().count() as f32 * 0.6 * run.size
+    }
+}
+
+fn test_fonts() -> Arc<dyn catav_draw::raster::Fonts + Send + Sync> {
+    #[cfg(target_os = "macos")]
+    return Arc::new(MacFonts::load().expect("the Mac's system fonts"));
+    #[cfg(not(target_os = "macos"))]
+    return Arc::new(StubFonts);
+}
+
 #[test]
 fn render_cost() {
     if !enabled() {
@@ -419,7 +443,7 @@ fn render_cost() {
         .map(|v| v.split(',').map(str::to_string).collect())
         .unwrap_or_default();
     let mac_only = std::env::var("CATAV_BENCH_MAC").as_deref() == Ok("1");
-    let fonts = Arc::new(MacFonts::load().expect("the Mac's system fonts"));
+    let fonts = test_fonts();
     let catalog = BehaviorCatalog::standard();
     println!("BENCH {frames} frames, best of {runs} runs; µs/frame = build + raster");
     for scene in scenes(frames) {

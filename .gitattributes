@@ -1,0 +1,13 @@
+# LF everywhere, so the tests' data files (read with split('\n')) are the same on Windows.
+* text=auto eol=lf
+
+*.png binary
+*.zlib binary
+*.ttf binary
+*.otf binary
+*.icns binary
+*.ico binary
+*.gz binary
+*.zip binary
+*.dmg binary
+*.p12 binary

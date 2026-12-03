@@ -1,0 +1,167 @@
+# On every push and pull request: the Rust workspace's tests on macOS, Linux and Windows (the portable
+# core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves), clippy and the
+# whole workspace on macOS, cargo-deny on Linux, and a non-gating render-cost bench on Linux and Windows.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # actions/checkout can't fetch from a SHA-256 repository (it fetches the commit ID into a SHA-1
+      # repo), so: a SHA-256 repo, the one ref alone ($GITHUB_REF: refs/heads/<branch> for a push,
+      # refs/pull/<n>/merge for a pull request), the token only on that one command (never on disk).
+      # Git for Windows and the Linux and macOS images are all newer than 2.29, which added sha256.
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git --version
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+          echo "event commit: $GITHUB_SHA"
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev
+
+      # Newer rustup versions don't install a pinned toolchain on first use, so install exactly the one
+      # rust/rust-toolchain.toml names (channel and components), up front.
+      - name: Rust
+        run: |
+          CHANNEL=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          COMPONENTS=$(sed -n 's/^components *= *\[\(.*\)\]/\1/p' rust/rust-toolchain.toml | tr -d '" ' | tr ',' ' ')
+          [ -n "$CHANNEL" ] || { echo "no channel in rust/rust-toolchain.toml"; exit 1; }
+          args=()
+          for c in $COMPONENTS; do args+=(-c "$c"); done
+          rustup toolchain install "$CHANNEL" --profile minimal "${args[@]}"
+          (cd rust && rustc --version && cargo --version && cargo clippy --version)
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Clippy (macOS)
+        if: runner.os == 'macOS'
+        working-directory: rust
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      # macOS: the whole workspace, with the exact golden traces and the CoreText-referenced tests.
+      - name: Test (macOS, the whole workspace)
+        if: runner.os == 'macOS'
+        working-directory: rust
+        run: cargo test --locked
+
+      # Linux and Windows: the portable crates (golden traces to 1e-9, no SF-metric tests).
+      - name: Test (Linux and Windows)
+        if: runner.os != 'macOS'
+        working-directory: rust
+        run: cargo test --locked -p catav-core -p catav-draw -p catav-snap
+
+  # Licenses, duplicates, advisories and sources (rust/deny.toml). One OS is enough: the lock file is shared.
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: cargo deny check
+        working-directory: rust
+        run: cargo deny check
+
+  # A first CPU signal from x86 servers (not gating, and noisy: shared runners). Off the Mac the text is
+  # a stub font without glyph ink, so these numbers leave out glyph rasterising.
+  bench:
+    name: bench (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev
+
+      - name: Rust
+        run: |
+          CHANNEL=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          [ -n "$CHANNEL" ] || { echo "no channel in rust/rust-toolchain.toml"; exit 1; }
+          rustup toolchain install "$CHANNEL" --profile minimal
+          (cd rust && rustc --version)
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Render cost (µs per frame)
+        working-directory: rust
+        env:
+          CATAV_BENCH: "1"
+        run: |
+          cargo test --release -q -p catav-draw --test render -- --nocapture | tee bench.txt
+          {
+            echo '### Render cost on ${{ matrix.os }} (µs per frame)'
+            echo '```'
+            grep -E '^BENCH .*µs/frame' bench.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

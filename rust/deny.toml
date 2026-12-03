@@ -1,0 +1,43 @@
+# cargo deny check (CI, Linux job). The project is MIT: every dependency must be compatible with that.
+
+[graph]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "ISC",
+    "Unicode-3.0",
+    # ksni (the Linux tray, phase 4a Task 10) is Unlicense. The bundled font is OFL-1.1, but it is data
+    # shipped with its license file, not a crate, so OFL-1.1 isn't listed here.
+    "Unlicense",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The workspace crates depend on each other by path, without versions.
+allow-wildcard-paths = true
+skip = [
+    # png 0.18 uses miniz_oxide 0.8; another crate in the tree has moved on to 0.9. Both are tiny and
+    # pure Rust; this goes when png catches up.
+    { crate = "miniz_oxide@0.8.9", reason = "png 0.18 pins 0.8; the rest of the tree uses 0.9" },
+]
+
+[advisories]
+ignore = [
+    # ttf-parser (catav-draw's glyph outlines) is archived: no fix exists and no vulnerability is
+    # reported, only "unmaintained". Replacing it (skrifa is the suggested successor) is its own task.
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, with no known vulnerability" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
