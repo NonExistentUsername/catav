@@ -242,7 +242,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
   - `first_frame_creates_every_layer`;
   - `an_unchanged_list_yields_no_ops`: the stream is empty;
   - `a_transform_change_is_one_op`;
-  - `repeated_ids_are_keyed_by_occurrence`: removing the first of two same-id siblings removes its handle, and the other keeps its own;
+  - `repeated_ids_are_keyed_by_occurrence`: removing the first of two same-id siblings leaves one key `(id, 0)`. Its handle (the first's) takes the survivor's properties, and the second handle is removed;
   - `a_kind_change_recreates_the_layer`: `Solid` ↔ `Linear`;
   - `masks_are_keyed_apart_from_children`;
   - `equal_subtrees_send_nothing`;
@@ -381,6 +381,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
 - [ ] **Step 4: Spike gate.** Run `make energy BACKEND=rust PRESETS="idle asleep idle-christmas"`, then `make energy PRESETS="idle asleep idle-christmas"` (Swift) right after.
   - Expected: Rust idle ≤ 2.5, asleep ≤ 1.3, idle-christmas ≤ 2.7.
   - Write both backends' figures in `docs/superpowers/notes/2026-12-03-mac-energy.md`.
+  - **Memory:** each backend's footprint after the warm-up, from `footprint <pid>` or `vmmap --summary`, physical footprint, at idle. Write both, with `MacFonts`' share noted. This is informational: no memory gate, but a Rust figure more than 10 MB over Swift's is reported as a concern.
   - If a figure misses, profile (Instruments' Time Profiler on the probe) and report DONE_WITH_CONCERNS with the numbers and the top frames. The controller decides whether to optimize here or stop and ask the user.
 - [ ] **Step 5: Run** `make test` and `make rust-test`. Expected: PASS.
 - [ ] **Step 6: Commit:** "mac: CatView on the Rust core through Core Animation; energy spike measured".
@@ -594,7 +595,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
   - idle ≤ 2.5, asleep ≤ 1.3, idle-christmas ≤ 2.7;
   - typing < 5.
 
-  Add the figures to `mac-energy.md`.
+  Add the figures to `mac-energy.md`, with the memory comparison measured as in Task 4 step 4.
 - [ ] **Step 5: Check the screens.** `Catav -CatavSnapshotUI <dir>` on `main` and on this branch; the Settings, popover and onboarding images differ only in the cat's live pixels. Put both sets side by side in `build/phase3/ui/` for the review.
 - [ ] **Step 6: Check the size.** The Release `Catav.app` grows ≤ 3 MB over `main`'s (`du -sk`). Record it in `mac-energy.md`.
 - [ ] **Step 7: Commit:** "mac: the app runs on the Rust core".
