@@ -56,7 +56,7 @@
   - **No callbacks** cross the ABI. The purr is a flag on the frame info.
 - **Dependencies (spec §6):**
   - `catav-ffi` adds only `serde` and `serde_json`, which are already in the workspace.
-  - `catav-draw` gains `serde` for `CatTheme`'s JSON.
+  - `catav-draw` gains `serde` for `CatTheme`'s JSON, and `memmap2` (MIT OR Apache-2.0, with `libc`) to map the system font files instead of copying them onto the heap (Task 4: 12.5 MB less memory).
   - No `objc2`. No `cbindgen`: it is MPL-2.0, outside §6's MIT/Apache/BSD/zlib list.
 - **Size and speed (spec §4):**
   - `[profile.release.package.catav-ffi] opt-level = 3`, beside `catav-draw` and `tiny-skia`.
