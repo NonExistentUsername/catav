@@ -195,6 +195,16 @@ char *catav_settings_save(const char *settings_json);
 /* Whether it's bedtime at `minute` of the day; false on bad Settings. */
 bool catav_is_bedtime(const char *settings_json, int32_t minute);
 
+/* MARK: - Keyboard (no cat needed) */
+
+/*
+ * The keys of a layout (0 ANSI, 1 ISO, 2 JIS; another value gives NULL) and the US fallback labels:
+ * {"keys":[{"code","role","symbol"}...],"usLabels":{"<code>":"label"}}. role is "character", "space",
+ * "special" or "modifier:<kind>:<side>" (kind shift, control, option, command, function, capsLock;
+ * side left, right); symbol is the key's fixed glyph or null.
+ */
+char *catav_keyboard_json(uint8_t layout);
+
 /* MARK: - Sensors (no cat needed) */
 
 /* Which senses Settings wants read: {"backlight","video","battery","music"} (on screen is yours). */

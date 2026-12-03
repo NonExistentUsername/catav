@@ -20,12 +20,13 @@
 //! The parts: `cat` (the live cat and its calls), `json` (setup, config, settings, theme,
 //! labels), `stimulus` (the stimuli by name), `stats` (the typing statistics and speed), and the
 //! instance-free queries: `catalog` (the catalog and theme for Settings and the menu), `settings`
-//! (the settings store and bedtime), `senses` (what the sensors ask) and `placement` (where the
-//! window goes).
+//! (the settings store and bedtime), `keyboard` (the keys and US labels for keycap
+//! labelling), `senses` (what the sensors ask) and `placement` (where the window goes).
 
 mod cat;
 mod catalog;
 mod json;
+mod keyboard;
 mod placement;
 mod senses;
 mod settings;
@@ -34,6 +35,7 @@ mod stimulus;
 
 pub use cat::*;
 pub use catalog::*;
+pub use keyboard::*;
 pub use placement::*;
 pub use senses::*;
 pub use settings::*;

@@ -81,6 +81,52 @@ enum CoreQuery {
 
     static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? { sensesWantedCache(settings) }
 
+    // MARK: - Keyboard
+
+    /// A layout's keys and the US labels, decoded.
+    struct KeyboardTables: Sendable {
+        let keys: [KeyCap]
+        let usLabels: [KeyCode: String]
+    }
+
+    private static let keyboards = Mutex<[PhysicalLayout: KeyboardTables]>([:])
+
+    /// The keys of `layout` and the US labels (`catav_keyboard_json`); static, so asked once per
+    /// layout for the life of the process. nil if the core refuses.
+    static func keyboard(_ layout: PhysicalLayout) -> KeyboardTables? {
+        keyboards.withLock { cache in
+            if let hit = cache[layout] { return hit }
+            struct Key: Decodable {
+                let code: UInt16
+                let role: String
+                let symbol: String?
+            }
+            struct Tables: Decodable {
+                let keys: [Key]
+                let usLabels: [String: String]
+            }
+            let code: UInt8 = switch layout {
+            case .ansi: 0
+            case .iso: 1
+            case .jis: 2
+            }
+            guard let t: Tables = BridgeJSON.decode(catav_keyboard_json(code)) else { return nil }
+            var keys: [KeyCap] = []
+            for k in t.keys {
+                guard let role = KeyRole(name: k.role) else { return nil }
+                keys.append(KeyCap(code: k.code, role: role, symbol: k.symbol))
+            }
+            var labels: [KeyCode: String] = [:]
+            for (code, label) in t.usLabels {
+                guard let c = KeyCode(code) else { return nil }
+                labels[c] = label
+            }
+            let tables = KeyboardTables(keys: keys, usLabels: labels)
+            cache[layout] = tables
+            return tables
+        }
+    }
+
     /// `old`: the last reading sent (`.none`: none yet; `.some(nil)`: no reading).
     static func backlightShouldReport(old: Double??, new: Double?) -> Bool {
         let (state, last): (UInt8, Double) = switch old {
