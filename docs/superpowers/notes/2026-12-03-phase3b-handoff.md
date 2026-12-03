@@ -93,3 +93,30 @@ one.
     could hide a later reference on that line).
 
 ## Rulings
+
+Copied verbatim from the execution ledger (deleted after the final review). Each line states what was decided, why, and what it costs if wrong.
+
+- Ruling: 3b starts right after the 3a merge — the user chose merge after the try prompt (spec §5's try gate) and the standing direction is to continue — cost if wrong: deleting the reference before the user finished trying; reversible from git (main still has it until this merges).
+- Ruling: the icon generator becomes a standalone Swift script (scripts/make-icon.swift, CoreGraphics only), not a Rust port — it draws design art, not the cat engine; the app icon PNGs are committed — cost: one Swift script remains in scripts/.
+- Ruling: make energy-ab's Swift baseline defaults to the v1.0.0 tag — main loses Swift at this merge — cost: none.
+- Ruling: snap-parity, snap-review and the Swift bench are retired (ca-parity vs tiny-skia, draw-bench, energy-ab take their roles) — cost: no Swift|Rust review sheets after 3b.
+- Task 1: implementer NEEDS_CONTEXT — CatKitTests BehaviorGoldenTests.swift:8 reads fixtures from #filePath/Fixtures at runtime; moving them turns make test red. Ruling: allow the one-line path change in BehaviorGoldenTests.swift to the new rust/ location (file deleted in Task 4) — simplest, keeps every task green — cost: a throwaway one-line edit in the reference tests.
+- Task 3: Ruling: accept the weaker CA oracle (CA vs tiny-skia, margin 3.75–5 levels; was 3.75–7.5 vs Swift) — tiny-skia is CG's emulation and its pixels are frozen by snap_hashes; archiving 2000+ Swift PNGs in git is too heavy — cost if wrong: a small CA-only drawing regression could pass the metric unnoticed (the user's eye and op-stream replay tests remain).
+- Task 3: Ruling: make snap (catav-snap) drops catsnap's dev extras (--video, --trace, --bg, contact sheets, gallery/icon scenarios) — dev aids, not engine roles; the icon has make icon — cost: those aids are gone.
+- Task 3: Ruling: remove catav-snap's `review` subcommand (review.rs) — it reads snap-parity's Swift|Rust output, which no longer exists — dead tooling — cost: no review sheets (ca-parity writes diff sheets for failures).
+- Task 4: Ruling: ~300 doc comments naming CatKit/... paths as provenance stay (history; the files live at tag v1.0.0) — Task 5 adds a PORTING.md/handoff line saying Swift provenance paths refer to v1.0.0 (`git show v1.0.0:<path>`) — cost: none.
+- Task 4: Ruling → Task 5: audit README "Adding a behavior" against the Rust API (it still uses Swift-era names) — contributor-facing doc — cost: a doc pass.
+- Final review (opus): With fixes — Important 1: handoff ## Rulings empty (ledger is gitignored) → controller fills it with every Ruling line and the deferred minors (incl. the two kept_matches_fresh gaps). Recommendation: make build CONFIG=Release on final HEAD (controller runs it with make test).
+
+## Deferred minor findings
+
+Every task review's and the final review's minor findings that were not fixed, verbatim. The final review triaged all of them as able to wait; the two `kept_matches_fresh` gaps (on-screen frames right after a change; props' own caches warm in the fresh renderer) matter more in phase 4, where tiny-skia draws on screen.
+
+- Task 1: minor (deferred): golden.rs fully qualified Path types; recorder test races golden_* only in record mode; Makefile golden-record warning is a comment (no @echo).
+- Task 2: minor (deferred): recorder rewriting fixtures if the env var is set on an unfiltered run (documented; recorder deleted in Task 4).
+- Task 4: minor (deferred → folded into Task 5): catav-snap usage `<swift_dir>` → `<ref_dir>`; lib.rs "catsnap's scenes" wording.
+- Task 4: minor (deferred): check-no-swift-engine.sh's naive comment stripping (`//` in a string, `#` in a quoted string) could hide a later reference on the same line; Catav.xcodeproj excluded (generated).
+- Task 5: minor (deferred): StatsBook::from_json accepts any version; compare's second side labeled <rust_dir>; PreviewTests needs @_spi(Probe) import. Bench: raster >99% of a 240-pt frame — 11b memos barely help phase 4 (handoff).
+- Task 5: minor (deferred, FLAG for final review): kept_matches_fresh skips on-screen frames within 3 s of a theme/width/keyboard change (312 samples) — the moment a stale memo would show on screen; parity frames cover the look/keyboard memos; tighten with an on-screen run without bubbles/Z's.
+- Task 5: minor (deferred): props' own caches warm in the fresh renderer (per-frame-input staleness missed); from_json accepts any version; RustStats.fileVersion fatalError (unreachable).
+- Final: minor (deferred): README.md:73 core_module.rs path (it's behavior/core_module.rs); known_deviations.txt:12-14 stale "Swift | Rust" sheet paths; snap_hashes/regression.rs re-record gate should also require a person's look (CA and tiny-skia share the display list); make golden-record off macOS would replace macOS-libm fixtures — refuse or document; T1 recorder test races golden_* in record mode (early return when recording).
