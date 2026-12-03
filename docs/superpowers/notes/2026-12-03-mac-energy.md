@@ -2,7 +2,9 @@
 
 Phase 3a, Task 4's spike gate: the Rust core's `CatView` (`MacShell/View/CatView.swift`: `catav_step`, `catav_layer_ops` and the Core Animation `LayerExecutor`) measured by `make energy`, then today's Swift `CatView` (CatKit) right after, on the same machine in the same conditions.
 
-**Verdict: the gate holds.** Every Rust figure is within it in both rounds. Rust costs about 0.1–0.4 pp more app CPU than Swift in these runs.
+**Verdict: the gate holds.** Every Rust figure is within it in both rounds. Rust costs about 0.1–0.4 pp more app CPU than Swift in these runs. The machine was loaded by other processes during the runs (see Conditions); Task 11 measures again on a quiet machine.
+
+**Memory, after the fonts fix:** Rust 22.0 MB, Swift 22.2 MB. Before it, Rust was 34.7 MB (see Memory).
 
 | Preset | Gate | Rust, round 1 | Rust, round 2 | Swift, round 1 | Swift, round 2 |
 |---|---|---|---|---|---|
@@ -61,6 +63,7 @@ ENERGY idle-christmas catav 1.71% windowserver 38.57%
 - The absolute figures may be a little high: the study measured on a quieter Mac.
 - The display was awake (`caffeinate -d`; `displaysleep 0`), on AC power.
 - The **WindowServer** column moved between 16 % and 52 % with the other apps' drawing, so it says nothing about either backend here.
+- **Task 11 measures again on a quiet machine.** These figures are the spike's; that is the phase's measurement.
 
 **Machine.**
 - Apple M4 Pro (12 cores), 24 GB, built-in Liquid Retina XDR at 2× (3024 × 1964);
@@ -68,22 +71,34 @@ ENERGY idle-christmas catav 1.71% windowserver 38.57%
 
 ## Memory
 
-This is the physical footprint of the `idle` probe after the warm-up (15 s and 30 s in), each backend measured alone, right after the energy runs.
+This is the physical footprint of the `idle` probe after the warm-up (15 s and 30 s in), each backend measured alone. It was measured twice: right after the energy runs, and again after `MacFonts` changed from reading the font files onto the heap to mapping them.
 
-| Backend | `footprint` (15 s / 30 s) | `vmmap --summary` physical footprint (peak) |
-|---|---|---|
-| Swift (CatKit) | 22 MB / 22 MB | 22.2 MB (22.3 MB) |
-| Rust core | 35 MB / 35 MB | 34.7 MB (35.0 MB) |
+| Backend | When | `footprint` (15 s / 30 s) | `vmmap --summary` physical footprint (peak) |
+|---|---|---|---|
+| Swift (CatKit) | first | 22 MB / 22 MB | 22.2 MB (22.3 MB) |
+| Rust core, fonts on the heap | first | 35 MB / 35 MB | 34.7 MB (35.0 MB) |
+| Swift (CatKit) | after the fix | 22 MB / 22 MB | 22.2 MB (22.6 MB) |
+| Rust core, **fonts mapped** | after the fix | 22 MB / 22 MB | **22.0 MB (22.7 MB)** |
 
-**Rust is 12.5 MB over Swift, and `MacFonts` accounts for all of it.** The Rust side reads three font files into the heap to size the pop-up bubbles (`catav_draw::fonts::MacFonts::load`, once per process):
+### First measurement: fonts on the heap
+
+**Rust was 12.5 MB over Swift, and `MacFonts` accounted for all of it.** The Rust side reads three font files into the heap to size the pop-up bubbles (`catav_draw::fonts::MacFonts::load`, once per process):
 - `SFNS.ttf`, 7.87 MB: `vmmap` shows it as a 7712 K "Malloc Large" region;
 - `LucidaGrande.ttc`, 3.18 MB: a 3152 K "Malloc Large" region;
 - `SFNSRounded.ttf`, 1.77 MB, within "Malloc Small", which is 15 MB against Swift's 13 MB.
 
 Together that is 12.8 MB (12.5 MiB) of dirty heap. Every other category is within a few hundred KB of Swift's, CoreAnimation's 1088 KB included. CoreText maps the same files clean and shared, so they don't count in Swift's footprint.
 
-This is informational (there is no memory gate). It is more than the 10 MB the plan asks to report as a concern, so it is reported.
-- **Possible remedies:** map the files instead of reading them, keep only the tables `line_width` needs (`cmap` and `hmtx`), or load the Lucida fallback lazily.
-- **No remedy was tried:** the spike doesn't optimize speculatively.
+This is informational (there is no memory gate). It was more than the 10 MB the plan asks to report as a concern, so it was reported, and the controller ruled to map the files.
+
+### After the fix: fonts mapped
+
+**The change:** `MacFonts` (`rust/catav-draw/src/fonts.rs`) holds read-only `memmap2::Mmap`s of the three files instead of `std::fs::read`'s `Vec<u8>`s. `memmap2` is 0.9.12, MIT OR Apache-2.0, with `libc` 0.2.191 (MIT OR Apache-2.0) under it; it is catav-draw's only new dependency. `MacFonts::load()` is unchanged: `None` without SF or SF Rounded, and Lucida optional. `ttf-parser` borrows the maps' bytes.
+
+**The result: Rust is 0.2 MB under Swift.**
+- The fonts are now clean, file-backed pages that are read on demand, so they don't count in the footprint. `vmmap` lists every mapping of `SFNS.ttf`, `SFNSRounded.ttf` and `LucidaGrande.ttc` as a "mapped file" region with no dirty pages and at most 1.3 MB resident. CoreText maps SF and Lucida too, so those two appear twice.
+- The two "Malloc Large" regions are gone.
+- `footprint`'s clean "mapped file" category is 13 MB for Rust against Swift's 9.8 MB, outside the footprint.
+- Glyph outlines are unchanged: `make snap-parity` passes with the same summary, and its per-frame `compare-140.txt` and `compare-240.txt` are byte-identical to the run before the change.
 
 The commands (a scratch script in `/tmp`, not kept): launch `Catav -CatavEnergyProbe idle [-CatavBackend rust]`, wait 15 s, run `footprint -p <pid>`, `vmmap --summary <pid>` and `vmmap <pid>`, then run `footprint` again at 30 s.

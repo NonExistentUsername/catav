@@ -17,6 +17,8 @@ pub use crate::raster::Fonts;
 use crate::display_list::{FontKind, TextRun};
 use crate::raster::text;
 use catav_core::math;
+use memmap2::Mmap;
+use std::fs::File;
 use tiny_skia::{Path, PathBuilder, Transform};
 use ttf_parser::gpos::{Device, PairAdjustment, PositioningSubtable, ValueRecord};
 use ttf_parser::{Face, GlyphId, Tag};
@@ -102,20 +104,30 @@ pub struct Line {
     pub descent: f32,
 }
 
-/// SF, SF Rounded and Lucida Grande from `/System/Library/Fonts`.
+/// SF, SF Rounded and Lucida Grande from `/System/Library/Fonts`, mapped read-only: their pages
+/// are the files' own, clean and read in on demand, so they stay out of the app's physical
+/// footprint (read onto the heap they cost 12.8 MB).
 pub struct MacFonts {
-    system: Vec<u8>,
-    rounded: Vec<u8>,
-    fallback: Option<Vec<u8>>,
+    system: Mmap,
+    rounded: Mmap,
+    fallback: Option<Mmap>,
+}
+
+/// The file at `path` mapped read-only, or `None` if it can't be opened or mapped.
+fn map(path: &str) -> Option<Mmap> {
+    let file = File::open(path).ok()?;
+    // SAFETY: a mapping is undefined behavior if its file changes while mapped. These are macOS's
+    // own fonts on the sealed, read-only system volume, which nothing writes while it is mounted.
+    unsafe { Mmap::map(&file) }.ok()
 }
 
 impl MacFonts {
     /// The fonts, or `None` if SF or SF Rounded can't be read or parsed.
     pub fn load() -> Option<MacFonts> {
         let fonts = MacFonts {
-            system: std::fs::read(SYSTEM).ok()?,
-            rounded: std::fs::read(ROUNDED).ok()?,
-            fallback: std::fs::read(FALLBACK).ok(),
+            system: map(SYSTEM)?,
+            rounded: map(ROUNDED)?,
+            fallback: map(FALLBACK),
         };
         Face::parse(&fonts.system, 0).ok()?;
         Face::parse(&fonts.rounded, 0).ok()?;
