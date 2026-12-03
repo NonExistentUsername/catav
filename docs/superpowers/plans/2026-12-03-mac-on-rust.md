@@ -184,7 +184,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
   | 10 | `Gradient` | start 2×f32, end 2×f32, n u32 × (RGBA, location f32), frame 4×f32 |
   | 11 | `Shadow` | has u8 + RGBA + opacity f32 + radius f32 + offset 2×f32 + has-path u8 + path segments |
   | 12 | `Text` | string (u32 len + UTF-8), font u8 (0 system, 1 rounded), size f32, weight f32, RGBA, frame 4×f32, align u8, upright u8 |
-  | 13 | `Animate` | Task 6 |
+  | 13 | `Animate` | began f64 (session time), duration f64 (> 0), ease u8 (0 linear, 1 easeOut), n u32 × (key f32, 6 f32 transform), m u32 × (key f32, opacity f32); keys ascend in 0…1; sent only with its group's `Create` (a changed or dropped animation re-creates the layer) |
 
 - **Colors:** straight-alpha sRGB components, exactly the display list's `RGBA`.
 - **Keys:** a child's key is `(NodeId, occurrence among earlier siblings with that id)` within its parent; a mask's list is keyed apart from the children.
