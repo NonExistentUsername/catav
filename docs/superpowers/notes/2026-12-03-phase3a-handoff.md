@@ -149,3 +149,106 @@ Phase 3b (cleanup) inherits:
   `rustup toolchain install <channel> -c <components>` read from `rust/rust-toolchain.toml`). It is
   untested until a tag runs it: the first release from this branch should be watched, and `v1.0.1`
   is the natural one.
+
+## Rulings made during execution
+
+Copied verbatim from the execution ledger (deleted after the final review). Each line states what was decided, why, and what it costs if wrong.
+
+- Ruling: Mac backend = Core Animation native (study's (b)), executor in Swift, op stream from a Rust differ — spec §4 fallback; study measured idle 1.6–1.9 % vs gate 2.5, CA parity 557/557 worst 5.5; tiny-skia+dirty rects ≥ 3 % floor — cost if wrong: Task 4's spike gate fails and the plan stops for the user.
+- Ruling: phase 3 split into 3a (this plan, ends with the user trying the app) and 3b (cleanup plan written after) — spec §5 requires the user's try before cleanup — cost: one more plan/branch.
+- Ruling: hand-written catav.h + drift test instead of cbindgen — cbindgen is MPL-2.0, outside spec §6's license list — cost if wrong: a struct-layout drift the test misses (Swift compile + tests catch most).
+- Ruling: cold-path data (stimuli, settings, catalog, theme, stats, placement) crosses the ABI as JSON; hot path as C values — KISS; spec said "tagged structs" for stimuli — cost: JSON parse at ≤2 Hz (negligible) and a schema kept in sync by tests on both sides.
+- Ruling: Mac shell code is COPIED into MacShell; CatKit/CatKitTests/catsnap stay untouched as the oracle until 3b — keeps the reference buildable — cost: ~400 duplicated Swift lines until 3b.
+- Ruling: MacShell mirrors CatKit's names (CatView, CatTheme, ModuleSettings, stimuli…) so Catav's switch is an import change — cost: name clashes in differential tests (module-qualified).
+- Ruling: on the Mac, text is drawn by CATextLayer (spec §4 said a Rust font rasterizer) — follows from the CA fallback; Rust fonts only size bubbles — cost: none visible (today's look).
+- Ruling: the Zzz is animated by Core Animation through an Animate op (Task 6) — per-frame Z's step visibly at the 10 fps sleeping rate; raising the rate breaks the asleep gate — cost: ~100 lines.
+- Ruling: differential tests link CatKit into MacShellTests during 3a; 3b turns them into recorded fixtures — strongest oracle while it exists — cost: work in 3b.
+- Ruling: pop-up text keeps 2 chars, not 2 graphemes (carry deferred) — a grapheme crate is a new dependency for a rare case — cost: an emoji-with-modifier key pop-up shows split.
+- Ruling: portraits via render(in:) of the executor's tree (as Swift did), not tiny-skia — the Mac never rasterizes at runtime — cost: none.
+- Ruling: arm64 only, as today's DMG — cost: none.
+- | T1→T5 | OpTree vs catav-snap test "OpTree equals the frame's list" | CONFLICT: OpTree was tests/support (private to catav-draw tests). Ruling: OpTree is public `catav_draw::layer_ops::OpTree` (reference executor) — plan fixed bddcdc1 — cost: a small public type |
+- | T4→T7 | BrainConfig mirror needs ModuleSettings, created in T7 | CONFLICT. Ruling: T4 creates minimal ModuleSettings (values + Settings JSON); T7 adds API/store — plan fixed bddcdc1 — cost: none |
+- Task 1: implementer DONE_WITH_CONCERNS (60f71b4). Concerns: (1) layer_ops.rs 1413 lines — observation, to review; (2) brief's repeated-ids wording contradicted occurrence keys — Ruling: the contract's keys win (survivor takes the first handle's slot, second handle removed); plan wording fixed a23a6df — cost: none; (3) wire format follows the contract where the prototype differed; (4) Children also re-sent when a kept key's layer is re-created by a kind change — correct; (5) reset() assumes an empty executor (no Removes) — carry to Tasks 2/3: catav_layer_resync must pair with LayerExecutor.reset().
+- Ruling (pending applied, a23a6df): memory comparison added to Task 4 step 4 / Task 11 step 4 — informational, >10 MB over Swift is a concern.
+- Task 1: review (opus): spec ✅; Important 1 (plan-mandated): layer_ops.rs 1413 lines, four responsibilities. Ruling: split into layer_ops/{mod.rs (types, codes, Op, LayerKind), diff.rs (LayerDiff), wire.rs (Writer, Reader, decode, DecodeError), op_tree.rs (OpTree)} with public paths unchanged via pub use — plan named one file, but the spec's SOLID/small-files rule and Task 6's growth favor the split; mechanical — cost: none functional.
+- Task 2: implementer DONE_WITH_CONCERNS (c1c6205). Rulings: (1) brief's "≤40 bytes per changed node, idle < 4 KB" contradicted the wire format (paths resend 170–350 B) — Ruling: accept the rewritten test (no op twice per layer per frame; mean idle < 4 KB; each idle frame < 1/4 of full tree); plan fixed — cost: none. (2) Settings/sleepDelay numbers beyond ±1e9 refused (debug overflow in garland.rs:32) — Ruling: accept; contract says every Settings parse goes through json::module_settings; carry to Task 7 — cost: none. (3) catav_advance refuses >10 000 steps — Ruling: accept, added to contract — cost: none. (4) geometry() accessors + Rust-only CatavCat::session()/renderer() — to review. (5) cat.rs 537 lines; Task 10's preview driver goes to src/preview.rs per plan.
+- Task 4: memory Rust 34.7 MB vs Swift 22.2 MB (+12.5, all MacFonts heap) — over the 10 MB report line. Ruling: mmap the font files with memmap2 (MIT/Apache) in catav-draw — one new small dependency (spec §6 allows; phase 4 reuses) — fix before review via resume; cost if wrong: one dependency.
+- Task 7: implementer DONE_WITH_CONCERNS (cb2bd96). Rulings: (1) ModuleSettings.values still public (only user: Catav/Debug/RustEnergyProbe.swift, outside this task's files) — Ruling: make it private in Task 11 when Catav switches (carry) — cost: none; (2) contract text updated by controller (catalog sleepDelay, theme options/palette shapes, audio processes shape, shownWhen names) — cost: none; (3) serde_json float_roundtrip feature enabled (exact float parsing; no new crate) — accept; (4) tests/ffi_settings.rs 708 lines — observation; (5) Task 11 carries: AppSettings → load(from:)/save(_:to:); delete Catav's own Mode.statusText; BehaviorCatalog.modules lists only the 16 switchable modules; MacShell/Settings/StandardModules.swift holds named modules + typed keys.
+- Task 7: Ruling: the Swift bridge is the MacShell/Bridge/ folder, one file per C handle/area, thin wrappers — spec said "one file", but 40+ functions in one file passes 300+ lines; CatavCore.swift was at 299 — cost: wording deviation only. Contract notes added: snapshot skips string-valued keys; stored numbers beyond ±1e9 read as unset.
+- Task 8: implementer DONE_WITH_CONCERNS (cebdcb6). Ruling (concern 1, correctness): CatKit keyed stats days by Calendar.current; Rust days are Gregorian — Ruling: keep Gregorian in Rust, MacShell StatsStore.load re-keys a non-Gregorian 1.0.0 file once (same calendar → Date → Gregorian), idempotent; test aNonGregorianCatKitFileKeepsItsHistory (Buddhist + Japanese) — a Thai/Japanese user's history would otherwise vanish — cost: small Swift code. Sent back before review.
+- Task 9: Ruling: Task 9 also caches catav_senses_wanted by ModuleSettings equality in MacShell's sense wrappers (Task 7 minor: two JSON round trips per 0.5 s tick on the idle path) — energy-gated path, small — cost: none.
+- Task 9: implementer DONE with concerns (9c9ac4b): 7 copies byte-identical, 21 tests + 3 cache tests (MacShellTests 64). Ruling (concern 1): KeyCaps.swift duplicated the ANSI/ISO/JIS tables in Swift — Ruling: tables stay only in Rust; add catav_keyboard_json(layout) → {keys:[{code,role}], usLabels}; Swift caches per layout; differential test vs CatKit — single source of truth (spec: one core) — cost: one export. Sent back before review. Accept: Hemisphere 17-region list (shell logic LocalTime.make owned), SenseLoopTests stimuli gain static type.
+- Task 10: implementer DONE_WITH_CONCERNS (9d5f837). Ruling (concern 1): portrait 88 px has one pixel of 7744 off by 26/255 (cheek AA seam) — the brief's per-pixel ≤ 8 was stricter than the project's parity metric (2×2 ≤ 32) — Ruling: accept the agent's check (88 px: 2×2 blocks ≤ 8, worst 6.25, mean ≤ 0.25; 104 px Settings size: every pixel ≤ 8); plan updated — cost if wrong: an invisible pixel at 88 px.
+- Task 10: Ruling → Task 11: PreviewPlayer.start() flushes the skip's pose (applyOps through a CatView hook) so a new preview view never shows a blank first frame (reviewer minor 1; Task 11 wires BehaviorPreviewStage, where every Replay makes a new view) — cost: a few lines.
+- Task 11: Ruling: energy gate read as spec §4 "within +0.5 pp of today's figures" against Swift measured interleaved in the same session (the machine's load moves both; Swift itself misses typing < 5 here) — Rust misses it on idle (borderline), christmas, typing; NY +3.3 — Ruling: add Task 11b (profile-driven per-frame core cost cut, gate Rust−Swift ≤ +0.5 pp, NY target ≤ +1.0) before Task 12; plan amended — cost: one more task; if Rust can't get within +0.5, stop and ask the user.
+- Task 11b: Ruling: typing accepted — both gate rounds ≤ +0.5; one of three extra rounds +0.54 is inside the measured ±0.5 run-to-run noise; mean of five −0.07. Absolute "typing under 5 %" is read relative to Swift (Swift itself measures 5.14–5.85 on this loaded machine; spec says typing is checked by hand) — cost if wrong: typing a hair above Swift on a quiet machine.
+- Final: Ruling: fix wave = README rustup (Important) + build-rust.sh --target-dir (re-graded Important: a stale core linked silently) + purr stops when the cat is paused/hidden (re-graded: the user's on-screen check #6 expects it; audible annoyance; 1.0.0 same) + Writer f32/f64 debug_assert finite (cheap guard; covers Task 6 minor) + props [SharedList; 10] const assert + handoff wording (:141 crash not shift; :61 "untouched" → stats v2 rewrite, legacy keys copied, non-Gregorian downgrade) + energy-ab.sh "$log" — all small; one fix subagent — cost: a slightly larger wave.
+- Final: fix wave edac7a3 (7 findings). Ruling: the fixer weakened bad_input_is_refused (1e300/f64::MAX → ±1e20) because the new finite-assert tripped — that masks a real release-mode blank-cat input class — Ruling: restore the extreme values; catav_step/handle_key/receive/advance refuse out-of-range times (±1e9 s) and pointers (±1e6 canvas units) like non-finite ones; contract line added — cost: none.
+
+## Deferred minor findings
+
+Every task review's and the final review's minor findings that were not fixed, verbatim. The final review triaged them: the ones it marked "fix before merge" were fixed in edac7a3/b8341a2; the rest can wait (phase 3b or later).
+
+- Task 1: minor (deferred): no golden byte-layout test independent of decode (Task 3's hand-built Swift streams + real streams cross-check the contract).
+- Task 1: minor (deferred): gradient node path==rect(unit_frame) and stroke None not asserted in OpTree::check.
+- Task 1: minor (deferred): LayerDiff handle counter `+= 1` can overflow (debug panic / release wrap to 0).
+- Task 1: minor (deferred): contract text says Children "only when key list changed"; code also sends on re-created child — plan contract wording amended by controller.
+- Task 1: minor (deferred): bench scene setup duplicated in tests/layer_ops.rs (~90 lines).
+- Task 1: minor (deferred): malformed-stream coverage thin (prefix sweep, n=u32::MAX).
+- Task 1: minor (deferred): DecodeError mixes decode and apply errors (plan-mandated signature).
+- Task 1: minor (deferred): pre-existing broken rustdoc link cat_renderer.rs:396 (Renderer::clear_popups) fails RUSTDOCFLAGS=-D warnings.
+- Task 2: minor (deferred): catav_advance never succeeds in a test (add a valid 0.6 s @30 advance + the 10 000-step boundary) — Task 10's portrait will exercise it.
+- Task 2: minor (deferred): live switches (show_popups/reduce_motion/bedtime/grabbable) tested only with NULL; show_popups(false) privacy covered in core tests only.
+- Task 2: minor (deferred): idle test parses Debug to get op kinds (use mem::discriminant).
+- Task 2: minor (deferred): every_stimulus_kind_is_accepted identity match; checks acceptance not delivery.
+- Task 2: minor (deferred): stimulus numbers unbounded (settings bounded ±1e9) — asymmetry; consider in Tasks 7/8.
+- Task 2: minor (deferred): header test doesn't check #[unsafe(no_mangle)] (Task 4's link would catch).
+- Task 2: minor (deferred): CatavCat::session()/renderer() pub for tests — #[doc(hidden)].
+- Task 2: minor (deferred): tests/ffi_cat.rs 803 lines, src/cat.rs 537 — split helpers to tests/common/ when Tasks 4/10 add.
+- Task 3: minor (deferred): degenerate trees (self-child, self-mask, cycles, shared mask container) not refused by executor/OpTree.
+- Task 3: minor (deferred): build-rust.sh relies on cargo's default target dir — a user CARGO_TARGET_DIR would link a stale lib; pass --target-dir.
+- Task 3: minor (deferred): run-tests.sh hard-codes the products path (duplicates Makefile DERIVED).
+- Task 3: minor (deferred): LayerExecutor.swift 591 lines (split Reader/Op into a wire file).
+- Task 3: minor (deferred): MacShellTests top-level helper names generic; colors(_:) uses as!.
+- Task 3: minor (deferred): bare FILTER=<Suite> also loads CatKitTests (0 tests).
+- Task 4: minor (deferred): onPurrChanged fires between catav_step and catav_layer_ops (contract says nothing in between) — call applyOps first.
+- Task 4: minor (deferred): catav_set_paused/catav_set_bedtime take no `now`, so TransientInputReset/BedtimeChanged are stamped at the session's last time (CatKit used view now) — bounded by a frame / the poll interval.
+- Task 4: minor (deferred): frame-rate range and nap bump not unit-tested.
+- Task 4: minor (deferred): Makefile BACKEND typo silently measures Swift — reject values other than swift/rust.
+- Task 4: minor (deferred): RustCat.handle builds CatavKeyEvent three times.
+- Task 5: minor (deferred): harness text-rect assertion repeats the production call (catches wiring only).
+- Task 5: minor (deferred): --ops silently ignores --out (document in main.rs usage).
+- Task 5: minor (deferred): ca-parity re-renders Swift frames; --ops loads unused fonts; compare labels the CA side "Rust".
+- Task 6: minor (deferred): Node 296 B with Option<Animation> (72 B); Option<Box<Animation>> → ~248 B.
+- Task 6: minor (deferred): draw bench's "app diff" line says "the Mac's path" but its APP options lack core_animation; doc shows the old RenderOptions literal.
+- Task 6: minor (deferred): Animate key lists looser than CA's linear keyframes (first≠0, last≠1, single, repeats) — tighten or document.
+- Task 6: minor (deferred): Writer::animate doesn't debug_assert finite began/ascending keys (a bad one would blank the cat via resync loop).
+- Task 6: minor (deferred): LayerExecutorTests spawn/end transforms not from one Z (comment says "as today's app").
+- Task 7: minor (deferred): ModuleSettingsStore.save is all-or-nothing (one refused key drops every write); CatKit skipped bad keys — debug assert/log; risk shrinks when values goes private (Task 11).
+- Task 7: minor (deferred → carry Task 9): wantsReadings/VideoSense.wanted each do a full JSON round-trip per 0.5 s tick, computing all four senses — ask once per tick or cache on settings change.
+- Task 7: minor (deferred): MacShell BehaviorCatalog.modules (16, settings order, no core) differs from CatKit's (17, catalog order) under the same name — rename or document (Task 11).
+- Task 7: minor (deferred): no Swift differential stores a module key with the other type (only legacy migration crosses types).
+- Task 7: minor (deferred): tests/ffi_settings.rs 708 lines; CatTheme.palette uncached (~13 bridge calls per Settings render).
+- Task 8: minor (deferred): downgrade to 1.0.0 on a non-Gregorian calendar loses or orphans history (Buddhist: prune deletes all; Japanese: re-keyed to 4044-…) — document accurately in release notes/contract.
+- Task 8: minor (deferred): TypingMetrics trim can't drain after a wall-clock jump backwards (bounded growth, wpm correct).
+- Task 8: minor (deferred): migration tests lack a non-day key and an undecodable v1 file on a non-Gregorian calendar; Japanese fixture readability.
+- Task 9: minor (deferred): USKeyLabels.labels static let freezes [:] on a transient core failure (practically unreachable).
+- Task 9: minor (deferred): ffi_keyboard.rs role_name mirrors production mapping (Swift differential is the independent check).
+- Task 10: minor (deferred): preview scene clock = sum of clamped dt (CatKit: wall time) — documented in the contract.
+- Task 10: minor (deferred): demo keys before the pointer within a frame (same timestamp; no order effect found).
+- Task 10: minor (deferred): preview view.config returns options-only config; CatView.init doc overstates.
+- Task 10: minor (deferred): catav.h Previews section omits catav_advance on a preview; bedtime-on-preview not asserted; lib.rs:22 wrap; unrelated fmt reflow in ffi_keyboard.rs; a_fixed_seed runs 1.5 s.
+- Task 11: minor (deferred): preview Zzz phase offset — flush applies the skip's ops with frameNow nil, so a Zzz begun in the skip starts at the flush (cosmetic).
+- Task 11: minor (deferred): CatView.demoKeyInterval public (measurement knob) — @_spi(Debug) or doc line; revisit in 3b.
+- Task 11: minor (deferred, sent to 11b as optional): refreshStats makes 4 catav_stats_report round trips every 2 s.
+- Task 11: minor (deferred): test nits (keyLabels includes pop-ups; random-seed vs seed-7 comparison; flush test's last assertion); flush() also arms awaitingFirstFrame (name); report overstates catalog-key guarantee (ModuleID.init public; all-or-nothing save); stats.recordKey runs for every key event (lock + dateComponents).
+- Task 11b: minor (deferred): raised paw's union_outline ≈ half a frame in NY's-Eve sparkler scene (ungated); pop-ups/release fades posed every frame (contract); pressed key leaf↔wrapper Remove+Create; refreshStats 4 round trips (skipped).
+- Task 11b: minor (deferred, FLAG for final review): scripts/energy-ab.sh:45 greps "$3" after shift 3 → under set -u a failed build dies "unbound variable" before printing errors.
+- Task 11b: minor (deferred): energy-ab.sh runs Rust before Swift in every pair (ABBA would cancel drift); a probe "refused" line passes grep/sed into the table.
+- Task 11b: minor (deferred, FLAG for final review): cat_renderer.rs props: [SharedList; 10] indexed by `anchor as usize` — a new PropAnchor variant would panic (abort in release); derive the count or static-assert.
+- Task 11b: minor (deferred): Z::animated always Some → dead unwrap_or_else.
+- Task 11b: minor (deferred, FLAG for final review): self-check doesn't cover owner-managed caches (garland bulbs/strand, settled-snow drift, headphones look, Z nodes) and the 39k-frame dump harness was deleted — add a permanent kept-vs-fresh renderer test across theme/labels/width/geometry/night/headphones/options changes.
+- Task 11b: minor (deferred): keyboard `version` invariant undocumented (mutators must call changed()); debug builds rebuild every memo hit (2× debug cost); Shared::eq pointer short-circuit makes a NaN-carrying part equal itself.
+- Task 12: minor (deferred, FLAG for final review — user-facing doc): README "Build from source" runs `rustup toolchain install` though Homebrew's rustup is keg-only and not on PATH → "command not found"; use "$(brew --prefix rustup)/bin/rustup" or PATH guidance.
+- Task 12: minor (deferred): workflow $COMPONENTS unquoted word-splitting; Makefile FILTER echo.
+- Final: minor (deferred): preview Zzz phase offset after flush (cosmetic); permanent kept-vs-fresh renderer test (3b); onPurrChanged between step and ops; set_paused/set_bedtime no time; save all-or-nothing; refreshStats 4 round trips; $COMPONENTS unquoted; handle counter overflow (~2 years).
