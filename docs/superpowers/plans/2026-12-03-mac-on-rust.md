@@ -141,6 +141,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
   - `catav_senses_wanted(settings_json)` returns `{"backlight","video","battery","music"}` (bools; "on screen" is applied by Swift);
   - `catav_backlight_should_report(uint8_t old_state, double old, bool new_present, double new) -> bool`, where old_state is 0 (none sent yet), 1 (sent nil) or 2 (sent `old`);
   - `catav_audio_classify(processes_json, const char *own)` takes `[{"bundleID","output","input"}…]` and returns `{"musicApp","browser","microphone"}`.
+- **Keyboard:** `catav_keyboard_json(uint8_t layout)` (0 ansi, 1 iso, 2 jis) returns `{"keys":[{"code","role","symbol"}…],"usLabels":{"<code>":"label"}}` in the geometry's order — the tables live only in the core (Task 9).
 - **Placement:** `catav_placement(request_json)` returns a reply. Each request is `{"op":"anchor"|"frame"|"clamp"|"targetFrame"|"defaultFrame"|"isFullScreen", …arguments in camelCase}`, and the reply is `{"result": …}`. Geometry uses CoreGraphics' Codable forms; `CornerAnchor` is `{"displayID","corner","offset":[dx,dy]}` (the stored `catav.anchor`); `visibleFrames` is `{"<display id>":rect}`; e.g. `frame` takes `anchor`, `size`, `visibleFrames`, `mainID`, and `targetFrame` takes optional `anchor`, `mainID`, `preferredID` and may reply `null`.
 - **Stats:**
   - `catav_stats_new(const char *json_or_null) -> CatavStats*` (`NULL` on bad JSON) and `catav_stats_free`;
