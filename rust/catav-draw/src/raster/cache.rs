@@ -293,6 +293,7 @@ mod tests {
     const ON_SCREEN: RenderOptions = RenderOptions {
         on_screen: true,
         text: true,
+        core_animation: false,
     };
 
     struct Idle {

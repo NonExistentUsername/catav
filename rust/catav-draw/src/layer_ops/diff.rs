@@ -2,7 +2,7 @@
 
 use super::wire::Writer;
 use super::{CANVAS, FORMAT_VERSION, LayerKind, code};
-use crate::display_list::{DisplayList, Mask, Node, NodeId, Paint};
+use crate::display_list::{Animation, DisplayList, Mask, Node, NodeId, Paint};
 use std::collections::HashMap;
 
 /// What the executor holds for one node: its handle, its children's layers in order, and its
@@ -16,9 +16,11 @@ struct Layer {
 /// Diffs each frame's display list against the last one into the ops that bring the executor's
 /// layer tree from one to the other.
 ///
-/// A new layer starts as a fresh `CALayer`: identity transform, opacity 1, no shadow, mask or
-/// sublayers. A group gets the properties that differ from those; a shape always gets its
-/// `Path`, `Fill` and `Stroke`, a gradient its `Gradient` and a text layer its `Text`.
+/// A new layer starts as a fresh `CALayer`: identity transform, opacity 1, no shadow, mask,
+/// sublayers or animation. A group gets the properties that differ from those, and its
+/// `Animate` when it has an animation; a shape always gets its `Path`, `Fill` and `Stroke`, a
+/// gradient its `Gradient` and a text layer its `Text`. An animation is sent only with its
+/// layer's `Create`: a group whose animation changes is made again.
 pub struct LayerDiff {
     /// The last list's root, as the executor holds it (none before the first frame and after a
     /// reset), and its layers. Kept as the canvas's child list, so the root is keyed like any
@@ -136,12 +138,12 @@ impl Pass<'_> {
     }
 
     /// Brings `old` and its `layer` to `new` (same key). True when the layer was re-created
-    /// under a new handle.
+    /// under a new handle: a kind or an animation changed.
     fn sync(&mut self, old: &mut Node, layer: &mut Layer, new: &Node) -> bool {
         if *old == *new {
             return false;
         }
-        if LayerKind::of(old) != LayerKind::of(new) {
+        if LayerKind::of(old) != LayerKind::of(new) || animation(old) != animation(new) {
             self.remove(layer);
             *layer = self.create(new);
             *old = new.clone();
@@ -234,6 +236,7 @@ impl Pass<'_> {
                 shadow,
                 mask,
                 children,
+                animation,
                 ..
             } => {
                 if !transform.is_identity() {
@@ -244,6 +247,9 @@ impl Pass<'_> {
                 }
                 if let Some(s) = shadow {
                     self.out.shadow(h, Some(s));
+                }
+                if let Some(a) = animation {
+                    self.out.animate(h, a);
                 }
                 layer.children = children.iter().map(|c| self.create(c)).collect();
                 if !layer.children.is_empty() {
@@ -330,6 +336,14 @@ impl Pass<'_> {
             // A group's properties are `sync`'s and `create`'s.
             Node::Group { .. } => {}
         }
+    }
+}
+
+/// A group's animation; none for a leaf.
+fn animation(node: &Node) -> Option<&Animation> {
+    match node {
+        Node::Group { animation, .. } => animation.as_ref(),
+        _ => None,
     }
 }
 

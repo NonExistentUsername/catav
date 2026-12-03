@@ -1,10 +1,10 @@
 //! The byte layout, both ways: the [`Writer`] the differ encodes with, and [`decode`].
 
 use super::{
-    FORMAT_VERSION, LayerKind, Op, OpGradient, OpShadow, OpStroke, OpText, align_byte, code,
-    font_byte, frame, rgba,
+    FORMAT_VERSION, LayerKind, Op, OpAnimation, OpGradient, OpShadow, OpStroke, OpText, align_byte,
+    code, font_byte, frame, rgba,
 };
-use crate::display_list::{Align, FontKind, Paint, Shadow, Stroke, TextRun};
+use crate::display_list::{Align, Animation, FontKind, Paint, Shadow, Stroke, TextRun};
 use std::fmt;
 use tiny_skia::{Path, PathSegment, Transform};
 
@@ -30,6 +30,10 @@ impl Writer<'_> {
         for &v in vs {
             self.f32(v);
         }
+    }
+
+    fn f64(&mut self, v: f64) {
+        self.0.extend_from_slice(&v.to_le_bytes());
     }
 
     pub(super) fn op(&mut self, code: u8, handle: u32) {
@@ -82,7 +86,28 @@ impl Writer<'_> {
 
     pub(super) fn transform(&mut self, h: u32, t: &Transform) {
         self.op(code::TRANSFORM, h);
+        self.affine(t);
+    }
+
+    /// `a b c d tx ty`.
+    fn affine(&mut self, t: &Transform) {
         self.f32s(&[t.sx, t.ky, t.kx, t.sy, t.tx, t.ty]);
+    }
+
+    pub(super) fn animate(&mut self, h: u32, a: &Animation) {
+        self.op(code::ANIMATE, h);
+        self.f64(a.began);
+        self.f64(a.duration);
+        self.u8(a.ease_out as u8);
+        self.u32(a.transform_keys.len() as u32);
+        for (at, t) in &a.transform_keys {
+            self.f32(*at as f32);
+            self.affine(t);
+        }
+        self.u32(a.opacity_keys.len() as u32);
+        for &(at, o) in &a.opacity_keys {
+            self.f32s(&[at as f32, o]);
+        }
     }
 
     pub(super) fn opacity(&mut self, h: u32, o: f32) {
@@ -187,6 +212,9 @@ pub enum DecodeError {
     BadValue { op: u8, value: u8 },
     /// A `Text` string that isn't UTF-8.
     NotUtf8,
+    /// An `Animate` whose start isn't finite, whose duration isn't finite and positive, or one
+    /// of whose key lists doesn't ascend within 0 … 1.
+    BadAnimation,
     /// Bytes after `EndFrame`.
     TrailingBytes,
     /// An op names a handle that doesn't exist (applying).
@@ -206,6 +234,7 @@ impl fmt::Display for DecodeError {
             DecodeError::UnknownOp(c) => write!(f, "unknown op {c}"),
             DecodeError::BadValue { op, value } => write!(f, "op {op}: bad value {value}"),
             DecodeError::NotUtf8 => write!(f, "text that isn't UTF-8"),
+            DecodeError::BadAnimation => write!(f, "an animation out of range"),
             DecodeError::TrailingBytes => write!(f, "bytes after EndFrame"),
             DecodeError::UnknownHandle(h) => write!(f, "unknown handle {h}"),
             DecodeError::HandleInUse(h) => write!(f, "handle {h} already exists"),
@@ -271,6 +300,34 @@ impl Reader<'_> {
         let mut out = [0.0; N];
         for v in &mut out {
             *v = self.f32()?;
+        }
+        Ok(out)
+    }
+
+    fn f64(&mut self) -> Result<f64, DecodeError> {
+        let mut b = [0; 8];
+        b.copy_from_slice(self.take(8)?);
+        Ok(f64::from_le_bytes(b))
+    }
+
+    /// A key list of an `Animate`: n u32 × (key f32, `value`, `size` bytes with its key), the
+    /// keys ascending within 0 … 1.
+    fn keys<T>(
+        &mut self,
+        size: usize,
+        mut value: impl FnMut(&mut Self) -> Result<T, DecodeError>,
+    ) -> Result<Vec<(f32, T)>, DecodeError> {
+        let n = self.count(size)?;
+        let mut out = Vec::with_capacity(n);
+        let mut last = 0.0;
+        for _ in 0..n {
+            let at = self.f32()?;
+            // NaN is in no range.
+            if !(last..=1.0).contains(&at) {
+                return Err(DecodeError::BadAnimation);
+            }
+            last = at;
+            out.push((at, value(self)?));
         }
         Ok(out)
     }
@@ -438,6 +495,29 @@ impl Reader<'_> {
                         frame,
                         align,
                         upright,
+                    },
+                }
+            }
+            code::ANIMATE => {
+                let began = self.f64()?;
+                let duration = self.f64()?;
+                let ease_out = self.flag(op)?;
+                if !(began.is_finite() && duration.is_finite() && duration > 0.0) {
+                    return Err(DecodeError::BadAnimation);
+                }
+                let transform_keys = self.keys(28, |r| {
+                    let [sx, ky, kx, sy, tx, ty] = r.f32s()?;
+                    Ok(Transform::from_row(sx, ky, kx, sy, tx, ty))
+                })?;
+                let opacity_keys = self.keys(8, |r| r.f32())?;
+                Op::Animate {
+                    handle,
+                    animation: OpAnimation {
+                        began,
+                        duration,
+                        ease_out,
+                        transform_keys,
+                        opacity_keys,
                     },
                 }
             }

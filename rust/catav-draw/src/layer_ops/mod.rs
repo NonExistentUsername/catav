@@ -7,9 +7,17 @@
 //!   little-endian, the last one `EndFrame` (handle 0). An unchanged frame is an empty stream.
 //! - **Handles:** 0 is the executor's canvas layer, which holds the list's root. [`LayerDiff`]
 //!   issues the others from 1 and never reuses one.
-//! - **Ops** (codes 0–12): `EndFrame`, `Create` (a [`LayerKind`]), `Remove`, `Children`, `Mask`,
-//!   `Transform`, `Opacity`, `Path`, `Fill`, `Stroke`, `Gradient`, `Shadow`, `Text`, as [`Op`]
-//!   lists them. An absent fill, stroke or shadow is its `has` byte 0 with nothing after it.
+//! - **Ops** (codes 0–13): `EndFrame`, `Create` (a [`LayerKind`]), `Remove`, `Children`, `Mask`,
+//!   `Transform`, `Opacity`, `Path`, `Fill`, `Stroke`, `Gradient`, `Shadow`, `Text`, `Animate`,
+//!   as [`Op`] lists them. An absent fill, stroke or shadow is its `has` byte 0 with nothing
+//!   after it.
+//! - **`Animate` (13)**, a group's [`Animation`]: `began` f64 (the session's clock), `duration`
+//!   f64, ease u8 (0 linear, 1 easeOut), then n u32 × (key f32, transform `a b c d tx ty` 6 × f32)
+//!   and m u32 × (key f32, opacity f32). The start is finite, the duration finite and positive,
+//!   and each list's key times ascend within 0 … 1. It goes only in the stream that creates the
+//!   layer, never again for that handle; an executor adds it to the layer as a
+//!   `CAAnimationGroup` starting `now − began` seconds before the frame is applied (`now` the
+//!   frame's session time).
 //! - **Values:** colors are the display list's straight-alpha sRGB [`RGBA`] as 4 × f32; points are
 //!   f32 pairs; frames are standardized rects as `x y width height`; a font is 0 system,
 //!   1 rounded; an alignment 0 left, 1 center, 2 right.
@@ -21,8 +29,8 @@
 //!   child's id one level deeper, and repeats under one parent differ by occurrence;
 //! - an equal subtree is skipped whole, by comparison: `is_static` is only a hint
 //!   ([`Node::Group`]);
-//! - a change of layer kind (`Solid` ↔ `Linear` is `CAShapeLayer` ↔ `CAGradientLayer`) is a
-//!   `Remove` and a `Create` under a new handle;
+//! - a change of layer kind (`Solid` ↔ `Linear` is `CAShapeLayer` ↔ `CAGradientLayer`), or of a
+//!   group's animation, is a `Remove` and a `Create` under a new handle;
 //! - `Children` is sent only when a parent's child handles changed: a key came, went or moved,
 //!   or a child was re-created.
 //!
@@ -42,7 +50,7 @@ pub use op_tree::OpTree;
 pub use wire::{DecodeError, decode};
 
 use crate::color::RGBA;
-use crate::display_list::{Align, FontKind, Node, Paint, Shadow, Stroke, TextRun};
+use crate::display_list::{Align, Animation, FontKind, Node, Paint, Shadow, Stroke, TextRun};
 use catav_core::geom::Rect;
 use std::fmt;
 use tiny_skia::{PathSegment, Transform};
@@ -67,6 +75,7 @@ mod code {
     pub const GRADIENT: u8 = 10;
     pub const SHADOW: u8 = 11;
     pub const TEXT: u8 = 12;
+    pub const ANIMATE: u8 = 13;
 }
 
 /// What a handle stands for: a `CALayer` (a group, or a mask's container), a `CAShapeLayer`,
@@ -159,6 +168,11 @@ pub enum Op {
         handle: u32,
         text: OpText,
     },
+    /// A Core Animation animation on the group, sent with its `Create` only.
+    Animate {
+        handle: u32,
+        animation: OpAnimation,
+    },
 }
 
 impl Op {
@@ -177,7 +191,8 @@ impl Op {
             | Op::Stroke { handle, .. }
             | Op::Gradient { handle, .. }
             | Op::Shadow { handle, .. }
-            | Op::Text { handle, .. } => *handle,
+            | Op::Text { handle, .. }
+            | Op::Animate { handle, .. } => *handle,
         }
     }
 
@@ -196,6 +211,7 @@ impl Op {
             Op::Gradient { .. } => code::GRADIENT,
             Op::Shadow { .. } => code::SHADOW,
             Op::Text { .. } => code::TEXT,
+            Op::Animate { .. } => code::ANIMATE,
         }
     }
 }
@@ -226,6 +242,36 @@ pub struct OpShadow {
     pub radius: f32,
     pub offset: [f32; 2],
     pub path: Option<Vec<PathSegment>>,
+}
+
+/// An [`Animation`]: its key times as the stream's f32s.
+#[derive(Clone, PartialEq, Debug)]
+pub struct OpAnimation {
+    pub began: f64,
+    pub duration: f64,
+    pub ease_out: bool,
+    pub transform_keys: Vec<(f32, Transform)>,
+    pub opacity_keys: Vec<(f32, f32)>,
+}
+
+impl OpAnimation {
+    fn of(a: &Animation) -> OpAnimation {
+        OpAnimation {
+            began: a.began,
+            duration: a.duration,
+            ease_out: a.ease_out,
+            transform_keys: a
+                .transform_keys
+                .iter()
+                .map(|&(at, t)| (at as f32, t))
+                .collect(),
+            opacity_keys: a
+                .opacity_keys
+                .iter()
+                .map(|&(at, o)| (at as f32, o))
+                .collect(),
+        }
+    }
 }
 
 /// A [`TextRun`]. A pop-up's string is typed text, so `Debug` never prints it (`<redacted>`).

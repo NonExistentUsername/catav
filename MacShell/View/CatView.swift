@@ -8,7 +8,8 @@ import QuartzCore
 /// Each frame of the display link is one `catav_step` (the clock, the pointer, one session step and
 /// the renderer's drawing), then one `catav_layer_ops`, applied by the `LayerExecutor` in one
 /// transaction with actions disabled; an unchanged frame applies nothing. The session's clock is the
-/// display's time since the view was made, so every cat starts at 0, with a random seed.
+/// display's time since the view was made, so every cat starts at 0, with a random seed. The Zzz run
+/// in Core Animation, started from the step's `now`.
 ///
 /// Typed characters go to the core for the key pop-up only, inside `handle(_:)`. Pausing drops the
 /// pop-ups and flushes their layers at once, in the same main-thread turn. Nothing here logs a key,
@@ -25,6 +26,9 @@ public final class CatView: NSView {
     /// Set by `tick(at:pointer:)` (tests): the view's time is then the last hand-stepped time.
     private var manualTime: TimeInterval?
     private var lastPurring = false
+    /// The session's time at the last step (its frame info's `now`): where the ops' animations
+    /// start on the media clock.
+    private var frameNow: TimeInterval?
     /// The config the core took last.
     private var acceptedConfig: BrainConfig
 
@@ -177,6 +181,7 @@ public final class CatView: NSView {
     /// link set to the mode's frame rate.
     private func step(to t: TimeInterval, pointer: RustCat.Pointer) {
         let info = cat.step(now: t, pointer: pointer)
+        frameNow = info.now
         if info.purring != lastPurring {
             lastPurring = info.purring
             onPurrChanged?(info.purring)
@@ -195,7 +200,7 @@ public final class CatView: NSView {
     }
 
     func apply(_ ops: UnsafeRawBufferPointer) {
-        if !executor.apply(ops) {
+        if !executor.apply(ops, now: frameNow) {
             executor.reset()
             cat.resync()
         }

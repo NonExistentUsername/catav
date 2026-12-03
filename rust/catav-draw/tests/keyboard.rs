@@ -142,6 +142,7 @@ fn backlight_glows_the_legends_and_the_gaps() {
     r.set_options(RenderOptions {
         on_screen: true,
         text: true,
+        core_animation: false,
     });
     let underglow = |r: &CatRenderer| {
         let Some(Node::Group { shadow, .. }) =
@@ -155,6 +156,7 @@ fn backlight_glows_the_legends_and_the_gaps() {
     r.set_options(RenderOptions {
         on_screen: false,
         text: true,
+        core_animation: false,
     });
     assert_eq!(underglow(&r), Some(false));
     // Legends glow by color, not by shadow.

@@ -30,6 +30,7 @@ use tiny_skia::{Pixmap, Transform};
 const PARITY: RenderOptions = RenderOptions {
     on_screen: false,
     text: false,
+    core_animation: false,
 };
 
 fn geometry() -> KeyboardGeometry {
@@ -336,6 +337,7 @@ fn shadows_use_their_paths_only_on_screen() {
         r.set_options(RenderOptions {
             on_screen,
             text: true,
+            core_animation: false,
         });
         for id in ["ambientShadow", "contactShadow"] {
             assert_eq!(shadow_path(&r, NodeId::new(id)), Some(with_path), "{id}");
@@ -363,6 +365,7 @@ fn forelegs_follow_z_position_only_on_screen() {
     r.set_options(RenderOptions {
         on_screen: true,
         text: true,
+        core_animation: false,
     });
     assert_eq!(order(&r), vec![1, 0]);
 }

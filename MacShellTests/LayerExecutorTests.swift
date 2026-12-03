@@ -328,6 +328,91 @@ import Testing
         #expect(executor.layerCount == tree(canvas).count - 1)
     }
 
+    // MARK: - Animations
+
+    /// The Zzz as today's app runs it (`CatRenderer.spawnZ`): one `CAAnimationGroup` of 2.6 s,
+    /// easeOut, a transform keyframed from the spawn pose to the end pose and the opacity 0 / 1 / 0
+    /// at 0 / .25 / 1, started on the media clock where the session's `began` falls.
+    @Test func animateAddsTheZzzAnimation() throws {
+        func f(_ v: Double) -> CGFloat { CGFloat(Float(v)) }
+        let spawn = CGAffineTransform(a: f(0.7), b: 0, c: 0, d: f(0.7), tx: f(39.6), ty: f(13.3))
+        let end = CGAffineTransform(a: f(1.15), b: 0, c: 0, d: f(1.15), tx: f(28.5), ty: f(-27.3))
+        let z = Stream().create(1, .group).transform(1, spawn).opacity(1, 0)
+            .animate(1, began: 10, duration: 2.6, transforms: [(0, spawn), (1, end)], opacities: [(0, 0), (0.25, 1), (1, 0)])
+            .create(2, .text).text(2, "z", font: 1, size: 6, weight: 0.3, color: [1, 1, 1, 0.75],
+                                   frame: CGRect(x: 123, y: 41, width: 12, height: 7.8), align: 1, upright: true)
+            .children(1, [2]).children(0, [1]).end()
+        // Applied on a frame half a second after the Z began, on the session's clock.
+        let before = CACurrentMediaTime()
+        let applied = z.withUnsafeBytes { executor.apply($0, now: 10.5) }
+        let after = CACurrentMediaTime()
+        #expect(applied)
+        let layer = try #require(canvas.sublayers?.first)
+        #expect(layer.animationKeys() == [LayerExecutor.animationKey])
+        let group = try #require(layer.animation(forKey: LayerExecutor.animationKey) as? CAAnimationGroup)
+        #expect(group.duration == 2.6)
+        #expect(controlPoints(group.timingFunction) == controlPoints(CAMediaTimingFunction(name: .easeOut)))
+        #expect(group.beginTime >= before - 0.5 && group.beginTime <= after - 0.5)
+        // Past its end it has no effect and the layer shows its model values, the spawn pose at
+        // opacity 0, invisible; it stays on the layer until the core removes the layer.
+        #expect(!group.isRemovedOnCompletion)
+        #expect(group.fillMode == .removed)
+        #expect(layer.opacity == 0)
+        #expect(layer.affineTransform() == spawn)
+
+        let parts = try #require(group.animations as? [CAKeyframeAnimation])
+        #expect(parts.map(\.keyPath) == ["transform", "opacity"])
+        let (move, fade) = (parts[0], parts[1])
+        #expect(move.duration == 2.6 && fade.duration == 2.6)
+        #expect(move.keyTimes?.map(\.doubleValue) == [0, 1])
+        let moves = (move.values ?? []).compactMap { ($0 as? NSValue)?.caTransform3DValue }
+        #expect(moves.map(CATransform3DGetAffineTransform) == [spawn, end])
+        #expect(moves.allSatisfy(CATransform3DIsAffine))
+        #expect(fade.keyTimes?.map(\.doubleValue) == [0, 0.25, 1])
+        #expect(fade.values?.compactMap { ($0 as? NSNumber)?.floatValue } == [0, 1, 0])
+        // Linear between the keys, as `spawnZ`'s are: the group's easeOut shapes all of it.
+        #expect(move.timingFunctions == nil && fade.timingFunctions == nil)
+        #expect(move.calculationMode == .linear && fade.calculationMode == .linear)
+
+        // Without the frame's time (a snapshot, which renders model values) it starts as it is
+        // applied; not eased, it runs linearly; an empty key list animates nothing.
+        let plain = Stream().create(3, .group)
+            .animate(3, began: 99, duration: 1, ease: 0, transforms: [], opacities: [(0, 1), (1, 0)])
+            .children(0, [1, 3]).end()
+        let start = CACurrentMediaTime()
+        #expect(apply(plain))
+        let other = try #require(canvas.sublayers?.last?.animation(forKey: LayerExecutor.animationKey) as? CAAnimationGroup)
+        #expect(other.beginTime >= start && other.beginTime <= CACurrentMediaTime())
+        #expect(other.timingFunction == nil)
+        #expect((other.animations as? [CAKeyframeAnimation])?.map(\.keyPath) == ["opacity"])
+
+        // A sleeping live cat: each Z's layer comes with the animation, once, started on its frame.
+        let cat = try LiveCat()
+        let liveCanvas = LayerExecutor.makeCanvas()
+        let live = LayerExecutor(canvas: liveCanvas)
+        #expect(cat.frame(at: 0).withUnsafeBytes { live.apply($0, now: 0) })
+        #expect(cat.receive(#"{"type":"napRequested"}"#, at: 0.05))
+        var zs: [ObjectIdentifier: CAAnimation] = [:]
+        for i in 1...40 {
+            let t = Double(i) / 10
+            let start = CACurrentMediaTime()
+            #expect(cat.frame(at: t).withUnsafeBytes { live.apply($0, now: t) })
+            for l in tree(liveCanvas) {
+                guard let a = l.animation(forKey: LayerExecutor.animationKey) else { continue }
+                if let seen = zs[ObjectIdentifier(l)] {
+                    #expect(seen.beginTime == a.beginTime, "added again")
+                } else {
+                    zs[ObjectIdentifier(l)] = a
+                    #expect(a.beginTime >= start && a.beginTime <= CACurrentMediaTime())
+                    #expect(a.duration == 2.6)
+                    #expect(l.opacity == 0)
+                    #expect(l.sublayers?.first is CATextLayer)
+                }
+            }
+        }
+        #expect(zs.count >= 2, "a Z every 1.35 s once asleep")
+    }
+
     // MARK: - Bad streams
 
     @Test func badStreamChangesNothing() throws {
@@ -344,6 +429,8 @@ import Testing
         // Each bad op comes after good ones that would change the tree.
         let good = Stream().create(50, .group).children(1, [4, 3, 2, 50]).opacity(1, 0.25)
             .transform(1, CGAffineTransform(scaleX: 2, y: 2)).fill(2, nil)
+            .animate(50, began: 0, duration: 1, transforms: [(0, .identity)], opacities: [(0, 0), (1, 1)])
+        let fade: [(Float, Float)] = [(0, 0), (1, 1)]
         let cases: [(String, [UInt8])] = [
             ("version 2", [2] + good.end().dropFirst()),
             ("version 0", [0] + good.end().dropFirst()),
@@ -352,7 +439,7 @@ import Testing
             ("truncated", Array(good.end().dropLast())),
             ("cut inside a path", Array(good.path(2, rect).bytes.dropLast(3))),
             ("bytes after EndFrame", good.end() + [0]),
-            ("unknown op 13", good.raw([13, 1, 0, 0, 0]).end()),
+            ("unknown op 14", good.raw([14, 1, 0, 0, 0]).end()),
             ("unknown op 200", good.raw([200, 1, 0, 0, 0]).end()),
             ("a layer kind past text", good.raw([1, 60, 0, 0, 0, 4]).end()),
             ("a path tag past close", good.raw([7, 2, 0, 0, 0, 1, 0, 0, 0, 5]).end()),
@@ -386,6 +473,23 @@ import Testing
             ("a gradient on a shape", good.gradient(2, start: (0, 0), end: (0, 1), stops: [], frame: frame).end()),
             ("text on a shape", good.text(2, "a", font: 0, size: 9, weight: 0, color: [0, 0, 0, 1], frame: frame, align: 1, upright: true).end()),
             ("a shadow on a text layer", good.noShadow(3).end()),
+            ("an animation on a shape", good.animate(2, began: 0, duration: 1, transforms: [], opacities: fade).end()),
+            ("an animation on the canvas", good.animate(0, began: 0, duration: 1, transforms: [], opacities: fade).end()),
+            ("an animation on a removed handle", good.remove(50).animate(50, began: 0, duration: 1, transforms: [], opacities: fade).end()),
+            ("an ease of 2", good.animate(1, began: 0, duration: 1, ease: 2, transforms: [], opacities: fade).end()),
+            ("a NaN start", good.animate(1, began: .nan, duration: 1, transforms: [], opacities: fade).end()),
+            ("an infinite start", good.animate(1, began: -.infinity, duration: 1, transforms: [], opacities: fade).end()),
+            ("no duration", good.animate(1, began: 0, duration: 0, transforms: [], opacities: fade).end()),
+            ("a negative duration", good.animate(1, began: 0, duration: -1, transforms: [], opacities: fade).end()),
+            ("an endless animation", good.animate(1, began: 0, duration: .infinity, transforms: [], opacities: fade).end()),
+            ("a key past 1", good.animate(1, began: 0, duration: 1, transforms: [(0, .identity), (1.5, .identity)], opacities: []).end()),
+            ("a key before 0", good.animate(1, began: 0, duration: 1, transforms: [], opacities: [(-0.5, 0), (1, 1)]).end()),
+            ("keys going back", good.animate(1, began: 0, duration: 1, transforms: [], opacities: [(0.5, 1), (0.25, 0)]).end()),
+            ("a NaN key", good.animate(1, began: 0, duration: 1, transforms: [], opacities: [(.nan, 1)]).end()),
+            ("a NaN opacity", good.animate(1, began: 0, duration: 1, transforms: [], opacities: [(0, .nan)]).end()),
+            ("an infinite keyframe transform", good.animate(1, began: 0, duration: 1, transforms: [(0, CGAffineTransform(translationX: .infinity, y: 0))], opacities: []).end()),
+            ("an animation cut short", Array(good.animate(1, began: 0, duration: 1, transforms: [], opacities: fade).bytes.dropLast(3)) + Stream.endFrame),
+            ("a huge key count", good.raw([13, 1, 0, 0, 0] + Array(repeating: 0, count: 8) + [0, 0, 0, 0, 0, 0, 0xF0, 0x3F, 1, 0xFF, 0xFF, 0xFF, 0xFF]).end()),
         ]
         for (name, bytes) in cases {
             #expect(!apply(bytes), "\(name): applied")
@@ -432,7 +536,8 @@ import Testing
     func state() -> [String] {
         [String(executor.layerCount)] + tree(canvas).map { l in
             var s = "\(ObjectIdentifier(l)) \(type(of: l)) \(l.affineTransform()) \(l.opacity) "
-                + "\(l.sublayers?.map(ObjectIdentifier.init) ?? []) \(l.mask.map(ObjectIdentifier.init).map(String.init(describing:)) ?? "-")"
+                + "\(l.sublayers?.map(ObjectIdentifier.init) ?? []) \(l.mask.map(ObjectIdentifier.init).map(String.init(describing:)) ?? "-") "
+                + "\(l.animationKeys() ?? [])"
             if let shape = l as? CAShapeLayer {
                 s += " \(shape.path.map(String.init(describing:)) ?? "-") \(shape.fillColor.map(String.init(describing:)) ?? "-")"
             }
@@ -453,6 +558,16 @@ import Testing
 @MainActor
 func tree(_ root: CALayer) -> [CALayer] {
     [root] + (root.sublayers ?? []).flatMap(tree) + (root.mask.map(tree) ?? [])
+}
+
+/// A timing function's two inner control points, `[x1, y1, x2, y2]`; empty for none.
+func controlPoints(_ f: CAMediaTimingFunction?) -> [Float] {
+    guard let f else { return [] }
+    return (1...2).flatMap { i -> [Float] in
+        var p: [Float] = [0, 0]
+        f.getControlPoint(at: i, values: &p)
+        return p
+    }
 }
 
 func colors(_ any: [Any]?) -> [CGColor] {
@@ -517,6 +632,8 @@ final class LiveCat {
     }
 
     func resync() { catav_layer_resync(cat) }
+
+    func receive(_ stimulus: String, at now: Double) -> Bool { catav_receive(cat, stimulus, now) }
 }
 
 enum Segment {
@@ -620,6 +737,21 @@ struct Stream {
         }
     }
 
+    /// `began` f64, duration f64, ease u8 (1 easeOut), n u32 × (key f32, a b c d tx ty f32),
+    /// m u32 × (key f32, opacity f32).
+    func animate(_ h: UInt32, began: Double, duration: Double, ease: UInt8 = 1,
+                 transforms: [(Float, CGAffineTransform)], opacities: [(Float, Float)]) -> Stream {
+        op(13, h) {
+            $0.f64(began)
+            $0.f64(duration)
+            $0.u8(ease)
+            $0.u32(UInt32(transforms.count))
+            for (at, t) in transforms { $0.f32([at] + [t.a, t.b, t.c, t.d, t.tx, t.ty].map { Float($0) }) }
+            $0.u32(UInt32(opacities.count))
+            for (at, o) in opacities { $0.f32([at, o]) }
+        }
+    }
+
     private func op(_ code: UInt8, _ handle: UInt32, _ payload: (inout Stream) -> Void = { _ in }) -> Stream {
         var s = self
         s.u8(code)
@@ -631,6 +763,7 @@ struct Stream {
     private mutating func u8(_ v: UInt8) { bytes.append(v) }
     private mutating func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { bytes += $0 } }
     private mutating func f32(_ vs: [Float]) { for v in vs { u32(v.bitPattern) } }
+    private mutating func f64(_ v: Double) { withUnsafeBytes(of: v.bitPattern.littleEndian) { bytes += $0 } }
 
     private mutating func rect(_ r: CGRect) {
         f32([r.origin.x, r.origin.y, r.size.width, r.size.height].map { Float($0) })

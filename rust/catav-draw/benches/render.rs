@@ -58,10 +58,12 @@ fn env_or(name: &str, default: usize) -> usize {
 const APP: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,
+    core_animation: false,
 };
 const PARITY: RenderOptions = RenderOptions {
     on_screen: false,
     text: true,
+    core_animation: false,
 };
 
 /// A scene: how the session is set up and what happens before each frame.

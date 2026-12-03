@@ -15,8 +15,8 @@ use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_core::session::CatSession;
 use catav_draw::color::RGBA;
 use catav_draw::display_list::{
-    Align, DisplayList, FontKind, Mask, Node, NodeId, Paint, Shadow, Stroke, TextRun,
-    make_translation,
+    Align, Animation, DisplayList, FontKind, Mask, Node, NodeId, Paint, Shadow, Stroke, TextRun,
+    Transform, make_translation,
 };
 use catav_draw::fonts::MacFonts;
 use catav_draw::layer_ops::{
@@ -289,6 +289,176 @@ fn a_kind_change_recreates_the_layer() {
     assert_eq!(children_of(&ops, 1), [c]);
 }
 
+/// Swift's `spawnZ` animation: from scale .7 to 1.15 moved by (9, -20), about the origin here.
+fn zzz_animation(began: f64) -> Animation {
+    Animation {
+        began,
+        duration: 2.6,
+        transform_keys: vec![
+            (0.0, Transform::from_row(0.7, 0.0, 0.0, 0.7, 0.0, 0.0)),
+            (1.0, Transform::from_row(1.15, 0.0, 0.0, 1.15, 9.0, -20.0)),
+        ],
+        opacity_keys: vec![(0.0, 0.0), (0.25, 1.0), (1.0, 0.0)],
+        ease_out: true,
+    }
+}
+
+/// A Z as the Mac's renderer draws it: a group at its spawn pose, invisible but for its
+/// animation.
+fn zed(began: f64) -> Node {
+    Node::group(NodeId::new("zzz"), vec![label("z")])
+        .with_transform(Transform::from_row(0.7, 0.0, 0.0, 0.7, 0.0, 0.0))
+        .with_opacity(0.0)
+        .with_animation(zzz_animation(began))
+}
+
+/// An `Animate` op as the contract lays it out: `began` f64, duration f64, ease u8, n u32 ×
+/// (key f32, a b c d tx ty f32), m u32 × (key f32, opacity f32).
+fn animate_bytes(
+    handle: u32,
+    began: f64,
+    duration: f64,
+    ease: u8,
+    transforms: &[(f32, [f32; 6])],
+    opacities: &[(f32, f32)],
+) -> Vec<u8> {
+    let mut b = vec![13];
+    b.extend(handle.to_le_bytes());
+    b.extend(began.to_le_bytes());
+    b.extend(duration.to_le_bytes());
+    b.push(ease);
+    b.extend((transforms.len() as u32).to_le_bytes());
+    for (at, t) in transforms {
+        b.extend(at.to_le_bytes());
+        t.iter().for_each(|v| b.extend(v.to_le_bytes()));
+    }
+    b.extend((opacities.len() as u32).to_le_bytes());
+    for (at, o) in opacities {
+        b.extend(at.to_le_bytes());
+        b.extend(o.to_le_bytes());
+    }
+    b
+}
+
+fn animates(ops: &[Op]) -> Vec<u32> {
+    ops.iter()
+        .filter_map(|op| match op {
+            Op::Animate { handle, .. } => Some(*handle),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn animate_is_sent_once_per_z() {
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let mut bytes = vec![];
+    diff.ops(&list(vec![zed(5.0)]), &mut bytes);
+    let ops = decode(&bytes).expect("a well-formed stream");
+    tree.apply(&ops).expect("ops the tree takes");
+    tree.matches(&list(vec![zed(5.0)]))
+        .expect("the tree holds the list");
+    // Created at its spawn pose with its animation, in the same stream.
+    let [_, (z, LayerKind::Group), _] = creates(&ops)[..] else {
+        panic!("the root, the Z, its text: {ops:?}")
+    };
+    assert_eq!(animates(&ops), [z]);
+    // The differ's bytes are the contract's layout.
+    let want = animate_bytes(
+        z,
+        5.0,
+        2.6,
+        1,
+        &[
+            (0.0, [0.7, 0.0, 0.0, 0.7, 0.0, 0.0]),
+            (1.0, [1.15, 0.0, 0.0, 1.15, 9.0, -20.0]),
+        ],
+        &[(0.0, 0.0), (0.25, 1.0), (1.0, 0.0)],
+    );
+    let at = bytes
+        .windows(5)
+        .position(|w| w[0] == 13 && w[1..] == z.to_le_bytes())
+        .expect("the Animate op's bytes");
+    assert_eq!(bytes[at..at + want.len()], want[..]);
+    let hand = decode(&[&[FORMAT_VERSION][..], &want, &[0, 0, 0, 0, 0]].concat())
+        .expect("the hand-made op");
+    assert!(ops.contains(&hand[0]));
+
+    // The same Z next frame: nothing. A model value changed: that value alone.
+    assert!(frame(&mut diff, &mut tree, &list(vec![zed(5.0)])).is_empty());
+    let faded = zed(5.0).with_opacity(0.5);
+    let ops = frame(&mut diff, &mut tree, &list(vec![faded]));
+    assert_eq!(
+        ops,
+        [
+            Op::Opacity {
+                handle: z,
+                opacity: 0.5
+            },
+            Op::EndFrame
+        ]
+    );
+    // Another animation under the same key is a new layer: `Animate` goes only with `Create`.
+    let ops = frame(&mut diff, &mut tree, &list(vec![zed(6.35)]));
+    assert_eq!(
+        ops[..2],
+        [Op::Remove { handle: z + 1 }, Op::Remove { handle: z }]
+    );
+    let [(again, LayerKind::Group), _] = creates(&ops)[..] else {
+        panic!("the Z and its text again: {ops:?}")
+    };
+    assert_eq!(animates(&ops), [again]);
+    // And none: a new layer without one.
+    let still = Node::group(NodeId::new("zzz"), vec![label("z")]).with_opacity(0.0);
+    let ops = frame(&mut diff, &mut tree, &list(vec![still]));
+    assert_eq!(creates(&ops).len(), 2);
+    assert!(animates(&ops).is_empty());
+
+    // A sleeping cat on the Mac, 10 s at 10 fps: every Z's group comes with its animation, in
+    // the stream that creates it, starting on the frame's clock; nothing more is sent to it
+    // but its `Remove`.
+    let catalog = BehaviorCatalog::standard();
+    let keyboard = KeyboardGeometry::make(PhysicalLayout::Ansi);
+    let mut session = CatSession::new(keyboard.clone(), BrainConfig::new(), None, catalog.clone());
+    let mut renderer = Renderer::new(CatTheme::INK, keyboard, &catalog);
+    renderer.layout(Rect::new(0.0, 0.0, 240.0, 240.0 * 172.0 / 200.0), 2.0);
+    let skipped = session.skip(150.0).expect("a frame");
+    renderer.apply(&skipped, &session, APP);
+    let start = session.now();
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let mut animated: HashSet<u32> = HashSet::new();
+    let mut removed = 0;
+    for i in 1..=100 {
+        let t = start + f64::from(i) / 10.0;
+        let step = session.step_to(t);
+        renderer.apply(&step, &session, APP);
+        let ops = frame(&mut diff, &mut tree, renderer.display_list());
+        let created: HashSet<u32> = creates(&ops).iter().map(|c| c.0).collect();
+        for op in &ops {
+            let h = op.handle();
+            if let Op::Animate { animation, .. } = op {
+                assert!(
+                    created.contains(&h),
+                    "frame {i}: Animate without its Create"
+                );
+                assert!(animated.insert(h), "frame {i}: Animate sent twice to {h}");
+                if i == 1 {
+                    // The first stream makes the whole tree: a Z from before keeps its start.
+                    assert!((0.0..2.6).contains(&(t - animation.began)), "frame {i}");
+                } else {
+                    assert_eq!(animation.began, t, "frame {i}");
+                }
+                assert_eq!((animation.duration, animation.ease_out), (2.6, true));
+            } else if animated.contains(&h) && !created.contains(&h) {
+                assert!(matches!(op, Op::Remove { .. }), "frame {i}: {op:?}");
+                removed += 1;
+            }
+        }
+    }
+    assert!(animated.len() >= 7, "a Z every 1.35 s: {}", animated.len());
+    assert!(removed >= animated.len() - 2, "each removed after 2.6 s");
+}
+
 #[test]
 fn masks_are_keyed_apart_from_children() {
     // The child and the mask's shape share an id, as a volume layer's do.
@@ -503,6 +673,48 @@ fn malformed_streams_are_refused() {
     let text = [&[FORMAT_VERSION, 12, 1, 0, 0, 0, 1, 0, 0, 0][..], &[0xff]].concat();
     assert_eq!(decode(&text), Err(DecodeError::NotUtf8));
 
+    // `Animate`: a well-formed one, then each way to break it.
+    let animate = |began: f64, duration: f64, ease: u8, keys: &[f32], opacities: &[(f32, f32)]| {
+        let transforms: Vec<(f32, [f32; 6])> = keys
+            .iter()
+            .map(|&k| (k, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]))
+            .collect();
+        let op = animate_bytes(1, began, duration, ease, &transforms, opacities);
+        decode(&[&[FORMAT_VERSION][..], &op, &[0, 0, 0, 0, 0]].concat())
+    };
+    let fade = [(0.0, 0.0), (0.25, 1.0), (1.0, 0.0)];
+    assert!(animate(5.0, 2.6, 1, &[0.0, 1.0], &fade).is_ok());
+    assert!(animate(-1.0, 0.5, 0, &[], &[]).is_ok());
+    assert_eq!(
+        animate(5.0, 2.6, 2, &[0.0, 1.0], &fade),
+        Err(DecodeError::BadValue { op: 13, value: 2 })
+    );
+    let op = animate_bytes(1, 5.0, 2.6, 1, &[], &fade);
+    let cut = [&[FORMAT_VERSION][..], &op[..op.len() - 3]].concat();
+    assert_eq!(decode(&cut), Err(DecodeError::Truncated));
+    let huge = [&[FORMAT_VERSION][..], &op[..22], &[0xff, 0xff, 0xff, 0xff]].concat();
+    assert_eq!(decode(&huge), Err(DecodeError::Truncated));
+    for (what, bad) in [
+        ("a NaN start", animate(f64::NAN, 2.6, 1, &[0.0, 1.0], &fade)),
+        (
+            "an infinite start",
+            animate(f64::INFINITY, 2.6, 1, &[], &fade),
+        ),
+        ("no duration", animate(5.0, 0.0, 1, &[0.0, 1.0], &fade)),
+        ("a negative duration", animate(5.0, -2.6, 1, &[], &fade)),
+        ("an endless one", animate(5.0, f64::INFINITY, 1, &[], &fade)),
+        ("a key past 1", animate(5.0, 2.6, 1, &[0.0, 1.5], &fade)),
+        ("a key before 0", animate(5.0, 2.6, 1, &[-0.5, 1.0], &fade)),
+        ("keys going back", animate(5.0, 2.6, 1, &[0.5, 0.25], &fade)),
+        ("a NaN key", animate(5.0, 2.6, 1, &[f32::NAN], &fade)),
+        (
+            "opacity keys going back",
+            animate(5.0, 2.6, 1, &[], &[(0.5, 1.0), (0.0, 0.0)]),
+        ),
+    ] {
+        assert_eq!(bad, Err(DecodeError::BadAnimation), "{what}");
+    }
+
     let mut tree = OpTree::new();
     let group = Op::Create {
         handle: 1,
@@ -528,13 +740,39 @@ fn malformed_streams_are_refused() {
         }]),
         Err(DecodeError::WrongKind { op: 6, handle: 0 })
     );
+    // An animation is a group's: not a shape's, nor the canvas's.
+    let Ok(ops) = animate(5.0, 2.6, 1, &[0.0, 1.0], &fade) else {
+        panic!("a well-formed Animate")
+    };
+    let mut shapes = OpTree::new();
+    let shape = Op::Create {
+        handle: 1,
+        kind: LayerKind::Shape,
+    };
+    assert_eq!(
+        shapes.apply(&[shape, ops[0].clone()]),
+        Err(DecodeError::WrongKind { op: 13, handle: 1 })
+    );
+    let Op::Animate { animation, .. } = &ops[0] else {
+        panic!("an Animate")
+    };
+    let canvas = Op::Animate {
+        handle: 0,
+        animation: animation.clone(),
+    };
+    assert_eq!(
+        tree.apply(&[canvas]),
+        Err(DecodeError::WrongKind { op: 13, handle: 0 })
+    );
+    assert_eq!(tree.apply(&ops), Ok(()));
 }
 
-// The bench's scenes (`benches/render.rs`), in the app's configuration at 240 pt.
+// The bench's scenes (`benches/render.rs`), in the Mac app's configuration at 240 pt.
 
 const APP: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,
+    core_animation: true,
 };
 
 struct Scene {
@@ -681,5 +919,5 @@ fn replaying_ops_reproduces_every_frame() {
             .matches(list)
             .unwrap_or_else(|e| panic!("{name}, a fresh diff of the last frame: {e}"));
     }
-    assert_eq!(sent.len(), 13, "every op, from EndFrame to Text");
+    assert_eq!(sent.len(), 14, "every op, from EndFrame to Animate");
 }

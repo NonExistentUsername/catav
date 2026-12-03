@@ -33,6 +33,7 @@ use tiny_skia::{Path, PathBuilder, Pixmap, Rect as SkRect, Transform};
 const ON_SCREEN: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,
+    core_animation: false,
 };
 
 /// Fonts whose glyphs are boxes: each character a box 0.42 em wide and 0.7 em tall on the

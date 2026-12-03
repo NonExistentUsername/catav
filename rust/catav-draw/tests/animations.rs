@@ -3,6 +3,7 @@
 //! (`KeyboardLayers.setDown`). Swift's tests never see them (`activePopupCount` only counts
 //! bubbles); these pin the values from the Swift source. Text is never drawn: tests read nodes.
 
+use catav_core::animation::pose::Pose;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::geom::{Point, Rect, Vector};
@@ -16,7 +17,7 @@ use catav_draw::animations::{
     ease_out, popup_pose, zzz_pose,
 };
 use catav_draw::color::RGBA;
-use catav_draw::display_list::{DisplayList, Node, NodeId, Paint, Transform};
+use catav_draw::display_list::{DisplayList, Mask, Node, NodeId, Paint, Transform};
 use catav_draw::fonts::NoText;
 use catav_draw::render::cat_renderer::CatRenderer;
 use catav_draw::render::prop_layers::PropArtRegistry;
@@ -28,10 +29,18 @@ use std::sync::Arc;
 const SCREEN: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,
+    core_animation: false,
 };
 const PARITY: RenderOptions = RenderOptions {
     on_screen: false,
     text: true,
+    core_animation: false,
+};
+/// The Mac's: Core Animation runs the Zzz.
+const MAC: RenderOptions = RenderOptions {
+    on_screen: true,
+    text: true,
+    core_animation: true,
 };
 
 fn near(a: f64, b: f64) -> bool {
@@ -434,6 +443,165 @@ fn zzz_only_while_asleep() {
     }
 }
 
+/// The z's under `fx`, oldest first.
+fn zs(list: &DisplayList) -> Vec<Node> {
+    fx(list)
+        .iter()
+        .filter(|n| n.id().0 == "zzz")
+        .cloned()
+        .collect()
+}
+
+/// Whether a group anywhere in `n` (masks included) carries an animation.
+fn animated(n: &Node) -> bool {
+    match n {
+        Node::Group {
+            animation,
+            mask,
+            children,
+            ..
+        } => {
+            let Mask::Shapes(masked) = mask.clone().unwrap_or(Mask::Shapes(vec![]));
+            animation.is_some() || children.iter().chain(&masked).any(animated)
+        }
+        _ => false,
+    }
+}
+
+fn sleeping() -> Pose {
+    let mut pose = Pose::new(&CatLayout::standard());
+    pose.zzz = true;
+    pose.head_offset = Vector::new(3.0, 10.0);
+    pose
+}
+
+#[test]
+fn core_animation_zzz_is_one_static_node() {
+    // Swift's `spawnZ`: one `CAAnimationGroup` of 2.6 s, easeOut, the transform from scale .7
+    // to scale 1.15 moved by (9, -20), the opacity 0 / 1 / 0 at 0 / .25 / 1. The layer itself
+    // stays at its spawn pose with opacity 0: only the animation shows it.
+    let mut r = cat_renderer(MAC);
+    let pose = sleeping();
+    r.set_clock(5.0);
+    r.apply(&pose);
+    let first = zs(r.display_list());
+    assert_eq!(first.len(), 1);
+    let Node::Group {
+        id,
+        transform,
+        opacity,
+        children,
+        animation: Some(a),
+        ..
+    } = &first[0]
+    else {
+        panic!("an animated group")
+    };
+    assert_eq!(*id, NodeId::indexed("zzz", 0));
+    assert_eq!(*opacity, 0.0);
+    let Node::Text(run) = &children[0] else {
+        panic!("text")
+    };
+    assert_eq!((run.text.as_str(), run.size), ("z", 6.0));
+    assert_eq!(a.began, 5.0);
+    assert_eq!(a.duration, Z_DURATION);
+    assert_eq!(a.duration, 2.6);
+    assert!(a.ease_out);
+    assert_eq!(a.opacity_keys, [(0.0, 0.0), (0.25, 1.0), (1.0, 0.0)]);
+    let [(from_at, from), (to_at, to)] = a.transform_keys[..] else {
+        panic!("two transform keys: {:?}", a.transform_keys)
+    };
+    assert_eq!((from_at, to_at), (0.0, 1.0));
+    // The model value is the first key: the animation starts where the layer is.
+    assert_eq!(from, *transform);
+    // Scaled about the frame's center, then moved.
+    let (cx, cy) = (run.frame.mid_x(), run.frame.mid_y());
+    assert!((from.sx as f64 - 0.7).abs() < 1e-6 && (from.sy as f64 - 0.7).abs() < 1e-6);
+    let (x, y) = map(from, cx, cy);
+    assert!((x - cx).abs() < 1e-3 && (y - cy).abs() < 1e-3);
+    assert!((to.sx as f64 - 1.15).abs() < 1e-6 && (to.sy as f64 - 1.15).abs() < 1e-6);
+    let (x, y) = map(to, cx, cy);
+    assert!((x - (cx + 9.0)).abs() < 1e-3 && (y - (cy - 20.0)).abs() < 1e-3);
+    // The per-frame track's poses at both ends are the keys.
+    let ends = [zzz_pose(0.0), zzz_pose(Z_DURATION)];
+    for ((_, key), p) in a.transform_keys.iter().zip(ends) {
+        assert!((key.sx as f64 - p.scale).abs() < 1e-6);
+        let (x, y) = map(*key, cx, cy);
+        assert!((x - (cx + p.dx)).abs() < 1e-3 && (y - (cy + p.dy)).abs() < 1e-3);
+    }
+
+    // The same node every frame, the head moving or not, until it is over at 2.6 s; the next
+    // Z comes 1.35 s on with its own start.
+    let mut moved = pose.clone();
+    moved.head_offset = Vector::new(-4.0, 2.0);
+    for (now, pose) in [
+        (5.1, &pose),
+        (5.9, &moved),
+        (6.4, &pose),
+        (7.0, &moved),
+        (7.59, &pose),
+    ] {
+        r.set_clock(now);
+        r.apply(pose);
+        let nodes = zs(r.display_list());
+        assert_eq!(nodes[0], first[0], "at {now}");
+        if now >= 6.4 {
+            assert_eq!(nodes.len(), 2);
+            let Node::Group {
+                animation: Some(next),
+                ..
+            } = &nodes[1]
+            else {
+                panic!("an animated group")
+            };
+            assert_eq!(next.began, 6.4);
+        }
+    }
+    r.set_clock(7.61);
+    r.apply(&pose);
+    let nodes = zs(r.display_list());
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].id(), NodeId::indexed("zzz", 1));
+}
+
+#[test]
+fn without_core_animation_nothing_changes() {
+    // catsnap, Windows and Linux draw every frame: they leave it off.
+    assert!(!RenderOptions::default().core_animation);
+    // On screen each frame poses the Z at its clock, and no node carries an animation.
+    let mut r = cat_renderer(SCREEN);
+    let pose = sleeping();
+    let mut last = None;
+    for now in [5.0, 5.4, 6.0, 6.4, 7.0] {
+        r.set_clock(now);
+        r.apply(&pose);
+        let list = r.display_list();
+        assert!(!animated(&list.root), "at {now}");
+        let nodes = zs(list);
+        let (id, _, opacity, _) = group(&nodes[0]);
+        assert_eq!(id, NodeId::indexed("zzz", 0));
+        assert!((opacity as f64 - zzz_pose(now - 5.0).opacity).abs() < 1e-6);
+        assert_ne!(Some(&nodes[0]), last.as_ref(), "at {now}");
+        last = Some(nodes[0].clone());
+    }
+    // `render(in:)`'s frames (the parity renders, `snap_hashes.txt`) are the same with it: they
+    // hold no Zzz.
+    let mut with = cat_renderer(RenderOptions {
+        core_animation: true,
+        ..PARITY
+    });
+    let mut without = cat_renderer(PARITY);
+    for now in [5.0, 5.4, 6.4, 7.0, 9.0] {
+        for r in [&mut with, &mut without] {
+            r.set_clock(now);
+            r.apply(&pose);
+        }
+        assert_eq!(with.display_list().root, without.display_list().root);
+        assert!(!animated(&with.display_list().root));
+        assert!(fx(with.display_list()).is_empty());
+    }
+}
+
 // MARK: - Key release
 
 fn key_fill(list: &DisplayList, index: u32) -> RGBA {
@@ -550,6 +718,7 @@ fn parity_mode_hides_them() {
     s.set_options(RenderOptions {
         on_screen: true,
         text: false,
+        core_animation: false,
     });
     let nodes = fx(s.display_list());
     assert_eq!(nodes.len(), 1);

@@ -28,6 +28,12 @@ pub struct RenderOptions {
     pub on_screen: bool,
     /// Draw text: the key labels, the pop-ups' letters and the Zzz.
     pub text: bool,
+    /// `true` (the Mac, whose layers Core Animation draws): on screen, the Zzz is handed to Core
+    /// Animation rather than posed each frame. Each Z is drawn once, at its spawn pose with its
+    /// [`Animation`](crate::display_list::Animation), and comes back the same every frame until
+    /// it ends (the pop-ups and key-release fades are still posed each frame). `false`: every
+    /// frame poses the Z's at its clock (a rasterizer, which draws each frame anew).
+    pub core_animation: bool,
 }
 
 impl Default for RenderOptions {
@@ -36,6 +42,7 @@ impl Default for RenderOptions {
         RenderOptions {
             on_screen: false,
             text: true,
+            core_animation: false,
         }
     }
 }

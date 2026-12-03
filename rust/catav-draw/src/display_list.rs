@@ -55,6 +55,10 @@ pub enum Node {
     /// So a backend that retains layers (phase 3's Core Animation) must still compare each
     /// frame's static subtree with what it holds and update it when it differs; it may not
     /// rasterize a static subtree once and keep it.
+    ///
+    /// `animation` is one Core Animation runs off the layer tree (`RenderOptions::core_animation`):
+    /// `transform` and `opacity` are then the model values, what the layer shows outside it. The
+    /// rasterizer draws the model values and ignores it.
     Group {
         id: NodeId,
         transform: Transform,
@@ -63,6 +67,7 @@ pub enum Node {
         shadow: Option<Shadow>,
         children: Vec<Node>,
         is_static: bool,
+        animation: Option<Animation>,
     },
     /// A `CAShapeLayer`: the path filled (non-zero), then stroked on top.
     Shape {
@@ -131,6 +136,23 @@ pub struct Stroke {
     pub width: f32,
     pub color: RGBA,
     pub dash: Option<Vec<f32>>,
+}
+
+/// A `CAAnimationGroup` on a group's layer, which the render server runs on its own: keyframes
+/// of the layer's `transform` and `opacity` over `duration` seconds from `began`, on the session's
+/// clock (`CatSession::now`). Between keys the values are linear (`calculationMode` linear, no
+/// per-key timing functions); `ease_out` puts `CAMediaTimingFunction(name: .easeOut)` over the
+/// whole group, else it runs linearly. An empty key list animates nothing. Outside the animation
+/// (before `began`, after its end) the layer shows its model values, the group's own.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Animation {
+    pub began: f64,
+    pub duration: f64,
+    /// (key time 0 … 1, the group's transform there), key times ascending.
+    pub transform_keys: Vec<(f64, Transform)>,
+    /// (key time 0 … 1, the group's opacity there), key times ascending.
+    pub opacity_keys: Vec<(f64, f32)>,
+    pub ease_out: bool,
 }
 
 /// A layer's `mask`, in the masked group's coordinates (after its transform).
@@ -269,7 +291,7 @@ fn collect_text_rects(node: &Node, ts: Transform, out: &mut Vec<Rect>) {
 }
 
 impl Node {
-    /// A plain group: no transform, opaque, unmasked, no shadow, not static.
+    /// A plain group: no transform, opaque, unmasked, no shadow, not static, not animated.
     pub fn group(id: NodeId, children: Vec<Node>) -> Node {
         Node::Group {
             id,
@@ -279,6 +301,7 @@ impl Node {
             shadow: None,
             children,
             is_static: false,
+            animation: None,
         }
     }
 
@@ -335,6 +358,14 @@ impl Node {
         let mut g = self.into_group();
         if let Node::Group { shadow, .. } = &mut g {
             *shadow = Some(s);
+        }
+        g
+    }
+
+    pub fn with_animation(self, a: Animation) -> Node {
+        let mut g = self.into_group();
+        if let Node::Group { animation, .. } = &mut g {
+            *animation = Some(a);
         }
         g
     }

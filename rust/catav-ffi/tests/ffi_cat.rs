@@ -203,6 +203,10 @@ fn a_live_cat_steps_and_emits_ops() {
     fresh
         .matches(cat.inner().renderer().display_list())
         .unwrap();
+
+    // The Mac's layers are Core Animation's: it draws on screen, with text, and runs the Zzz.
+    let options = cat.inner().renderer().cat().options();
+    assert!(options.on_screen && options.text && options.core_animation);
 }
 
 /// An idle frame sends only what changed: the breathing's transforms and the few paths it

@@ -24,10 +24,12 @@ use std::ffi::c_char;
 use std::ptr;
 use std::sync::{Arc, OnceLock};
 
-/// How the Mac draws: on screen, with text.
+/// How the Mac draws: on screen, with text, the Zzz left to Core Animation (its layers are
+/// Core Animation's; nothing here rasterizes).
 const LIVE: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,
+    core_animation: true,
 };
 
 /// The backing scale handed to `Renderer::layout`, which draws by the width alone; the shell

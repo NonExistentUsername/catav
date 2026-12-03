@@ -1,6 +1,8 @@
 //! The reference executor.
 
-use super::{CANVAS, DecodeError, LayerKind, Op, OpGradient, OpShadow, OpStroke, OpText, rgba};
+use super::{
+    CANVAS, DecodeError, LayerKind, Op, OpAnimation, OpGradient, OpShadow, OpStroke, OpText, rgba,
+};
 use crate::display_list::{DisplayList, Mask, Node, Paint};
 use std::collections::{HashMap, HashSet};
 use tiny_skia::{PathSegment, Transform};
@@ -12,6 +14,7 @@ use tiny_skia::{PathSegment, Transform};
 /// - `Children` replaces a group's sublayers (the canvas's too), `Mask` sets or clears its mask;
 /// - `Transform`, `Opacity` and `Shadow` set a group's properties; `Path`, `Fill` and `Stroke` a
 ///   shape's; `Gradient` a gradient's; `Text` a text layer's;
+/// - `Animate` adds the group's animation (replacing one it had), leaving its model values;
 /// - anything else is refused: an unknown or reused handle, an op the layer's kind doesn't take.
 pub struct OpTree {
     records: HashMap<u32, Record>,
@@ -30,6 +33,7 @@ struct Record {
     stroke: Option<Option<OpStroke>>,
     gradient: Option<OpGradient>,
     text: Option<OpText>,
+    animation: Option<OpAnimation>,
 }
 
 impl Record {
@@ -46,6 +50,7 @@ impl Record {
             stroke: None,
             gradient: None,
             text: None,
+            animation: None,
         }
     }
 }
@@ -112,6 +117,9 @@ impl OpTree {
                 self.layer(op, Some(Gradient))?.gradient = Some(gradient.clone())
             }
             Op::Text { text, .. } => self.layer(op, Some(Text))?.text = Some(text.clone()),
+            Op::Animate { animation, .. } => {
+                self.layer(op, Some(Group))?.animation = Some(animation.clone())
+            }
         }
         Ok(())
     }
@@ -198,6 +206,7 @@ impl OpTree {
                 mask,
                 shadow,
                 children,
+                animation,
                 ..
             } => {
                 if r.transform != *transform {
@@ -208,6 +217,9 @@ impl OpTree {
                 }
                 if r.shadow != shadow.as_ref().map(OpShadow::of) {
                     return differs("shadow");
+                }
+                if r.animation != animation.as_ref().map(OpAnimation::of) {
+                    return differs("animation");
                 }
                 match mask {
                     None if r.mask != 0 => return differs("mask"),
@@ -220,6 +232,7 @@ impl OpTree {
                             || c.transform != plain.transform
                             || c.opacity != plain.opacity
                             || c.shadow.is_some()
+                            || c.animation.is_some()
                             || c.mask != 0
                         {
                             return Err(format!("{there}: not a plain container"));

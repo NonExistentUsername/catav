@@ -715,6 +715,7 @@ fn small_renderer(theme: CatTheme) -> CatRenderer {
     r.set_options(RenderOptions {
         on_screen: false,
         text: false,
+        core_animation: false,
     });
     r
 }
@@ -745,6 +746,7 @@ fn caps_lock_light_is_drawn_on_its_key() {
         r.set_options(RenderOptions {
             on_screen,
             text: false,
+            core_animation: false,
         });
         assert_eq!(
             shadow_path(&r, NodeId::new("capsLockLight")),
@@ -785,6 +787,7 @@ fn copy_chip_is_drawn_above_the_left_paw() {
         r.set_options(RenderOptions {
             on_screen,
             text: false,
+            core_animation: false,
         });
         assert_eq!(shadow_path(&r, NodeId::new("copyChip")), Some(with_path));
     }

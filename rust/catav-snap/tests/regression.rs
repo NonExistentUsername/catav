@@ -27,6 +27,7 @@ use std::path::PathBuf;
 const OPTIONS: RenderOptions = RenderOptions {
     on_screen: false,
     text: false,
+    core_animation: false,
 };
 
 const SIZE: f64 = 140.0;

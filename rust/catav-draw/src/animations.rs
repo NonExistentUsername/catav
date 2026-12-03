@@ -16,7 +16,8 @@
 
 use crate::color::RGBA;
 use crate::display_list::{
-    Align, FontKind, Node, NodeId, Paint, Shadow, TextRun, concat, make_scale, make_translation,
+    Align, Animation, FontKind, Node, NodeId, Paint, Shadow, TextRun, concat, make_scale,
+    make_translation,
 };
 use crate::path::MutablePath;
 use crate::raster::Fonts;
@@ -390,6 +391,7 @@ impl PopupTrack {
             }),
             children,
             is_static: false,
+            animation: None,
         }
     }
 }
@@ -401,6 +403,9 @@ pub const Z_EVERY: f64 = 1.35;
 /// A Z's animation.
 pub const Z_DURATION: f64 = 2.6;
 const Z_SIZES: [f64; 3] = [6.0, 8.0, 10.0];
+/// The scale from and to, about the Z's center, and how far it drifts.
+const Z_SCALE: [f64; 2] = [0.7, 1.15];
+const Z_DRIFT: (f64, f64) = (9.0, -20.0);
 const Z_OPACITY_TIMES: [f64; 3] = [0.0, 0.25, 1.0];
 const Z_OPACITY: [f64; 3] = [0.0, 1.0, 0.0];
 
@@ -417,9 +422,9 @@ pub struct ZPose {
 pub fn zzz_pose(age: f64) -> ZPose {
     let e = ease_out(age / Z_DURATION);
     ZPose {
-        scale: lerp(0.7, 1.15, e),
-        dx: 9.0 * e,
-        dy: -20.0 * e,
+        scale: lerp(Z_SCALE[0], Z_SCALE[1], e),
+        dx: Z_DRIFT.0 * e,
+        dy: Z_DRIFT.1 * e,
         opacity: keyframes(&Z_OPACITY, &Z_OPACITY_TIMES, e),
     }
 }
@@ -432,6 +437,79 @@ struct Z {
     /// Where it spawned: the center of its 12-wide frame, 7 above its middle.
     origin: Point,
     color: RGBA,
+}
+
+impl Z {
+    /// Its text layer's frame (`LayerKit.upright(z, frame:)`).
+    fn frame(&self) -> Rect {
+        Rect::new(
+            self.origin.x - 6.0,
+            self.origin.y - 7.0,
+            12.0,
+            self.size * 1.3,
+        )
+    }
+
+    /// The Z at `p`, its group carrying `animation` when given.
+    fn node(&self, p: ZPose, animation: Option<Animation>) -> Node {
+        let frame = self.frame();
+        let run = TextRun {
+            id: NodeId::indexed("zzzText", self.id),
+            text: "z".to_string(),
+            font: FontKind::Rounded,
+            size: self.size as f32,
+            weight: 0.3,
+            color: self.color,
+            frame,
+            align: Align::Center,
+            upright: true,
+        };
+        let node = Node::group(NodeId::indexed("zzz", self.id), vec![Node::Text(run)])
+            .with_transform(z_transform(frame, p))
+            .with_opacity(p.opacity as f32);
+        match animation {
+            Some(a) => node.with_animation(a),
+            None => node,
+        }
+    }
+
+    /// `spawnZ`'s `CAAnimationGroup`, from the Z's spawn: the transform from the pose at 0 to
+    /// the pose at the end (scale and drift), the opacity's keyframes, all under easeOut.
+    fn animation(&self) -> Animation {
+        let frame = self.frame();
+        let end = ZPose {
+            scale: Z_SCALE[1],
+            dx: Z_DRIFT.0,
+            dy: Z_DRIFT.1,
+            opacity: Z_OPACITY[Z_OPACITY.len() - 1],
+        };
+        Animation {
+            began: self.at,
+            duration: Z_DURATION,
+            transform_keys: vec![
+                (0.0, z_transform(frame, zzz_pose(0.0))),
+                (1.0, z_transform(frame, end)),
+            ],
+            opacity_keys: Z_OPACITY_TIMES
+                .iter()
+                .zip(Z_OPACITY)
+                .map(|(&at, o)| (at, o as f32))
+                .collect(),
+            ease_out: true,
+        }
+    }
+}
+
+/// A Z's transform at `p`: scaled about the center of its `frame`, then moved.
+fn z_transform(frame: Rect, p: ZPose) -> Transform {
+    let (cx, cy) = (frame.mid_x(), frame.mid_y());
+    concat(
+        concat(
+            concat(make_translation(-cx, -cy), make_scale(p.scale, p.scale)),
+            make_translation(cx, cy),
+        ),
+        make_translation(p.dx, p.dy),
+    )
 }
 
 /// The z's drifting up from a sleeping cat's head.
@@ -492,36 +570,23 @@ impl ZzzTrack {
         self.zs.len()
     }
 
-    /// The z's as nodes, oldest first.
+    /// The z's as nodes, oldest first, each posed at the clock the track was advanced to.
     pub fn nodes(&self) -> Vec<Node> {
-        self.zs.iter().map(|z| self.node(z)).collect()
+        self.zs
+            .iter()
+            .map(|z| z.node(zzz_pose(self.now - z.at), None))
+            .collect()
     }
 
-    fn node(&self, z: &Z) -> Node {
-        let p = zzz_pose(self.now - z.at);
-        let frame = Rect::new(z.origin.x - 6.0, z.origin.y - 7.0, 12.0, z.size * 1.3);
-        let (cx, cy) = (frame.mid_x(), frame.mid_y());
-        let transform: Transform = concat(
-            concat(
-                concat(make_translation(-cx, -cy), make_scale(p.scale, p.scale)),
-                make_translation(cx, cy),
-            ),
-            make_translation(p.dx, p.dy),
-        );
-        let run = TextRun {
-            id: NodeId::indexed("zzzText", z.id),
-            text: "z".to_string(),
-            font: FontKind::Rounded,
-            size: z.size as f32,
-            weight: 0.3,
-            color: z.color,
-            frame,
-            align: Align::Center,
-            upright: true,
-        };
-        Node::group(NodeId::indexed("zzz", z.id), vec![Node::Text(run)])
-            .with_transform(transform)
-            .with_opacity(p.opacity as f32)
+    /// The z's for Core Animation to animate, oldest first (`RenderOptions::core_animation`):
+    /// each at its spawn pose, whose opacity is 0, with the [`Animation`] that shows it. A Z's
+    /// node is the same every frame until it ends: as `spawnZ` leaves the layer to the render
+    /// server.
+    pub fn animated_nodes(&self) -> Vec<Node> {
+        self.zs
+            .iter()
+            .map(|z| z.node(zzz_pose(0.0), Some(z.animation())))
+            .collect()
     }
 }
 

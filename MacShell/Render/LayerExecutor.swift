@@ -14,7 +14,12 @@ import QuartzCore
 /// - a group is a `CALayer`, a shape a `CAShapeLayer`, a gradient a `CAGradientLayer` and a
 ///   text run a `CATextLayer`. A group's mask is a container group whose sublayers are the
 ///   mask's layers. Each layer is as `LayerKit` makes a part: canvas-sized, anchored at the
-///   canvas origin, without implicit animations, at the executor's `contentsScale`.
+///   canvas origin, without implicit animations, at the executor's `contentsScale`;
+/// - `Animate` (13), sent with a group's `Create`, adds a `CAAnimationGroup` the render server
+///   runs on its own (the Zzz): `began` f64 on the session's clock, duration f64, ease u8
+///   (0 linear, 1 easeOut), n u32 × (key f32, `a b c d tx ty` f32) for `transform` and
+///   m u32 × (key f32, opacity f32) for `opacity`. The layer's own transform and opacity stay
+///   the model values, shown outside the animation.
 ///
 /// A stream is applied whole or not at all: it is decoded and checked against the layers held
 /// before any layer changes, so an unknown version or a malformed stream returns false and
@@ -52,6 +57,8 @@ public final class LayerExecutor {
     private var colors: [Color: CGColor] = [:]
     private var fonts: [FontKey: NSFont] = [:]
 
+    /// The key an `Animate` op's animation is added under.
+    public nonisolated static let animationKey = "animation"
     /// The canvas's handle in the stream.
     private static let canvasHandle: UInt32 = 0
     /// The caches are dropped when they reach these sizes (the cat uses far fewer, but colors
@@ -73,16 +80,23 @@ public final class LayerExecutor {
     /// Applies one frame's stream, in one transaction with actions disabled. True when it did,
     /// as for an empty stream (an unchanged frame). False, with nothing changed, for an unknown
     /// format version or a malformed stream: one that ends early or runs on after `EndFrame`, an
-    /// unknown op or value, a float that isn't finite, a negative size, or an op `OpTree`
-    /// refuses (an unknown or reused handle, an op the layer's kind doesn't take, the canvas
-    /// anywhere but as the parent in `Children`), or a list holding a layer twice.
-    public func apply(_ stream: UnsafeRawBufferPointer) -> Bool {
+    /// unknown op or value, a float that isn't finite, a negative size, an animation that doesn't
+    /// last or whose key times don't ascend within 0 … 1, or an op `OpTree` refuses (an unknown
+    /// or reused handle, an op the layer's kind doesn't take, the canvas anywhere but as the
+    /// parent in `Children`), or a list holding a layer twice.
+    ///
+    /// `now` is the session's time of the frame the stream draws (its frame info's `now`): an
+    /// animation that began at `began` on that clock starts `now − began` seconds before this
+    /// call on the media clock, so one made again after a resync goes on where it was. Without it
+    /// (a snapshot, which `render(in:)` draws from the model values) an animation starts now.
+    public func apply(_ stream: UnsafeRawBufferPointer, now: TimeInterval? = nil) -> Bool {
         guard !stream.isEmpty else { return true }
         guard let ops = try? Reader.decode(stream), check(ops) else { return false }
+        let clock = FrameClock(media: CACurrentMediaTime(), session: now)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for op in ops {
-            perform(op)
+            perform(op, clock)
         }
         CATransaction.commit()
         return true
@@ -149,8 +163,8 @@ public final class LayerExecutor {
     /// - `Children`: a group, the canvas included; its children exist, aren't the canvas, and
     ///   none is listed twice;
     /// - `Mask`: a group; its container is a group, or 0 for none;
-    /// - `Transform`, `Opacity`, `Shadow`: a group; `Path`, `Fill`, `Stroke`: a shape;
-    ///   `Gradient`: a gradient; `Text`: a text layer;
+    /// - `Transform`, `Opacity`, `Shadow`, `Animate`: a group; `Path`, `Fill`, `Stroke`: a
+    ///   shape; `Gradient`: a gradient; `Text`: a text layer;
     /// - the canvas takes nothing but `Children`, and is never a child or a container.
     private func check(_ ops: [Op]) -> Bool {
         /// This stream's creates and removes so far, over the layers held.
@@ -184,7 +198,7 @@ public final class LayerExecutor {
                 }
             case let .mask(h, container):
                 guard part(h, .group), container == 0 || part(container, .group) else { return false }
-            case .transform(let h, _), .opacity(let h, _), .shadow(let h, _):
+            case .transform(let h, _), .opacity(let h, _), .shadow(let h, _), .animate(let h, _):
                 guard part(h, .group) else { return false }
             case .path(let h, _), .fill(let h, _), .stroke(let h, _):
                 guard part(h, .shape) else { return false }
@@ -199,8 +213,8 @@ public final class LayerExecutor {
 
     // MARK: - Applying
 
-    /// One checked op.
-    private func perform(_ op: Op) {
+    /// One checked op, applied at `clock`.
+    private func perform(_ op: Op, _ clock: FrameClock) {
         switch op {
         case .endFrame:
             break
@@ -261,7 +275,47 @@ public final class LayerExecutor {
                 text.bounds = CGRect(origin: .zero, size: run.frame.size)
                 text.position = run.frame.origin
             }
+        case let .animate(h, animation):
+            layer(h)?.add(Self.caAnimation(animation, beginTime: clock.start(of: animation)), forKey: Self.animationKey)
         }
+    }
+
+    /// `a` as Core Animation runs it, from `beginTime` on the media clock, as `CatRenderer.spawnZ`
+    /// builds the Zzz's: a group of keyframed `transform` and `opacity`, each over the whole
+    /// group and linear between its keys, under easeOut when `a` eases. An empty key list
+    /// animates nothing.
+    ///
+    /// Past its end it has no effect (`fillMode` `.removed`): the layer shows its model values,
+    /// for a Z its spawn pose at opacity 0, invisible. It stays on the layer for the layer's life
+    /// (`isRemovedOnCompletion` false), as `OpTree` keeps it: the core removes a Z's layer at the
+    /// first frame after its animation ends, so the layer's lifetime is the stream's, as
+    /// `spawnZ`'s completion block made it. Kept, it also survives a commit while the layer is in
+    /// no window: Core Animation ends at once the removable animations of a layer it can't render.
+    private static func caAnimation(_ a: Animation, beginTime: CFTimeInterval) -> CAAnimationGroup {
+        var parts: [CAAnimation] = []
+        if !a.transformKeys.isEmpty {
+            let move = CAKeyframeAnimation(keyPath: "transform")
+            move.values = a.transformKeys.map { NSValue(caTransform3D: CATransform3DMakeAffineTransform($0.transform)) }
+            move.keyTimes = a.transformKeys.map { NSNumber(value: $0.key) }
+            parts.append(move)
+        }
+        if !a.opacityKeys.isEmpty {
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = a.opacityKeys.map { NSNumber(value: $0.opacity) }
+            fade.keyTimes = a.opacityKeys.map { NSNumber(value: $0.key) }
+            parts.append(fade)
+        }
+        for part in parts {
+            part.duration = a.duration
+        }
+        let group = CAAnimationGroup()
+        group.animations = parts
+        group.duration = a.duration
+        group.timingFunction = a.easeOut ? CAMediaTimingFunction(name: .easeOut) : nil
+        group.beginTime = beginTime
+        group.fillMode = .removed
+        group.isRemovedOnCompletion = false
+        return group
     }
 
     private func layer(_ h: UInt32) -> CALayer? {
@@ -323,6 +377,21 @@ private enum Kind: UInt8 {
     case group = 0, shape, gradient, text
 }
 
+/// One `apply`'s time: the media clock when it began, and the session's time of the frame it
+/// draws (none for a snapshot).
+private struct FrameClock {
+    var media: CFTimeInterval
+    var session: TimeInterval?
+
+    /// Where an animation that began at `a.began` on the session's clock starts on the media
+    /// clock: `now − began` seconds ago, or now without the session's time.
+    func start(of a: Animation) -> CFTimeInterval {
+        guard let session else { return media }
+        let age = session - a.began
+        return age.isFinite ? media - age : media
+    }
+}
+
 /// A layer held, and its kind.
 private struct Held {
     let layer: CALayer
@@ -382,7 +451,17 @@ private struct TextRun {
     var upright: Bool
 }
 
-/// One decoded op (the contract's codes 0–12).
+/// A Core Animation animation (`Animate`): `began` on the session's clock, `duration` seconds, and
+/// key times ascending within 0 … 1.
+private struct Animation {
+    var began: Double
+    var duration: Double
+    var easeOut: Bool
+    var transformKeys: [(key: Float, transform: CGAffineTransform)]
+    var opacityKeys: [(key: Float, opacity: Float)]
+}
+
+/// One decoded op (the contract's codes 0–13).
 private enum Op {
     case endFrame
     case create(UInt32, Kind)
@@ -397,6 +476,7 @@ private enum Op {
     case gradient(UInt32, Gradient)
     case shadow(UInt32, Shadow?)
     case text(UInt32, TextRun)
+    case animate(UInt32, Animation)
 }
 
 /// The stream's decoder, as `catav_draw::layer_ops::decode` reads it, and stricter where a value
@@ -446,6 +526,27 @@ private struct Reader {
 
     mutating func cg() throws(Malformed) -> CGFloat {
         CGFloat(try f32())
+    }
+
+    mutating func f64() throws(Malformed) -> Double {
+        guard left >= 8 else { throw Malformed() }
+        defer { at += 8 }
+        let v = Double(bitPattern: UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: at, as: UInt64.self)))
+        guard v.isFinite else { throw Malformed() }
+        return v
+    }
+
+    /// `a b c d tx ty`.
+    mutating func affine() throws(Malformed) -> CGAffineTransform {
+        let a = try cg(), b = try cg(), c = try cg(), d = try cg(), tx = try cg(), ty = try cg()
+        return CGAffineTransform(a: a, b: b, c: c, d: d, tx: tx, ty: ty)
+    }
+
+    /// An animation's key time: within 0 … 1 and not before `last`, the one before it.
+    mutating func key(after last: Float) throws(Malformed) -> Float {
+        let k = try f32()
+        guard k >= last, k <= 1 else { throw Malformed() }
+        return k
     }
 
     /// A flag byte: 0 or 1.
@@ -528,8 +629,7 @@ private struct Reader {
         case 4:
             return .mask(h, try u32())
         case 5:
-            let a = try cg(), b = try cg(), c = try cg(), d = try cg(), tx = try cg(), ty = try cg()
-            return .transform(h, CGAffineTransform(a: a, b: b, c: c, d: d, tx: tx, ty: ty))
+            return .transform(h, try affine())
         case 6:
             return .opacity(h, try f32())
         case 7:
@@ -584,6 +684,28 @@ private struct Reader {
             let run = TextRun(string: string, rounded: rounded, size: size, weight: weight, color: color,
                               frame: frame, align: align, upright: try flag())
             return .text(h, run)
+        case 13:
+            let began = try f64(), duration = try f64()
+            guard duration > 0 else { throw Malformed() }
+            let easeOut = try flag()
+            let n = try count(28)
+            var transformKeys: [(key: Float, transform: CGAffineTransform)] = []
+            transformKeys.reserveCapacity(n)
+            var last: Float = 0
+            for _ in 0..<n {
+                last = try key(after: last)
+                transformKeys.append((last, try affine()))
+            }
+            let m = try count(8)
+            var opacityKeys: [(key: Float, opacity: Float)] = []
+            opacityKeys.reserveCapacity(m)
+            last = 0
+            for _ in 0..<m {
+                last = try key(after: last)
+                opacityKeys.append((last, try f32()))
+            }
+            return .animate(h, Animation(began: began, duration: duration, easeOut: easeOut,
+                                         transformKeys: transformKeys, opacityKeys: opacityKeys))
         default:
             throw Malformed()
         }

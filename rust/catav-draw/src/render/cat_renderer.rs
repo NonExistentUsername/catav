@@ -747,13 +747,18 @@ impl CatRenderer {
     /// Pop-up bubbles, then the Zzz (`fx`'s sublayers). Swift interleaves them in the order they
     /// were added; here every bubble comes before every Z. They don't overlap in practice: the Z's
     /// sit at y 15 to 45 and the bubbles above the keys. Core Animation animations, which
-    /// `render(in:)` never shows: only on screen.
+    /// `render(in:)` never shows: only on screen. With `core_animation` the Z's carry their
+    /// animation and stay put; without it each frame poses them.
     fn fx(&self) -> Node {
         let mut nodes = Vec::new();
         if self.options.on_screen {
             nodes.extend(self.popups.nodes(self.options.text));
             if self.options.text {
-                nodes.extend(self.zzz.nodes());
+                if self.options.core_animation {
+                    nodes.extend(self.zzz.animated_nodes());
+                } else {
+                    nodes.extend(self.zzz.nodes());
+                }
             }
         }
         Node::group(ID("fx"), nodes)
@@ -1377,6 +1382,7 @@ fn recolor_strokes(node: Node, color: RGBA) -> Node {
             shadow,
             children,
             is_static,
+            animation,
         } => Node::Group {
             id,
             transform,
@@ -1388,6 +1394,7 @@ fn recolor_strokes(node: Node, color: RGBA) -> Node {
                 .map(|c| recolor_strokes(c, color))
                 .collect(),
             is_static,
+            animation,
         },
         Node::Shape {
             id,

@@ -414,10 +414,12 @@ impl Label {
 const ON_SCREEN: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,
+    core_animation: false,
 };
 const RENDER_IN: RenderOptions = RenderOptions {
     on_screen: false,
     text: true,
+    core_animation: false,
 };
 
 /// The app's view: a session stepped at 60 fps, drawn as on screen, and (for comparison) as

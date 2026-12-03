@@ -45,6 +45,7 @@ use tiny_skia::{Pixmap, Transform};
 pub const OPTIONS: RenderOptions = RenderOptions {
     on_screen: false,
     text: true,
+    core_animation: false,
 };
 
 /// The geometry of catsnap's snapshot of a `size`-point-wide view: `frame = size × size·172/200`

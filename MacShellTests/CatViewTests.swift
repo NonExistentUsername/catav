@@ -59,6 +59,37 @@ import Testing
         #expect(view.layerCount == tree(view.layer!).count - 2)
     }
 
+    /// The Zzz run in Core Animation from the frame's clock: a Z starts as its frame is applied,
+    /// and one made again after a resync goes on from where its animation is (the frame info's
+    /// `now` places the Z's start on the media clock).
+    @Test func zzzRunOnTheFramesClock() throws {
+        let view = makeView()
+        view.tick(at: 0)
+        view.receive(NapRequested())
+        func animated() -> [CALayer] {
+            tree(view.layer!).filter { $0.animation(forKey: LayerExecutor.animationKey) != nil }
+        }
+        var t = 0.0
+        while animated().isEmpty, t < 10 {
+            t += 0.1
+            let start = CACurrentMediaTime()
+            view.tick(at: t)
+            if let z = animated().first?.animation(forKey: LayerExecutor.animationKey) {
+                #expect(z.beginTime >= start && z.beginTime <= CACurrentMediaTime())
+            }
+        }
+        #expect(animated().count == 1, "no Z within 10 s of a nap")
+
+        // Refused, then made again 0.3 s into the Z's life: it started 0.3 s ago.
+        [UInt8]([2, 0, 0, 0, 0, 0]).withUnsafeBytes { view.apply($0) }
+        #expect(animated().isEmpty)
+        let before = CACurrentMediaTime()
+        view.tick(at: t + 0.3)
+        let after = CACurrentMediaTime()
+        let z = try #require(animated().first?.animation(forKey: LayerExecutor.animationKey))
+        #expect(z.beginTime >= before - 0.3 - 1e-6 && z.beginTime <= after - 0.3 + 1e-6)
+    }
+
     // MARK: - Privacy
 
     /// Review Focus 2: hiding the cat while a pop-up shows. Pausing flushes at once, in the same
