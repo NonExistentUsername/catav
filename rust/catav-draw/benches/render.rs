@@ -1,0 +1,302 @@
+//! The renderer's cost per frame: building the display list (`Renderer::apply`) and rasterizing
+//! it (`raster::render`) into a reused 2× buffer, timed apart from the cat's own stepping. The
+//! counterpart of `CatKitTests/RendererBenchmark.swift`.
+//!
+//! Scenes, each 600 frames at the app's Large size (240 pt, scale 2: 480 × 412 px):
+//! - **idle:** the default cat from the clock's start, at 30 fps;
+//! - **typing:** a key every 0.125 s (8 keys/s, each held 0.07 s), at 60 fps, pop-ups on;
+//! - **asleep:** 150 s skipped (the cat falls asleep at 120 s), then 30 fps;
+//! - **christmas:** Christmas always on: the hat, falling and settled snow, at 30 fps;
+//! - **newYear:** New Year always on, Dec 31 from 23:59:58 (the countdown's last seconds, the
+//!   finale, confetti), the garland chasing, fading slowly or in waves: Swift's busiest.
+//!
+//! idle and typing also at Small (140 pt). Each in the live app's configuration
+//! (`RenderOptions { on_screen: true, text: true }`, the Mac's fonts) and as `render(in:)` draws
+//! it (`on_screen: false`, the parity reference).
+//!
+//! Every line prints the mean µs per frame (build + raster), the CPU share of one core that
+//! implies at 30 and 60 fps, and a hash of every frame's pixels: equal hashes, equal pictures.
+//!
+//! Runs only with `CATAV_BENCH=1`, in release: `make draw-bench`. `CATAV_BENCH_FRAMES` (600)
+//! and `CATAV_BENCH_RUNS` (3, the best is kept) change the work; `CATAV_BENCH_ONLY` picks scenes
+//! by name prefix (`idle,typing`).
+
+use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::cat_brain::BrainConfig;
+use catav_core::behavior::module::ModuleID;
+use catav_core::behavior::senses::local_time::LocalTime;
+use catav_core::geom::Rect;
+use catav_core::input::key_event::{KeyEvent, KeyEventKind};
+use catav_core::keyboard::demo_keys::DemoKeys;
+use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
+use catav_core::modules::christmas::christmas_module::ChristmasModule;
+use catav_core::modules::new_year::new_year_module::NewYearModule;
+use catav_core::session::CatSession;
+use catav_draw::fonts::MacFonts;
+use catav_draw::raster::{self, Cache};
+use catav_draw::renderer::{RenderOptions, Renderer};
+use catav_draw::theme::CatTheme;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tiny_skia::{Color, Pixmap, Transform};
+
+fn enabled() -> bool {
+    std::env::var("CATAV_BENCH").as_deref() == Ok("1")
+}
+
+fn env_or(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+const APP: RenderOptions = RenderOptions {
+    on_screen: true,
+    text: true,
+};
+const PARITY: RenderOptions = RenderOptions {
+    on_screen: false,
+    text: true,
+};
+
+/// A scene: how the session is set up and what happens before each frame.
+struct Scene {
+    name: &'static str,
+    size: f64,
+    fps: f64,
+    config: BrainConfig,
+    /// Seconds skipped (stepped at 10 fps, the last step drawn) before the timed frames.
+    skip: f64,
+    /// Key events by time, applied before the frame they precede.
+    keys: Vec<(f64, KeyEvent)>,
+    /// What the brain hears at the clock's start.
+    at_start: Option<LocalTime>,
+}
+
+impl Scene {
+    fn new(name: &'static str, size: f64) -> Scene {
+        Scene {
+            name,
+            size,
+            fps: 30.0,
+            config: BrainConfig::new(),
+            skip: 0.0,
+            keys: vec![],
+            at_start: None,
+        }
+    }
+}
+
+/// 8 keys a second, each held 0.07 s, cycling through a sentence (keys without a code wait).
+fn typing_keys(seconds: f64) -> Vec<(f64, KeyEvent)> {
+    let text: Vec<char> = "the quick brown fox jumps over the lazy dog "
+        .chars()
+        .collect();
+    let mut out = vec![];
+    let mut i = 0;
+    let mut t = 0.5;
+    while t < seconds {
+        let ch = text[i % text.len()];
+        if let Some(code) = DemoKeys::code(ch) {
+            let key = |kind| KeyEvent {
+                characters: ch.to_string(),
+                ..KeyEvent::new(kind, code, 0.0)
+            };
+            out.push((t, key(KeyEventKind::Down)));
+            out.push((t + 0.07, key(KeyEventKind::Up)));
+        }
+        i += 1;
+        t += 0.125;
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+fn scenes(frames: usize) -> Vec<Scene> {
+    let mut out = vec![];
+    for size in [240.0, 140.0] {
+        out.push(Scene::new("idle", size));
+        out.push(Scene {
+            fps: 60.0,
+            keys: typing_keys(frames as f64 / 60.0),
+            ..Scene::new("typing", size)
+        });
+    }
+    out.push(Scene {
+        skip: 150.0,
+        ..Scene::new("asleep", 240.0)
+    });
+    let mut christmas = BrainConfig::new();
+    christmas.modules.set(ChristmasModule::WHEN, 2.0);
+    christmas.modules.set_on(ModuleID::CHRISTMAS, true);
+    out.push(Scene {
+        config: christmas,
+        ..Scene::new("christmas", 240.0)
+    });
+    for (name, mode) in [
+        ("newYear-chase", 4.0),
+        ("newYear-slowFade", 3.0),
+        ("newYear-waves", 5.0),
+    ] {
+        let mut c = BrainConfig::new();
+        c.set_sleep_delay(900.0);
+        c.modules.set(NewYearModule::WHEN, 2.0);
+        c.modules.set(NewYearModule::LIGHT_MODE, mode);
+        c.modules.set_on(ModuleID::NEW_YEAR, true);
+        out.push(Scene {
+            config: c,
+            at_start: Some(LocalTime::new(12, 31, 86400.0 - 2.0, false)),
+            ..Scene::new(name, 240.0)
+        });
+    }
+    out
+}
+
+/// A `size`-point view at scale 2, as catsnap and the Large panel are: its pixels and the canvas
+/// transform (bottom-aligned, `frac(2H)` rows cut at the top).
+fn geometry(size: f64) -> (Rect, u32, u32, Transform) {
+    let bounds = Rect::new(0.0, 0.0, size, size * 172.0 / 200.0);
+    let (w, h) = (bounds.width() * 2.0, bounds.height() * 2.0);
+    let s = (2.0 * size / 200.0) as f32;
+    let base = Transform::from_row(s, 0.0, 0.0, s, 0.0, -(h - h.floor()) as f32);
+    (bounds, w as u32, h as u32, base)
+}
+
+/// What a run measured.
+#[derive(Default, Clone, Copy)]
+struct Timing {
+    build: Duration,
+    raster: Duration,
+    hash: u64,
+    /// What the cat was doing at the first and the last frame (the menu bar's words).
+    status: (&'static str, &'static str),
+}
+
+impl Timing {
+    fn total(&self) -> Duration {
+        self.build + self.raster
+    }
+}
+
+/// FNV-1a over the pixels, eight bytes at a time.
+fn hash_into(h: &mut u64, data: &[u8]) {
+    for chunk in data.chunks(8) {
+        let mut word = [0u8; 8];
+        word[..chunk.len()].copy_from_slice(chunk);
+        *h ^= u64::from_le_bytes(word);
+        *h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+}
+
+fn run(
+    scene: &Scene,
+    opts: RenderOptions,
+    frames: usize,
+    fonts: &Arc<MacFonts>,
+    catalog: &Arc<BehaviorCatalog>,
+) -> Timing {
+    let geometry_kb = KeyboardGeometry::make(PhysicalLayout::Ansi);
+    let mut session = CatSession::new(
+        geometry_kb.clone(),
+        scene.config.clone(),
+        None,
+        catalog.clone(),
+    );
+    if let Some(lt) = &scene.at_start {
+        session.receive(lt);
+    }
+    let mut renderer = Renderer::new(CatTheme::INK, geometry_kb, catalog);
+    renderer.set_fonts(fonts.clone());
+    let (bounds, w, h, base) = geometry(scene.size);
+    renderer.layout(bounds, 2.0);
+    let mut target = Pixmap::new(w, h).expect("a sized view");
+    let mut cache = Cache::new();
+    let mut timing = Timing {
+        hash: 0xcbf2_9ce4_8422_2325,
+        ..Timing::default()
+    };
+    let mut start = 0.0;
+    if scene.skip > 0.0 {
+        if let Some(frame) = session.skip(scene.skip) {
+            renderer.apply(&frame, &session, opts);
+        }
+        start = session.now();
+    }
+    let mut next_key = 0;
+    for i in 1..=frames {
+        let t = start + i as f64 / scene.fps;
+        while let Some((at, e)) = scene.keys.get(next_key)
+            && *at <= t
+        {
+            session.handle(e.clone());
+            next_key += 1;
+        }
+        let frame = session.step_to(t);
+        if i == 1 {
+            timing.status.0 = session.status_text();
+        }
+        let t0 = Instant::now();
+        renderer.apply(&frame, &session, opts);
+        let list = renderer.display_list();
+        let t1 = Instant::now();
+        target.fill(Color::TRANSPARENT);
+        raster::render(list, &mut target, base, &**fonts, &mut cache);
+        let t2 = Instant::now();
+        timing.build += t1 - t0;
+        timing.raster += t2 - t1;
+        hash_into(&mut timing.hash, target.data());
+    }
+    timing.status.1 = session.status_text();
+    timing
+}
+
+#[test]
+fn render_cost() {
+    if !enabled() {
+        return;
+    }
+    let frames = env_or("CATAV_BENCH_FRAMES", 600);
+    let runs = env_or("CATAV_BENCH_RUNS", 3).max(1);
+    let only: Vec<String> = std::env::var("CATAV_BENCH_ONLY")
+        .map(|v| v.split(',').map(str::to_string).collect())
+        .unwrap_or_default();
+    let fonts = Arc::new(MacFonts::load().expect("the Mac's system fonts"));
+    let catalog = BehaviorCatalog::standard();
+    println!("BENCH {frames} frames, best of {runs} runs; µs/frame = build + raster");
+    for scene in scenes(frames) {
+        if !only.is_empty() && !only.iter().any(|o| scene.name.starts_with(o.as_str())) {
+            continue;
+        }
+        for (label, opts) in [("app", APP), ("parity", PARITY)] {
+            let mut best: Option<Timing> = None;
+            for _ in 0..runs {
+                let t = run(&scene, opts, frames, &fonts, &catalog);
+                if let Some(b) = best {
+                    assert_eq!(b.hash, t.hash, "{}: runs drew different frames", scene.name);
+                }
+                if best.is_none_or(|b| t.total() < b.total()) {
+                    best = Some(t);
+                }
+            }
+            let b = best.expect("at least one run");
+            let per = |d: Duration| d.as_secs_f64() * 1e6 / frames as f64;
+            let total = per(b.total());
+            println!(
+                "BENCH {:<17} {:>3} {:<6} {:>9.1} µs/frame (build {:>7.1} + raster {:>9.1})  \
+                 CPU {:>5.1} % at 30 fps, {:>5.1} % at 60 fps  hash {:016x}  ({} → {})",
+                scene.name,
+                scene.size,
+                label,
+                total,
+                per(b.build),
+                per(b.raster),
+                total * 30.0 / 1e4,
+                total * 60.0 / 1e4,
+                b.hash,
+                b.status.0,
+                b.status.1
+            );
+        }
+    }
+}

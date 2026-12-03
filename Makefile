@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap snap-parity sign-setup clean golden-record bench energy dmg rust-test
+.PHONY: gen build test run stop install snap snap-parity sign-setup clean golden-record bench energy dmg rust-test draw-bench
 
 gen:
 	@xcodegen generate --quiet
@@ -102,3 +102,9 @@ RUSTUP_BIN := $(shell command -v brew >/dev/null 2>&1 && echo "$$(brew --prefix 
 # clippy.toml (the float rules) is only enforced here, so lint before testing.
 rust-test:
 	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && cargo clippy --all-targets -- -D warnings && cargo test
+
+# The Rust renderer's cost per frame (rust/catav-draw/benches/render.rs), release build: idle, typing,
+# asleep, Christmas and New Year at 240 pt (idle and typing at 140 too), app and parity configs.
+# CATAV_BENCH_FRAMES, CATAV_BENCH_RUNS and CATAV_BENCH_ONLY=<name prefix,…> narrow it.
+draw-bench:
+	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && CATAV_BENCH=1 cargo test --release -q -p catav-draw --test render -- --nocapture
