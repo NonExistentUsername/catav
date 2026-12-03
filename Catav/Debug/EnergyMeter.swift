@@ -1,9 +1,8 @@
 import Foundation
 
-/// The energy probes' measurement (`make energy`), the same for both backends (`EnergyProbe` on
-/// CatKit, `RustEnergyProbe` on the Rust core): after a 10 s warm-up it measures the app's own CPU
-/// use, and WindowServer's, over 30 s, prints `ENERGY <preset> catav X% windowserver Y%` (% of one
-/// core) and quits.
+/// The energy probe's measurement (`make energy`, `EnergyProbe`): after a 10 s warm-up it measures
+/// the app's own CPU use, and WindowServer's, over 30 s, prints `ENERGY <preset> catav X%
+/// windowserver Y%` (% of one core) and quits.
 @MainActor
 enum EnergyMeter {
     static let warmUp: TimeInterval = 10

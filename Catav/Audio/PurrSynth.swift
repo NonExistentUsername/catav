@@ -1,5 +1,5 @@
 import AVFoundation
-import CatKit
+import MacShell
 
 /// Plays `PurrGenerator`. The audio engine only runs while purring (plus its fade-out).
 @MainActor

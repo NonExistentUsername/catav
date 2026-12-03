@@ -36,12 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LayerSnapProbe.run(arguments: CommandLine.arguments)
         }
         if let preset = UserDefaults.standard.string(forKey: "CatavEnergyProbe") {
-            // `-CatavBackend rust`: the same presets on the Rust core's view.
-            if UserDefaults.standard.string(forKey: "CatavBackend") == "rust" {
-                RustEnergyProbe.run(preset: preset)
-            } else {
-                EnergyProbe.run(preset: preset)
-            }
+            EnergyProbe.run(preset: preset)
             return
         }
         model.start()

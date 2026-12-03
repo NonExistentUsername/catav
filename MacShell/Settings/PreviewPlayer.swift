@@ -41,8 +41,13 @@ public final class PreviewPlayer {
         view.demoText = nil
     }
 
-    /// Runs the skip. Call once, before the view is shown.
-    public func start() { cat.previewStart() }
+    /// Runs the skip and puts its pose on the view's layers at once, drawn again when the view is
+    /// laid out at its size until its first frame (a new view never shows a blank first frame, or
+    /// one at another size). Call once, before the view is shown.
+    public func start() {
+        cat.previewStart()
+        view.flush()
+    }
 
     /// The person changed an option: the cat takes it at once, the scene carries on. Options the
     /// core refuses leave the ones before.

@@ -1,5 +1,5 @@
-import CatKit
 import Foundation
+import MacShell
 import Observation
 
 enum CatSize: String, CaseIterable, Identifiable {
@@ -31,7 +31,7 @@ final class AppSettings {
     var theme: CatTheme { didSet { store(theme, "catav.theme") } }
     /// Every feature's switch and options (Settings › Behavior), stored per module.
     var modules: ModuleSettings {
-        didSet { ModuleSettingsStore.save(modules, to: defaults, modules: BehaviorCatalog.standard.modules) }
+        didSet { ModuleSettingsStore.save(modules, to: defaults) }
     }
     var mirroringPaused: Bool { didSet { defaults.set(mirroringPaused, forKey: "catav.mirroringPaused") } }
     var catVisible: Bool { didSet { defaults.set(catVisible, forKey: "catav.catVisible") } }
@@ -49,8 +49,8 @@ final class AppSettings {
         hideFromCapture = bool("catav.hideFromCapture", false)
         showKeyPopups = bool("catav.showKeyPopups", true)
         theme = Self.load(defaults, "catav.theme") ?? .ink
-        ModuleSettingsStore.migrateLegacyKeys(in: defaults)
-        modules = ModuleSettingsStore.load(from: defaults, modules: BehaviorCatalog.standard.modules)
+        // Copies the pre-phase-8 keys to their module keys first, once.
+        modules = ModuleSettingsStore.load(from: defaults)
         mirroringPaused = bool("catav.mirroringPaused", false)
         catVisible = bool("catav.catVisible", true)
         onboardingDone = bool("catav.onboardingDone", false)

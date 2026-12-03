@@ -38,6 +38,9 @@ public final class CatView: NSView {
     private var frameNow: TimeInterval?
     /// The config the core took last.
     private var acceptedConfig: BrainConfig
+    /// A live view, or a started preview, before its display link's first frame: drawn at once
+    /// and again at each relayout, so it shows the cat as it is at its size before any frame.
+    private var awaitingFirstFrame = false
 
     public var theme: CatTheme { didSet { cat.setTheme(theme) } }
     public var labels: [KeyCode: String] = [:] { didSet { cat.setLabels(labels) } }
@@ -72,14 +75,21 @@ public final class CatView: NSView {
     }
     /// When set, the cat types this text on a loop (settings preview, onboarding).
     public var demoText: String? { didSet { demoQueue.removeAll(); nextDemoLoop = now + 0.8 } }
+    /// Demo typing's time from one key press to the next, drawn per key: CatKit's 0.13–0.24 s
+    /// (about 5.4 keys/s). The energy probe's `typing` preset sets a steady 1/8 s.
+    public var demoKeyInterval: ClosedRange<TimeInterval> = 0.13...0.24
     /// When false the cat ignores the real mouse pointer (previews).
     public var tracksPointer = true
     public var onPurrChanged: ((Bool) -> Void)?
     public var mode: Mode { Mode(cat.mode) }
 
-    /// A live cat with a random seed, its clock starting at 0.
+    /// A live cat with a random seed, its clock starting at 0. Until its display link's first
+    /// frame it is drawn at once, and again whenever it's laid out (key labels fade on small
+    /// cats), so it never shows an empty canvas or one drawn at another size.
     public convenience init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig) {
         self.init(geometry: geometry, theme: theme, config: config, seed: UInt64.random(in: 1...UInt64.max))
+        awaitingFirstFrame = true
+        drawBeforeFirstFrame()
     }
 
     /// `seed` fixes the cat's random choices (tests). A config the core refuses is replaced by the
@@ -147,6 +157,14 @@ public final class CatView: NSView {
         CATransaction.commit()
         executor.setContentsScale((window?.backingScaleFactor ?? 2) * bounds.width / LayerExecutor.canvasBounds.width)
         cat.setWidth(bounds.width)
+        drawBeforeFirstFrame()
+    }
+
+    /// The drawing before the display link's first frame (a live view, a started preview): a step
+    /// at the view's time, the pointer untracked; none while paused.
+    private func drawBeforeFirstFrame() {
+        guard awaitingFirstFrame, !isPaused else { return }
+        step(to: now, pointer: .untracked)
     }
 
     public override func viewDidMoveToWindow() {
@@ -168,6 +186,7 @@ public final class CatView: NSView {
     }
 
     @objc private func frameTick(_ link: CADisplayLink) {
+        awaitingFirstFrame = false
         step(to: now, pointer: polledPointer())
     }
 
@@ -217,6 +236,14 @@ public final class CatView: NSView {
         let ops = cat.layerOps()
         guard !ops.isEmpty else { return }
         apply(ops)
+    }
+
+    /// Applies what the core drew outside a frame (a preview's skip, `PreviewPlayer.start()`) at
+    /// once, and draws again at each relayout until the display link's first frame, so a new view
+    /// shows it, at its size, before that frame.
+    func flush() {
+        applyOps()
+        awaitingFirstFrame = true
     }
 
     func apply(_ ops: UnsafeRawBufferPointer) {
@@ -276,7 +303,7 @@ public final class CatView: NSView {
                 let s = String(ch)
                 demoQueue.append((at, KeyEvent(kind: .down, code: code, characters: s, time: at)))
                 demoQueue.append((at + 0.07, KeyEvent(kind: .up, code: code, characters: s, time: at + 0.07)))
-                at += Double.random(in: 0.13...0.24)
+                at += Double.random(in: demoKeyInterval)
             }
             demoQueue.sort { $0.at < $1.at }
             nextDemoLoop = at + 2.2

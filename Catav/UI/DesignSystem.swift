@@ -1,6 +1,6 @@
 import AppKit
-import CatKit
 import KeyboardShortcuts
+import MacShell
 import ServiceManagement
 import SwiftUI
 
@@ -47,21 +47,28 @@ enum Format {
         return String(Int(v.rounded()))
     }
 
-    /// "2026-12-01" → "Tue"
+    /// "2026-12-01" → "Tue" (a stats day key: a Gregorian date).
     static func weekday(_ dayKey: String) -> String {
         let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = dayCalendar
+        f.timeZone = dayCalendar.timeZone
         f.dateFormat = "yyyy-MM-dd"
         guard let d = f.date(from: dayKey) else { return dayKey }
         return d.formatted(.dateTime.weekday(.abbreviated))
     }
 
+    /// `date`'s stats day key, as `StatsStore` names its days (`DayStats.day`): the Gregorian date
+    /// in the current time zone, whatever the person's calendar.
     static func todayKey(_ date: Date = Date()) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let c = dayCalendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
-}
 
-extension Mode {
-    /// The menu's status line for this mode.
-    var statusText: String { BehaviorCatalog.standard.modes.resolved(self)[StatusText.self].text }
+    /// Gregorian, in the current time zone: the calendar of the stats' day keys.
+    private static var dayCalendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .current
+        return c
+    }
 }

@@ -1,4 +1,4 @@
-import CatKit
+import MacShell
 import SwiftUI
 
 struct OnboardingView: View {

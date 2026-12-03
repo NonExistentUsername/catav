@@ -1,5 +1,5 @@
 import AppKit
-import CatKit
+import MacShell
 
 /// Owns the floating cat: placement per display, ⌥-drag, hide/show, sizes, full-screen hiding.
 @MainActor
@@ -17,7 +17,7 @@ final class CatWindowController {
     init(model: AppModel) {
         self.model = model
         let s = model.settings
-        catView = CatView(geometry: model.layout.geometry, theme: s.theme, config: s.brainConfig, clock: .live)
+        catView = CatView(geometry: model.layout.geometry, theme: s.theme, config: s.brainConfig)
         catView.labels = model.layout.labels
         catView.showPopups = s.showKeyPopups
         let size = s.size.canvasSize

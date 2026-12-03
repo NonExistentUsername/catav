@@ -73,11 +73,9 @@ public struct SettingSpec: Sendable {
 /// number, …}`, the explicitly set values. The core refuses the whole value for a key its catalog
 /// doesn't have (`catav_set_config`).
 public struct ModuleSettings: Sendable, Equatable {
-    /// Switches by module name, options by `SettingKey.storageKey` ("module.name"). Public only
-    /// for Task 4's `Catav/Debug/RustEnergyProbe.swift`, which sets its presets by key and can't
-    /// change before the app's switch (Task 11); everything else uses the API below. Private
-    /// once the probe uses the typed keys.
-    public var values: [String: SettingValue] = [:]
+    /// Switches by module name, options by `SettingKey.storageKey` ("module.name"); read and
+    /// written through the API below.
+    private var values: [String: SettingValue] = [:]
 
     public init() {}
 

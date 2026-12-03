@@ -1,6 +1,6 @@
 import AppKit
-import CatKit
 import CoreGraphics
+import MacShell
 import Observation
 
 /// Input Monitoring permission: check, request, and keep watching — grant, revoke and re-grant

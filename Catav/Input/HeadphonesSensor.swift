@@ -1,6 +1,6 @@
-import CatKit
 import CoreAudio
 import Foundation
+import MacShell
 
 /// Notices headphones: listens (no polling) for changes to the Mac's default sound output and its
 /// data source, and reduces the device's kind and name to yes or no (`HeadphonesDetection`). Only

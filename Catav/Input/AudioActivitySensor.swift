@@ -1,6 +1,6 @@
-import CatKit
 import CoreAudio
 import Foundation
+import MacShell
 
 /// Which apps are playing sound or using the microphone, from CoreAudio's per-process audio objects
 /// (macOS 14+). Only their bundle identifiers are read, to match against the music and browser lists

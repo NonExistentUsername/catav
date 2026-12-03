@@ -43,6 +43,28 @@ import Testing
         #expect(view.layerCount == tree(view.layer!).count - 2)
     }
 
+    /// A live view (the desktop cat, Settings' and onboarding's) draws its first frame when it's
+    /// made, and again when it's laid out at its size until its display link's first frame: shown
+    /// before that frame, or in a window that isn't on screen (UI snapshots), it shows the cat as
+    /// it is at its size (key labels fade on small cats), never an empty canvas. CatKit's renderer
+    /// held the cat's layers from the start.
+    @Test func aLiveViewIsDrawnWhenMadeAndAtItsSize() throws {
+        let view = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig())
+        #expect(view.layerCount > 0)
+        #expect(view.layerCount == tree(try #require(view.layer)).count - 2)
+        let atMade = keyLabels(view)
+
+        let small = CGRect(x: 0, y: 0, width: 140, height: 120)
+        view.frame = small
+        view.layout()
+        let reference = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig(), seed: 7)
+        reference.frame = small
+        reference.layout()
+        reference.tick(at: 0)
+        #expect(keyLabels(reference) != atMade, "the labels differ at 140 pt")
+        #expect(keyLabels(view) == keyLabels(reference))
+    }
+
     /// A stream the executor refuses leaves the tree empty and resyncs: the next tick creates the
     /// whole tree again (a NaN in a display list would make the decoder refuse).
     @Test func aRefusedStreamResyncs() throws {
@@ -272,5 +294,20 @@ import Testing
         view.receive(NapRequested())
         for i in 1...60 { view.tick(at: Double(i) / 30) }
         #expect(view.mode != Mode("idle"))
+    }
+}
+
+/// Each text layer under `view` (key labels, pop-ups): its string and how opaque it shows (its
+/// opacity times its ancestors'), in tree order.
+@MainActor
+func keyLabels(_ view: CatView) -> [String] {
+    tree(view.layer!).compactMap { $0 as? CATextLayer }.map { t in
+        var shown = t.opacity
+        var up = t.superlayer
+        while let l = up {
+            shown *= l.isHidden ? 0 : l.opacity
+            up = l.superlayer
+        }
+        return "\(t.string as? String ?? "?") \(t.isHidden ? 0 : shown)"
     }
 }

@@ -1,7 +1,7 @@
 import AppKit
-import CatKit
 import CoreGraphics
 import KeyboardShortcuts
+import MacShell
 import Observation
 import QuartzCore
 
@@ -24,7 +24,6 @@ final class AppModel {
     /// When the Mac went to sleep (wall clock), to tell the cat how long it slept on waking.
     @ObservationIgnored private var sleptAt: Date?
     @ObservationIgnored private(set) var window: CatWindowController?
-    @ObservationIgnored private var metrics = TypingMetrics()
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private let backlightReader = KeyboardBacklightReader()
     @ObservationIgnored private var demo: DemoDriver?
@@ -92,9 +91,8 @@ final class AppModel {
 
     func handle(_ e: KeyEvent) {
         window?.catView.handle(e)
-        guard e.kind == .down, !e.isRepeat else { return }
-        stats.recordKey(at: Date(), producesCharacter: e.producesCharacter)
-        metrics.record(KeyInput(e), at: CACurrentMediaTime())
+        // The store counts non-repeat presses and, from the key itself, what feeds the typing speed.
+        stats.recordKey(e, at: Date())
     }
 
     // MARK: Actions
@@ -205,9 +203,11 @@ final class AppModel {
     private var lastWPMSample: TimeInterval = 0
 
     private func sampleTyping() {
-        let now = CACurrentMediaTime()
-        let wpm = metrics.wpm(at: now)
+        // The typing speed is on the keys' clock (the wall clock); the sampling gap on the media
+        // clock, which doesn't jump.
+        let wpm = stats.wpm(at: Date())
         currentWPM = wpm
+        let now = CACurrentMediaTime()
         if let wpm, now - lastWPMSample >= 5 {
             lastWPMSample = now
             stats.recordWPM(wpm, at: Date())

@@ -1,4 +1,4 @@
-import CatKit
+import MacShell
 import SwiftUI
 
 /// A feature's preview, open inside its section in Settings › Behavior: a cat of the person's own
@@ -70,7 +70,8 @@ struct BehaviorPreviewStage: View {
 }
 
 /// The sandboxed cat itself: a `PreviewPlayer`'s live view. Options and the look reach it as values,
-/// so a change made in Settings while it plays applies at once, without restarting the scene.
+/// so a change made in Settings while it plays applies at once, without restarting the scene. A
+/// scene the core can't play shows nothing on the stage.
 struct PreviewCatView: NSViewRepresentable {
     let preview: BehaviorPreview
     let module: ModuleID
@@ -93,10 +94,11 @@ struct PreviewCatView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> CatView {
-        let player = PreviewPlayer(preview, of: module, options: options, theme: theme,
-                                   geometry: .make(LayoutLabels.physicalLayout()), clock: .live,
-                                   reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    func makeNSView(context: Context) -> NSView {
+        guard let player = PreviewPlayer(preview, of: module, options: options, theme: theme,
+                                         geometry: .make(LayoutLabels.physicalLayout()),
+                                         reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        else { return NSView() }   // the stage's backdrop alone
         let v = player.view
         if let source = LayoutLabels.current() { v.labels = LayoutLabels.labels(for: source, geometry: v.geometry) }
         player.start()
@@ -113,7 +115,8 @@ struct PreviewCatView: NSViewRepresentable {
         return v
     }
 
-    func updateNSView(_ v: CatView, context: Context) {
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let v = view as? CatView else { return }
         let c = context.coordinator
         if c.options != options {
             c.options = options
@@ -123,14 +126,14 @@ struct PreviewCatView: NSViewRepresentable {
         if v.theme != theme { v.theme = theme }
     }
 
-    static func dismantleNSView(_ v: CatView, coordinator: Coordinator) {
-        v.onPurrChanged = nil
+    static func dismantleNSView(_ v: NSView, coordinator: Coordinator) {
+        (v as? CatView)?.onPurrChanged = nil
         coordinator.purr?.stop()
         coordinator.purr = nil
         coordinator.player = nil
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: CatView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
         let w = proposal.width ?? 320
         return CGSize(width: w, height: w * 172 / 200)
     }

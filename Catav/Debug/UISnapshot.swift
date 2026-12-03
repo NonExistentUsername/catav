@@ -1,5 +1,5 @@
 import AppKit
-import CatKit
+import MacShell
 import SwiftUI
 
 /// `-CatavSnapshotUI <dir>`: renders the app's SwiftUI screens to PNGs (light and dark) and quits.

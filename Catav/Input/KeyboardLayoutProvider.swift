@@ -1,6 +1,6 @@
 import Carbon
-import CatKit
 import Foundation
+import MacShell
 
 /// Tracks the physical keyboard type and the active input source's keycap labels.
 @MainActor

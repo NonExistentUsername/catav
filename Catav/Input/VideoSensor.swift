@@ -1,6 +1,6 @@
 import AppKit
-import CatKit
 import IOKit.pwr_mgt
+import MacShell
 
 /// Notices a video playing: reads which processes ask macOS to keep the display awake right now
 /// and reduces that to yes or no (`VideoDetection`). App identifiers are looked at only to leave out

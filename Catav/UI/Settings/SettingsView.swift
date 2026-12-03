@@ -1,5 +1,5 @@
-import CatKit
 import KeyboardShortcuts
+import MacShell
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable {

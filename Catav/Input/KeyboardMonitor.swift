@@ -1,6 +1,6 @@
 import AppKit
-import CatKit
 import CoreGraphics
+import MacShell
 
 /// Listen-only Quartz event tap for key down/up and modifier changes.
 /// Events are handed to `onEvent` and never stored.

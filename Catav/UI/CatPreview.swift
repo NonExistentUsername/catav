@@ -1,4 +1,4 @@
-import CatKit
+import MacShell
 import SwiftUI
 
 /// A live cat for Settings and onboarding. Types `demoText` on a loop and watches the pointer.
@@ -8,7 +8,7 @@ struct CatPreview: NSViewRepresentable {
     var activity: Activity?
 
     func makeNSView(context: Context) -> CatView {
-        let v = CatView(geometry: .make(LayoutLabels.physicalLayout()), theme: theme, config: BrainConfig(), clock: .live)
+        let v = CatView(geometry: .make(LayoutLabels.physicalLayout()), theme: theme, config: BrainConfig())
         if let source = LayoutLabels.current() { v.labels = LayoutLabels.labels(for: source, geometry: v.geometry) }
         v.demoText = demoText
         var c = BrainConfig()

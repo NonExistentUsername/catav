@@ -93,8 +93,7 @@ targets:
     platform: macOS
     sources: [Catav]
     dependencies:
-      - target: CatKit
-      # The Rust core's view (until Task 11 each file imports CatKit or MacShell, never both).
+      # The Mac app's Swift side on the Rust core (CatKit is the reference only, until phase 3b).
       - target: MacShell
       - package: KeyboardShortcuts
     info:

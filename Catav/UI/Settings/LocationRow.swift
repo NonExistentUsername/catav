@@ -1,4 +1,4 @@
-import CatKit
+import MacShell
 import SwiftUI
 
 /// A place the person may set for a feature: shown as "Estimated from your time zone (City)" or the

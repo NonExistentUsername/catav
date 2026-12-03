@@ -62,6 +62,26 @@ import Testing
         #expect(!pl.isDone)
     }
 
+    /// `start()` puts the skip's pose on the view's layers at once, before any display-link frame,
+    /// and the view is drawn again when it's laid out at the stage's size: Settings makes a new
+    /// view for every Replay and scene switch, and none shows a blank frame, or one drawn at the
+    /// view's first size (key labels fade on small cats).
+    @Test func startShowsTheSkipsPoseWithoutAFrame() throws {
+        let pl = try player("wake", of: .sleep)
+        #expect(pl.view.layerCount == 0, "nothing is drawn before the skip")
+        pl.start()
+        #expect(pl.view.sessionTime == nil, "no frame was stepped")
+        #expect(pl.view.layerCount > 0)
+        #expect(!(pl.view.canvasLayer.sublayers ?? []).isEmpty)
+        let atFirstSize = keyLabels(pl.view)
+        pl.view.frame = CGRect(x: 0, y: 0, width: 320, height: 320 * 172 / 200)
+        pl.view.layout()
+        #expect(keyLabels(pl.view) != atFirstSize, "drawn again at 320 pt")
+        // The next frame goes on from that tree.
+        pl.view.tick(at: 1.0 / 30)
+        #expect(pl.view.layerCount > 0)
+    }
+
     /// A scene plays to its end on the view's frames, the person's options reaching it on the way:
     /// the wake scene's cat sleeps, wakes with a start at its key, and the scene is done.
     @Test func aSceneIsDoneAtItsEnd() throws {
@@ -169,6 +189,19 @@ import Testing
             view.tick(at: t)
             #expect(view.demoQueue.isEmpty)
         }
+    }
+
+    /// `demoKeyInterval` sets demo typing's pace: one value is a steady one (the energy probe's
+    /// `typing` preset types at 8 keys/s).
+    @Test func demoTypingKeepsAGivenPace() {
+        let view = MacShell.CatView(geometry: .make(.ansi), theme: .ink, config: MacShell.BrainConfig(), seed: 7)
+        view.tick(at: 0)
+        view.demoKeyInterval = 0.125...0.125
+        view.demoText = "abcd"
+        view.tick(at: 0.8)
+        let downs = view.demoQueue.filter { $0.event.kind == .down }.map(\.at)
+        let expected = [0.925, 1.05, 1.175]
+        #expect(downs.count == expected.count && zip(downs, expected).allSatisfy { abs($0 - $1) < 1e-9 }, "\(downs)")
     }
 }
 

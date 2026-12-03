@@ -1,5 +1,5 @@
-import CatKit
 import Charts
+import MacShell
 import SwiftUI
 
 /// The menu bar popover: today at a glance, the week, and the few controls people reach for.
