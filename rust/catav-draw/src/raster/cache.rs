@@ -33,6 +33,19 @@ impl Cache {
         }
     }
 
+    /// A layer of this size whose pixels are left as they were: the caller clears what it reads.
+    /// `None` for a zero size.
+    pub(crate) fn take_dirty(&mut self, width: u32, height: u32) -> Option<Pixmap> {
+        match self
+            .spare
+            .iter()
+            .position(|p| p.width() == width && p.height() == height)
+        {
+            Some(i) => Some(self.spare.swap_remove(i)),
+            None => Pixmap::new(width, height),
+        }
+    }
+
     /// The sizes of the layers kept for reuse (tests: how big the rasterizer's layers were).
     pub fn spare_sizes(&self) -> Vec<(u32, u32)> {
         self.spare.iter().map(|p| (p.width(), p.height())).collect()

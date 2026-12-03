@@ -25,6 +25,7 @@
 
 pub mod blur;
 mod cache;
+mod composite;
 pub mod text;
 
 pub use cache::Cache;
@@ -33,9 +34,8 @@ use crate::color::RGBA;
 use crate::display_list::{DisplayList, Mask, Node, Paint, Shadow, Stroke, TextRun};
 use catav_core::math;
 use tiny_skia::{
-    BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient,
-    MaskType, Path, PathStroker, Pixmap, PixmapMut, PixmapPaint, Shader, SpreadMode, StrokeDash,
-    Transform,
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, MaskType, Path, PathStroker,
+    Pixmap, PixmapMut, PixmapPaint, Shader, SpreadMode, StrokeDash, Transform,
 };
 
 /// Glyph outlines for text runs: the platform's fonts (`fonts::MacFonts` on the Mac), laying a
@@ -63,6 +63,7 @@ pub fn render(
         fonts,
         width: target.width(),
         height: target.height(),
+        clip: None,
     };
     r.node(&list.root, &mut target.as_mut(), base, 1.0);
 }
@@ -72,6 +73,9 @@ struct Raster<'a> {
     fonts: &'a dyn Fonts,
     width: u32,
     height: u32,
+    /// The pixels of the layer being drawn that will ever be read (an offscreen's region), or
+    /// `None` for all of them. What is drawn outside never shows.
+    clip: Option<PixelRect>,
 }
 
 impl Raster<'_> {
@@ -94,7 +98,7 @@ impl Raster<'_> {
                 if let Some(s) = shadow.as_ref().filter(|s| casts(s)) {
                     self.shadowed(target, s, a, mask.as_ref(), ts, children);
                 } else if mask.is_some() || (*opacity < 1.0 && primitives(children) > 1) {
-                    self.offscreen(target, a, mask.as_ref(), ts, |r, layer| {
+                    self.offscreen(target, a, mask.as_ref(), ts, children, |r, layer| {
                         for c in children {
                             r.node(c, layer, ts, 1.0);
                         }
@@ -109,7 +113,8 @@ impl Raster<'_> {
                 path, fill, stroke, ..
             } => {
                 if alpha < 1.0 && fill.is_some() && stroke.is_some() {
-                    self.offscreen(target, alpha, None, ts, |r, layer| {
+                    let content = std::slice::from_ref(node);
+                    self.offscreen(target, alpha, None, ts, content, |r, layer| {
                         r.shape(layer, path, fill.as_ref(), stroke.as_ref(), ts, 1.0);
                     });
                 } else {
@@ -185,23 +190,15 @@ impl Raster<'_> {
         };
         // The shadow, then the content, each at `alpha`, with the region's corner at (x, y).
         let composite = |into: &mut PixmapMut, x: i32, y: i32| {
-            let paint = PixmapPaint {
-                opacity: alpha,
-                blend_mode: BlendMode::SourceOver,
-                quality: FilterQuality::Nearest,
+            let mut put = |p: &Pixmap, at: (i32, i32)| {
+                let (w, h) = (p.width() as i32, p.height() as i32);
+                let all = PixelRect::new(at.0, at.1, at.0 + w, at.1 + h);
+                composite::composite(into, p.as_ref(), at, all, alpha, None);
             };
             if let Some(c) = &cast {
-                let at = (x + c.x, y + c.y);
-                into.draw_pixmap(
-                    at.0,
-                    at.1,
-                    c.pixmap.as_ref(),
-                    &paint,
-                    Transform::identity(),
-                    None,
-                );
+                put(&c.pixmap, (x + c.x, y + c.y));
             }
-            into.draw_pixmap(x, y, content.as_ref(), &paint, Transform::identity(), None);
+            put(&content, (x, y));
         };
         match mask {
             None => composite(target, rx, ry),
@@ -241,13 +238,23 @@ impl Raster<'_> {
         self.cache.give(content);
     }
 
-    /// Runs `f` with the layers it takes (offscreens, masks) `width` × `height`.
+    /// Runs `f` with the layers it takes (offscreens, masks) `width` × `height`, all of whose
+    /// pixels are read.
     fn sized<R>(&mut self, width: u32, height: u32, f: impl FnOnce(&mut Self) -> R) -> R {
-        let saved = (self.width, self.height);
+        let saved = (self.width, self.height, self.clip.take());
         (self.width, self.height) = (width, height);
         let out = f(self);
-        (self.width, self.height) = saved;
+        (self.width, self.height, self.clip) = saved;
         out
+    }
+
+    /// The part of `px` in the layer being drawn that will be read.
+    fn visible(&self, px: PixelRect) -> Option<PixelRect> {
+        let r = px.clip(0, 0, self.width as i32, self.height as i32)?;
+        match self.clip {
+            Some(c) => r.clip(c.x0, c.y0, c.x1, c.y1),
+            None => Some(r),
+        }
     }
 
     /// An outer bound, in device pixels, of what `nodes` draw under `ts`: paths' boxes through
@@ -316,29 +323,57 @@ impl Raster<'_> {
         out
     }
 
-    /// Draws into a cleared layer the size of the target, masks it, and composites it at `alpha`.
+    /// Draws `content` (`draw` draws it) into a layer, masks it, and composites it at `alpha`.
+    ///
+    /// Only the region where something can show is worked on: what `content` draws, within the
+    /// mask's reach and what is read of the target. The layer keeps the target's size and
+    /// origin, so everything is drawn into it exactly as into a whole cleared layer (the same
+    /// transforms, the same clipping); the region alone is cleared beforehand and read after,
+    /// masked and composited with tiny-skia's arithmetic ([`composite`]). Whatever lands
+    /// outside it would have been masked away or was never drawn.
     fn offscreen(
         &mut self,
         target: &mut PixmapMut,
         alpha: f32,
         mask: Option<&Mask>,
         ts: Transform,
+        content: &[Node],
         draw: impl FnOnce(&mut Self, &mut PixmapMut),
     ) {
-        let Some(mut layer) = self.cache.take(self.width, self.height) else {
+        let mut drawn = self.bounds(content, ts);
+        if let Some(Mask::Shapes(nodes)) = mask {
+            drawn = Bounds::intersect(drawn, self.bounds(nodes, ts));
+        }
+        let Some(region) = drawn.and_then(|b| self.visible(b.pixels())) else {
             return;
         };
-        draw(self, &mut layer.as_mut());
-        if let Some(m) = mask.and_then(|m| self.mask(m, ts)) {
-            layer.apply_mask(&m);
-        }
-        let paint = PixmapPaint {
-            opacity: alpha,
-            blend_mode: BlendMode::SourceOver,
-            quality: FilterQuality::Nearest,
+        let Some(mut layer) = self.cache.take_dirty(self.width, self.height) else {
+            return;
         };
-        target.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
+        clear(&mut layer, region);
+        let outer = self.clip.replace(region);
+        draw(self, &mut layer.as_mut());
+        let alpha_of = mask.and_then(|Mask::Shapes(nodes)| {
+            let mut m = self.cache.take_dirty(self.width, self.height)?;
+            clear(&mut m, region);
+            for n in nodes {
+                self.node(n, &mut m.as_mut(), ts, 1.0);
+            }
+            Some(m)
+        });
+        self.clip = outer;
+        composite::composite(
+            target,
+            layer.as_ref(),
+            (0, 0),
+            region,
+            alpha,
+            alpha_of.as_ref().map(Pixmap::as_ref),
+        );
         self.cache.give(layer);
+        if let Some(m) = alpha_of {
+            self.cache.give(m);
+        }
     }
 
     /// A mask's alpha at `ts`: its nodes rendered.
@@ -363,7 +398,24 @@ impl Raster<'_> {
         alpha: f32,
     ) {
         if let Some(shader) = fill.and_then(|f| shader(f, alpha)) {
-            target.fill_path(path, &paint(shader), FillRule::Winding, ts, None);
+            let mut paint = paint(shader);
+            match self.clip.and_then(|clip| clipped_rect(path, ts, clip)) {
+                // A rectangle reaching past what is read (a canvas-sized gradient under a mask):
+                // just the part that is read, in device space, as `fill_path` would transform it.
+                Some(rect) => {
+                    if let Some(rect) = rect {
+                        paint.shader.transform(ts);
+                        target.fill_path(
+                            &rect,
+                            &paint,
+                            FillRule::Winding,
+                            Transform::identity(),
+                            None,
+                        );
+                    }
+                }
+                None => target.fill_path(path, &paint, FillRule::Winding, ts, None),
+            }
         }
         if let Some(s) = stroke {
             let (pieces, share, fine) = outlines(path, s, ts);
@@ -421,6 +473,18 @@ impl Bounds {
             b.y1 = if p.y > b.y1 { p.y } else { b.y1 };
         }
         Some(b)
+    }
+
+    /// Where both are; `None` if either is or they don't meet.
+    fn intersect(a: Option<Bounds>, b: Option<Bounds>) -> Option<Bounds> {
+        let (a, b) = (a?, b?);
+        let r = Bounds {
+            x0: if b.x0 > a.x0 { b.x0 } else { a.x0 },
+            y0: if b.y0 > a.y0 { b.y0 } else { a.y0 },
+            x1: if b.x1 < a.x1 { b.x1 } else { a.x1 },
+            y1: if b.y1 < a.y1 { b.y1 } else { a.y1 },
+        };
+        (r.x0 <= r.x1 && r.y0 <= r.y1).then_some(r)
     }
 
     fn union(a: Option<Bounds>, b: Option<Bounds>) -> Option<Bounds> {
@@ -499,6 +563,71 @@ impl PixelRect {
             (self.y1 - self.y0) as u32,
         )
     }
+}
+
+/// Clears `region` of `layer` (in its pixels).
+fn clear(layer: &mut Pixmap, region: PixelRect) {
+    let w = layer.width() as i32;
+    let Some(r) = region.clip(0, 0, w, layer.height() as i32) else {
+        return;
+    };
+    let data = layer.data_mut();
+    for y in r.y0..r.y1 {
+        data[((y * w + r.x0) * 4) as usize..((y * w + r.x1) * 4) as usize].fill(0);
+    }
+}
+
+/// For an axis-aligned rectangle under a transform that keeps it so: the part of it within
+/// `clip`, in device space (`Some(None)` when none is), or `None` when it is something else or
+/// lies within `clip` already. Its edges inside `clip` are the device rectangle's own, so every
+/// pixel in `clip` is covered exactly as by the whole rectangle (pixels it fully covers stay
+/// fully covered, and its partly covering edges are the same lines).
+fn clipped_rect(path: &Path, ts: Transform, clip: PixelRect) -> Option<Option<Path>> {
+    use tiny_skia::PathSegment::{Close, LineTo, MoveTo};
+    if ts.kx != 0.0 || ts.ky != 0.0 || path.len() != 5 {
+        return None;
+    }
+    let mut segments = path.segments();
+    let shape = [(); 5].map(|_| segments.next());
+    if segments.next().is_some()
+        || !matches!(
+            shape,
+            [
+                Some(MoveTo(_)),
+                Some(LineTo(_)),
+                Some(LineTo(_)),
+                Some(LineTo(_)),
+                Some(Close)
+            ]
+        )
+    {
+        return None;
+    }
+    // As `fill_path` maps it.
+    let device = path.clone().transform(ts)?;
+    let p = device.points();
+    let along = |a: tiny_skia::Point, b: tiny_skia::Point| a.x == b.x || a.y == b.y;
+    let alternating =
+        (p[0].y == p[1].y && p[1].x == p[2].x && p[2].y == p[3].y && p[3].x == p[0].x)
+            || (p[0].x == p[1].x && p[1].y == p[2].y && p[2].x == p[3].x && p[3].y == p[0].y);
+    if !alternating || !along(p[3], p[0]) {
+        return None;
+    }
+    let b = device.bounds();
+    let (cx0, cy0, cx1, cy1) = (
+        clip.x0 as f32,
+        clip.y0 as f32,
+        clip.x1 as f32,
+        clip.y1 as f32,
+    );
+    if b.left() >= cx0 && b.top() >= cy0 && b.right() <= cx1 && b.bottom() <= cy1 {
+        return None;
+    }
+    let x0 = if b.left() < cx0 { cx0 } else { b.left() };
+    let y0 = if b.top() < cy0 { cy0 } else { b.top() };
+    let x1 = if b.right() > cx1 { cx1 } else { b.right() };
+    let y1 = if b.bottom() > cy1 { cy1 } else { b.bottom() };
+    Some(tiny_skia::Rect::from_ltrb(x0, y0, x1, y1).map(tiny_skia::PathBuilder::from_rect))
 }
 
 /// An upper bound on how far `ts` stretches a unit length (its Frobenius norm): a stroke's half
