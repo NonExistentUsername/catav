@@ -47,7 +47,7 @@ jobs:
 
       - name: Linux packages
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev
 
       # Newer rustup versions don't install a pinned toolchain on first use, so install exactly the one
       # rust/rust-toolchain.toml names (channel and components), up front.
@@ -137,10 +137,6 @@ jobs:
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev
 
       - name: Rust
         run: |
