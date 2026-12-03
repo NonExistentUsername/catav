@@ -138,6 +138,17 @@ fn segments(path: &Path) -> Vec<PathSegment> {
     path.segments().collect()
 }
 
+/// The Swift reader refuses a frame with any NaN or infinity, so the writer must never emit one:
+/// a debug build stops at the source (release builds have no check).
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "finite")]
+fn a_non_finite_number_is_refused_at_the_writer() {
+    let moved = Node::group(NodeId::new("moved"), vec![shape("face", 5.0)])
+        .with_transform(make_translation(f64::NAN, 0.0));
+    LayerDiff::new().ops(&list(vec![moved]), &mut vec![]);
+}
+
 #[test]
 fn first_frame_creates_every_layer() {
     let mut bytes = vec![];

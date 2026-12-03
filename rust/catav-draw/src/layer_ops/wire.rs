@@ -23,6 +23,10 @@ impl Writer<'_> {
     }
 
     fn f32(&mut self, v: f32) {
+        debug_assert!(
+            v.is_finite(),
+            "the op stream carries only finite numbers: Swift refuses a frame with a NaN or infinity"
+        );
         self.0.extend_from_slice(&v.to_le_bytes());
     }
 
@@ -33,6 +37,10 @@ impl Writer<'_> {
     }
 
     fn f64(&mut self, v: f64) {
+        debug_assert!(
+            v.is_finite(),
+            "the op stream carries only finite numbers: Swift refuses a frame with a NaN or infinity"
+        );
         self.0.extend_from_slice(&v.to_le_bytes());
     }
 

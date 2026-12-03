@@ -68,7 +68,14 @@ public final class CatView: NSView {
                 cat.setPaused(isPaused)
                 // The flush: the pop-ups' layers and text go now, not at the next frame (none comes
                 // while paused).
-                if isPaused { applyOps() }
+                if isPaused {
+                    applyOps()
+                    // No frame comes to end a purr either: end it now, as leaving the window does.
+                    if lastPurring {
+                        lastPurring = false
+                        onPurrChanged?(false)
+                    }
+                }
             }
             link?.isPaused = isPaused
         }

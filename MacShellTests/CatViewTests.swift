@@ -202,6 +202,35 @@ import Testing
         #expect(!purring)
     }
 
+    /// A paused cat (hidden, covered, screens asleep) gets no frames, so nothing would end a purr:
+    /// pausing reports it stopped, once; a resume reports nothing until a frame says purring again.
+    @Test func pausingStopsThePurr() {
+        let view = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig(), seed: 42)
+        view.tracksPointer = false
+        var reports: [Bool] = []
+        view.onPurrChanged = { reports.append($0) }
+        var clock = 0.0
+        var t = 0.0, i = 0
+        while t < 4 {
+            var remaining = 0.14
+            var point: CGPoint? = CGPoint(x: i % 2 == 0 ? 86 : 114, y: 52)
+            while remaining > 1e-9 {
+                let d = min(1.0 / 30, remaining)
+                clock += d
+                view.tick(at: clock, pointer: point)
+                point = nil
+                remaining -= d
+            }
+            t += 0.14; i += 1
+        }
+        #expect(reports.last == true)
+        let before = reports.count
+        view.isPaused = true
+        #expect(Array(reports.dropFirst(before)) == [false])
+        view.isPaused = false
+        #expect(reports.count == before + 1)
+    }
+
     // MARK: - The bridge's JSON
 
     /// Each stimulus mirror encodes to the contract's `{"type":"<name>", …fields in camelCase}`,

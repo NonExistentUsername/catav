@@ -42,7 +42,7 @@ build() { # <project dir> <derived data> <log> [xcodebuild flags…]
     (cd "$dir" && xcodegen generate --quiet && xcodebuild -project Catav.xcodeproj \
         -derivedDataPath "$dd" -scheme Catav -configuration Release "$@" \
         CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGN_STYLE=Manual build) > "$log" 2>&1 || {
-        grep -E "error:" "$3" | head -20
+        grep -E "error:" "$log" | head -20
         echo "** BUILD FAILED: $dir (log: $log) **"
         exit 1
     }

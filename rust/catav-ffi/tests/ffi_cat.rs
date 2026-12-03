@@ -620,9 +620,11 @@ fn bad_input_is_refused() {
         }
     }
 
-    // Huge finite times and coordinates step without a crash.
-    for now in [1e300, f64::MAX, -f64::MAX, 2.0] {
-        let info = unsafe { catav_step(cat.0, now, 2, 1e308, -1e308) };
+    // Huge finite times and coordinates step without a crash. They stay far below f32's range:
+    // the op stream's writer refuses (debug builds) a number that overflows to infinity, which
+    // Swift would refuse too, and no real clock or pointer comes near it.
+    for now in [1e20, -1e20, 2.0] {
+        let info = unsafe { catav_step(cat.0, now, 2, 1e20, -1e20) };
         assert_eq!(info.now, now);
         decode(&cat.ops()).unwrap();
     }

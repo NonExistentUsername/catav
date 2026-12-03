@@ -19,7 +19,7 @@ To check a download: `shasum -a 256 -c Catav-<version>.dmg.sha256` next to the D
 
 ## Build from source
 
-You need Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and Rust through rustup (`brew install rustup`; Homebrew's rustup isn't on your `PATH`, and the build finds it anyway). The cat's logic and drawing are a Rust library, built with the toolchain pinned in `rust/rust-toolchain.toml` (Rust 1.92.0): run `cd rust && rustup toolchain install` once. An app you build yourself isn't blocked by macOS at all.
+You need Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and Rust through rustup (`brew install rustup`; Homebrew's rustup isn't on your `PATH`, and the build finds it anyway). The cat's logic and drawing are a Rust library, built with the toolchain pinned in `rust/rust-toolchain.toml` (Rust 1.92.0): run `cd rust && "$(brew --prefix rustup)/bin/rustup" toolchain install` once. An app you build yourself isn't blocked by macOS at all.
 
 ```sh
 make sign-setup   # once: creates a local "Catav Local Signing" identity (macOS may ask to allow keychain access)

@@ -86,3 +86,49 @@ pub enum PropAnchor {
     /// scarf or bow tie, which is hidden.
     Neck,
 }
+
+impl PropAnchor {
+    /// Every anchor. The renderer keeps one slot per anchor, so adding a variant is a compile
+    /// error until it is listed here: `index`'s match is exhaustive, and the assertion below
+    /// checks that `ALL` lists each anchor at its own index.
+    pub const ALL: [PropAnchor; 10] = [
+        PropAnchor::Scene,
+        PropAnchor::Head,
+        PropAnchor::LeftPaw,
+        PropAnchor::RightPaw,
+        PropAnchor::Backdrop,
+        PropAnchor::Foreground,
+        PropAnchor::OnKeyboard,
+        PropAnchor::LeftEar,
+        PropAnchor::RightEar,
+        PropAnchor::Neck,
+    ];
+    pub const COUNT: usize = Self::ALL.len();
+
+    /// The anchor's slot, below `COUNT`.
+    pub const fn index(self) -> usize {
+        match self {
+            PropAnchor::Scene => 0,
+            PropAnchor::Head => 1,
+            PropAnchor::LeftPaw => 2,
+            PropAnchor::RightPaw => 3,
+            PropAnchor::Backdrop => 4,
+            PropAnchor::Foreground => 5,
+            PropAnchor::OnKeyboard => 6,
+            PropAnchor::LeftEar => 7,
+            PropAnchor::RightEar => 8,
+            PropAnchor::Neck => 9,
+        }
+    }
+}
+
+const _: () = {
+    let mut i = 0;
+    while i < PropAnchor::COUNT {
+        assert!(
+            PropAnchor::ALL[i].index() == i,
+            "PropAnchor::ALL is out of step with index()"
+        );
+        i += 1;
+    }
+};

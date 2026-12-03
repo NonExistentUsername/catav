@@ -24,8 +24,12 @@ fi
 # The app's deployment target, so the library's objects link without version warnings.
 export MACOSX_DEPLOYMENT_TARGET=26.0
 
+# Always build into rust/target, where project.yml's LIBRARY_SEARCH_PATHS looks, whatever
+# CARGO_TARGET_DIR or a cargo config's build.target-dir say.
+TARGET_DIR="$PWD/target"
+
 if [ "${CONFIGURATION:-Debug}" = "Release" ]; then
-  cargo build --release -p catav-ffi
+  cargo build --target-dir "$TARGET_DIR" --release -p catav-ffi
 else
-  cargo build -p catav-ffi
+  cargo build --target-dir "$TARGET_DIR" -p catav-ffi
 fi

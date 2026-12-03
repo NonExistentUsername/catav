@@ -137,8 +137,8 @@ struct Kept {
     head: SharedList,
     ears: [SharedList; 2],
     fx: SharedList,
-    /// Each anchor's props, by `PropAnchor as usize`.
-    props: [SharedList; 10],
+    /// Each anchor's props, by `PropAnchor::index`.
+    props: [SharedList; PropAnchor::COUNT],
 }
 
 /// The parts of the cat only its look (palette and theme) decides: built once per look, then
@@ -846,7 +846,7 @@ impl CatRenderer {
     /// The shown props' parts at `anchor`, in a group named `id`.
     fn props_group(&self, id: &'static str, anchor: PropAnchor) -> Node {
         let nodes = self.props.nodes(anchor, self.options.on_screen);
-        Node::group(ID(id), self.kept.props[anchor as usize].share(nodes))
+        Node::group(ID(id), self.kept.props[anchor.index()].share(nodes))
     }
 
     /// Pop-up bubbles, then the Zzz (`fx`'s sublayers). Swift interleaves them in the order they

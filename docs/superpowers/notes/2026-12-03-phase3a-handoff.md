@@ -57,8 +57,10 @@ nothing needs migrating.
 **To go back to 1.0.0:** `make install` has replaced your installed app. Download
 `Catav-1.0.0.dmg` from https://github.com/NonExistentUsername/catav/releases/tag/v1.0.0, check it with
 `shasum -a 256 -c Catav-1.0.0.dmg.sha256`, open it and drag Catav over the one in Applications (or
-`~/Applications`). macOS will ask for **Open Anyway** again (README, Install). Settings and stats are
-untouched by either app.
+`~/Applications`). macOS will ask for **Open Anyway** again (README, Install). Trying the Rust app is
+not free of traces: it rewrites the stats file as version 2 (Gregorian day keys) and copies the legacy
+setting keys to their new names (it never removes them). 1.0.0 still reads both on a Gregorian
+calendar; going back to 1.0.0 on a non-Gregorian calendar (e.g. Thai Buddhist) loses the stats history.
 
 `make run` instead launches a debug build without replacing anything. `-CatavDemo typing` makes the
 cat type a pangram loop, useful for the checks marked (demo).
@@ -138,7 +140,8 @@ Phase 3b (cleanup) inherits:
 - **Minors flagged for the final review:**
   - `scripts/energy-ab.sh:45` greps `"$3"` after `shift 3` (after `shift 3` that is the third remaining argument, not the log path `$3` was);
   - `rust/catav-draw/src/render/cat_renderer.rs` has `props: [SharedList; 10]` indexed by
-    `anchor as usize`: a new anchor silently shifts the slots;
+    `anchor as usize`: a new anchor would index out of bounds (a crash in release). Fixed in the final fix wave: the array
+    is sized by `PropAnchor::COUNT` and indexed by `PropAnchor::index`, so a new anchor fails to compile;
   - a permanent kept-versus-fresh renderer test (debug builds check each kept part against a fresh
     build; a test that compares whole frames from a long-lived renderer and from a fresh one at the
     same state would keep that true in release builds' logic too).
