@@ -9,12 +9,20 @@
 //! - **Masks:** the masked group is drawn offscreen, multiplied by the mask's rendered alpha
 //!   (nested masks nest offscreens), then composited.
 //! - **Shapes:** non-zero fill, then the stroke on top. Strokes are always turned into outlines
-//!   and filled, so thin lines get true coverage instead of tiny-skia's alpha-scaled hairlines.
-//!   A stroke at most 1 device pixel wide is drawn as Core Graphics draws one (1 px wide at its
-//!   width's share of the color, butt caps, segment by segment, curves in two halves that
-//!   overlap at the split, coverage building up where a segment ends on another), and one at
-//!   most 2 px wide has its coverage measured on a 16 × 16 grid instead of tiny-skia's 4 × 4
-//!   (`outlines`, `fill_fine`).
+//!   and filled, so thin lines get true coverage instead of tiny-skia's alpha-scaled hairlines
+//!   (`stroke.rs`, `coverage.rs`):
+//!   - A stroke at most 1 device pixel wide, under a transform that scales x and y alike, is
+//!     drawn as Core Graphics draws its thin lines: 1 px wide at its width's share of the color,
+//!     segment by segment with butt ends, except a lone straight segment along a pixel row or
+//!     column, which gets square caps at its true width. Where segments meet their coverage
+//!     adds up, where they cross it takes the larger plus a quarter of the smaller, and curves
+//!     are drawn in two halves that overlap at the split (`outlines`, `fill_fine`, on a 16 × 16
+//!     grid).
+//!   - Any other stroke is its true outline, round caps and joins: one at most 2 px wide is
+//!     covered on the 16 × 16 grid, a wider one exactly along 16 lines per pixel row, where
+//!     tiny-skia's 4 × 4 grid would put its edges on quarter pixels.
+//!   - A path that is one run of 256 or more straight segments is stroked in runs of 127, each
+//!     composited on its own (`runs`), as Core Graphics does.
 //! - **Shadows** (see [`blur`]): a shadowed group's content is drawn offscreen; its shadow is the
 //!   content's alpha (or the shadow's `path`, filled, when it has one), blurred, tinted and
 //!   offset. The shadow is composited first, then the content, **each** at the group's opacity:
@@ -33,6 +41,7 @@
 pub mod blur;
 mod cache;
 mod composite;
+mod coverage;
 mod stroke;
 pub mod text;
 
@@ -504,21 +513,34 @@ impl Raster<'_> {
             }
         }
         if let Some(s) = stroke {
-            let (pieces, share, fine) = outlines(path, s, ts);
-            if fine {
-                let c = color(s.color, alpha);
-                fill_fine(target, &pieces, share, c, ts, &mut self.cache.fine);
-            } else {
-                let shader = Shader::SolidColor(color(s.color, alpha * share));
-                for piece in &pieces {
-                    target.fill_path(
-                        &piece.outline,
-                        &paint(shader.clone()),
-                        FillRule::Winding,
-                        ts,
-                        None,
-                    );
+            match stroke::runs(path) {
+                Some(runs) => {
+                    for run in &runs {
+                        self.stroke(target, run, s, ts, alpha);
+                    }
                 }
+                None => self.stroke(target, path, s, ts, alpha),
+            }
+        }
+    }
+
+    /// `path` stroked with `s`, at `alpha`.
+    fn stroke(
+        &mut self,
+        target: &mut PixmapMut,
+        path: &Path,
+        s: &Stroke,
+        ts: Transform,
+        alpha: f32,
+    ) {
+        let (pieces, share, fine) = outlines(path, s, ts);
+        if fine {
+            let c = color(s.color, alpha);
+            fill_fine(target, &pieces, share, c, ts, &mut self.cache.fine);
+        } else {
+            let c = color(s.color, alpha * share);
+            for piece in &pieces {
+                coverage::fill_fine(target, &piece.outline, c, ts, &mut self.cache.coverage);
             }
         }
     }

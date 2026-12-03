@@ -5,18 +5,68 @@ use super::{Bounds, composite};
 use crate::display_list::Stroke;
 use catav_core::math;
 use tiny_skia::{
-    Color, FillRule, IntSize, LineCap, LineJoin, Path, PathStroker, PixmapMut, StrokeDash,
-    Transform,
+    Color, FillRule, IntSize, LineCap, LineJoin, Path, PathBuilder, PathSegment, PathStroker,
+    PixmapMut, StrokeDash, Transform,
 };
 
-/// Strokes at most this many device pixels wide have their coverage measured finely
-/// ([`fill_fine`]).
+/// Strokes at most this many device pixels wide have their coverage measured on [`fill_fine`]'s
+/// grid; wider ones along rows (`coverage`).
 const FINE_STROKE: f32 = 2.0;
 
 /// How much finer than tiny-skia's default a stroke's outline follows its curves. At the
 /// default, the offset of a tight curve (a confetti streamer's S) strays by a third of a pixel
 /// where Core Graphics' doesn't.
 const STROKE_PRECISION: f32 = 4.0;
+
+/// The fewest straight segments a polyline is stroked in runs from ([`runs`]).
+const RUNS_FROM: usize = 256;
+
+/// The straight segments in each run but the last.
+const RUN: usize = 127;
+
+/// The runs Core Graphics strokes `path` in, or `None` when it strokes the path whole.
+///
+/// A path that is one subpath of straight segments only (closed or not) and has at least 256 of
+/// them is stroked 127 segments at a time: points 0…127, 127…254 and so on, a closing line
+/// being the last run's last segment. Each run is a stroke of its own, with its own caps and
+/// its dash pattern from the start, composited on its own, so a translucent line is darker where
+/// two runs meet (oracle case `stroke_long_polylines`; the garland's shadow at points 127 and
+/// 254). A curve, or a second subpath, anywhere in the path and it is stroked whole.
+pub(super) fn runs(path: &Path) -> Option<Vec<Path>> {
+    let mut it = path.segments();
+    let Some(PathSegment::MoveTo(start)) = it.next() else {
+        return None;
+    };
+    let mut points = vec![start];
+    let mut closed = false;
+    for segment in it {
+        match segment {
+            PathSegment::LineTo(p) if !closed => points.push(p),
+            PathSegment::Close if !closed => closed = true,
+            _ => return None,
+        }
+    }
+    if closed {
+        points.push(start);
+    }
+    let segments = points.len() - 1;
+    if segments < RUNS_FROM {
+        return None;
+    }
+    let runs = (0..segments)
+        .step_by(RUN)
+        .filter_map(|start| {
+            let end = std::cmp::min(start + RUN, segments);
+            let mut pb = PathBuilder::new();
+            pb.move_to(points[start].x, points[start].y);
+            for p in &points[start + 1..=end] {
+                pb.line_to(p.x, p.y);
+            }
+            pb.finish()
+        })
+        .collect();
+    Some(runs)
+}
 
 /// One outline of a stroke, filled on its own, and where it ends: for a stroke at most 1 device
 /// pixel wide, the butt edges at both ends of its segment (each a pair of points across the
@@ -30,8 +80,10 @@ pub(super) struct Piece {
 /// and whether they need fine coverage ([`fill_fine`]).
 ///
 /// A stroke wider than 1 device pixel is one outline at its width, with round caps and joins
-/// (`LayerKit`'s). One at most 1 pixel wide is drawn as Core Graphics draws it (oracle cases
-/// `stroke_hairline_*` and `stroke_thin_props`):
+/// (`LayerKit`'s), and so is a thinner one under a transform that doesn't scale x and y alike
+/// (oracle case `stroke_thin_nonuniform`: the holiday scarf, scaled with the cat's breath). One
+/// at most 1 pixel wide under one that does is drawn as Core Graphics draws its thin lines
+/// (oracle cases `stroke_hairline_*` and `stroke_thin_props`):
 /// - 1 pixel wide, at its width's share of the color (a 0.72-px line is a 1-px line at 72 %),
 ///   so it covers what the thin line covers along its length, spread over the pixels a 1-px
 ///   line touches;
@@ -82,7 +134,7 @@ pub(super) fn outlines(path: &Path, s: &Stroke, ts: Transform) -> (Vec<Piece>, f
             })
             .collect()
     };
-    if device_width > 1.0 {
+    if device_width > 1.0 || !scales_alike(ts) {
         return (whole(LineCap::Round), 1.0, fine);
     }
     if dashed.is_none() && lies_along_pixels(source, ts) {
@@ -140,6 +192,17 @@ pub(super) fn outlines(path: &Path, s: &Stroke, ts: Transform) -> (Vec<Piece>, f
         })
         .collect();
     (pieces, device_width, fine)
+}
+
+/// Whether `ts` scales x and y alike (rotated or not): its columns are as long as each other and
+/// at right angles. Core Graphics measures this in doubles, where any difference counts (a
+/// 1e-8 one doesn't, 5e-8 does); the transform here is in `f32`, so differences within a few of
+/// its ulps are rounding.
+fn scales_alike(ts: Transform) -> bool {
+    let (a, b) = (ts.sx * ts.sx + ts.ky * ts.ky, ts.kx * ts.kx + ts.sy * ts.sy);
+    let dot = ts.sx * ts.kx + ts.ky * ts.sy;
+    let tolerance = 1e-6 * (a + b);
+    (a - b).abs() <= tolerance && dot.abs() <= tolerance
 }
 
 /// Whether `path` is a single straight segment along a pixel row or column under `ts`.

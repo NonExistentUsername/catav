@@ -37,6 +37,8 @@ pub struct Cache {
     spare: Vec<Pixmap>,
     /// Thin strokes' working buffers.
     pub(super) fine: FineScratch,
+    /// Wide strokes' working buffers.
+    pub(super) coverage: super::coverage::Scratch,
     /// The static subtrees' bitmaps.
     pub(super) statics: Statics,
     /// How often each identity has come up in this frame.

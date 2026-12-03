@@ -243,7 +243,7 @@ fn mitten_edge() -> path::Union {
 }
 
 /// Every PNG the oracle writes, each held to the metric by a test below.
-const CASES: [&str; 23] = [
+const CASES: [&str; 26] = [
     "ellipse",
     "rounded_rect",
     "direction_mix",
@@ -255,6 +255,9 @@ const CASES: [&str; 23] = [
     "stroke_hairline_large",
     "stroke_thin_props_small",
     "stroke_thin_props_large",
+    "stroke_long_polylines",
+    "stroke_thin_nonuniform",
+    "stroke_wide_edges",
     "dash",
     "gradient_diagonal",
     "gradient_alpha4",
@@ -763,6 +766,155 @@ fn thin_strokes_build_up_as_core_graphics_does() {
         let image = support::render_sized(k, 64.0, 48.0, thin_props(), &NoText);
         support::assert_parity("primitives", name, &image, &[]);
     }
+}
+
+/// `cg_refs.swift`'s `longPolylines`: one open run of 300 straight segments (darker where its
+/// runs of 127 meet, at points 127 and 254), the same dashed and thin (each run's dash starts
+/// afresh), a closed run (whose closing line is its last run's), two paths stroked whole (two
+/// subpaths, a run ending in a curve), and runs of 255 segments (whole) and 256 (in runs).
+fn long_polylines() -> Vec<Node> {
+    let wave = |n: usize, y: f64, x0: f64, x1: f64| -> Vec<Point> {
+        (0..n)
+            .map(|i| {
+                let i = i as f64;
+                pt(
+                    x0 + i * (x1 - x0) / (n - 1) as f64,
+                    y + 1.6 * (i * 0.05).sin(),
+                )
+            })
+            .collect()
+    };
+    let gray = || line(rgba(0x000000, 0.4), 1.6);
+    let mut two = MutablePath::new();
+    two.add_lines(&wave(151, 19.3, 2.2, 25.8));
+    two.add_lines(&wave(151, 19.3, 27.4, 51.2));
+    let mut curved = MutablePath::new();
+    curved.add_lines(&wave(280, 33.3, 2.2, 51.2));
+    curved.add_quad_curve(pt(52.6, 33.6), pt(52.2, 34.4));
+    vec![
+        shape(lines(&wave(300, 5.3, 2.2, 51.2), false), None, gray()),
+        shape(
+            lines(&wave(260, 12.4, 2.2, 51.2), false),
+            None,
+            dashed(rgba(0x1D7A3D, 0.7), 0.3, &[0.9, 0.6]),
+        ),
+        shape(two.path().unwrap(), None, gray()),
+        shape(lines(&wave(300, 26.3, 2.2, 51.2), true), None, gray()),
+        shape(curved.path().unwrap(), None, gray()),
+        // 255 segments are stroked whole, 256 in runs.
+        shape(lines(&wave(256, 40.3, 2.2, 51.2), false), None, gray()),
+        shape(lines(&wave(257, 47.3, 2.2, 51.2), false), None, gray()),
+    ]
+}
+
+/// A path that is one run of 256 or more straight segments is stroked 127 segments at a time,
+/// each run composited on its own (the garland's wire and its shadow).
+#[test]
+fn long_polylines_are_stroked_in_runs() {
+    let image = support::render_sized(1.2, 64.0, 64.0, long_polylines(), &NoText);
+    support::assert_parity("primitives", "stroke_long_polylines", &image, &[]);
+}
+
+/// `cg_refs.swift`'s `thinNonUniform`: the holiday scarf's flakes, knit, a dashed line and an
+/// arc, thin, under the scarf's non-uniform scale (drawn as true outlines), and its tail flakes
+/// scaled alike (thin lines).
+fn thin_non_uniform() -> Vec<Node> {
+    let flake = |p: Point, r: f64| {
+        let mut f = MutablePath::new();
+        for k in 0..3 {
+            let a = k as f64 * PI / 3.0 + PI / 2.0;
+            f.move_to(pt(p.x - a.cos() * r, p.y - a.sin() * r));
+            f.add_line(pt(p.x + a.cos() * r, p.y + a.sin() * r));
+        }
+        f.path().unwrap()
+    };
+    let (green, cream) = (rgb(0x1D7A3D), rgba(0xFFF4E0, 0.95));
+    let mut out = vec![];
+    for i in 0..5 {
+        let i = i as f64;
+        let x = 4.3 + i * 6.9 + i * 0.137;
+        for (j, (sx, sy, r, color)) in [
+            (1.0089, 1.0163, 1.05, green),
+            (1.0126, 1.0126, 1.05, green),
+            (1.0089, 1.0163, 0.8, cream),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let p = pt(x, 3.6 + j as f64 * 4.4 + i * 0.093);
+            out.push(shape(flake(p, r), None, line(color, 0.28)).with_transform(scale(sx, sy, p)));
+        }
+    }
+    let about = pt(20.0, 20.0);
+    let mut knit = MutablePath::new();
+    let mut t = 2.3;
+    while t < 30.0 {
+        knit.move_to(pt(t - 0.55, 16.6));
+        knit.add_line(pt(t, 17.45));
+        knit.add_line(pt(t + 0.55, 16.6));
+        t += 1.43;
+    }
+    out.push(
+        shape(knit.path().unwrap(), None, line(rgba(0x8E1F2B, 0.55), 0.35))
+            .with_transform(scale(1.0089, 1.0163, about)),
+    );
+    out.push(
+        shape(
+            lines(&[pt(2.4, 20.3), pt(30.1, 21.6)], false),
+            None,
+            dashed(rgb(0x3F6B4A), 0.3, &[0.5, 0.7]),
+        )
+        .with_transform(scale(1.0089, 1.0163, about)),
+    );
+    let mut arc = MutablePath::new();
+    arc.add_arc(pt(15.3, 28.4), 5.5, 0.2, 2.9, false);
+    out.push(
+        shape(arc.path().unwrap(), None, line(rgb(0xFFFFFF), 0.4))
+            .with_transform(scale(1.0089, 1.0163, about)),
+    );
+    out
+}
+
+/// A thin stroke is drawn as Core Graphics' thin lines only under a transform that scales x and
+/// y alike; under any other, as its true outline.
+#[test]
+fn thin_strokes_under_a_non_uniform_scale_are_outlines() {
+    assert_matches("stroke_thin_nonuniform", 0.9, thin_non_uniform());
+}
+
+/// `cg_refs.swift`'s `wideEdges`: the headphones' band at catsnap's sub-pixel spot at 180 pt and
+/// the confetti's streamers at 320 pt, wide strokes whose edges run nearly along the pixel grid.
+fn wide_edges() -> Vec<Node> {
+    let mut band = MutablePath::new();
+    band.move_to(pt(68.5, 54.0));
+    band.add_curve(pt(131.5, 54.0), pt(66.0, 22.0), pt(134.0, 22.0));
+    let band = band.copy_using(&Affine::translation(-60.0, -20.0 - 1.0 / 3.0));
+    let mut streamers = MutablePath::new();
+    for i in 0..4 {
+        let mut w = MutablePath::new();
+        w.move_to(Point::ZERO);
+        w.add_curve(pt(0.0, 7.5), pt(2.2, 1.8), pt(-2.2, 5.4));
+        let i = i as f64;
+        let tr = Affine::translation(12.0 + i * 6.0, 20.6 + i * 0.21).rotated(i * 0.7 - 0.2);
+        streamers.add_path(&w, &tr);
+    }
+    vec![
+        shape(band.path().unwrap(), None, line(rgb(0xE9D85A), 5.0)),
+        shape(band.path().unwrap(), None, line(rgb(0x2C2C2E), 3.6)),
+        shape(streamers.path().unwrap(), None, line(rgb(0xFFFFFF), 0.8))
+            .with_transform(make_scale(16.0 / 9.0, 16.0 / 9.0)),
+    ]
+}
+
+/// A wide stroke's edge lands where Core Graphics' exact coverage puts it, not on tiny-skia's
+/// quarter-pixel grid. Filled by tiny-skia this case comes to 30.25 levels at its worst block,
+/// just inside the metric, while the scene at 180 pt went past it; measured along the rows, to
+/// 12.75. The bound below (stricter than the metric, which it doesn't replace) holds the fix.
+#[test]
+fn wide_strokes_have_exact_edges() {
+    let image = support::render_sized(0.9, 80.0, 48.0, wide_edges(), &NoText);
+    let result = support::assert_parity("primitives", "stroke_wide_edges", &image, &[]);
+    assert!(result.worst_block <= 16.0, "{result:?}");
 }
 
 #[test]

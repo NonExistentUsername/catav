@@ -357,6 +357,128 @@ func thinProps(_ c: CALayer) {
 render("stroke_thin_props_small", k: 0.7, width: 64, height: 48, thinProps)
 render("stroke_thin_props_large", k: 1.2, width: 64, height: 48, thinProps)
 
+// Long polylines (Task 11): a path that is one open run of 256 or more straight segments is
+// stroked 127 segments at a time, each run with its own caps and its own dash pattern, and
+// composited on its own, so a translucent line is darker where two runs meet (the garland's
+// shadow at points 127 and 254), and a dash starts afresh there; a closing line is the last
+// run's. A path with a curve or a second subpath is stroked whole.
+func longPolylines(_ c: CALayer) {
+    func wave(_ n: Int, y: CGFloat, from x0: CGFloat = 2.2, to x1: CGFloat = 51.2) -> [CGPoint] {
+        (0..<n).map { i in
+            CGPoint(x: x0 + CGFloat(i) * (x1 - x0) / CGFloat(n - 1), y: y + 1.6 * sin(CGFloat(i) * 0.05))
+        }
+    }
+    let runs = CGMutablePath()
+    runs.addLines(between: wave(300, y: 5.3))
+    c.addSublayer(shape(runs, stroke: rgb(0x000000, 0.4), width: 1.6))
+    let dashedRuns = CGMutablePath()
+    dashedRuns.addLines(between: wave(260, y: 12.4))
+    let dashed = shape(dashedRuns, stroke: rgb(0x1D7A3D, 0.7), width: 0.3)
+    dashed.lineDashPattern = [0.9, 0.6]
+    c.addSublayer(dashed)
+    let two = CGMutablePath()
+    two.addLines(between: wave(151, y: 19.3, to: 25.8))
+    two.addLines(between: wave(151, y: 19.3, from: 27.4))
+    c.addSublayer(shape(two, stroke: rgb(0x000000, 0.4), width: 1.6))
+    let closed = CGMutablePath()
+    closed.addLines(between: wave(300, y: 26.3))
+    closed.closeSubpath()
+    c.addSublayer(shape(closed, stroke: rgb(0x000000, 0.4), width: 1.6))
+    let curved = CGMutablePath()
+    curved.addLines(between: wave(280, y: 33.3))
+    curved.addQuadCurve(to: CGPoint(x: 52.6, y: 33.6), control: CGPoint(x: 52.2, y: 34.4))
+    c.addSublayer(shape(curved, stroke: rgb(0x000000, 0.4), width: 1.6))
+    // 255 segments are stroked whole, 256 in runs.
+    for (j, n) in [256, 257].enumerated() {
+        let p = CGMutablePath()
+        p.addLines(between: wave(n, y: 40.3 + 7 * CGFloat(j)))
+        c.addSublayer(shape(p, stroke: rgb(0x000000, 0.4), width: 1.6))
+    }
+}
+
+render("stroke_long_polylines", k: 1.2, width: 64, height: 64, longPolylines)
+
+// Thin strokes under a non-uniform scale (Task 11): Core Graphics draws a stroke at most 1 device
+// pixel wide as its thin lines only when the transform scales x and y alike (rotated or not);
+// under any other it strokes the true outline, round caps and all, so where lines cross they
+// cover more (the holiday scarf's flakes, scaled with the cat's breath at 180 pt). Each row: the
+// scarf's tail flake (r 1.05, 0.28 wide) at five sub-pixel spots, under the scarf's scale; the
+// same scaled alike (thin lines); its small cream flakes (r 0.8); knit stitches, a dashed line
+// and an arc under the scarf's scale.
+func thinNonUniform(_ c: CALayer) {
+    func flake(_ p: CGPoint, _ r: CGFloat) -> CGPath {
+        let f = CGMutablePath()
+        for k in 0..<3 {
+            let a = CGFloat(k) * .pi / 3 + .pi / 2
+            f.move(to: CGPoint(x: p.x - cos(a) * r, y: p.y - sin(a) * r))
+            f.addLine(to: CGPoint(x: p.x + cos(a) * r, y: p.y + sin(a) * r))
+        }
+        return f
+    }
+    let green = rgb(0x1D7A3D), cream = rgb(0xFFF4E0, 0.95)
+    for i in 0..<5 {
+        let x = 4.3 + CGFloat(i) * 6.9 + CGFloat(i) * 0.137
+        for (j, (sx, sy, r, color)) in [(1.0089, 1.0163, 1.05, green), (1.0126, 1.0126, 1.05, green),
+                                        (1.0089, 1.0163, 0.8, cream)].enumerated() as EnumeratedSequence<[(CGFloat, CGFloat, CGFloat, CGColor)]> {
+            let p = CGPoint(x: x, y: 3.6 + CGFloat(j) * 4.4 + CGFloat(i) * 0.093)
+            let l = shape(flake(p, r), stroke: color, width: 0.28)
+            l.transform = scale(sx, sy, about: p)
+            c.addSublayer(l)
+        }
+    }
+    let about = CGPoint(x: 20, y: 20)
+    let knit = CGMutablePath()
+    var t: CGFloat = 2.3
+    while t < 30 {
+        knit.move(to: CGPoint(x: t - 0.55, y: 16.6)); knit.addLine(to: CGPoint(x: t, y: 17.45))
+        knit.addLine(to: CGPoint(x: t + 0.55, y: 16.6))
+        t += 1.43
+    }
+    let knitLayer = shape(knit, stroke: rgb(0x8E1F2B, 0.55), width: 0.35)
+    knitLayer.transform = scale(1.0089, 1.0163, about: about)
+    c.addSublayer(knitLayer)
+    let dash = CGMutablePath()
+    dash.move(to: CGPoint(x: 2.4, y: 20.3)); dash.addLine(to: CGPoint(x: 30.1, y: 21.6))
+    let dashLayer = shape(dash, stroke: rgb(0x3F6B4A), width: 0.3)
+    dashLayer.lineDashPattern = [0.5, 0.7]
+    dashLayer.transform = scale(1.0089, 1.0163, about: about)
+    c.addSublayer(dashLayer)
+    let arc = CGMutablePath()
+    arc.addArc(center: CGPoint(x: 15.3, y: 28.4), radius: 5.5, startAngle: 0.2, endAngle: 2.9, clockwise: false)
+    let arcLayer = shape(arc, stroke: rgb(0xFFFFFF), width: 0.4)
+    arcLayer.transform = scale(1.0089, 1.0163, about: about)
+    c.addSublayer(arcLayer)
+}
+
+render("stroke_thin_nonuniform", k: 0.9, width: 32, height: 32, thinNonUniform)
+
+// Wide strokes' edges (Task 11): the headphones' band (5 and 3.6 wide, 9 and 6.5 px at 180 pt) at
+// catsnap's sub-pixel spot at 180 pt (moved by whole pixels, and up by its 0.6-px crop), and the
+// confetti's streamers (0.8 wide, 2.6 px at 320 pt). Their edges run nearly along the pixel rows
+// and columns for many pixels, where a quarter-pixel grid's error shows.
+func wideEdges(_ c: CALayer) {
+    let band = CGMutablePath()
+    band.move(to: CGPoint(x: 68.5, y: 54))
+    band.addCurve(to: CGPoint(x: 131.5, y: 54), control1: CGPoint(x: 66, y: 22), control2: CGPoint(x: 134, y: 22))
+    var shift = CGAffineTransform(translationX: -60, y: -20 - 1.0 / 3)
+    let moved = band.copy(using: &shift)!
+    c.addSublayer(shape(moved, stroke: rgb(0xE9D85A), width: 5))
+    c.addSublayer(shape(moved, stroke: rgb(0x2C2C2E), width: 3.6))
+    let streamers = CGMutablePath()
+    for i in 0..<4 {
+        let w = CGMutablePath()
+        w.move(to: .zero)
+        w.addCurve(to: CGPoint(x: 0, y: 7.5), control1: CGPoint(x: 2.2, y: 1.8), control2: CGPoint(x: -2.2, y: 5.4))
+        let tr = CGAffineTransform(translationX: 12 + CGFloat(i) * 6, y: 20.6 + CGFloat(i) * 0.21).rotated(by: CGFloat(i) * 0.7 - 0.2)
+        streamers.addPath(w, transform: tr)
+    }
+    let layer = shape(streamers, stroke: rgb(0xFFFFFF), width: 0.8)
+    layer.transform = CATransform3DMakeScale(16.0 / 9, 16.0 / 9, 1)
+    c.addSublayer(layer)
+}
+
+render("stroke_wide_edges", k: 0.9, width: 80, height: 48, wideEdges)
+
 render("dash", k: 1.2) { c in
     let rocket = CGMutablePath()
     rocket.move(to: CGPoint(x: 3.1, y: 19.6))
