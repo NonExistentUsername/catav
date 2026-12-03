@@ -242,9 +242,11 @@ char *catav_placement(const char *request_json);
  */
 
 /*
- * A book from a stats file ({"version":1,"days":[Day...]}, as CatKit's StatsStore or
+ * A book from a stats file ({"days":[Day...],"version":n}, as CatKit's StatsStore or
  * catav_stats_to_json wrote it), or an empty one for NULL. NULL on bad JSON or a number in it
  * beyond ±1e9. Day is {"day":"yyyy-mm-dd","keys","activeSeconds","wpmSum","wpmCount","peakWPM"}.
+ * Version 2 (what catav_stats_to_json writes): the days are Gregorian dates. Version 1 (CatKit's
+ * 1.0.0): they are in the person's calendar; re-key them to Gregorian first if it isn't.
  */
 CatavStats *catav_stats_new(const char *json);
 
@@ -271,7 +273,7 @@ double catav_stats_wpm(const CatavStats *stats, double now);
  */
 char *catav_stats_report(const CatavStats *stats, int32_t year, int32_t month, int32_t day);
 
-/* The book as a stats file (CatKit's store loads it too). Free it with catav_string_free. */
+/* The book as a stats file, version 2 (CatKit's store loads it too). Free it with catav_string_free. */
 char *catav_stats_to_json(const CatavStats *stats);
 
 /* Empties the book; the typing speed's last minute stays. */

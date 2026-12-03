@@ -152,6 +152,10 @@ impl Stats {
     fn json(&self) -> String {
         take_text(unsafe { catav_stats_to_json(self.0) }).expect("the book's JSON")
     }
+
+    fn file(&self) -> Value {
+        serde_json::from_str(&self.json()).unwrap()
+    }
 }
 
 /// The oracle: a book and the metrics, recorded as CatKit's `AppModel.handle` did.
@@ -216,6 +220,12 @@ fn catkit_file() -> String {
     format!(r#"{{"days":[{}],"version":1}}"#, days.join(","))
 }
 
+/// The stats file the bridge writes for `book`: its days, Gregorian, as version 2 (CatKit's
+/// 1.0.0 files are version 1, named in the person's calendar).
+fn gregorian_file(book: &StatsBook) -> Value {
+    json!({ "version": 2, "days": book.all_days() })
+}
+
 #[test]
 fn records_and_reports() {
     let file = catkit_file();
@@ -225,8 +235,8 @@ fn records_and_reports() {
         ..Oracle::default()
     };
     assert_eq!(
-        stats.json(),
-        oracle.book.to_json(),
+        stats.file(),
+        gregorian_file(&oracle.book),
         "the file loads unchanged"
     );
 
@@ -280,14 +290,14 @@ fn records_and_reports() {
     // A day's JSON is the file's (`DayStats` as CatKit's Codable writes it).
     let monday: DayStats = serde_json::from_value(report["today"].clone()).unwrap();
     assert_eq!(monday, oracle.book.today(today));
-    assert_eq!(stats.json(), oracle.book.to_json());
+    assert_eq!(stats.file(), gregorian_file(&oracle.book));
     assert!(StatsBook::from_json(&stats.json()).is_ok());
 
     // A year on, the old days are pruned.
     let next_year = day(2027, 12, 1);
     stats.key(LETTER, next_year, 1e9);
     oracle.key(LETTER, next_year, 1e9);
-    assert_eq!(stats.json(), oracle.book.to_json());
+    assert_eq!(stats.file(), gregorian_file(&oracle.book));
     assert_eq!(
         StatsBook::from_json(&stats.json())
             .unwrap()
@@ -300,14 +310,14 @@ fn records_and_reports() {
     // didn't touch them).
     let wpm = stats.wpm(at);
     unsafe { catav_stats_reset(stats.0) };
-    assert_eq!(stats.json(), r#"{"version":1,"days":[]}"#);
+    assert_eq!(stats.json(), r#"{"days":[],"version":2}"#);
     assert_eq!(stats.report(today).unwrap()["today"]["keys"], 0);
     assert_eq!(stats.report(today).unwrap()["streak"], 0);
     assert_eq!(stats.wpm(at).to_bits(), wpm.to_bits());
 
     // No file: an empty book.
     let empty = Stats::new(None).expect("an empty book");
-    assert_eq!(empty.json(), r#"{"version":1,"days":[]}"#);
+    assert_eq!(empty.json(), r#"{"days":[],"version":2}"#);
     assert_eq!(
         empty.report(today).unwrap(),
         Oracle::default().report(today)

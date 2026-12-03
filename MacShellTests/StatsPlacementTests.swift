@@ -44,6 +44,77 @@ import Testing
         }
     }
 
+    /// The ruling on 1.0.0's calendars: CatKit named days in the person's calendar, so a Thai
+    /// (Buddhist) or Japanese file holds that calendar's year numbers, while MacShell counts
+    /// Gregorian days. Loading re-keys such a file's days to their Gregorian dates, once (what it
+    /// saves is version 2, which loads as it is), and every query answers as CatKit's on the same
+    /// dates, the days named in Gregorian. The history has a leap day (BE 2567 is 2024) and a
+    /// month's end.
+    @Test func aNonGregorianCatKitFileKeepsItsHistory() throws {
+        try Self.withDirectory { dir in
+            var buddhist = Calendar(identifier: .buddhist)
+            buddhist.timeZone = TimeZone(identifier: "Asia/Bangkok")!
+            let url = dir.appendingPathComponent("stats.json")
+            let old = CatKit.StatsStore(fileURL: url, calendar: buddhist)
+            var rng = Rng(state: 13)
+            // BE 2567-02-12 … 03-06 (2024): Mondays on 02-12, 02-19, 02-26 and 03-04.
+            let start = buddhist.date(from: DateComponents(year: 2567, month: 2, day: 12))!
+            for n in 0..<24 {
+                let day = buddhist.date(byAdding: .day, value: n, to: start)!
+                Self.typeADay(day, &rng) { old.recordKey(at: $0, producesCharacter: $1) } wpm: { old.recordWPM($0, at: $1) }
+            }
+            let leapDay = buddhist.date(from: DateComponents(year: 2567, month: 2, day: 29, hour: 23))!
+            for i in 0..<3 { old.recordKey(at: leapDay.addingTimeInterval(Double(i)), producesCharacter: true) }
+            try old.save()
+            #expect(old.allDays.allSatisfy { $0.day.hasPrefix("2567-") }, "CatKit named the days in Buddhist years")
+            #expect(old.allDays.contains { $0.day == "2567-02-29" })
+
+            let new = MacShell.StatsStore(fileURL: url, calendar: buddhist)
+            try new.load()
+            let gregorian = { (key: String) in String(Int(key.prefix(4))! - 543) + key.dropFirst(4) }
+            let from = buddhist.date(byAdding: .day, value: -3, to: start)!
+            let (recaps, longest) = Self.expectSameQueries(new, old, from: from, days: 34, rekey: gregorian)
+            #expect(recaps >= 3)
+            #expect(longest >= 1)
+            #expect(Self.day(new.today(leapDay)) == Self.day(old.today(leapDay), gregorian))
+            #expect(Self.day(new.today(leapDay)).day == "2024-02-29")
+
+            // Saved as version 2 with the same numbers under Gregorian days; a second load and save
+            // changes nothing.
+            try new.save()
+            let first = try Data(contentsOf: url)
+            let file = try JSONDecoder().decode(StatsFile.self, from: first)
+            #expect(file.version == 2)
+            #expect(file.days == old.allDays.map { var d = $0; d.day = gregorian(d.day); return d })
+            let again = MacShell.StatsStore(fileURL: url, calendar: buddhist)
+            try again.load()
+            try again.save()
+            #expect(try Data(contentsOf: url) == first)
+            _ = Self.expectSameQueries(again, old, from: from, days: 34, rekey: gregorian)
+
+            // Japanese: years counted in the era (Reiwa 8 is 2026), the era not in the key.
+            var japanese = Calendar(identifier: .japanese)
+            japanese.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+            var tokyo = Calendar(identifier: .gregorian)
+            tokyo.timeZone = japanese.timeZone
+            let jURL = dir.appendingPathComponent("japanese.json")
+            let jOld = CatKit.StatsStore(fileURL: jURL, calendar: japanese)
+            for (day, keys) in [(30, 600), (31, 120)] {
+                let morning = tokyo.date(from: DateComponents(year: 2026, month: day == 30 ? 11 : 12, day: day == 30 ? 30 : 1, hour: 9))!
+                for i in 0..<keys { jOld.recordKey(at: morning.addingTimeInterval(Double(i) * 0.3), producesCharacter: i % 5 != 0) }
+                jOld.recordWPM(61.5, at: morning)
+            }
+            try jOld.save()
+            #expect(jOld.allDays.map(\.day) == ["0008-11-30", "0008-12-01"])
+            let jNew = MacShell.StatsStore(fileURL: jURL, calendar: japanese)
+            try jNew.load()
+            let reiwa = { (key: String) in String(Int(key.prefix(4))! + 2018) + key.dropFirst(4) }
+            _ = Self.expectSameQueries(jNew, jOld, from: tokyo.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 12))!,
+                                       days: 9, rekey: reiwa)
+            #expect(Self.day(jNew.today(tokyo.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12))!)).day == "2026-11-30")
+        }
+    }
+
     /// Keys and speeds recorded into both stores, as CatKit's `AppModel` recorded them (presses
     /// only, no auto-repeats), over midnights, the end of daylight saving and pauses either side of
     /// the 2 s active gap; a year later the old days are pruned from both.
@@ -371,8 +442,9 @@ import Testing
         let averageWPM: Double?
     }
 
-    static func day(_ d: CatKit.DayStats) -> Day {
-        Day(day: d.day, keys: d.keys, activeSeconds: d.activeSeconds, wpmSum: d.wpmSum, wpmCount: d.wpmCount,
+    /// `rekey`: CatKit's day key as MacShell names the day (Gregorian).
+    static func day(_ d: CatKit.DayStats, _ rekey: (String) -> String = { $0 }) -> Day {
+        Day(day: rekey(d.day), keys: d.keys, activeSeconds: d.activeSeconds, wpmSum: d.wpmSum, wpmCount: d.wpmCount,
             peakWPM: d.peakWPM, averageWPM: d.averageWPM)
     }
 
@@ -381,14 +453,20 @@ import Testing
             peakWPM: d.peakWPM, averageWPM: d.averageWPM)
     }
 
+    /// A stats file as both stores write it.
+    struct StatsFile: Decodable {
+        let version: Int
+        let days: [CatKit.DayStats]
+    }
+
     struct Recap: Equatable {
         let keys, previousWeekKeys: Int
         let bestDay: String?
         let averageWPM: Double?
     }
 
-    static func recap(_ r: CatKit.WeeklyRecap?) -> Recap? {
-        r.map { Recap(keys: $0.keys, previousWeekKeys: $0.previousWeekKeys, bestDay: $0.bestDay, averageWPM: $0.averageWPM) }
+    static func recap(_ r: CatKit.WeeklyRecap?, _ rekey: (String) -> String = { $0 }) -> Recap? {
+        r.map { Recap(keys: $0.keys, previousWeekKeys: $0.previousWeekKeys, bestDay: $0.bestDay.map(rekey), averageWPM: $0.averageWPM) }
     }
 
     static func recap(_ r: MacShell.WeeklyRecap?) -> Recap? {
@@ -405,18 +483,20 @@ import Testing
     static func anchor(_ a: MacShell.CornerAnchor) -> Anchor { Anchor(displayID: a.displayID, corner: a.corner.rawValue, offset: a.offset) }
 
     /// Today, the week, the streak and the recap on each of `days` days from `start`, early, at noon
-    /// and late; returns how many recaps there were and the longest streak.
+    /// and late; returns how many recaps there were and the longest streak. `rekey` names CatKit's
+    /// days as MacShell does (its Gregorian day, for a store on another calendar).
     @discardableResult
-    static func expectSameQueries(_ new: MacShell.StatsStore, _ old: CatKit.StatsStore, from start: Date, days: Int) -> (Int, Int) {
+    static func expectSameQueries(_ new: MacShell.StatsStore, _ old: CatKit.StatsStore, from start: Date, days: Int,
+                                  rekey: (String) -> String = { $0 }) -> (Int, Int) {
         var recaps = 0, longest = 0
         for n in 0..<days {
             let noon = calendar.date(byAdding: .day, value: n, to: start)!
             for date in [noon.addingTimeInterval(-11.5 * 3_600), noon, noon.addingTimeInterval(11.75 * 3_600)] {
-                #expect(day(new.today(date)) == day(old.today(date)), "today \(date)")
-                #expect(new.week(endingOn: date).map(day) == old.week(endingOn: date).map(day), "week \(date)")
+                #expect(day(new.today(date)) == day(old.today(date), rekey), "today \(date)")
+                #expect(new.week(endingOn: date).map { day($0) } == old.week(endingOn: date).map { day($0, rekey) }, "week \(date)")
                 let streak = new.streak(asOf: date)
                 #expect(streak == old.streak(asOf: date), "streak \(date)")
-                #expect(recap(new.recap(for: date)) == recap(old.recap(for: date)), "recap \(date)")
+                #expect(recap(new.recap(for: date)) == recap(old.recap(for: date), rekey), "recap \(date)")
                 if old.recap(for: date) != nil { recaps += 1 }
                 longest = max(longest, streak)
             }

@@ -1,7 +1,8 @@
 //! The person's typing statistics and speed (the contract's "Stats"): a `StatsBook` and the
 //! `TypingMetrics` behind one handle, fed each key as CatKit's `AppModel.handle` fed its store and
 //! metrics. The shell keeps the file, the lock and the calendar; it hands over local days and
-//! seconds and reads JSON back.
+//! seconds and reads JSON back. Days are Gregorian; the file says so with its version
+//! ([`STATS_FILE_VERSION`]).
 //!
 //! Counts only: a key's characters decide whether it typed a character, inside
 //! [`catav_stats_record_key`], and are dropped there; neither the book nor the metrics hold them.
@@ -222,8 +223,13 @@ pub unsafe extern "C" fn catav_stats_report(
     owned_c_string(&report.to_string())
 }
 
-/// The book as a stats file, `{"version":1,"days":[Day…]}` oldest first, which CatKit's store
-/// loads too. NULL for a NULL handle. The caller frees it.
+/// The stats file version the bridge writes: the days are Gregorian dates (`LocalDay`). CatKit's
+/// 1.0.0 wrote 1, its days named in the person's calendar, which the shell re-keys to Gregorian on
+/// loading when that calendar isn't Gregorian. Both load here and in CatKit (neither reads it).
+pub const STATS_FILE_VERSION: i64 = 2;
+
+/// The book as a stats file, `{"days":[Day…],"version":2}` oldest first, keys sorted as CatKit
+/// wrote them; CatKit's store loads it too. NULL for a NULL handle. The caller frees it.
 ///
 /// # Safety
 ///
@@ -232,7 +238,10 @@ pub unsafe extern "C" fn catav_stats_report(
 pub unsafe extern "C" fn catav_stats_to_json(stats: *const CatavStats) -> *mut c_char {
     // SAFETY: the caller's contract.
     match unsafe { shared(stats) } {
-        Some(stats) => owned_c_string(&stats.book.to_json()),
+        Some(stats) => {
+            let file = json!({ "version": STATS_FILE_VERSION, "days": stats.book.all_days() });
+            owned_c_string(&file.to_string())
+        }
         None => ptr::null_mut(),
     }
 }
