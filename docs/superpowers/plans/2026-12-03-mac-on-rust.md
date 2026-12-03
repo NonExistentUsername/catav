@@ -47,7 +47,7 @@
   - The 20 golden traces stay byte-identical, `rust/catav-snap/tests/snap_hashes.txt` is unchanged, and `make snap-parity` still passes.
 - **The ABI** (spec §4 "The Mac bridge"; the contract is in "Bridge contracts" below):
   - **Header:** hand-written `rust/catav-ffi/include/catav.h`, kept in sync by a test.
-  - **No panics:** no exported function panics on any input. The release profile has `panic = "abort"`, so a panic kills the app. Null handles are no-ops; malformed JSON, unknown ids and non-finite numbers return `false` or `NULL` and change nothing.
+  - **No panics:** no exported function panics on any input. The release profile has `panic = "abort"`, so a panic kills the app. Null handles are no-ops; malformed JSON, unknown ids and non-finite numbers return `false` or `NULL` and change nothing; out-of-range numbers (times beyond ±1e9 s, pointer beyond ±1e6) are refused like non-finite ones (a pointer is sent as none, the step still happens).
   - **Ownership:**
     - returned strings are owned and freed with `catav_string_free`;
     - returned bytes stay valid until the next call on the same handle;

@@ -45,6 +45,17 @@ const BACKING_SCALE: f64 = 2.0;
 /// The most steps one [`catav_advance`] takes: more is refused rather than run (a portrait is
 /// 18).
 const MAX_ADVANCE_STEPS: f64 = 10_000.0;
+/// Times beyond ±this many seconds are refused like non-finite ones: they would overflow the
+/// f32s of the op stream, which Swift refuses whole.
+const MAX_SECONDS: f64 = 1e9;
+/// A pointer beyond ±this many canvas units (the canvas is 200 x 172) is sent as none.
+const MAX_POINTER: f64 = 1e6;
+/// The widest view, in points, `catav_set_width` accepts.
+const MAX_WIDTH: f64 = 1e6;
+
+fn time_ok(now: f64) -> bool {
+    now.is_finite() && now.abs() <= MAX_SECONDS
+}
 
 /// What steps the cat.
 pub(crate) enum Driver {
@@ -248,7 +259,7 @@ pub unsafe extern "C" fn catav_step(
     let Some(cat) = (unsafe { handle(cat) }) else {
         return CatavFrameInfo::default();
     };
-    if !now.is_finite() {
+    if !time_ok(now) {
         return cat.last_info;
     }
     let frame = match &mut cat.driver {
@@ -256,7 +267,9 @@ pub unsafe extern "C" fn catav_step(
             session.set_now(now);
             match pointer {
                 1 => session.pointer(None),
-                2 if x.is_finite() && y.is_finite() => session.pointer(Some(Point::new(x, y))),
+                2 if x.abs() <= MAX_POINTER && y.abs() <= MAX_POINTER => {
+                    session.pointer(Some(Point::new(x, y)))
+                }
                 _ => {}
             }
             session.step_to(now)
@@ -319,7 +332,7 @@ pub unsafe extern "C" fn catav_handle_key(
     let Some(cat) = (unsafe { handle(cat) }) else {
         return;
     };
-    if !now.is_finite() {
+    if !time_ok(now) {
         return;
     }
     let Some(session) = cat.driver.live_mut() else {
@@ -334,7 +347,7 @@ pub unsafe extern "C" fn catav_handle_key(
 }
 
 /// A stimulus at `now`: `{"type":"<name>", …fields}` (the contract's names). False, and
-/// nothing sent, for malformed JSON, an unknown name, a non-finite `now` or a preview.
+/// nothing sent, for malformed JSON, an unknown name, a non-finite or out-of-range `now` or a preview.
 ///
 /// # Safety
 ///
@@ -349,7 +362,7 @@ pub unsafe extern "C" fn catav_receive(
     let Some(cat) = (unsafe { handle(cat) }) else {
         return false;
     };
-    if !now.is_finite() {
+    if !time_ok(now) {
         return false;
     }
     let Some(session) = cat.driver.live_mut() else {
@@ -469,6 +482,7 @@ pub unsafe extern "C" fn catav_set_width(cat: *mut CatavCat, pt: f64) {
     if let Some(cat) = unsafe { handle(cat) }
         && pt.is_finite()
         && pt > 0.0
+        && pt <= MAX_WIDTH
     {
         cat.set_width(pt);
     }
@@ -577,7 +591,7 @@ pub unsafe extern "C" fn catav_advance(cat: *mut CatavCat, seconds: f64, fps: f6
     let Some(cat) = (unsafe { handle(cat) }) else {
         return;
     };
-    let valid = seconds.is_finite() && fps.is_finite() && seconds > 0.0 && fps > 0.0;
+    let valid = time_ok(seconds) && fps.is_finite() && seconds > 0.0 && fps > 0.0;
     if !valid || seconds * fps > MAX_ADVANCE_STEPS {
         return;
     }

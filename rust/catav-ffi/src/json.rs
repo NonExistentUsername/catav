@@ -66,7 +66,7 @@ pub(crate) enum SettingJson {
 
 pub(crate) fn setup(json: &str, catalog: &BehaviorCatalog) -> Option<Setup> {
     let s: SetupJson = serde_json::from_str(json).ok()?;
-    if !(s.width_pt.is_finite() && s.width_pt > 0.0) {
+    if !(s.width_pt.is_finite() && s.width_pt > 0.0 && s.width_pt <= 1e6) {
         return None;
     }
     Some(Setup {

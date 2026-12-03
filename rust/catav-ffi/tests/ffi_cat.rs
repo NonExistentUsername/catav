@@ -620,14 +620,37 @@ fn bad_input_is_refused() {
         }
     }
 
-    // Huge finite times and coordinates step without a crash. They stay far below f32's range:
-    // the op stream's writer refuses (debug builds) a number that overflows to infinity, which
-    // Swift would refuse too, and no real clock or pointer comes near it.
-    for now in [1e20, -1e20, 2.0] {
-        let info = unsafe { catav_step(cat.0, now, 2, 1e20, -1e20) };
-        assert_eq!(info.now, now);
+    // Huge finite times and coordinates: a time beyond ±1e9 s is refused like a NaN (nothing
+    // steps, no ops, the last info comes back); a huge pointer is sent as none. No infinity
+    // reaches the op stream (its writer asserts in debug builds).
+    let last = unsafe { catav_step(cat.0, 2.0, 0, 0.0, 0.0) };
+    cat.ops();
+    for now in [1e300, f64::MAX, -f64::MAX, 1e9 + 1.0] {
+        let info = unsafe { catav_step(cat.0, now, 2, 1e308, -1e308) };
+        assert_eq!(info.now, last.now, "refused: the last info");
+        assert!(cat.ops().is_empty(), "a refused step emits no ops");
+    }
+    for pt in [1e308, -1e308, 1e6 + 1.0] {
+        let info = unsafe { catav_step(cat.0, 3.0, 2, pt, 1.0) };
+        assert_eq!(info.now, 3.0);
+        decode(&cat.ops()).unwrap();
+        let info = unsafe { catav_step(cat.0, 4.0, 2, 1.0, pt) };
+        assert_eq!(info.now, 4.0);
         decode(&cat.ops()).unwrap();
     }
+    unsafe {
+        catav_handle_key(cat.0, event, c("j").as_ptr(), 1e300);
+        assert!(!catav_receive(
+            cat.0,
+            c(r#"{"type":"napRequested"}"#).as_ptr(),
+            1e300
+        ));
+        catav_advance(cat.0, 1e300, 1e-300);
+        catav_set_width(cat.0, 1e300);
+    }
+    let info = unsafe { catav_step(cat.0, 5.0, 0, 0.0, 0.0) };
+    assert_eq!(info.now, 5.0);
+    decode(&cat.ops()).unwrap();
     assert!(!cat.mode().is_empty());
 }
 

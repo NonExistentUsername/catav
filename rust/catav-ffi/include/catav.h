@@ -8,8 +8,8 @@
  * - Ownership: a returned `char *` is the caller's, freed with `catav_string_free`. Returned
  *   bytes stay valid until the next call on the same handle.
  * - Bad input never crashes: a NULL handle is a no-op (or returns false, NULL or a zeroed
- *   value); malformed JSON, unknown names and non-finite numbers return false or NULL and
- *   change nothing.
+ *   value); malformed JSON, unknown names and non-finite or out-of-range numbers (a time beyond
+ *   +-1e9 s, a width beyond 1e6 points) return false or NULL and change nothing.
  * - Data: cold-path values cross as UTF-8 JSON, hot-path ones (keys, pointer, step, ops) as C
  *   values. No callbacks: the purr is `CatavFrameInfo.purring`.
  * - Privacy: typed characters are copied only inside `catav_handle_key` and
@@ -75,8 +75,8 @@ void catav_cat_free(CatavCat *cat);
 
 /*
  * One displayed frame: the clock moves to `now`, the pointer is sent (`pointer` 0: not
- * tracked, 1: away, 2: at x, y in canvas units; another value or a non-finite x or y sends
- * none), the cat steps once and is drawn. A non-finite `now` steps nothing and returns the last
+ * tracked, 1: away, 2: at x, y in canvas units; another value, a non-finite x or y or one beyond
+ * +-1e6 sends none: the step still happens), the cat steps once and is drawn. A non-finite `now`, or one beyond +-1e9 seconds, steps nothing and returns the last
  * info. Call catav_layer_ops next.
  */
 CatavFrameInfo catav_step(CatavCat *cat, double now, uint8_t pointer, double x, double y);
@@ -146,7 +146,7 @@ char *catav_cat_mode(const CatavCat *cat);
 
 /*
  * `seconds` of the cat's time in steps of 1 / fps, each drawn (portraits). Ignored unless both
- * are positive and finite and it is at most 10 000 steps.
+ * are positive and finite, `seconds` is at most 1e9 and it is at most 10 000 steps.
  */
 void catav_advance(CatavCat *cat, double seconds, double fps);
 
