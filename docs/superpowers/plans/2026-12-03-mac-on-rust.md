@@ -125,7 +125,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
   - `catav_preview_set_options(cat, settings_json) -> bool`;
   - `catav_preview_is_done(cat) -> bool`.
 
-  A preview handle takes every live call without panicking. `catav_step` drives a preview player by `dt = clamp(now − last, 0, 0.1)`; keys, stimuli, the pointer, bedtime and the grab are ignored (the preview is a sandbox), and `catav_set_config` returns false (`catav_preview_set_options` changes its options). The per-call table is in `catav.h`.
+  A preview handle takes every live call without panicking. `catav_step` drives a preview player by `dt = clamp(now − last, 0, 0.1)`; the scene's clock is the sum of those clamped steps (CatKit's live preview used wall time, so a hitch or a hidden spell jumped its script forward; the result is the same at normal frame rates); keys, stimuli, the pointer, bedtime and the grab are ignored (the preview is a sandbox), and `catav_set_config` returns false (`catav_preview_set_options` changes its options). The per-call table is in `catav.h`.
 
 **Instance-free JSON queries (Tasks 7–8):** each returns `char*` (`NULL` on bad input) unless noted.
 - **Catalog and theme:**
