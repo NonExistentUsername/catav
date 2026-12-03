@@ -218,7 +218,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
 ### Task 1: `layer_ops`: display lists to an op stream
 
 **Files:**
-- Create: `rust/catav-draw/src/layer_ops.rs`, `rust/catav-draw/tests/layer_ops.rs`, `rust/catav-draw/tests/support/op_tree.rs`.
+- Create: `rust/catav-draw/src/layer_ops.rs` and `rust/catav-draw/tests/layer_ops.rs`.
 - Modify:
   - `rust/catav-draw/src/lib.rs`;
   - `rust/catav-draw/src/display_list.rs` (`Paint::linear` uses `.get`, a handoff carry);
@@ -234,10 +234,11 @@ These are risks no task's main tests cover. Each has a test in its owning task:
   - `LayerKind`;
   - `Op` (an enum mirroring the op table, with `Debug` redacting `Text`'s string);
   - `decode(bytes: &[u8]) -> Result<Vec<Op>, DecodeError>`.
+  - `OpTree`, the reference executor: it applies decoded ops to handle → node records. `OpTree::apply(&mut self, ops: &[Op]) -> Result<(), DecodeError>` and `OpTree::matches(&self, list: &DisplayList) -> Result<(), String>`, which names the first difference. It is public because `catav-snap`'s tests use it too (Task 5), and it documents what an executor must do.
 
   The byte layout is "Op stream" above.
 
-- [ ] **Step 1: Write the failing tests** in `tests/layer_ops.rs`. `support/op_tree.rs` is an in-memory executor: it applies decoded ops to handle → node records and exports a tree comparable to a `DisplayList`.
+- [ ] **Step 1: Write the failing tests** in `tests/layer_ops.rs`, using `OpTree`:
   - `first_frame_creates_every_layer`;
   - `an_unchanged_list_yields_no_ops`: the stream is empty;
   - `a_transform_change_is_one_op`;
@@ -351,6 +352,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
   - `MacShell/Bridge/CatavCore.swift`: the one-file wrapper. `final class RustCat` owns a `CatavCat*` and frees it in `deinit`; it does the JSON coding, owned strings and bytes;
   - `MacShell/View/CatView.swift`;
   - `MacShell/Model/{KeyEvent.swift, Stimuli.swift, CatTheme.swift, BrainConfig.swift}`: the mirrors of CatKit's `KeyEvent`, `ModifierSet`, `KeyCode`, `KeyboardGeometry`, the stimulus structs Catav sends and `BrainConfig`, by the same names. `CatTheme` here is the Codable form plus `.ink`; Task 7 adds its options and palettes;
+  - `MacShell/Settings/ModuleSettings.swift`, minimal: an Equatable value `values: [String: SettingValue]` that encodes as the contract's `Settings` JSON. Task 7 adds its API and the store;
   - `MacShellTests/CatViewTests.swift`;
   - `Catav/Debug/RustEnergyProbe.swift`.
 - Modify:
@@ -445,17 +447,17 @@ These are risks no task's main tests cover. Each has a test in its owning task:
 **Files:**
 - Create:
   - `rust/catav-ffi/src/{catalog.rs, settings.rs, senses.rs}` and `rust/catav-ffi/tests/ffi_settings.rs`;
-  - `MacShell/Settings/{BehaviorCatalog.swift, ModuleSettings.swift, ModuleSettingsStore.swift}`;
+  - `MacShell/Settings/{BehaviorCatalog.swift, ModuleSettingsStore.swift}`;
   - `MacShell/Model/CatTheme.swift`'s options and palettes;
   - `MacShellTests/SettingsBridgeTests.swift`.
-- Modify: `catav.h`; `project.yml` (`MacShellTests` also links `CatKit`, for differential tests; phase 3b converts them to fixtures).
+- Modify: `MacShell/Settings/ModuleSettings.swift`; `catav.h`; `project.yml` (`MacShellTests` also links `CatKit`, for differential tests; phase 3b converts them to fixtures).
 
 **Interfaces:**
 - Consumes: "Instance-free JSON queries", namely catalog and theme, settings, `catav_is_bedtime`, `catav_senses_wanted`, `catav_backlight_should_report` and `catav_audio_classify`.
 - Produces Swift mirrors with CatKit's names, as Catav uses them (map §2: settings specs + storage, themes, status text, menus):
   - `BehaviorCatalog.standard` (`settingsOrder`, `modules`, each with `id`, `title`, `summary`, `switchable`, `enabledByDefault`, `settings`, `previews`);
   - `SettingSpec`, `SettingKind`, `SettingValue`;
-  - `ModuleSettings`, an Equatable value over `Settings`:
+  - `ModuleSettings` (Task 4's value) gains:
     - `isOn(_:)` and `set(_:on:)`;
     - `subscript(spec:)`;
     - `shows(_:in:)` (Swift, mirroring `module_settings.rs:252`);
