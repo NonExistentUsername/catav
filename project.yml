@@ -18,6 +18,22 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 2.4.0
+settingGroups:
+  # Sees the Rust core's C module, CCatav (MacShell/Bridge/module.modulemap over catav.h).
+  rustBridge:
+    base:
+      SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/MacShell/Bridge
+  # Links MacShell: a static framework doesn't carry its link dependencies, so each target that
+  # links it links the Rust core's static library too (built by MacShell's pre-build script).
+  rustLink:
+    groups: [rustBridge]
+    base:
+      OTHER_LDFLAGS: $(inherited) -lcatav_ffi
+    configs:
+      Debug:
+        LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/rust/target/debug
+      Release:
+        LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/rust/target/release
 targets:
   CatKit:
     type: framework.static
@@ -39,6 +55,35 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.catav.CatKitTests
+        GENERATE_INFOPLIST_FILE: YES
+  # The Mac app's Swift side on the Rust core: the C bridge and the Core Animation backend.
+  MacShell:
+    type: framework.static
+    platform: macOS
+    sources: [MacShell]
+    preBuildScripts:
+      # Cargo is incremental: the phase runs on every build and costs little when nothing changed.
+      - name: Build the Rust core
+        script: '"$SRCROOT/scripts/build-rust.sh"'
+        basedOnDependencyAnalysis: false
+    settings:
+      groups: [rustBridge]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.catav.MacShell
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        # The script writes rust/target, which the script sandbox forbids.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+  MacShellTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [MacShellTests]
+    dependencies:
+      - target: MacShell
+    settings:
+      groups: [rustLink]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.catav.MacShellTests
         GENERATE_INFOPLIST_FILE: YES
   Catav:
     type: application
@@ -85,8 +130,9 @@ schemes:
       targets:
         Catav: all
         CatKitTests: [test]
+        MacShellTests: [test]
     test:
-      targets: [CatKitTests]
+      targets: [CatKitTests, MacShellTests]
     run:
       config: Debug
   catsnap:

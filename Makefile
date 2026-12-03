@@ -22,13 +22,13 @@ build: gen
 	@$(XCB) -scheme Catav -configuration $(CONFIG) build > build/build.log 2>&1; s=$$?; \
 	  grep -E "error:|warning: .*Catav|BUILD (SUCCEEDED|FAILED)" build/build.log | grep -v "appintentsmetadataprocessor" | tail -40; exit $$s
 
-# xcodebuild test needs Developer Mode (admin); build-for-testing + xctest does not.
+# xcodebuild test needs Developer Mode (admin); build-for-testing + xctest does not. Runs
+# CatKitTests.xctest and MacShellTests.xctest; FILTER=<Suite>[,…] narrows both (see
+# scripts/run-tests.sh).
 test: gen
 	@mkdir -p build
 	@$(XCB) -scheme Catav build-for-testing > build/test-build.log 2>&1 || (grep -E "error:" build/test-build.log | head -40; echo "** TEST BUILD FAILED **"; exit 65)
-	@xcrun xctest $(DERIVED)/Build/Products/Debug/CatKitTests.xctest $(if $(FILTER),-XCTest $(FILTER),) > build/test.log 2>&1; s=$$?; \
-	  grep -E "✘|recorded an issue|Test run with|error:" build/test.log | tail -60; \
-	  if [ $$s -eq 0 ]; then echo "** TEST SUCCEEDED **"; else echo "** TEST FAILED **"; fi; exit $$s
+	@FILTER="$(FILTER)" scripts/run-tests.sh
 
 # Release benchmark: the standard cat vs one with 500 extra modes, transitions and rules (budget < 100 µs/frame).
 bench: gen

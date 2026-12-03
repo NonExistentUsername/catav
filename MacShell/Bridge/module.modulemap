@@ -1,0 +1,4 @@
+module CCatav {
+    header "../../rust/catav-ffi/include/catav.h"
+    export *
+}
