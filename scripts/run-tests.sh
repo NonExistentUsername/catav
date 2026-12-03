@@ -1,13 +1,13 @@
 #!/bin/bash
-# `make test`'s runner: each unit-test bundle `build-for-testing` made (Debug), run with
-# `xcrun xctest` (which, unlike `xcodebuild test`, needs no Developer Mode), the output of all of
-# them in build/test.log. Exits 1 when any bundle fails.
+# `make test`'s runner: MacShellTests, the unit-test bundle `build-for-testing` made (Debug), run
+# with `xcrun xctest` (which, unlike `xcodebuild test`, needs no Developer Mode), its output in
+# build/test.log. Exits 1 when it fails.
 #
-#   make test                                     # every bundle, every test
-#   make test FILTER=LayerExecutorTests           # that suite, in whichever bundle has it
+#   make test                                     # every test
+#   make test FILTER=LayerExecutorTests           # that suite
 #
 # FILTER is a comma-separated list, each item one of:
-#   <Bundle>                    that bundle whole (CatKitTests, MacShellTests);
+#   <Bundle>                    that bundle whole (MacShellTests);
 #   <Bundle>.<Suite>[/<test>]   a suite or test in that bundle only;
 #   <Suite>[/<test>]            a suite or test in every bundle (Swift Testing matches a filter
 #                               only as <Module>.<Suite>, so the bundle's name is put in front).
@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
-BUNDLES=(CatKitTests MacShellTests)
+BUNDLES=(MacShellTests)
 PRODUCTS=build/DerivedData/Build/Products/Debug
 LOG=build/test.log
 FILTER="${FILTER:-}"

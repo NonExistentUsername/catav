@@ -5,7 +5,7 @@
 //! every frame. Like real ones, the rules do work every tick, and they and the conditions read a
 //! module fact that a projection keeps up to date.
 //!
-//! Runs only with `CATAV_BENCH=1`, in release (Swift's `make bench`):
+//! Runs only with `CATAV_BENCH=1`, in release (the benchmark Swift's old bench target ran):
 //! `CATAV_BENCH=1 cargo test --release --test scale_benchmark -- --nocapture`. Otherwise it returns
 //! at once (Swift's `.enabled(if:)`), since timing a debug build would be noise.
 

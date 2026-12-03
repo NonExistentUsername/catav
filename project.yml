@@ -35,27 +35,6 @@ settingGroups:
       Release:
         LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/rust/target/release
 targets:
-  CatKit:
-    type: framework.static
-    platform: macOS
-    sources: [CatKit]
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.catav.CatKit
-        GENERATE_INFOPLIST_FILE: YES
-        SKIP_INSTALL: YES
-  CatKitTests:
-    type: bundle.unit-test
-    platform: macOS
-    sources:
-      - path: CatKitTests
-        excludes: ["BehaviorGolden/Fixtures/**"]
-    dependencies:
-      - target: CatKit
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.catav.CatKitTests
-        GENERATE_INFOPLIST_FILE: YES
   # The Mac app's Swift side on the Rust core: the C bridge and the Core Animation backend.
   MacShell:
     type: framework.static
@@ -78,14 +57,11 @@ targets:
     type: bundle.unit-test
     platform: macOS
     sources:
-      # The differential tests read CatKit's recorded answers from the source tree.
+      # The differential tests read the recorded answers (Fixtures/) from the source tree.
       - path: MacShellTests
         excludes: ["Fixtures/**"]
     dependencies:
       - target: MacShell
-      # For MacShellTests/Recording only, the recorder of those answers; both go in phase 3b's
-      # Task 4, with CatKit.
-      - target: CatKit
     settings:
       groups: [rustLink]
       base:
@@ -96,7 +72,7 @@ targets:
     platform: macOS
     sources: [Catav]
     dependencies:
-      # The Mac app's Swift side on the Rust core (CatKit is the reference only, until phase 3b).
+      # The Mac app's Swift side on the Rust core.
       - target: MacShell
       - package: KeyboardShortcuts
     info:
@@ -123,29 +99,13 @@ targets:
         ENABLE_DEBUG_DYLIB: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES
-  catsnap:
-    type: tool
-    platform: macOS
-    sources: [catsnap]
-    dependencies:
-      - target: CatKit
-    settings:
-      base:
-        PRODUCT_NAME: catsnap
 schemes:
   Catav:
     build:
       targets:
         Catav: all
-        CatKitTests: [test]
         MacShellTests: [test]
     test:
-      targets: [CatKitTests, MacShellTests]
-    run:
-      config: Debug
-  catsnap:
-    build:
-      targets:
-        catsnap: all
+      targets: [MacShellTests]
     run:
       config: Debug

@@ -1,7 +1,7 @@
 # Known deviations: frames that miss the parity metric by a margin a controller ruling accepted.
 # Only a ruling adds a line; the metric itself is never loosened.
 #
-# `catav-snap compare --known <this file> --size <pt>` (scripts/snap-parity.sh passes both) lets a
+# `catav-snap compare --known <this file> --size <pt>` (`make ca-parity` passes both) lets a
 # listed frame of that size pass as KNOWN while its worst 2×2 block stays at or under its ceiling
 # and its mean passes (b). Over its ceiling, it fails like any other frame. The summary counts
 # known deviations apart ("known deviations: 8, all within ceiling").

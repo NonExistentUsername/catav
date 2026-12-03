@@ -1,6 +1,6 @@
 # catav-snap's frames at 140 pt, drawn for parity without text: FNV-1a of each frame's
 # size and pixels. Held by tests/regression.rs; re-recorded with CATAV_RECORD_SNAPS=1 only
-# when a change is meant to move pixels and make snap-parity still passes (see the test).
+# when a change is meant to move pixels and `make ca-parity` still passes (see the test).
 action-batPaperClip-01 7c7cc21a802be6a0
 action-batPaperClip-02 d6de25a1582eb164
 action-batPaperClip-03 d03529ec3f74c1aa

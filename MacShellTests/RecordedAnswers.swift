@@ -4,8 +4,9 @@ import Foundation
 /// (SettingsBridgeTests, StatsPlacementTests, KeyboardTablesTests, PreviewTests) hold MacShell to:
 /// `Fixtures/<Suite>.<test>.json` for each test, beside the artifacts CatKit wrote that MacShell
 /// reads (a preferences domain, stats files, portraits), which the tests feed it byte for byte.
-/// Each test asserts it has every case the live comparison had. Recorded once, while CatKit
-/// existed (`CATAV_RECORD_SHELL_FIXTURES=1 make test FILTER=MacShellTests.ShellFixtureRecorder`).
+/// Each test asserts it has every case the live comparison had. The fixtures were recorded
+/// from CatKit 1.0.0 before its deletion (phase 3b); re-recording is no longer possible, so they
+/// are the reference now.
 enum RecordedAnswers {
     static let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("Fixtures", isDirectory: true)

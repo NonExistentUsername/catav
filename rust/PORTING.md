@@ -1,5 +1,7 @@
 # Porting ledger
 
+> **Closed.** Every row below is ported. CatKit, CatKitTests and catsnap were deleted in phase 3b; this file is history.
+
 One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust file, the number of ported tests, and each unported test with its owning phase. After phase 2's gate (Task 11 of the drawing plan) no test waits for phase 2: every test that stays in Swift is a Mac-shell test, now in `MacShellTests/` (phase 3a, Task 9), and the two energy budgets are ruled in the `RendererBenchmark` row.
 
 | Swift file | Rust file | Ported | Unported (owning phase) |

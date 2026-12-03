@@ -164,7 +164,7 @@ pub fn list(catalog: &BehaviorCatalog) -> Vec<String> {
 
 /// `Scenarios.galleryThemes()`: each fur, each accessory but none, each other eye color, and
 /// each other keyboard on ginger, with catsnap's labels. `catav-snap --list-gallery` prints them
-/// (as `--theme` arguments) for `scripts/snap-parity.sh`'s `THEMES=gallery`.
+/// (as `--theme` arguments) for `make ca-parity`'s `THEMES=gallery`.
 pub fn gallery_themes() -> Vec<(String, CatTheme)> {
     let mut out = vec![];
     for fur in FurColor::ALL {

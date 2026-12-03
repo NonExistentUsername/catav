@@ -1,6 +1,10 @@
 #!/bin/bash
 # The Core Animation parity check. The Mac draws the cat with Core Animation from the Rust core's
-# layer op stream; this holds that drawing to catav-snap's own raster (tiny-skia), the reference:
+# layer op stream; this holds that drawing to catav-snap's own raster (tiny-skia), the reference.
+# That reference is an emulation of Core Graphics' `CALayer.render(in:)`, frozen by
+# rust/catav-snap/tests/snap_hashes.txt, not Core Graphics itself: a pass means "agrees with that
+# emulation", which is why rust/catav-snap/tests/known_deviations.txt applies (frames where the
+# two draw differently by a ruled margin).
 #   1. catav-snap renders its scenes to PNGs into build/parity/ca/ref/<size>/ (the frozen oracle
 #      behind rust/catav-snap/tests/snap_hashes.txt);
 #   2. catav-snap writes the same frames as op streams (`--ops`: each frame's full stream, from a

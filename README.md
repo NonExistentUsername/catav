@@ -68,39 +68,21 @@ To build the DMG on your own Mac: `make dmg` (it signs with "Catav Release" from
 
 | Path | What's there |
 |---|---|
-| `CatKit/` | Everything testable and renderable: keyboard geometry (ANSI/ISO/JIS), arm IK and springs, the behavior "brain", the animator, `Cat` (the two wired together), the Core Animation renderer, `CatView`, stats, placement math |
+| `rust/catav-core/` | The cat's logic, in Rust: keyboard geometry (ANSI/ISO/JIS), arm IK and springs, the behavior "brain" (modes, activities, reactions, senses), the animator, `Cat` and `CatSession` (the two wired together), stats, placement math |
 | `Catav/` | The app shell: event tap, permission flow, floating panel, menu bar, Settings, onboarding, purr synth |
-| `catsnap/` | Command-line renderer: `make snap SCENARIO=typing` writes frame-by-frame contact sheets to `build/snaps/` (`SNAPARGS=--video` adds an MP4; also `idle`, `fallAsleep`, `wake`, `petting`, `secure`, `popcorn`, `popcornRefill`, `popcornEnd`, `christmas`, `christmasShake`, `newYearGarland`, `newYearGarlandWarm`, `newYearFireworks`, `newYearFinale`, `newYearMidnight`, `dozing`, `backlight`, `backlightLow`, `routineEat`, `routineWash`, `routineLitter`, `holidaySeason`, `gallery`, `action:groom`, …, and `icon`) |
-| `CatKit/Behavior/Modes/` | The mode tree's machinery: `ModeSpec` and entries, traits, strategies, the common conditions, and the priority bands (`Priority.swift`) |
-| `CatKit/Animation/Layers/` | The animator as a pipeline of layers, one file per kind of motion (the mode's pose, breathing, blinking, tail, paws, purr, …). `CatAnimator` runs them in the order the catalog lists them |
-| `CatKit/Behavior/Activities/`, `Gestures/` | The core's own activity (`wave`) and gesture (landing). A feature's activities and gestures (groom, yawn, the startle, the Return nod, …: each one declaration with its clip) live in its module's folder under `CatKit/Modules/` |
-| `CatKit/Behavior/Senses/`, `Reactions/` | The core senses (stimuli and the projections that keep facts from them), the `ReactionRule` protocol, the attention budget and the landing rule; a feature's own senses and rules live in its module |
-| `CatKit/Cat.swift` | `Cat`: the brain and the animator, wired once; `CatView`, `TestCat` and the golden runner all hold one |
-| `CatKit/Modules/` | Feature modules: one folder per feature (`Sleep`, `IdleLife`, `Petting`, `Reactions`, `BreakReminders`, `Popcorn`, `Headphones`, `Christmas`, `NewYear`, `Dozing`, `Backlight`, `Routines`), holding everything it needs and one `BehaviorModule` that registers it. `Popcorn/` is the biggest example. `CoreModule` (`CatKit/Behavior/CoreModule.swift`) is the cat itself, always on. `BehaviorCatalog.standardModules` lists them all |
-| `CatKitTests/BehaviorGolden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
+| `rust/catav-core/src/modules/` | Feature modules: one folder per feature (`sleep`, `idle_life`, `petting`, `reactions`, `break_reminders`, `popcorn`, `headphones`, `christmas`, `new_year`, `dozing`, `keyboard_backlight`, `routines`, and the smaller `battery`, `music`, `night_eyes`, `welcome_back`), holding everything it needs and one `BehaviorModule` that registers it. `popcorn/` is the biggest example. `core_module.rs` is the cat itself, always on. `BehaviorCatalog::standard_modules` lists them all |
+| `rust/catav-draw/` | The renderer: the cat, its keyboard and props as a display list, rasterized by tiny-skia |
+| `rust/catav-ffi/` | The C bridge the Mac app calls (`catav.h`) |
+| `MacShell/` | The Mac app's Swift side on the Rust core: the bridge, the Core Animation backend, settings, stats and senses |
+| `rust/catav-snap/` | Command-line renderer: `make snap SCENARIO=typing` writes the scene's frames as PNGs to `build/snaps/` (`catav-snap --list` names every scene: `idle`, `fallAsleep`, `popcorn`, `christmas`, `newYearFinale`, `action:groom`, `preview:<module>.<id>`, …). Its frames are frozen by `tests/snap_hashes.txt`, and `make ca-parity` holds the Mac's drawing to them |
+| `rust/catav-core/tests/fixtures/golden/` | Recorded tick-by-tick traces of the cat's behavior; any change to them is a behavior change (`make golden-record` re-records, only on purpose) |
 | `docs/superpowers/specs/` | The product and behavior-tree design specs |
 
 ### Adding a behavior
 
-A behavior is a module: a folder under `CatKit/Modules/` with one `BehaviorModule` that registers its parts. `ExtensibilityTests.aCompleteModuleInOneFile` is a whole one in about 50 lines; `Modules/BreakReminders/` is a small real one and `Modules/Popcorn/` a big one.
+A behavior is a module: a folder under `rust/catav-core/src/modules/` with one `BehaviorModule` that registers its parts. `tests/extensibility.rs` builds a whole one in a few dozen lines; `modules/break_reminders/` is a small real one and `modules/popcorn/` a big one. A module gives an id, a title and summary for Settings, its options, and a `register` that adds its modes, activities, projections, reaction rules and props to a `CatalogBuilder`.
 
-```swift
-struct ZoomiesModule: BehaviorModule {
-    var id: ModuleID { .zoomies }
-    var title: String { "Zoomies" }          // shown in Settings
-    var summary: String { "The cat dashes about when you shake the pointer." }
-    var settings: [SettingSpec] { [SettingSpec(Self.fast, title: "Faster")] }   // its options
-
-    func register(into catalog: inout CatalogBuilder) {
-        catalog.add(ModeSpec(id: .zoomies, parent: .awake, traits: [UsesActivities(ZoomStrategy())],
-                             entries: [Entry(when: When("PointerShaken") { f, t in … }, rank: .ambient.below(.drowsy).above(.batteryLow))]))
-        catalog.add(Self.zoom)                              // an activity brings its clip
-        catalog.add(projection: ShakeProjection())
-    }
-}
-```
-
-Add the module to `BehaviorCatalog.standardModules` and, if it has a switch, give it a place in `BehaviorCatalog.settingsRanking` (Settings › Behavior's order; a test fails without one), both in `StandardCatalog.swift`. Parts can be registered in any order. `CatalogBuilder.build` checks them all at once and reports every problem together: moods in a band left unordered, missing clips, unknown parents, a layer anchored to a layer that isn't there. The parts, each one declaration:
+Add the module to `BehaviorCatalog::standard_modules` and, if it has a switch, give it a place in the settings ranking (Settings › Behavior's order; a test fails without one), both in `behavior/standard_catalog.rs`. Parts can be registered in any order. `CatalogBuilder.build` checks them all at once and reports every problem together: moods in a band left unordered, missing clips, unknown parents, a layer anchored to a layer that isn't there. The parts, each one declaration:
 
 - **A mode** (a state the cat is in): `ModeSpec(id:parent:traits:entries:)`. Traits (pose, gaze, activity strategy, status text, frame rate) are listed only where they differ from the parent. Each `Entry(from:when:rank:)` says when the cat moves into the mode, and where it ranks among the moods it competes with (`rank: .rest.above(.asleep)`; see the bands below).
 - **A condition**: `When("Name") { facts, t in … }`, a pure read of the facts.
@@ -129,7 +111,7 @@ Bands, from the top: `.physical` 900 (being carried), `.safety` 800 (eyes covere
 
 Reactions in the ambient band (`.ambient` ± 50) or lower are rate-limited by the attention budget: none while the person types, at most three in a burst, then one every 20 s. So a large set of behaviors can't make the cat needy.
 
-Behavior tests read best with `TestCat` (`CatKitTests/Support/`): say what happens and when (`press`, `type`, `stroke`, `pointer`, `nap`, `play`), `run(until:)`, then check `mode`, `gestures`, `startedActivities` or `pose`.
+Behavior tests read best with `TestCat` (`rust/catav-core/tests/support/test_cat.rs`): say what happens and when (`press`, `type`, `stroke`, `pointer`, `nap`, `play`), `run(until:)`, then check `mode`, `gestures`, `startedActivities` or `pose`.
 
 ## Developer switches
 
@@ -143,9 +125,9 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 
 ### Debugging behavior
 
-- `make snap SCENARIO=typing SNAPARGS=--trace` prints why the cat did what it did, frame by frame. For example `0.52s  mode idle → typing (500 KeyedRecently)`, `started groom`, or `held back nudge (by NudgeRule): budget`. In code, set `tracing = true` on a `Cat` or `CatView` and read each frame's `output.decisions`.
-- `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 100 µs per frame), and prints a third line for the standard cat with every module setting set explicitly, as the app does. It also times the renderer for an idle cat with and without the Christmas hat and snow (budget: the Christmas props add under 333 µs per frame, one percentage point of a core at 30 fps). Last run on Apple silicon: 17.8 µs per frame without, 21.6 µs with (+3.9 µs). It also times New Year at its busiest (the countdown, the finale's bursts and confetti, with the garland chasing, fading or in waves): +34 to +44 µs per frame. That counts the app's drawing work, not the system's compositing of the layers.
-- `make energy` measures real use (at the Large size, so a little above the headline figures, which are for the default size): the Release app shows the cat in a floating panel (Large, bottom-left) for 40 s per preset and prints its own CPU and WindowServer's, without touching the installed app or any setting. Last run (MacBook Pro M4, two runs each): idle 2.0 % → 2.2 % with Christmas (hat and snow), asleep 0.8 % → 1.0 %. WindowServer was busy with other apps (≈45 %), too noisy to show the snow's share. The New Year garland at its busiest light mode (waves) with the scarf: idle 1.7 % → 2.3 %; the keyboard backlight at full: 1.7 % → 1.9 %. `make energy PRESETS="idle idle-backlight"` runs a subset. Those figures are from 1.0.0's Swift app; the Rust core's side by side with it, within the run-to-run noise, is in `docs/superpowers/notes/2026-12-03-mac-energy.md`, and `make energy-ab` repeats that comparison.
+- `Cat::set_tracing(true)` (or `tracing` on a `Cat` in a test) records why the cat did what it did, frame by frame, in each frame's `output.decisions`: for example `mode idle → typing (500 KeyedRecently)`, `started groom`, or `held back nudge (by NudgeRule): budget`.
+- `make ca-parity` checks the Mac's Core Animation drawing against catav-snap's own frames (`SIZES="140 240"`, `ONLY=<glob>`). `make rust-test` runs clippy and the Rust tests, `make draw-bench` times the renderer per frame, and `make golden-record` re-records the golden traces with Rust (only on purpose).
+- `make energy` measures real use (at the Large size, so a little above the headline figures, which are for the default size): the Release app shows the cat in a floating panel (Large, bottom-left) for 40 s per preset and prints its own CPU and WindowServer's, without touching the installed app or any setting. Last run (MacBook Pro M4, two runs each): idle 2.0 % → 2.2 % with Christmas (hat and snow), asleep 0.8 % → 1.0 %. WindowServer was busy with other apps (≈45 %), too noisy to show the snow's share. The New Year garland at its busiest light mode (waves) with the scarf: idle 1.7 % → 2.3 %; the keyboard backlight at full: 1.7 % → 1.9 %. `make energy PRESETS="idle idle-backlight"` runs a subset. Those figures are from 1.0.0's Swift app; the Rust core's side by side with it, within the run-to-run noise, is in `docs/superpowers/notes/2026-12-03-mac-energy.md`, and `make energy-ab` repeats that comparison against the `v1.0.0` tag. `make icon` draws the app icon (`scripts/make-icon.swift`).
 
 ## Privacy, precisely
 

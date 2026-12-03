@@ -10,7 +10,7 @@
 //!
 //! **Re-recording:** `CATAV_RECORD_SNAPS=1 cargo test -p catav-snap --test regression` writes the
 //! hashes of what is drawn now. That is legitimate only when a change is meant to move pixels
-//! (the renderer fixed or improved, a prop redrawn, a scene changed) and `make snap-parity`
+//! (the renderer fixed or improved, a prop redrawn, a scene changed) and `make ca-parity`
 //! still passes with it: then commit the new hashes with the change and say why in its message.
 //! A hash that changes when no pixel was meant to is a regression or nondeterminism to find,
 //! never a reason to re-record.
@@ -116,7 +116,7 @@ fn write_hashes(hashes: &BTreeMap<String, u64>) {
     let mut s = String::from(
         "# catav-snap's frames at 140 pt, drawn for parity without text: FNV-1a of each frame's\n\
          # size and pixels. Held by tests/regression.rs; re-recorded with CATAV_RECORD_SNAPS=1 only\n\
-         # when a change is meant to move pixels and make snap-parity still passes (see the test).\n",
+         # when a change is meant to move pixels and `make ca-parity` still passes (see the test).\n",
     );
     for (name, h) in hashes {
         s.push_str(&format!("{name} {h:016x}\n"));
@@ -147,7 +147,7 @@ fn every_frame_is_drawn_as_recorded() {
     assert!(
         changed.is_empty(),
         "{} of {} frames differ from tests/snap_hashes.txt (first: {:?}). If the change is meant \
-         to move pixels and `make snap-parity` passes, re-record with CATAV_RECORD_SNAPS=1 (see \
+         to move pixels and `make ca-parity` passes, re-record with CATAV_RECORD_SNAPS=1 (see \
          this test's doc); otherwise find what moved them.",
         changed.len(),
         now.len(),

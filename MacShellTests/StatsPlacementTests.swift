@@ -177,6 +177,7 @@ import Testing
         #expect(inputs.count == 6000)
         #expect(Self.digest(inputs.map { (t: $0.t, key: $0.key, wpm: nil) }) == old.inputs, "the inputs")
         try #require(old.wpm.count == 30_000)
+        try #require(inputs.count * Self.wpmProbes(0).count == old.wpm.count, "the probes per key changed")
         let new = MacShell.StatsStore(fileURL: nil, calendar: Self.calendar)
         var speeds = 0, compared = 0, firstMismatch: String?
         for (i, input) in inputs.enumerated() {
