@@ -19,11 +19,11 @@ To check a download: `shasum -a 256 -c Catav-<version>.dmg.sha256` next to the D
 
 ## Build from source
 
-You need Xcode 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). An app you build yourself isn't blocked by macOS at all.
+You need Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and Rust through rustup (`brew install rustup`; Homebrew's rustup isn't on your `PATH`, and the build finds it anyway). The cat's logic and drawing are a Rust library, built with the toolchain pinned in `rust/rust-toolchain.toml` (Rust 1.92.0): run `cd rust && rustup toolchain install` once. An app you build yourself isn't blocked by macOS at all.
 
 ```sh
 make sign-setup   # once: creates a local "Catav Local Signing" identity (macOS may ask to allow keychain access)
-make test         # unit tests (logic, geometry, rig, brain, animator, renderer, stats, input)
+make test         # unit tests (the Mac shell and the Rust core, with clippy)
 make run          # debug build, launches the app
 make install      # release build into ~/Applications/Catav.app
 ```
@@ -145,7 +145,7 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 
 - `make snap SCENARIO=typing SNAPARGS=--trace` prints why the cat did what it did, frame by frame. For example `0.52s  mode idle → typing (500 KeyedRecently)`, `started groom`, or `held back nudge (by NudgeRule): budget`. In code, set `tracing = true` on a `Cat` or `CatView` and read each frame's `output.decisions`.
 - `make bench` runs the Release benchmark: the standard cat against one with 500 extra modes, transitions and reaction rules (budget: under 100 µs per frame), and prints a third line for the standard cat with every module setting set explicitly, as the app does. It also times the renderer for an idle cat with and without the Christmas hat and snow (budget: the Christmas props add under 333 µs per frame, one percentage point of a core at 30 fps). Last run on Apple silicon: 17.8 µs per frame without, 21.6 µs with (+3.9 µs). It also times New Year at its busiest (the countdown, the finale's bursts and confetti, with the garland chasing, fading or in waves): +34 to +44 µs per frame. That counts the app's drawing work, not the system's compositing of the layers.
-- `make energy` measures real use (at the Large size, so a little above the headline figures, which are for the default size): the Release app shows the cat in a floating panel (Large, bottom-left) for 40 s per preset and prints its own CPU and WindowServer's, without touching the installed app or any setting. Last run (MacBook Pro M4, two runs each): idle 2.0 % → 2.2 % with Christmas (hat and snow), asleep 0.8 % → 1.0 %. WindowServer was busy with other apps (≈45 %), too noisy to show the snow's share. The New Year garland at its busiest light mode (waves) with the scarf: idle 1.7 % → 2.3 %; the keyboard backlight at full: 1.7 % → 1.9 %. `make energy PRESETS="idle idle-backlight"` runs a subset.
+- `make energy` measures real use (at the Large size, so a little above the headline figures, which are for the default size): the Release app shows the cat in a floating panel (Large, bottom-left) for 40 s per preset and prints its own CPU and WindowServer's, without touching the installed app or any setting. Last run (MacBook Pro M4, two runs each): idle 2.0 % → 2.2 % with Christmas (hat and snow), asleep 0.8 % → 1.0 %. WindowServer was busy with other apps (≈45 %), too noisy to show the snow's share. The New Year garland at its busiest light mode (waves) with the scarf: idle 1.7 % → 2.3 %; the keyboard backlight at full: 1.7 % → 1.9 %. `make energy PRESETS="idle idle-backlight"` runs a subset. Those figures are from 1.0.0's Swift app; the Rust core's side by side with it, within the run-to-run noise, is in `docs/superpowers/notes/2026-12-03-mac-energy.md`, and `make energy-ab` repeats that comparison.
 
 ## Privacy, precisely
 

@@ -24,11 +24,13 @@ build: gen
 
 # xcodebuild test needs Developer Mode (admin); build-for-testing + xctest does not. Runs
 # CatKitTests.xctest and MacShellTests.xctest; FILTER=<Suite>[,…] narrows both (see
-# scripts/run-tests.sh).
+# scripts/run-tests.sh). Then the Rust lint and tests (rust-test), which CI needs too; a FILTER
+# run skips them, as it is for the xctest suites only.
 test: gen
 	@mkdir -p build
 	@$(XCB) -scheme Catav build-for-testing > build/test-build.log 2>&1 || (grep -E "error:" build/test-build.log | head -40; echo "** TEST BUILD FAILED **"; exit 65)
 	@FILTER="$(FILTER)" scripts/run-tests.sh
+	@$(if $(FILTER),echo "(FILTER set: rust-test skipped)",$(MAKE) --no-print-directory rust-test)
 
 # Release benchmark: the standard cat vs one with 500 extra modes, transitions and rules (budget < 100 µs/frame).
 bench: gen

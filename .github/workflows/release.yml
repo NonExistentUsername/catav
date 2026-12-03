@@ -36,7 +36,23 @@ jobs:
           xcodebuild -version
 
       - name: Tools
-        run: brew install xcodegen
+        run: brew install xcodegen rustup
+
+      # Homebrew's rustup is keg-only, and newer rustup versions don't install a pinned toolchain on first
+      # use, so install exactly the toolchain rust/rust-toolchain.toml names (channel and components), up
+      # front. (The keg has no rustup-init, and the rustup binary needs no setup for this.)
+      - name: Rust
+        run: |
+          RUSTUP_BIN="$(brew --prefix rustup)/bin"
+          export PATH="$RUSTUP_BIN:$PATH"
+          echo "$RUSTUP_BIN" >> "$GITHUB_PATH"
+          CHANNEL=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          COMPONENTS=$(sed -n 's/^components *= *\[\(.*\)\]/\1/p' rust/rust-toolchain.toml | tr -d '" ' | tr ',' ' ')
+          [ -n "$CHANNEL" ] || { echo "no channel in rust/rust-toolchain.toml"; exit 1; }
+          args=()
+          for c in $COMPONENTS; do args+=(-c "$c"); done
+          rustup toolchain install "$CHANNEL" --profile minimal "${args[@]}"
+          (cd rust && rustc --version && cargo --version && cargo clippy --version)
 
       - name: The tag matches the app's version
         run: scripts/check-version.sh "$GITHUB_REF_NAME"
