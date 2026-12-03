@@ -1,6 +1,7 @@
 //! The renderer's cost per frame: building the display list (`Renderer::apply`) and rasterizing
 //! it (`raster::render`) into a reused 2× buffer, timed apart from the cat's own stepping. The
-//! counterpart of `CatKitTests/RendererBenchmark.swift`.
+//! counterpart of `CatKitTests/RendererBenchmark.swift`. Also the Mac's path instead of the
+//! raster: diffing the list into a layer op stream (`layer_ops::LayerDiff::ops`).
 //!
 //! Scenes, each 600 frames at the app's Large size (240 pt, scale 2: 480 × 412 px):
 //! - **idle:** the default cat from the clock's start, at 30 fps;
@@ -16,6 +17,8 @@
 //!
 //! Every line prints the mean µs per frame (build + raster), the CPU share of one core that
 //! implies at 30 and 60 fps, and a hash of every frame's pixels: equal hashes, equal pictures.
+//! A `diff` line under it prints the diff's mean µs, ops and bytes per frame after the first
+//! (which creates every layer), and the first frame's ops.
 //!
 //! Runs only with `CATAV_BENCH=1`, in release: `make draw-bench`. `CATAV_BENCH_FRAMES` (600)
 //! and `CATAV_BENCH_RUNS` (3, the best is kept) change the work; `CATAV_BENCH_ONLY` picks scenes
@@ -33,6 +36,7 @@ use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_core::session::CatSession;
 use catav_draw::fonts::MacFonts;
+use catav_draw::layer_ops::{self, LayerDiff};
 use catav_draw::raster::{self, Cache};
 use catav_draw::renderer::{RenderOptions, Renderer};
 use catav_draw::theme::CatTheme;
@@ -168,6 +172,12 @@ fn geometry(size: f64) -> (Rect, u32, u32, Transform) {
 struct Timing {
     build: Duration,
     raster: Duration,
+    /// The layer diff over the frames after the first, its ops (`EndFrame` not counted) and
+    /// bytes; and the first frame's ops.
+    diff: Duration,
+    ops: usize,
+    bytes: usize,
+    first_ops: usize,
     hash: u64,
     /// What the cat was doing at the first and the last frame (the menu bar's words).
     status: (&'static str, &'static str),
@@ -212,6 +222,8 @@ fn run(
     renderer.layout(bounds, 2.0);
     let mut target = Pixmap::new(w, h).expect("a sized view");
     let mut cache = Cache::new();
+    let mut diff = LayerDiff::new();
+    let mut stream = vec![];
     let mut timing = Timing {
         hash: 0xcbf2_9ce4_8422_2325,
         ..Timing::default()
@@ -243,9 +255,20 @@ fn run(
         target.fill(Color::TRANSPARENT);
         raster::render(list, &mut target, base, &**fonts, &mut cache);
         let t2 = Instant::now();
+        diff.ops(list, &mut stream);
+        let t3 = Instant::now();
         timing.build += t1 - t0;
         timing.raster += t2 - t1;
         hash_into(&mut timing.hash, target.data());
+        let ops = layer_ops::decode(&stream).expect("a well-formed stream");
+        let ops = ops.len().saturating_sub(1);
+        if i == 1 {
+            timing.first_ops = ops;
+        } else {
+            timing.diff += t3 - t2;
+            timing.ops += ops;
+            timing.bytes += stream.len();
+        }
     }
     timing.status.1 = session.status_text();
     timing
@@ -282,6 +305,7 @@ fn render_cost() {
             let b = best.expect("at least one run");
             let per = |d: Duration| d.as_secs_f64() * 1e6 / frames as f64;
             let total = per(b.total());
+            let after_first = frames.saturating_sub(1).max(1) as f64;
             println!(
                 "BENCH {:<17} {:>3} {:<6} {:>9.1} µs/frame (build {:>7.1} + raster {:>9.1})  \
                  CPU {:>5.1} % at 30 fps, {:>5.1} % at 60 fps  hash {:016x}  ({} → {})",
@@ -296,6 +320,17 @@ fn render_cost() {
                 b.hash,
                 b.status.0,
                 b.status.1
+            );
+            println!(
+                "BENCH {:<17} {:>3} {:<6}   diff {:>6.1} µs/frame  {:>6.1} ops/frame  \
+                 {:>7.0} bytes/frame  (first frame {} ops)",
+                scene.name,
+                scene.size,
+                label,
+                b.diff.as_secs_f64() * 1e6 / after_first,
+                b.ops as f64 / after_first,
+                b.bytes as f64 / after_first,
+                b.first_ops
             );
         }
     }

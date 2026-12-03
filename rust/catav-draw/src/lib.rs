@@ -4,6 +4,7 @@ pub mod animations;
 pub mod color;
 pub mod display_list;
 pub mod fonts;
+pub mod layer_ops;
 pub mod parity;
 pub mod path;
 pub mod props;

@@ -1,0 +1,685 @@
+//! `layer_ops`: display lists diffed into the op stream a Core Animation executor applies. Each
+//! frame's stream is decoded and applied to an `OpTree` (the reference executor), which must then
+//! hold exactly the frame's list.
+
+use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::cat_brain::BrainConfig;
+use catav_core::behavior::module::ModuleID;
+use catav_core::behavior::senses::local_time::LocalTime;
+use catav_core::geom::{Point, Rect, Vector};
+use catav_core::input::key_event::{KeyEvent, KeyEventKind};
+use catav_core::keyboard::demo_keys::DemoKeys;
+use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
+use catav_core::modules::christmas::christmas_module::ChristmasModule;
+use catav_core::modules::new_year::new_year_module::NewYearModule;
+use catav_core::session::CatSession;
+use catav_draw::color::RGBA;
+use catav_draw::display_list::{
+    Align, DisplayList, FontKind, Mask, Node, NodeId, Paint, Shadow, Stroke, TextRun,
+    make_translation,
+};
+use catav_draw::fonts::MacFonts;
+use catav_draw::layer_ops::{
+    DecodeError, FORMAT_VERSION, LayerDiff, LayerKind, Op, OpTree, decode,
+};
+use catav_draw::renderer::{RenderOptions, Renderer};
+use catav_draw::theme::CatTheme;
+use std::collections::HashSet;
+use std::sync::Arc;
+use tiny_skia::{Path, PathSegment};
+
+fn square(x: f64, y: f64, side: f64) -> Path {
+    catav_draw::path::rect(Rect::new(x, y, side, side)).expect("a square")
+}
+
+fn ink(white: f64) -> Option<Paint> {
+    Some(Paint::Solid(RGBA::white(white, 1.0)))
+}
+
+/// A filled square named `name`, at (`at`, `at`).
+fn shape(name: &'static str, at: f64) -> Node {
+    Node::shape(NodeId::new(name), square(at, at, 10.0), ink(0.2), None)
+}
+
+fn fade(name: &'static str) -> Node {
+    let paint = Paint::linear(
+        Point::new(0.5, 0.0),
+        Point::new(0.5, 1.0),
+        &[RGBA::white(1.0, 1.0), RGBA::white(0.0, 0.0)],
+        None,
+        Rect::new(0.0, 0.0, 20.0, 20.0),
+    );
+    Node::shape(NodeId::new(name), square(0.0, 0.0, 20.0), Some(paint), None)
+}
+
+fn label(text: &str) -> Node {
+    Node::Text(TextRun {
+        id: NodeId::new("label"),
+        text: text.to_string(),
+        font: FontKind::Rounded,
+        size: 12.0,
+        weight: 0.3,
+        color: RGBA::white(0.1, 1.0),
+        frame: Rect::new(2.0, 3.0, 30.0, 14.0),
+        align: Align::Center,
+        upright: true,
+    })
+}
+
+fn list(children: Vec<Node>) -> DisplayList {
+    DisplayList {
+        root: Node::group(NodeId::new("root"), children),
+    }
+}
+
+/// Every layer kind and property: a moved, faded, shadowed and masked group, a dashed stroke, a
+/// gradient and a text run.
+fn sample() -> DisplayList {
+    let head = Node::group(
+        NodeId::new("head"),
+        vec![shape("face", 5.0), shape("ear", 8.0)],
+    )
+    .with_transform(make_translation(3.0, 4.0))
+    .with_opacity(0.5)
+    .with_shadow(Shadow {
+        color: RGBA::white(0.0, 1.0),
+        opacity: 0.3,
+        radius: 2.0,
+        offset: Vector::new(0.0, 1.0),
+        path: Some(square(0.0, 0.0, 5.0)),
+    })
+    .with_mask(Mask::Shapes(vec![shape("face", 6.0)]));
+    let whisker = Node::shape(
+        NodeId::new("whisker"),
+        square(1.0, 1.0, 4.0),
+        None,
+        Some(Stroke {
+            width: 0.8,
+            color: RGBA::white(0.2, 1.0),
+            dash: Some(vec![1.0, 2.0]),
+        }),
+    );
+    list(vec![head, whisker, fade("glow"), label("a")])
+}
+
+/// One frame: `list` diffed, decoded, applied to `tree`, and the tree checked against the list.
+fn frame(diff: &mut LayerDiff, tree: &mut OpTree, list: &DisplayList) -> Vec<Op> {
+    let mut bytes = vec![];
+    diff.ops(list, &mut bytes);
+    let ops = decode(&bytes).unwrap_or_else(|e| panic!("a well-formed stream: {e}"));
+    tree.apply(&ops)
+        .unwrap_or_else(|e| panic!("ops the tree takes: {e}"));
+    tree.matches(list)
+        .unwrap_or_else(|e| panic!("the tree holds the list: {e}"));
+    ops
+}
+
+fn creates(ops: &[Op]) -> Vec<(u32, LayerKind)> {
+    ops.iter()
+        .filter_map(|op| match op {
+            Op::Create { handle, kind } => Some((*handle, *kind)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The handles the last `Children` op for `parent` lists.
+fn children_of(ops: &[Op], parent: u32) -> Vec<u32> {
+    ops.iter()
+        .rev()
+        .find_map(|op| match op {
+            Op::Children { handle, children } if *handle == parent => Some(children.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no Children op for {parent}"))
+}
+
+fn segments(path: &Path) -> Vec<PathSegment> {
+    path.segments().collect()
+}
+
+#[test]
+fn first_frame_creates_every_layer() {
+    let mut bytes = vec![];
+    LayerDiff::new().ops(&sample(), &mut bytes);
+    assert_eq!(bytes[0], FORMAT_VERSION);
+
+    let ops = frame(&mut LayerDiff::new(), &mut OpTree::new(), &sample());
+    assert_eq!(ops.last(), Some(&Op::EndFrame));
+    // root, head, face, ear, the mask's container and its face, whisker, glow, label: in order,
+    // handles from 1.
+    let made = creates(&ops);
+    let kinds: Vec<LayerKind> = made.iter().map(|c| c.1).collect();
+    use LayerKind::*;
+    assert_eq!(
+        kinds,
+        [
+            Group, Group, Shape, Shape, Group, Shape, Shape, Gradient, Text
+        ]
+    );
+    let handles: Vec<u32> = made.iter().map(|c| c.0).collect();
+    assert_eq!(handles, (1..=9).collect::<Vec<u32>>());
+    assert_eq!(children_of(&ops, 0), [1]);
+    assert_eq!(children_of(&ops, 1), [2, 7, 8, 9]);
+    assert!(ops.contains(&Op::Mask {
+        handle: 2,
+        container: 5
+    }));
+}
+
+#[test]
+fn an_unchanged_list_yields_no_ops() {
+    let mut diff = LayerDiff::new();
+    frame(&mut diff, &mut OpTree::new(), &sample());
+    let mut bytes = vec![7, 7, 7];
+    diff.ops(&sample(), &mut bytes);
+    assert!(bytes.is_empty());
+    assert_eq!(decode(&bytes), Ok(vec![]));
+}
+
+#[test]
+fn a_transform_change_is_one_op() {
+    let cat = |dx| {
+        Node::group(NodeId::new("cat"), vec![shape("face", 5.0), label("a")])
+            .with_transform(make_translation(dx, 0.0))
+    };
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let first = frame(&mut diff, &mut tree, &list(vec![cat(0.0), fade("glow")]));
+    let cat_handle = children_of(&first, 1)[0];
+
+    let ops = frame(&mut diff, &mut tree, &list(vec![cat(2.5), fade("glow")]));
+    assert_eq!(
+        ops,
+        [
+            Op::Transform {
+                handle: cat_handle,
+                transform: make_translation(2.5, 0.0)
+            },
+            Op::EndFrame
+        ]
+    );
+}
+
+#[test]
+fn repeated_ids_are_keyed_by_occurrence() {
+    let flake = |x| Node::shape(NodeId::new("flake"), square(x, 0.0, 2.0), ink(1.0), None);
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let first = frame(&mut diff, &mut tree, &list(vec![flake(0.0), flake(10.0)]));
+    let [a, b] = children_of(&first, 1)[..] else {
+        panic!("two flakes")
+    };
+
+    // The first flake goes. The survivor is now the first "flake" under its parent, so it is
+    // (flake, 0): it keeps that key's handle and takes its path. Key (flake, 1) is gone, and its
+    // handle with it.
+    let ops = frame(&mut diff, &mut tree, &list(vec![flake(10.0)]));
+    assert_eq!(
+        ops,
+        [
+            Op::Path {
+                handle: a,
+                path: segments(&square(10.0, 0.0, 2.0))
+            },
+            Op::Remove { handle: b },
+            Op::Children {
+                handle: 1,
+                children: vec![a]
+            },
+            Op::EndFrame
+        ]
+    );
+
+    // A second flake again: a new handle, never a reused one.
+    let ops = frame(&mut diff, &mut tree, &list(vec![flake(10.0), flake(20.0)]));
+    let [(c, LayerKind::Shape)] = creates(&ops)[..] else {
+        panic!("one new shape")
+    };
+    assert!(c > b);
+    assert_eq!(children_of(&ops, 1), [a, c]);
+
+    // A wrapper shares its child's id one level deeper: each keeps its own handle.
+    let paw = |o, x| flake(x).with_opacity(o);
+    let ops = frame(&mut diff, &mut tree, &list(vec![paw(0.5, 0.0)]));
+    let [(wrapper, LayerKind::Group), (inner, LayerKind::Shape)] = creates(&ops)[..] else {
+        panic!("a wrapper group and its shape")
+    };
+    assert_eq!(children_of(&ops, wrapper), [inner]);
+    let ops = frame(&mut diff, &mut tree, &list(vec![paw(0.25, 4.0)]));
+    assert_eq!(
+        ops,
+        [
+            Op::Opacity {
+                handle: wrapper,
+                opacity: 0.25
+            },
+            Op::Path {
+                handle: inner,
+                path: segments(&square(4.0, 0.0, 2.0))
+            },
+            Op::EndFrame
+        ]
+    );
+}
+
+#[test]
+fn a_kind_change_recreates_the_layer() {
+    let solid = || Node::shape(NodeId::new("fill"), square(0.0, 0.0, 20.0), ink(0.5), None);
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let first = frame(&mut diff, &mut tree, &list(vec![solid()]));
+    let a = children_of(&first, 1)[0];
+
+    // Solid → Linear: a CAShapeLayer becomes a CAGradientLayer.
+    let ops = frame(&mut diff, &mut tree, &list(vec![fade("fill")]));
+    let [(b, LayerKind::Gradient)] = creates(&ops)[..] else {
+        panic!("one new gradient")
+    };
+    assert!(b > a);
+    assert_eq!(ops[0], Op::Remove { handle: a });
+    assert!(matches!(ops[2], Op::Gradient { handle, .. } if handle == b));
+    assert_eq!(children_of(&ops, 1), [b]);
+    assert_eq!(ops.len(), 5);
+
+    // And back.
+    let ops = frame(&mut diff, &mut tree, &list(vec![solid()]));
+    let [(c, LayerKind::Shape)] = creates(&ops)[..] else {
+        panic!("one new shape")
+    };
+    assert!(c > b);
+    assert_eq!(ops[0], Op::Remove { handle: b });
+    assert_eq!(children_of(&ops, 1), [c]);
+}
+
+#[test]
+fn masks_are_keyed_apart_from_children() {
+    // The child and the mask's shape share an id, as a volume layer's do.
+    let body = |child: f64, mask: Option<f64>| {
+        let g = Node::group(NodeId::new("body"), vec![shape("fur", child)]);
+        match mask {
+            Some(m) => g.with_mask(Mask::Shapes(vec![shape("fur", m)])),
+            None => g,
+        }
+    };
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let first = frame(&mut diff, &mut tree, &list(vec![body(0.0, Some(1.0))]));
+    let g = children_of(&first, 1)[0];
+    let fur = children_of(&first, g)[0];
+    let Some(&Op::Mask { container, .. }) = first.iter().find(|op| matches!(op, Op::Mask { .. }))
+    else {
+        panic!("a mask")
+    };
+    let masked_fur = children_of(&first, container)[0];
+
+    let ops = frame(&mut diff, &mut tree, &list(vec![body(0.0, Some(2.0))]));
+    assert_eq!(
+        ops,
+        [
+            Op::Path {
+                handle: masked_fur,
+                path: segments(&square(2.0, 2.0, 10.0))
+            },
+            Op::EndFrame
+        ]
+    );
+
+    let ops = frame(&mut diff, &mut tree, &list(vec![body(3.0, Some(2.0))]));
+    assert_eq!(
+        ops,
+        [
+            Op::Path {
+                handle: fur,
+                path: segments(&square(3.0, 3.0, 10.0))
+            },
+            Op::EndFrame
+        ]
+    );
+
+    // The mask goes, and comes back as new layers; the child is never touched.
+    let ops = frame(&mut diff, &mut tree, &list(vec![body(3.0, None)]));
+    assert_eq!(
+        ops,
+        [
+            Op::Mask {
+                handle: g,
+                container: 0
+            },
+            Op::Remove { handle: masked_fur },
+            Op::Remove { handle: container },
+            Op::EndFrame
+        ]
+    );
+    let ops = frame(&mut diff, &mut tree, &list(vec![body(3.0, Some(2.0))]));
+    let made = creates(&ops);
+    assert_eq!(made.len(), 2);
+    assert!(made.iter().all(|c| c.0 > masked_fur));
+    assert_eq!(
+        ops[ops.len() - 2],
+        Op::Mask {
+            handle: g,
+            container: made[0].0
+        }
+    );
+    assert!(ops.iter().all(|op| op.handle() != fur));
+}
+
+#[test]
+fn equal_subtrees_send_nothing() {
+    let keyboard = |cap: f64| {
+        Node::group(
+            NodeId::new("keyboard"),
+            vec![
+                shape("key", 0.0),
+                Node::shape(NodeId::new("key"), square(12.0, 0.0, 10.0), ink(cap), None),
+                shape("key", 24.0),
+            ],
+        )
+        .as_static()
+    };
+    let cat = |dy| {
+        Node::group(
+            NodeId::new("cat"),
+            vec![shape("face", 5.0), shape("ear", 8.0)],
+        )
+        .with_transform(make_translation(0.0, dy))
+    };
+    let (mut diff, mut tree) = (LayerDiff::new(), OpTree::new());
+    let first = frame(&mut diff, &mut tree, &list(vec![keyboard(0.2), cat(0.0)]));
+    let [kb, cat_handle] = children_of(&first, 1)[..] else {
+        panic!("keyboard and cat")
+    };
+    let keys = children_of(&first, kb);
+
+    // The cat moves: its children are equal, and so is the keyboard.
+    let ops = frame(&mut diff, &mut tree, &list(vec![keyboard(0.2), cat(1.0)]));
+    assert_eq!(
+        ops,
+        [
+            Op::Transform {
+                handle: cat_handle,
+                transform: make_translation(0.0, 1.0)
+            },
+            Op::EndFrame
+        ]
+    );
+
+    // A static subtree is compared, not trusted: a pressed key cap still updates.
+    let ops = frame(&mut diff, &mut tree, &list(vec![keyboard(0.9), cat(1.0)]));
+    assert_eq!(
+        ops,
+        [
+            Op::Fill {
+                handle: keys[1],
+                color: Some([0.9, 0.9, 0.9, 1.0])
+            },
+            Op::EndFrame
+        ]
+    );
+}
+
+#[test]
+fn text_ops_are_redacted_in_debug() {
+    let secret = "hunter2";
+    let ops = frame(
+        &mut LayerDiff::new(),
+        &mut OpTree::new(),
+        &list(vec![label(secret)]),
+    );
+    let Some(Op::Text { text, .. }) = ops.iter().find(|op| matches!(op, Op::Text { .. })) else {
+        panic!("a Text op")
+    };
+    assert_eq!(text.text, secret);
+    let printed = format!("{ops:?}");
+    assert!(printed.contains("<redacted>"), "{printed}");
+    assert!(!printed.contains(secret));
+}
+
+#[test]
+fn reset_recreates_everything() {
+    let mut diff = LayerDiff::new();
+    let first = frame(&mut diff, &mut OpTree::new(), &sample());
+    diff.reset();
+
+    // A new executor starts empty; the stream rebuilds it with new handles.
+    let again = frame(&mut diff, &mut OpTree::new(), &sample());
+    let (made, remade) = (creates(&first), creates(&again));
+    assert_eq!(
+        made.iter().map(|c| c.1).collect::<Vec<_>>(),
+        remade.iter().map(|c| c.1).collect::<Vec<_>>()
+    );
+    let last = made.iter().map(|c| c.0).max().unwrap();
+    assert!(remade.iter().all(|c| c.0 > last));
+    assert!(!again.iter().any(|op| matches!(op, Op::Remove { .. })));
+}
+
+#[test]
+fn linear_with_missing_locations_does_not_panic() {
+    let paint = Paint::linear(
+        Point::new(0.0, 0.0),
+        Point::new(1.0, 0.0),
+        &[
+            RGBA::white(0.0, 1.0),
+            RGBA::white(0.5, 1.0),
+            RGBA::white(1.0, 1.0),
+        ],
+        Some(&[0.0, 0.25]),
+        Rect::new(0.0, 0.0, 10.0, 10.0),
+    );
+    let Paint::Linear { stops, .. } = &paint else {
+        panic!("a linear paint")
+    };
+    // The given locations are kept; the missing one is where `nil` locations would put it.
+    let at: Vec<f32> = stops.iter().map(|s| s.0).collect();
+    assert_eq!(at, [0.0, 0.25, 1.0]);
+
+    let node = Node::shape(
+        NodeId::new("fade"),
+        square(0.0, 0.0, 10.0),
+        Some(paint),
+        None,
+    );
+    frame(&mut LayerDiff::new(), &mut OpTree::new(), &list(vec![node]));
+}
+
+#[test]
+fn malformed_streams_are_refused() {
+    let mut good = vec![];
+    LayerDiff::new().ops(&sample(), &mut good);
+    assert!(decode(&good).is_ok());
+
+    assert_eq!(decode(&[2]), Err(DecodeError::Version(2)));
+    assert_eq!(decode(&[FORMAT_VERSION]), Err(DecodeError::Truncated));
+    assert_eq!(decode(&good[..good.len() - 1]), Err(DecodeError::Truncated));
+    assert_eq!(
+        decode(&[good.as_slice(), &[0]].concat()),
+        Err(DecodeError::TrailingBytes)
+    );
+    assert_eq!(
+        decode(&[FORMAT_VERSION, 99, 1, 0, 0, 0]),
+        Err(DecodeError::UnknownOp(99))
+    );
+    assert_eq!(
+        decode(&[FORMAT_VERSION, 1, 1, 0, 0, 0, 7]),
+        Err(DecodeError::BadValue { op: 1, value: 7 })
+    );
+    let text = [&[FORMAT_VERSION, 12, 1, 0, 0, 0, 1, 0, 0, 0][..], &[0xff]].concat();
+    assert_eq!(decode(&text), Err(DecodeError::NotUtf8));
+
+    let mut tree = OpTree::new();
+    let group = Op::Create {
+        handle: 1,
+        kind: LayerKind::Group,
+    };
+    assert_eq!(tree.apply(std::slice::from_ref(&group)), Ok(()));
+    assert_eq!(tree.apply(&[group]), Err(DecodeError::HandleInUse(1)));
+    assert_eq!(
+        tree.apply(&[Op::Remove { handle: 5 }]),
+        Err(DecodeError::UnknownHandle(5))
+    );
+    assert_eq!(
+        tree.apply(&[Op::Fill {
+            handle: 1,
+            color: None
+        }]),
+        Err(DecodeError::WrongKind { op: 8, handle: 1 })
+    );
+    assert_eq!(
+        tree.apply(&[Op::Opacity {
+            handle: 0,
+            opacity: 0.5
+        }]),
+        Err(DecodeError::WrongKind { op: 6, handle: 0 })
+    );
+}
+
+// The bench's scenes (`benches/render.rs`), in the app's configuration at 240 pt.
+
+const APP: RenderOptions = RenderOptions {
+    on_screen: true,
+    text: true,
+};
+
+struct Scene {
+    name: &'static str,
+    fps: f64,
+    config: BrainConfig,
+    /// Seconds skipped (the last step drawn) before the frames.
+    skip: f64,
+    keys: Vec<(f64, KeyEvent)>,
+    at_start: Option<LocalTime>,
+}
+
+impl Scene {
+    fn new(name: &'static str) -> Scene {
+        Scene {
+            name,
+            fps: 30.0,
+            config: BrainConfig::new(),
+            skip: 0.0,
+            keys: vec![],
+            at_start: None,
+        }
+    }
+}
+
+/// 8 keys a second, each held 0.07 s, cycling through a sentence.
+fn typing_keys(seconds: f64) -> Vec<(f64, KeyEvent)> {
+    let text: Vec<char> = "the quick brown fox jumps over the lazy dog "
+        .chars()
+        .collect();
+    let mut out = vec![];
+    let mut i = 0;
+    let mut t = 0.5;
+    while t < seconds {
+        let ch = text[i % text.len()];
+        if let Some(code) = DemoKeys::code(ch) {
+            let key = |kind| KeyEvent {
+                characters: ch.to_string(),
+                ..KeyEvent::new(kind, code, 0.0)
+            };
+            out.push((t, key(KeyEventKind::Down)));
+            out.push((t + 0.07, key(KeyEventKind::Up)));
+        }
+        i += 1;
+        t += 0.125;
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+fn scenes(frames: usize) -> Vec<Scene> {
+    let mut christmas = BrainConfig::new();
+    christmas.modules.set(ChristmasModule::WHEN, 2.0);
+    christmas.modules.set_on(ModuleID::CHRISTMAS, true);
+    let mut new_year = BrainConfig::new();
+    new_year.set_sleep_delay(900.0);
+    new_year.modules.set(NewYearModule::WHEN, 2.0);
+    new_year.modules.set(NewYearModule::LIGHT_MODE, 5.0);
+    new_year.modules.set_on(ModuleID::NEW_YEAR, true);
+    vec![
+        Scene::new("idle"),
+        Scene {
+            fps: 60.0,
+            keys: typing_keys(frames as f64 / 60.0),
+            ..Scene::new("typing")
+        },
+        Scene {
+            skip: 150.0,
+            ..Scene::new("asleep")
+        },
+        Scene {
+            config: christmas,
+            ..Scene::new("christmas")
+        },
+        Scene {
+            config: new_year,
+            at_start: Some(LocalTime::new(12, 31, 86400.0 - 2.0, false)),
+            ..Scene::new("newYear-waves")
+        },
+    ]
+}
+
+#[test]
+fn replaying_ops_reproduces_every_frame() {
+    let frames = 300;
+    let fonts = Arc::new(MacFonts::load().expect("SF and SF Rounded in /System/Library/Fonts"));
+    let catalog = BehaviorCatalog::standard();
+    // Which ops the frames after the first sent, over all scenes.
+    let mut sent = HashSet::new();
+    for scene in scenes(frames) {
+        let name = scene.name;
+        let keyboard = KeyboardGeometry::make(PhysicalLayout::Ansi);
+        let mut session = CatSession::new(
+            keyboard.clone(),
+            scene.config.clone(),
+            None,
+            catalog.clone(),
+        );
+        if let Some(lt) = &scene.at_start {
+            session.receive(lt);
+        }
+        let mut renderer = Renderer::new(CatTheme::INK, keyboard, &catalog);
+        renderer.set_fonts(fonts.clone());
+        renderer.layout(Rect::new(0.0, 0.0, 240.0, 240.0 * 172.0 / 200.0), 2.0);
+        let mut start = 0.0;
+        if scene.skip > 0.0 {
+            if let Some(f) = session.skip(scene.skip) {
+                renderer.apply(&f, &session, APP);
+            }
+            start = session.now();
+        }
+
+        let (mut diff, mut tree, mut bytes) = (LayerDiff::new(), OpTree::new(), vec![]);
+        let mut next_key = 0;
+        for i in 1..=frames {
+            let t = start + i as f64 / scene.fps;
+            while let Some((at, e)) = scene.keys.get(next_key)
+                && *at <= t
+            {
+                session.handle(e.clone());
+                next_key += 1;
+            }
+            let step = session.step_to(t);
+            renderer.apply(&step, &session, APP);
+            let list = renderer.display_list();
+            diff.ops(list, &mut bytes);
+            let ops = decode(&bytes).unwrap_or_else(|e| panic!("{name} frame {i}: {e}"));
+            tree.apply(&ops)
+                .unwrap_or_else(|e| panic!("{name} frame {i}: {e}"));
+            tree.matches(list)
+                .unwrap_or_else(|e| panic!("{name} frame {i}: {e}"));
+            if i > 1 {
+                sent.extend(ops.iter().map(std::mem::discriminant));
+            }
+        }
+
+        let list = renderer.display_list();
+        let mut fresh = OpTree::new();
+        LayerDiff::new().ops(list, &mut bytes);
+        fresh
+            .apply(&decode(&bytes).expect("a well-formed stream"))
+            .expect("ops the tree takes");
+        fresh
+            .matches(list)
+            .unwrap_or_else(|e| panic!("{name}, a fresh diff of the last frame: {e}"));
+    }
+    assert_eq!(sent.len(), 13, "every op, from EndFrame to Text");
+}

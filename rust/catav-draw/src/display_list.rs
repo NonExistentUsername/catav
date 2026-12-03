@@ -92,7 +92,8 @@ pub enum Paint {
 
 impl Paint {
     /// A `CAGradientLayer`'s paint: `colors` at `locations`, or spread evenly when there are
-    /// none (as `locations = nil` does).
+    /// none (as `locations = nil` does). A color past the end of `locations` is placed where
+    /// the even spread would put it.
     pub fn linear(
         start: Point,
         end: Point,
@@ -105,11 +106,12 @@ impl Paint {
             .iter()
             .enumerate()
             .map(|(i, &c)| {
-                let at = match locations {
-                    Some(l) => l[i],
-                    None if n > 1 => i as f32 / (n - 1) as f32,
-                    None => 0.0,
+                let spread = if n > 1 {
+                    i as f32 / (n - 1) as f32
+                } else {
+                    0.0
                 };
+                let at = locations.and_then(|l| l.get(i).copied()).unwrap_or(spread);
                 (at, c)
             })
             .collect();
