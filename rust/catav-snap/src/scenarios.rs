@@ -20,7 +20,7 @@ use catav_core::modules::new_year::fireworks_schedule::FireworksSchedule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_core::modules::popcorn::video_playing_changed::VideoPlayingChanged;
 use catav_core::session::CatSession;
-use catav_draw::theme::{Accessory, CatTheme};
+use catav_draw::theme::{Accessory, CatTheme, EyeColor, FurColor, KeyboardFinish};
 use std::cmp::Ordering;
 
 /// Something that happens to the cat during a scene.
@@ -160,6 +160,61 @@ pub fn list(catalog: &BehaviorCatalog) -> Vec<String> {
         }
     }
     out
+}
+
+/// `Scenarios.galleryThemes()`: each fur, each accessory but none, each other eye color, and
+/// each other keyboard on ginger, with catsnap's labels. `catav-snap --list-gallery` prints them
+/// (as `--theme` arguments) for `scripts/snap-parity.sh`'s `THEMES=gallery`.
+pub fn gallery_themes() -> Vec<(String, CatTheme)> {
+    let mut out = vec![];
+    for fur in FurColor::ALL {
+        out.push((
+            fur.display_name().to_string(),
+            CatTheme {
+                fur,
+                ..CatTheme::INK
+            },
+        ));
+    }
+    for accessory in Accessory::ALL.into_iter().filter(|a| *a != Accessory::None) {
+        let theme = CatTheme {
+            accessory,
+            ..CatTheme::INK
+        };
+        out.push((accessory.display_name().to_string(), theme));
+    }
+    for eyes in EyeColor::ALL.into_iter().filter(|e| *e != EyeColor::Gold) {
+        out.push((
+            format!("{} eyes", eyes.display_name()),
+            CatTheme {
+                eyes,
+                ..CatTheme::INK
+            },
+        ));
+    }
+    for keyboard in KeyboardFinish::ALL
+        .into_iter()
+        .filter(|k| *k != KeyboardFinish::SpaceGray)
+    {
+        let theme = CatTheme {
+            fur: FurColor::Ginger,
+            keyboard,
+            ..CatTheme::INK
+        };
+        out.push((keyboard.display_name().to_string(), theme));
+    }
+    out
+}
+
+/// `theme` as catsnap's `--theme fur:eyes:accessory:keyboard` names it.
+pub fn theme_arg(theme: &CatTheme) -> String {
+    format!(
+        "{}:{}:{}:{}",
+        theme.fur.raw_value(),
+        theme.eyes.raw_value(),
+        theme.accessory.raw_value(),
+        theme.keyboard.raw_value()
+    )
 }
 
 /// `KeyEvent(kind:code:characters:time: 0)`.

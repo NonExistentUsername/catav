@@ -1,0 +1,22 @@
+# Known deviations: frames that miss the parity metric by a margin a controller ruling accepted.
+# Only a ruling adds a line; the metric itself is never loosened.
+#
+# `catav-snap compare --known <this file> --size <pt>` (scripts/snap-parity.sh passes both) lets a
+# listed frame of that size pass as KNOWN while its worst 2×2 block stays at or under its ceiling
+# and its mean passes (b). Over its ceiling, it fails like any other frame. The summary counts
+# known deviations apart ("known deviations: 8, all within ceiling").
+#
+# <size pt> <frame, as compare names it> <ceiling: worst block, levels of 255>
+#
+# The paper clip at rest at 140 pt (Task 8 ruling): one block at the clip's 0.63-px inner corner
+# measures 33.00 (32.75 in -05) against the limit 32; the zoomed crops look identical. Zoomed
+# Swift | Rust | difference: build/parity/diff/140/action-batPaperClip-02.zoom.png (written by
+# every parity run that compares the frame at 140 pt).
+140 action-batPaperClip-02 33.00
+140 action-batPaperClip-03 33.00
+140 action-batPaperClip-04 33.00
+140 action-batPaperClip-05 33.00
+140 preview-routines.paperClip-02 33.00
+140 preview-routines.paperClip-03 33.00
+140 preview-routines.paperClip-04 33.00
+140 preview-routines.paperClip-05 33.00

@@ -10,14 +10,17 @@
 # ONLY   comma-separated globs over the scene names, as `--list` prints them (`action:wave`) or as
 #        their files are named (`action-wave`). Default: every scene.
 # SIZES  view widths in points. Default: "140 240".
-# THEMES `gallery` also renders `idle` under each gallery theme, into <size>/gallery/<theme>/.
+# THEMES `gallery` also renders `idle` under each of catsnap's gallery looks (`catav-snap
+#        --list-gallery`, Scenarios.galleryThemes()), into <size>/gallery/<theme>/.
 # JOBS   scenes rendered at once. Default: the CPU count.
 #
-# Failed frames get a Swift | Rust | difference sheet in build/parity/diff/<size>/; each size's
-# full listing is build/parity/compare-<size>.txt. The failures of frames without props are
-# printed; those of frames showing props (their FAIL lines end in `props: …`) are counted. The
-# summary gives every frame, then the prop-free frames and those with props apart. Exits 1 when
-# any frame fails or a side fails to render a scene, 2 on bad arguments.
+# Frames that miss the metric get a Swift | Rust | difference sheet (and a zoom on the worst
+# block) in build/parity/diff/<size>/; each size's full listing is build/parity/compare-<size>.txt.
+# The frames on rust/catav-snap/tests/known_deviations.txt pass as KNOWN while they stay within
+# their ceilings. The failures of frames without props are printed; those of frames showing props
+# (their FAIL lines end in `props: …`) are counted. The summary gives every frame, then the
+# prop-free frames and those with props apart, then the known deviations. Exits 1 when any frame
+# fails or a side fails to render a scene, 2 on bad arguments.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -30,15 +33,9 @@ DERIVED=build/DerivedData
 export CATSNAP="$DERIVED/Build/Products/Debug/catsnap"
 export RUST=rust/target/release/catav-snap
 export OUT
+KNOWN=rust/catav-snap/tests/known_deviations.txt
 # As the Makefile signs: the local identity once scripts/setup-signing.sh proved it, else ad hoc.
 SIGN_ID="${SIGN_ID:-$([ -f .catav-signing ] && cat .catav-signing || echo -)}"
-# `catsnap/Scenarios.swift`'s `galleryThemes()`: each fur, each accessory, each other eye color,
-# each other keyboard (on ginger).
-GALLERY="ink:gold:none:spaceGray smoke:gold:none:spaceGray ginger:gold:none:spaceGray
-snow:gold:none:spaceGray calico:gold:none:spaceGray ink:gold:headphones:spaceGray
-ink:gold:scarf:spaceGray ink:gold:bowTie:spaceGray ink:gold:glasses:spaceGray
-ink:green:none:spaceGray ink:blue:none:spaceGray ink:copper:none:spaceGray
-ginger:gold:none:silver ginger:gold:none:midnight"
 
 case "$THEMES" in
   "" | gallery) ;;
@@ -83,6 +80,11 @@ t2=$SECONDS
 
 if ! all=$("$RUST" --list); then
   echo "snap-parity: catav-snap --list failed" >&2
+  exit 1
+fi
+# `catsnap/Scenarios.swift`'s `galleryThemes()` (harness test `gallery_list_matches_swift`).
+if ! GALLERY=$("$RUST" --list-gallery); then
+  echo "snap-parity: catav-snap --list-gallery failed" >&2
   exit 1
 fi
 IFS=',' read -ra globs <<<"$ONLY"
@@ -156,7 +158,8 @@ status=0
 [ -s "$OUT/render-failures" ] && status=1
 summary=""
 for size in $SIZES; do
-  "$RUST" compare "$OUT/swift/$size" "$OUT/rust/$size" --diff "$OUT/diff/$size" >"$OUT/compare-$size.txt" 2>&1
+  "$RUST" compare "$OUT/swift/$size" "$OUT/rust/$size" --diff "$OUT/diff/$size" \
+    --known "$KNOWN" --size "$size" >"$OUT/compare-$size.txt" 2>&1
   code=$?
   [ $code -eq 0 ] || status=1
   if [ $code -gt 1 ]; then
@@ -167,14 +170,16 @@ for size in $SIZES; do
   grep -E "^FAIL" "$OUT/compare-$size.txt" | grep -v "  props: "
   with_props=$(grep -E "^FAIL" "$OUT/compare-$size.txt" | grep -c "  props: ")
   [ "$with_props" -gt 0 ] && echo "($with_props failing frames at $size pt show props: see $OUT/compare-$size.txt)"
-  lines=$(tail -3 "$OUT/compare-$size.txt")
+  lines=$(tail -4 "$OUT/compare-$size.txt")
   all=$(sed -n 1p <<<"$lines")
   free=$(sed -n 2p <<<"$lines")
   props=$(sed -n 3p <<<"$lines")
+  known=$(sed -n 4p <<<"$lines")
   summary="$summary
   $size pt: ${all#*: }  (all: $OUT/compare-$size.txt)
     ${free#*: }
-    ${props#*: }"
+    ${props#*: }
+    ${known#*: }"
 done
 t5=$SECONDS
 

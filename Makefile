@@ -11,7 +11,7 @@ SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap snap-parity sign-setup clean golden-record bench energy dmg rust-test draw-bench
+.PHONY: gen build test run stop install snap snap-parity snap-review sign-setup clean golden-record bench energy dmg rust-test draw-bench
 
 gen:
 	@xcodegen generate --quiet
@@ -89,6 +89,13 @@ snap: gen
 snap-parity:
 	@SIGN_ID="$(SIGN_ID)" ONLY="$(ONLY)" SIZES="$(SIZES)" THEMES="$(THEMES)" JOBS="$(JOBS)" \
 	  PATH="$$PATH:$(RUSTUP_BIN)" scripts/snap-parity.sh
+
+# Review sheets of the last parity run (Swift | Rust | difference per scene, an overview, and the
+# app's on-screen animations drawn by Rust) into build/parity/review/; see its README.md. Run
+# `make snap-parity THEMES=gallery` (it covers 240 pt) first. SIZE=<pt> picks another size.
+snap-review:
+	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && cargo build --release -q -p catav-snap
+	@rust/target/release/catav-snap review --size $(or $(SIZE),240)
 
 sign-setup:
 	@scripts/setup-signing.sh

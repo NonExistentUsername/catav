@@ -38,8 +38,23 @@ impl NodeId {
 pub enum Node {
     /// A `CALayer` with sublayers. `transform` maps the children into the parent's space (the
     /// layer's anchor is the canvas origin, as `LayerKit.configure` sets it). `opacity`, `mask`
-    /// and `shadow` apply to the composited subtree. `is_static` marks a subtree that never
-    /// changes from frame to frame: the rasterizer keeps its bitmap ([`crate::raster::Cache`]).
+    /// and `shadow` apply to the composited subtree.
+    ///
+    /// `is_static` is a hint that the subtree usually comes back the same from frame to frame,
+    /// so a backend may keep what it drew of it. It is **not** a promise that it never changes:
+    /// a key cap redraws when it is pressed, lit or fading back, and a garland bulb's glow
+    /// changes its opacity as it twinkles. The contract, as [`crate::raster::Cache`] keeps it:
+    /// - what was drawn of a static subtree may be reused only for an **equal** subtree (every
+    ///   node, color, path, shadow and text run compared), under the same device transform and
+    ///   into a layer of the same size; anything else draws it again;
+    /// - the one difference allowed is the static group's **own opacity**, when it has no
+    ///   shadow: the kept drawing is made opaque and composited at whatever opacity the group
+    ///   has now. A shadowed group's opacity is part of what is compared, since it applies to
+    ///   its shadow and its content apart.
+    ///
+    /// So a backend that retains layers (phase 3's Core Animation) must still compare each
+    /// frame's static subtree with what it holds and update it when it differs; it may not
+    /// rasterize a static subtree once and keep it.
     Group {
         id: NodeId,
         transform: Transform,

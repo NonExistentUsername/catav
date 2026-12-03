@@ -1,6 +1,8 @@
 //! `CatKitTests/KeyboardLightingTests.swift`: a prop's drawing lights the keyboard (a backlight
 //! and lit keys), a press shows over a lit key, the backlight glows the legends and the gaps, and
 //! the legends repaint only on visible steps (1/16 of the backlight).
+//!
+//! Also: the key labels' opacity follows the view's width (parity masks every label).
 
 mod support;
 
@@ -9,6 +11,7 @@ use catav_core::animation::pose::Pose;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::modes::brain_facts::BrainFacts;
 use catav_core::behavior::props::{Prop, PropID, PropState};
+use catav_core::geom::Rect;
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::layout::CatLayout;
@@ -170,4 +173,49 @@ fn backlight_repaints_only_on_visible_steps() {
     assert_eq!(r.legend_repaints(), n);
     r.set_lighting(0.7, BTreeMap::new());
     assert!(r.legend_repaints() > n);
+}
+
+/// The opacity of key `i`'s label (its group's).
+fn label_opacity(r: &CatRenderer, i: u32) -> f32 {
+    match support::find(&r.display_list().root, NodeId::indexed("keyLabel", i)) {
+        Some(Node::Group { opacity, .. }) => *opacity,
+        other => panic!("key {i}'s label: {other:?}"),
+    }
+}
+
+/// `CatRenderer.layout`: key labels are hidden on a view narrower than 160 pt (specks at Small),
+/// quiet (0.55) below 220 pt so the pop-up carries the letter, and full from 220 pt. A pressed
+/// key shows its label at any width. Parity masks every label, so only this pins the bands.
+#[test]
+fn key_labels_fade_with_the_view_width() {
+    let mut r = renderer();
+    let keys = KeyboardGeometry::make(PhysicalLayout::Ansi).keys.len() as u32;
+    assert!(keys > 60);
+    for (width, expected) in [
+        (100.0, 0.0),
+        (140.0, 0.0),
+        (159.9, 0.0),
+        (160.0, 0.55),
+        (180.0, 0.55),
+        (219.9, 0.55),
+        (220.0, 1.0),
+        (240.0, 1.0),
+        (320.0, 1.0),
+    ] {
+        r.layout(Rect::new(0.0, 0.0, width, width * 172.0 / 200.0), 2.0);
+        for i in 0..keys {
+            assert_eq!(label_opacity(&r, i), expected, "width {width}, key {i}");
+        }
+    }
+    let a = KeyboardGeometry::make(PhysicalLayout::Ansi)
+        .keys
+        .iter()
+        .position(|k| k.code == KeyCode::A)
+        .unwrap() as u32;
+    r.layout(Rect::new(0.0, 0.0, 140.0, 120.4), 2.0);
+    r.set_key(KeyCode::A, true);
+    assert_eq!(label_opacity(&r, a), 1.0);
+    assert_eq!(label_opacity(&r, (a + 1) % keys), 0.0);
+    r.set_key(KeyCode::A, false);
+    assert_eq!(label_opacity(&r, a), 0.0);
 }

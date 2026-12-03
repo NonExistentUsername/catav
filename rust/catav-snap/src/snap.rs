@@ -127,6 +127,8 @@ pub struct SnapView<C: Stepper> {
     pub cat: C,
     renderer: Renderer,
     snapshot: Snapshot,
+    /// How frames are drawn: [`OPTIONS`] unless [`SnapView::with_options`] says otherwise.
+    options: RenderOptions,
     fonts: Box<dyn Fonts>,
     cache: Cache,
     /// How many frames the renderer has drawn (`apply` calls).
@@ -146,11 +148,18 @@ impl<C: Stepper> SnapView<C> {
             cat,
             renderer,
             snapshot,
+            options: OPTIONS,
             fonts: fonts(),
             cache: Cache::new(),
             drawn: 0,
             props: vec![],
         }
+    }
+
+    /// The same view drawing with `options` (the regression hashes draw without text).
+    pub fn with_options(mut self, options: RenderOptions) -> Self {
+        self.options = options;
+        self
     }
 
     /// How many frames the renderer has drawn.
@@ -160,7 +169,7 @@ impl<C: Stepper> SnapView<C> {
 
     /// Hands a drawn step to the renderer (`CatView.step(to:render: true)`'s drawing).
     pub fn draw(&mut self, frame: &CatFrame) {
-        self.renderer.apply(frame, self.cat.session(), OPTIONS);
+        self.renderer.apply(frame, self.cat.session(), self.options);
         self.drawn += 1;
         self.props = frame.pose.props.iter().map(|p| p.id.to_string()).collect();
     }
@@ -211,13 +220,25 @@ pub fn run_scenario(
     catalog: &Arc<BehaviorCatalog>,
     snapshot: Snapshot,
 ) -> Vec<Frame> {
+    run_scenario_with(sc, theme, catalog, snapshot, OPTIONS)
+}
+
+/// [`run_scenario`], drawn with `options`.
+pub fn run_scenario_with(
+    sc: &Scenario,
+    theme: CatTheme,
+    catalog: &Arc<BehaviorCatalog>,
+    snapshot: Snapshot,
+    options: RenderOptions,
+) -> Vec<Frame> {
     let session = CatSession::new(
         KeyboardGeometry::make(PhysicalLayout::Ansi),
         sc.config.clone(),
         None,
         catalog.clone(),
     );
-    let mut v = SnapView::new(session, sc.theme.unwrap_or(theme), catalog, snapshot);
+    let mut v =
+        SnapView::new(session, sc.theme.unwrap_or(theme), catalog, snapshot).with_options(options);
     let events = sc.sorted_events();
     let mut next = 0;
     let mut t = 0.0;
@@ -246,7 +267,18 @@ pub fn run_preview(
     catalog: &BehaviorCatalog,
     snapshot: Snapshot,
 ) -> (Vec<Frame>, PreviewPlayer) {
-    let mut v = SnapView::new(player, theme, catalog, snapshot);
+    run_preview_with(player, theme, catalog, snapshot, OPTIONS)
+}
+
+/// [`run_preview`], drawn with `options`.
+pub fn run_preview_with(
+    player: PreviewPlayer,
+    theme: CatTheme,
+    catalog: &BehaviorCatalog,
+    snapshot: Snapshot,
+    options: RenderOptions,
+) -> (Vec<Frame>, PreviewPlayer) {
+    let mut v = SnapView::new(player, theme, catalog, snapshot).with_options(options);
     // `player.start()`.
     if let Some(frame) = v.cat.skip() {
         v.draw(&frame);
@@ -262,6 +294,33 @@ pub fn run_preview(
         frames.push(v.snapshot());
     }
     (frames, v.cat)
+}
+
+/// The player of preview `<module>.<id>` (`preview:` taken off), as Settings' stage makes it:
+/// default options, an ANSI keyboard.
+pub fn preview_player(
+    name: &str,
+    catalog: &Arc<BehaviorCatalog>,
+) -> Result<PreviewPlayer, SnapError> {
+    let unknown = || SnapError::Unknown(format!("Unknown preview {name}"));
+    let (module_name, id) = name.split_once('.').ok_or_else(unknown)?;
+    let module = catalog
+        .modules()
+        .iter()
+        .find(|m| m.id().name() == module_name)
+        .ok_or_else(unknown)?;
+    let preview = module
+        .previews()
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(unknown)?;
+    Ok(PreviewPlayer::new(
+        preview,
+        module.id(),
+        ModuleSettings::new(),
+        KeyboardGeometry::make(PhysicalLayout::Ansi),
+        catalog.clone(),
+    ))
 }
 
 /// `--theme fur:eyes:accessory:keyboard`, each part falling back to the default look's.
@@ -318,7 +377,7 @@ impl std::fmt::Display for SnapError {
 }
 
 /// The command line: catsnap's flags (`--scenario`, `--out`, `--size`, `--theme`; others are
-/// ignored, as catsnap ignores what it doesn't know) and `--list`.
+/// ignored, as catsnap ignores what it doesn't know), `--list` and `--list-gallery`.
 pub struct Snap {
     pub scenario: String,
     pub out: PathBuf,
@@ -326,6 +385,8 @@ pub struct Snap {
     pub theme: CatTheme,
     /// Print every scene instead of rendering one.
     pub list: bool,
+    /// Print catsnap's gallery looks (`--theme` arguments) instead of rendering.
+    pub list_gallery: bool,
 }
 
 impl Snap {
@@ -337,6 +398,7 @@ impl Snap {
             size: 360.0,
             theme: CatTheme::INK,
             list: false,
+            list_gallery: false,
         };
         let mut i = 1;
         while i < args.len() {
@@ -359,6 +421,7 @@ impl Snap {
                     i += 1;
                 }
                 "--list" => s.list = true,
+                "--list-gallery" => s.list_gallery = true,
                 _ => {}
             }
             i += 1;
@@ -371,6 +434,12 @@ impl Snap {
         if self.list {
             for name in scenarios::list(&catalog) {
                 println!("{name}");
+            }
+            return Ok(());
+        }
+        if self.list_gallery {
+            for (_, theme) in scenarios::gallery_themes() {
+                println!("{}", scenarios::theme_arg(&theme));
             }
             return Ok(());
         }
@@ -403,25 +472,7 @@ impl Snap {
         catalog: &Arc<BehaviorCatalog>,
         snapshot: Snapshot,
     ) -> Result<(), SnapError> {
-        let unknown = || SnapError::Unknown(format!("Unknown preview {name}"));
-        let (module_name, id) = name.split_once('.').ok_or_else(unknown)?;
-        let module = catalog
-            .modules()
-            .iter()
-            .find(|m| m.id().name() == module_name)
-            .ok_or_else(unknown)?;
-        let preview = module
-            .previews()
-            .into_iter()
-            .find(|p| p.id == id)
-            .ok_or_else(unknown)?;
-        let player = PreviewPlayer::new(
-            preview,
-            module.id(),
-            ModuleSettings::new(),
-            KeyboardGeometry::make(PhysicalLayout::Ansi),
-            catalog.clone(),
-        );
+        let player = preview_player(name, catalog)?;
         let (frames, player) = run_preview(player, self.theme, catalog, snapshot);
         self.write(&safe(&format!("preview-{name}")), &frames)?;
         let shows: Vec<String> = player
@@ -431,9 +482,7 @@ impl Snap {
             .map(|s| s.to_string())
             .collect();
         println!(
-            "{}.{}: reached {} of {} ({})",
-            module.id(),
-            player.preview().id,
+            "{name}: reached {} of {} ({})",
             player.reached(),
             shows.len(),
             shows.join(", ")

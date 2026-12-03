@@ -110,6 +110,107 @@ fn scenario_list_matches_swift() {
     assert_eq!(listed, expected);
 }
 
+/// `catsnap/Scenarios.swift`'s `galleryThemes()` body, whitespace aside: each fur, each accessory
+/// but none, each other eye color, each other keyboard on ginger. If Swift changes it, this test
+/// fails until `scenarios::gallery_themes` follows.
+const SWIFT_GALLERY_RULE: &str = "var out: [(String, CatTheme)] = [] \
+    for fur in FurColor.allCases { out.append((fur.displayName, CatTheme(fur: fur))) } \
+    for acc in Accessory.allCases where acc != .none { out.append((acc.displayName, CatTheme(accessory: acc))) } \
+    for eyes in EyeColor.allCases where eyes != .gold { out.append((\"\\(eyes.displayName) eyes\", CatTheme(eyes: eyes))) } \
+    for kb in KeyboardFinish.allCases where kb != .spaceGray { out.append((kb.displayName, CatTheme(fur: .ginger, keyboard: kb))) } \
+    return out";
+
+fn squeeze(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The cases of `enum <name>` in `CatKit/Render/CatTheme.swift`, in order (`allCases`).
+fn swift_cases(source: &str, name: &str) -> Vec<String> {
+    let body = source
+        .split(&format!("enum {name}:"))
+        .nth(1)
+        .unwrap_or_else(|| panic!("enum {name}"));
+    let line = body
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("case "))
+        .unwrap();
+    line.split(',').map(|c| c.trim().to_string()).collect()
+}
+
+/// `CatTheme.init`'s default for `label: Type = .value`.
+fn swift_default(source: &str, label: &str) -> String {
+    let (_, rest) = source.split_once(&format!("{label}: ")).unwrap();
+    let (_, value) = rest.split_once(" = .").unwrap();
+    value.chars().take_while(|c| c.is_alphanumeric()).collect()
+}
+
+/// `catav-snap --list-gallery` prints catsnap's gallery looks (`--theme` arguments), in
+/// `Scenarios.galleryThemes()`'s order: the rule is Swift's own, read from its source, over
+/// the enums' cases as `CatTheme.swift` lists them.
+#[test]
+fn gallery_list_matches_swift() {
+    let scenarios = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../catsnap/Scenarios.swift"
+    ))
+    .unwrap();
+    let body = scenarios
+        .split("static func galleryThemes() -> [(String, CatTheme)] {")
+        .nth(1)
+        .expect("Scenarios.galleryThemes")
+        .split("\n    }\n")
+        .next()
+        .unwrap();
+    assert_eq!(squeeze(body), squeeze(SWIFT_GALLERY_RULE));
+
+    let theme = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../CatKit/Render/CatTheme.swift"
+    ))
+    .unwrap();
+    let init = theme.split("public init(fur:").nth(1).unwrap();
+    let init = format!("fur:{}", init.split(')').next().unwrap());
+    let (fur, eyes, acc, kb) = (
+        swift_default(&init, "fur"),
+        swift_default(&init, "eyes"),
+        swift_default(&init, "accessory"),
+        swift_default(&init, "keyboard"),
+    );
+    assert_eq!(
+        (fur.as_str(), eyes.as_str(), acc.as_str(), kb.as_str()),
+        ("ink", "gold", "none", "spaceGray")
+    );
+    let look = |f: &str, e: &str, a: &str, k: &str| format!("{f}:{e}:{a}:{k}");
+    let mut expected = vec![];
+    for f in swift_cases(&theme, "FurColor") {
+        expected.push(look(&f, &eyes, &acc, &kb));
+    }
+    for a in swift_cases(&theme, "Accessory")
+        .iter()
+        .filter(|a| **a != "none")
+    {
+        expected.push(look(&fur, &eyes, a, &kb));
+    }
+    for e in swift_cases(&theme, "EyeColor")
+        .iter()
+        .filter(|e| **e != "gold")
+    {
+        expected.push(look(&fur, e, &acc, &kb));
+    }
+    for k in swift_cases(&theme, "KeyboardFinish")
+        .iter()
+        .filter(|k| **k != "spaceGray")
+    {
+        expected.push(look("ginger", &eyes, &acc, k));
+    }
+    assert_eq!(expected.len(), 14);
+
+    let out = snap().arg("--list-gallery").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let listed: Vec<String> = stdout(&out).lines().map(str::to_string).collect();
+    assert_eq!(listed, expected);
+}
+
 fn gray(w: u32, h: u32, v: u8) -> Pixmap {
     let mut p = Pixmap::new(w, h).unwrap();
     for px in p.data_mut().chunks_mut(4) {
@@ -234,6 +335,141 @@ fn text_rects_are_masked() {
     frame(&rust, "label-01", &reference, Some(&[]));
     let out = run_compare(&dir);
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+}
+
+fn run_compare_known(dir: &Path, known: &str, size: &str) -> Output {
+    let list = dir.join("known.txt");
+    std::fs::write(&list, known).unwrap();
+    snap()
+        .arg("compare")
+        .arg(dir.join("swift"))
+        .arg(dir.join("rust"))
+        .arg("--diff")
+        .arg(dir.join("diff"))
+        .args(["--known"])
+        .arg(&list)
+        .args(["--size", size])
+        .output()
+        .unwrap()
+}
+
+/// A frame on the known-deviations list passes as a known deviation while its worst block stays
+/// within its ceiling and its mean passes; worse, it fails, and the list applies to its size
+/// only. The summary counts known deviations apart.
+#[test]
+fn known_deviations_pass_only_within_their_ceiling() {
+    let dir = scratch("known");
+    let (swift, rust) = (dir.join("swift"), dir.join("rust"));
+    let reference = gray(280, 240, 128);
+    // One 2×2 block 128 levels off: (a) fails, the mean passes.
+    let mut dotted = reference.clone();
+    dot(&mut dotted, 100, 100, 2);
+    frame(&swift, "clip-01", &dotted, None);
+    frame(&rust, "clip-01", &reference, Some(&[]));
+    frame(&swift, "fine-01", &reference, None);
+    frame(&rust, "fine-01", &reference, Some(&[]));
+
+    let out = run_compare_known(
+        &dir,
+        "# comment\n\n140 clip-01 128.00\n140 fine-01 3.00\n",
+        "140",
+    );
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(
+        line_for(&text, "clip-01").starts_with("KNOWN clip-01  (a)  worst block 128.00/255"),
+        "{text}"
+    );
+    assert!(
+        line_for(&text, "clip-01").contains("within its ceiling 128.00"),
+        "{text}"
+    );
+    assert!(
+        line_for(&text, "fine-01").starts_with("PASS fine-01"),
+        "{text}"
+    );
+    assert!(
+        text.contains(": 2 frames, 1 pass, 1 known, 0 fail"),
+        "{text}"
+    );
+    assert!(
+        text.contains(": known deviations: 2 listed, 1 within its ceiling, 1 passes outright"),
+        "{text}"
+    );
+    // The sheet of a frame that misses the metric is written, known or not, with a zoom on its
+    // worst block.
+    assert!(dir.join("diff/clip-01.diff.png").exists());
+    assert!(dir.join("diff/clip-01.zoom.png").exists());
+
+    let out = run_compare_known(&dir, "140 clip-01 128.00\n", "140");
+    assert!(
+        stdout(&out).contains(": known deviations: 1, all within ceiling"),
+        "{}",
+        stdout(&out)
+    );
+
+    // Worse than its ceiling: a failure.
+    let out = run_compare_known(&dir, "140 clip-01 127.75\n", "140");
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        line_for(&text, "clip-01").starts_with("FAIL clip-01"),
+        "{text}"
+    );
+    assert!(
+        line_for(&text, "clip-01").contains("over its ceiling 127.75"),
+        "{text}"
+    );
+    assert!(
+        text.contains(": known deviations: 1 listed, 1 over its ceiling"),
+        "{text}"
+    );
+    // Another size: not on the list.
+    let out = run_compare_known(&dir, "140 clip-01 128.00\n", "240");
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+    assert!(line_for(&stdout(&out), "clip-01").starts_with("FAIL"));
+
+    // A mean that fails (b) fails, whatever the ceiling.
+    frame(&rust, "clip-01", &gray(280, 240, 131), Some(&[]));
+    let out = run_compare_known(&dir, "140 clip-01 255.00\n", "140");
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+
+    // A list that doesn't read, or no size to read it at: bad arguments.
+    let out = run_compare_known(&dir, "140 clip-01\n", "140");
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let out = snap()
+        .arg("compare")
+        .arg(&swift)
+        .arg(&rust)
+        .arg("--known")
+        .arg(dir.join("known.txt"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+}
+
+/// The checked-in list holds the controller's rulings and nothing else: the paper clip at rest
+/// at 140 pt (Task 8), each frame's worst block at most 33.00.
+#[test]
+fn checked_in_known_deviations_are_the_rulings() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/known_deviations.txt");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut expected = vec![];
+    for scene in ["action-batPaperClip", "preview-routines.paperClip"] {
+        for n in 2..=5 {
+            expected.push((format!("{scene}-{n:02}"), 33.0));
+        }
+    }
+    let at_140 = compare::Known::parse(&text, 140.0).unwrap();
+    assert_eq!(at_140.entries(), expected);
+    for size in [180.0, 240.0, 320.0] {
+        assert!(
+            compare::Known::parse(&text, size)
+                .unwrap()
+                .entries()
+                .is_empty()
+        );
+    }
 }
 
 #[test]

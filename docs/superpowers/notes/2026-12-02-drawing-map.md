@@ -582,8 +582,16 @@ The display link starts at 15–60 with 60 preferred (`CatView.swift:138`).
    - knit 0.3, twist 0.3, far flakes 0.3, keycap edge 0.35, bolt 0.35;
    - At Small (k = 0.7, ×2 = 1.4 px per unit) these are 0.28–0.5 px.
    - tiny-skia switches sub-pixel strokes to alpha-scaled hairlines; CG renders thin geometry with coverage. Expect the largest per-pixel deltas here, and at dash ends.
-   - **Settled by Task 3:** the rasterizer always strokes to an outline and fills it (hairlines matched CG worse). CG draws a **dashed** stroke at most 1 device pixel wide with **butt caps**, whatever `lineCap` says (1.000 px: none, 1.001 px: round); solid thin strokes keep round caps.
+   - **Settled (Task 8's model, Task 11's additions; `raster/stroke.rs`, oracle cases `stroke_thin_*`, `stroke_hairline_*` and `stroke_long_polylines` in `catav-draw/tests/data/cg_refs.swift`):** the rasterizer always strokes to an outline and fills it (hairlines matched CG worse). CG draws a stroke at most 1 device pixel wide (1.000 px is thin, 1.001 px isn't; solid or dashed) as **1 px at the width's share of the color**:
+     - segments are **butt-ended**, whatever `lineCap` says, **except a lone axis-aligned segment** (a path that is one straight segment along a pixel row or column), which gets **square caps at its true width**;
+     - where segments meet, their coverage **adds up** into continuous coverage (end-add); where they **cross**, it takes the **larger plus a quarter of the smaller**; curves are drawn in **two halves** that overlap at the split;
+     - only under a transform that **scales x and y alike** (rotated or not). Under any other, even 5e-8 apart, CG strokes the **true outline** with the layer's round caps and joins. The holiday scarf, scaled with the cat's breath, is one (`stroke_thin_nonuniform`).
+     - The model is empirical: sharp sub-pixel corners still differ. The paper clip at rest at 140 pt is at 33.00, a known deviation listed in `catav-snap/tests/known_deviations.txt`.
+   - **Long polylines (Task 11):** a path that is one subpath of 256 or more straight segments, closed or not, is stroked **in runs of 127 segments**, each with its own caps and dash and composited on its own. A translucent line is darker where two runs meet. The garland's shadow shows it at points 127 and 254. A curve or a second subpath and the path is stroked whole (`stroke::runs`).
 9. **Antialiasing.** CG (analytic coverage) and tiny-skia (supersampled coverage) differ by a few levels on edges, and curve flattening tolerances differ. A perceptual or edge-tolerant metric is needed, as the spec says.
+   - **Settled by Task 11:** tiny-skia's 4 × 4 grid puts an edge on a quarter pixel, up to 32 levels off where an opaque edge meets the clear. A wide stroke whose edge runs nearly along the pixel grid failed at 180 and 320 pt (the headphones' band, a confetti streamer).
+     - Strokes wider than 2 px are now covered exactly along 16 lines per pixel row (`raster/coverage.rs`, oracle case `stroke_wide_edges`); thinner ones were already on a 16 × 16 grid.
+     - Fills keep tiny-skia's grid, and every frame passes with it at 140, 180, 240 and 320 pt.
 10. **Sub-pixel placement.**
     - catsnap's fractional top crop (§2.8) and non-integer `k` (0.7, 0.9, 1.2, 1.8) mean nothing is pixel-aligned.
     - The Rust transform must be `scale(2k)` then translate `−frac(2H)` rows, with `floor` sizes.

@@ -10,6 +10,12 @@
 //! The sidecar also names the props the frame shows (its last drawn pose's), so the summary
 //! counts the frames without any prop on their own: the gate a renderer without the props' art
 //! meets.
+//!
+//! `--known <list> --size <pt>` reads the known deviations at that size ([`Known`]): a listed
+//! frame that misses the metric passes as a known deviation (`KNOWN`) while its worst block stays
+//! within the ceiling the list gives it and its mean passes (b). Worse, it fails. The metric
+//! itself is never loosened: every other frame is held to it, and the summary counts known
+//! deviations apart.
 
 use catav_core::geom::Rect;
 use catav_draw::parity::{self, BLOCK_LIMIT, MEAN_LIMIT, ParityResult};
@@ -48,16 +54,89 @@ pub struct FrameReport {
     /// The frame's path under the compared directories, without `.png`.
     pub name: String,
     pub outcome: Outcome,
-    /// The side-by-side sheet written for a failed comparison.
+    /// The side-by-side sheet written for a comparison that misses the metric.
     pub sheet: Option<PathBuf>,
     /// The props the frame shows, from the Rust sidecar; `None` when it doesn't say.
     pub props: Option<Vec<String>>,
+    /// The worst block the known-deviations list allows the frame; `None` when it isn't listed.
+    pub ceiling: Option<f64>,
+}
+
+/// What a frame's comparison comes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// It meets the metric.
+    Pass,
+    /// It misses (a) by no more than its known deviation's ceiling, and meets (b).
+    Known,
+    Fail,
 }
 
 impl FrameReport {
     /// The frame shows no prop (its sidecar says so).
     pub fn prop_free(&self) -> bool {
         self.props.as_ref().is_some_and(|p| p.is_empty())
+    }
+
+    pub fn verdict(&self) -> Verdict {
+        match (&self.outcome, self.ceiling) {
+            (Outcome::Compared(r), _) if r.passes => Verdict::Pass,
+            (Outcome::Compared(r), Some(c)) if r.mean <= MEAN_LIMIT && r.worst_block <= c => {
+                Verdict::Known
+            }
+            _ => Verdict::Fail,
+        }
+    }
+}
+
+/// The known deviations at one size: frames that miss the parity metric by a margin a
+/// controller ruling accepted, each with the worst block it may show
+/// (`tests/known_deviations.txt`). Only a ruling adds a frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Known {
+    entries: Vec<(String, f64)>,
+}
+
+impl Known {
+    /// The list's lines for `size`: `<size> <frame> <ceiling>`, the frame as `compare` names it
+    /// and the ceiling in levels of 255. Blank lines and `#` comments are skipped.
+    pub fn parse(text: &str, size: f64) -> Result<Known, String> {
+        let mut entries = vec![];
+        for (n, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let bad = || format!("line {}: not `<size> <frame> <ceiling>`: {line}", n + 1);
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            let [at, frame, ceiling] = parts[..] else {
+                return Err(bad());
+            };
+            let (Ok(at), Ok(ceiling)) = (at.parse::<f64>(), ceiling.parse::<f64>()) else {
+                return Err(bad());
+            };
+            if at == size {
+                entries.push((frame.to_string(), ceiling));
+            }
+        }
+        Ok(Known { entries })
+    }
+
+    pub fn load(path: &Path, size: f64) -> Result<Known, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Known::parse(&text, size).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// The frames listed at this size and their ceilings, in the list's order.
+    pub fn entries(&self) -> &[(String, f64)] {
+        &self.entries
+    }
+
+    pub fn ceiling(&self, frame: &str) -> Option<f64> {
+        self.entries
+            .iter()
+            .find(|(name, _)| name == frame)
+            .map(|(_, c)| *c)
     }
 }
 
@@ -102,6 +181,7 @@ pub fn compare_dirs(swift: &Path, rust: &Path, diff: &Path) -> Result<Vec<FrameR
             outcome,
             sheet,
             props,
+            ceiling: None,
         });
     }
     Ok(out)
@@ -133,6 +213,12 @@ fn compare_frame(swift: &Path, rust: &Path, diff: &Path, name: &str) -> (Outcome
     let sheet = if result.passes {
         None
     } else {
+        write_zoom(
+            &a,
+            &b,
+            result.worst_at,
+            &diff.join(format!("{name}.zoom.png")),
+        );
         write_sheet(&a, &b, &diff.join(format!("{name}.diff.png")))
     };
     (Outcome::Compared(result), sheet)
@@ -144,7 +230,7 @@ fn load(path: &Path) -> Result<Pixmap, String> {
 
 /// The frames under `dir` (`<name>-NN.png`, NN two or more digits), as paths relative to it
 /// without `.png`. `skip` (the diff directory) isn't looked into.
-fn frames(dir: &Path, skip: &Path) -> Result<BTreeSet<String>, String> {
+pub fn frames(dir: &Path, skip: &Path) -> Result<BTreeSet<String>, String> {
     let mut out = BTreeSet::new();
     walk(dir, dir, skip, &mut out)?;
     Ok(out)
@@ -223,6 +309,63 @@ fn write_sheet(swift: &Pixmap, rust: &Pixmap, path: &Path) -> Option<PathBuf> {
     std::fs::create_dir_all(path.parent()?).ok()?;
     sheet.save_png(path).ok()?;
     Some(path.to_path_buf())
+}
+
+/// The 24 × 24 pixels around the worst block, ten times over: Swift | Rust | difference (×4),
+/// as [`write_sheet`] draws them, the block outlined in red. Nothing if it can't be written.
+fn write_zoom(swift: &Pixmap, rust: &Pixmap, at: (u32, u32), path: &Path) {
+    const SIDE: u32 = 24;
+    const ZOOM: u32 = 10;
+    let (w, h) = (swift.width(), swift.height());
+    let x0 = (at.0 + 1)
+        .saturating_sub(SIDE / 2)
+        .min(w.saturating_sub(SIDE));
+    let y0 = (at.1 + 1)
+        .saturating_sub(SIDE / 2)
+        .min(h.saturating_sub(SIDE));
+    let (cw, ch) = (SIDE.min(w), SIDE.min(h));
+    let gap = ZOOM / 2;
+    let Some(mut out) = Pixmap::new(3 * cw * ZOOM + 2 * gap, ch * ZOOM) else {
+        return;
+    };
+    out.fill(tiny_skia::Color::WHITE);
+    const BACK: u32 = 224;
+    let over = |p: &[u8], c: usize| (p[c] as u32 + BACK * (255 - p[3] as u32) / 255).min(255) as u8;
+    let ow = out.width();
+    // The worst block's edge pixels (in zoomed units) are drawn red.
+    let (bx, by) = (at.0.wrapping_sub(x0), at.1.wrapping_sub(y0));
+    let inside = |v: u32, from: u32| v >= from * ZOOM && v < (from + 2) * ZOOM;
+    let edge = |v: u32, from: u32| v == from * ZOOM || v == (from + 2) * ZOOM - 1;
+    for y in 0..ch {
+        for x in 0..cw {
+            let i = ((y0 + y) * w + x0 + x) as usize * 4;
+            let (a, b) = (&swift.data()[i..i + 4], &rust.data()[i..i + 4]);
+            let d = |c: usize| (a[c].abs_diff(b[c]) as u32 * 4).min(255) as u8;
+            let da = d(3);
+            let panels = [
+                [over(a, 0), over(a, 1), over(a, 2), 255],
+                [over(b, 0), over(b, 1), over(b, 2), 255],
+                [d(0).max(da), d(1).max(da), d(2).max(da), 255],
+            ];
+            for (col, px) in panels.iter().enumerate() {
+                for dy in 0..ZOOM {
+                    for dx in 0..ZOOM {
+                        let (zx, zy) = (x * ZOOM + dx, y * ZOOM + dy);
+                        let red =
+                            inside(zx, bx) && inside(zy, by) && (edge(zx, bx) || edge(zy, by));
+                        let px = if red { [230, 30, 30, 255] } else { *px };
+                        let j = (zy * ow + col as u32 * (cw * ZOOM + gap) + zx) as usize * 4;
+                        out.data_mut()[j..j + 4].copy_from_slice(&px);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(dir) = path.parent()
+        && std::fs::create_dir_all(dir).is_ok()
+    {
+        let _ = out.save_png(path);
+    }
 }
 
 /// The sidecar: `{"text_rects": [[x, y, w, h], …], "props": ["id", …]}`, pixels in the frame's
@@ -395,11 +538,16 @@ impl Parser<'_> {
     }
 }
 
-/// The line printed for a frame: `PASS`/`FAIL`, the name, the numbers or what went wrong.
+/// The line printed for a frame: `PASS`/`KNOWN`/`FAIL`, the name, the numbers or what went
+/// wrong.
 pub fn describe(f: &FrameReport) -> String {
     match &f.outcome {
         Outcome::Compared(r) => {
-            let verdict = if r.passes { "PASS" } else { "FAIL" };
+            let verdict = match f.verdict() {
+                Verdict::Pass => "PASS",
+                Verdict::Known => "KNOWN",
+                Verdict::Fail => "FAIL",
+            };
             let mut line = format!("{verdict} {}  ", f.name);
             // Which of the metric's tests failed: (a) a block, (b) the mean.
             let failed: Vec<&str> = [
@@ -418,6 +566,17 @@ pub fn describe(f: &FrameReport) -> String {
                 "worst block {:.2}/255 at {:?}  mean {:.3}/255",
                 r.worst_block, r.worst_at, r.mean
             );
+            if let Some(c) = f.ceiling {
+                let note = match f.verdict() {
+                    Verdict::Pass => "a known deviation, passing outright".to_string(),
+                    Verdict::Known => format!("a known deviation, within its ceiling {c:.2}"),
+                    Verdict::Fail if r.worst_block > c => {
+                        format!("a known deviation, over its ceiling {c:.2}")
+                    }
+                    Verdict::Fail => format!("a known deviation (ceiling {c:.2}) missing (b)"),
+                };
+                let _ = write!(line, "  {note}");
+            }
             if let Some(props) = f.props.as_ref().filter(|p| !p.is_empty()) {
                 let _ = write!(line, "  props: {}", props.join(","));
             }
@@ -437,61 +596,137 @@ pub fn describe(f: &FrameReport) -> String {
     }
 }
 
-/// `compare <swift_dir> <rust_dir> [--diff <dir>]` (`args` after `compare`). Returns the exit
-/// code: 0 when every frame passes, 1 when any fails, 2 on bad arguments or nothing to compare.
+/// `compare <swift_dir> <rust_dir> [--diff <dir>] [--known <list> --size <pt>]` (`args` after
+/// `compare`). Returns the exit code: 0 when every frame passes or is a known deviation within
+/// its ceiling, 1 when any fails, 2 on bad arguments, an unreadable list or nothing to compare.
 pub fn run(args: &[String]) -> i32 {
     let mut dirs = vec![];
-    let mut diff = None;
+    let (mut diff, mut known, mut size) = (None, None, None);
     let mut i = 0;
     while i < args.len() {
-        if args[i] == "--diff" {
-            diff = args.get(i + 1).map(PathBuf::from);
-            i += 2;
-        } else {
-            dirs.push(PathBuf::from(&args[i]));
-            i += 1;
+        match args[i].as_str() {
+            "--diff" => diff = args.get(i + 1).map(PathBuf::from),
+            "--known" => known = args.get(i + 1).map(PathBuf::from),
+            "--size" => size = args.get(i + 1).cloned(),
+            _ => {
+                dirs.push(PathBuf::from(&args[i]));
+                i += 1;
+                continue;
+            }
         }
+        i += 2;
     }
+    let usage = "usage: catav-snap compare <swift_dir> <rust_dir> [--diff <dir>] \
+                 [--known <list> --size <pt>]";
     let [swift, rust] = &dirs[..] else {
-        eprintln!("usage: catav-snap compare <swift_dir> <rust_dir> [--diff <dir>]");
+        eprintln!("{usage}");
         return 2;
     };
+    let known = match (known, size) {
+        (None, None) => Known::default(),
+        (Some(list), Some(size)) => match size.parse::<f64>() {
+            Ok(size) => match Known::load(&list, size) {
+                Ok(k) => k,
+                Err(e) => {
+                    eprintln!("catav-snap compare: {e}");
+                    return 2;
+                }
+            },
+            Err(_) => {
+                eprintln!("catav-snap compare: --size {size} isn't a size in points");
+                return 2;
+            }
+        },
+        _ => {
+            eprintln!("{usage}");
+            return 2;
+        }
+    };
     let diff = diff.unwrap_or_else(|| rust.join("diff"));
-    let report = match compare_dirs(swift, rust, &diff) {
+    let mut report = match compare_dirs(swift, rust, &diff) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("catav-snap compare: {e}");
             return 2;
         }
     };
+    for f in &mut report {
+        f.ceiling = known.ceiling(&f.name);
+    }
     for f in &report {
         println!("{}", describe(f));
     }
     for line in summary(&rust.display().to_string(), &report) {
         println!("{line}");
     }
-    let failed = report.iter().filter(|f| !f.outcome.passes()).count();
+    let failed = report
+        .iter()
+        .filter(|f| f.verdict() == Verdict::Fail)
+        .count();
     if failed == 0 { 0 } else { 1 }
 }
 
 /// The closing lines: every frame, then the frames without props and those with props (or
-/// whose sidecar doesn't say), each as `N frames, P pass, F fail`.
+/// whose sidecar doesn't say), each as `N frames, P pass, F fail` (`K known` before the
+/// failures when there are known deviations), then how the listed frames came out.
 pub fn summary(dir: &str, report: &[FrameReport]) -> Vec<String> {
+    let of =
+        |frames: &[&FrameReport], v: Verdict| frames.iter().filter(|f| f.verdict() == v).count();
     let count = |frames: &[&FrameReport]| {
-        let failed = frames.iter().filter(|f| !f.outcome.passes()).count();
+        let known = of(frames, Verdict::Known);
+        let known = if known > 0 {
+            format!("{known} known, ")
+        } else {
+            String::new()
+        };
         format!(
-            "{} frames, {} pass, {failed} fail",
+            "{} frames, {} pass, {known}{} fail",
             frames.len(),
-            frames.len() - failed
+            of(frames, Verdict::Pass),
+            of(frames, Verdict::Fail)
         )
     };
     let all: Vec<&FrameReport> = report.iter().collect();
     let (free, rest): (Vec<&FrameReport>, Vec<&FrameReport>) =
         report.iter().partition(|f| f.prop_free());
+    let listed: Vec<&FrameReport> = report.iter().filter(|f| f.ceiling.is_some()).collect();
+    let (within, outright) = (of(&listed, Verdict::Known), of(&listed, Verdict::Pass));
+    let over = of(&listed, Verdict::Fail);
+    let known = if listed.is_empty() {
+        "none".to_string()
+    } else if within == listed.len() {
+        format!("{within}, all within ceiling")
+    } else {
+        let mut s = format!("{} listed", listed.len());
+        let one = |n: usize, its: &str, their: &str| if n == 1 { its } else { their }.to_string();
+        if within > 0 {
+            let _ = write!(
+                s,
+                ", {within} {}",
+                one(within, "within its ceiling", "within their ceilings")
+            );
+        }
+        if over > 0 {
+            let _ = write!(
+                s,
+                ", {over} {}",
+                one(over, "over its ceiling", "over their ceilings")
+            );
+        }
+        if outright > 0 {
+            let _ = write!(
+                s,
+                ", {outright} {}",
+                one(outright, "passes outright", "pass outright")
+            );
+        }
+        s
+    };
     vec![
         format!("{dir}: {}", count(&all)),
         format!("{dir}: prop-free: {}", count(&free)),
         format!("{dir}: with props: {}", count(&rest)),
+        format!("{dir}: known deviations: {known}"),
     ]
 }
 
@@ -564,6 +799,7 @@ mod tests {
             outcome: outcome.clone(),
             sheet: None,
             props,
+            ceiling: None,
         };
         let report = [
             frame("a-01", &pass, Some(vec![])),
@@ -577,6 +813,7 @@ mod tests {
                 "d: 4 frames, 2 pass, 2 fail",
                 "d: prop-free: 2 frames, 1 pass, 1 fail",
                 "d: with props: 2 frames, 1 pass, 1 fail",
+                "d: known deviations: none",
             ]
         );
         assert!(describe(&report[3]).contains("props: teaMug"));
