@@ -84,6 +84,26 @@ fn paused_view_does_not_queue_or_pop_keys() {
 }
 
 #[test]
+fn popups_off_keeps_no_typed_text() {
+    let mut v = session(BrainConfig::new());
+    v.show_popups = false;
+    v.advance(0.3, 60.0);
+    v.handle(key(KeyEventKind::Down, KeyCode::C, "c", ModifierSet::EMPTY));
+    // Deliberately not Swift, which kept the text for 0.3 s whether or not pop-ups were on.
+    assert!(v.popups().is_empty());
+    assert!(!format!("{v:?}").contains("<redacted>"), "text was kept");
+    // The paw still types: it lands, and nothing pops.
+    let mut pressed = false;
+    for _ in 0..60 {
+        for f in v.advance(1.0 / 60.0, 60.0) {
+            pressed |= f.pressed_keys.contains(&KeyCode::C);
+        }
+        assert!(v.popups().is_empty());
+    }
+    assert!(pressed, "the key still goes down");
+}
+
+#[test]
 fn mirroring_paused_keeps_no_popup_text() {
     let mut c = BrainConfig::new();
     c.mirroring_paused = true;

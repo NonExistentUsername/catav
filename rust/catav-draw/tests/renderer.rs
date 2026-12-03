@@ -54,10 +54,16 @@ impl View {
         }
     }
 
-    /// `advance(by:fps:)`: every step drawn.
+    /// `advance(by:fps:)`: every step drawn. One step at a time, each applied right after it ran
+    /// (`apply` reads the session's clock and pop-ups live).
     fn advance(&mut self, by: f64, fps: f64) {
-        for frame in self.session.advance(by, fps) {
-            self.renderer.apply(&frame, &self.session, PARITY);
+        let mut remaining = by;
+        while remaining > 1e-9 {
+            let d = min(1.0 / fps, remaining);
+            for frame in self.session.advance(d, fps) {
+                self.renderer.apply(&frame, &self.session, PARITY);
+            }
+            remaining -= d;
         }
     }
 
@@ -206,8 +212,10 @@ fn iso_and_jis_draw_every_cap() {
         let mut session = CatSession::new(g.clone(), BrainConfig::default(), None, catalog.clone());
         let mut r = Renderer::new(CatTheme::INK, g.clone(), &catalog);
         r.layout(Rect::new(0.0, 0.0, 240.0, 206.4), 2.0);
-        for frame in session.advance(0.5, 30.0) {
-            r.apply(&frame, &session, PARITY);
+        for _ in 0..15 {
+            for frame in session.advance(1.0 / 30.0, 30.0) {
+                r.apply(&frame, &session, PARITY);
+            }
         }
         let mut found = Vec::new();
         caps(&r.display_list().root, &mut found);

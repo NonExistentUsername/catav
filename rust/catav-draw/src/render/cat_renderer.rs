@@ -739,8 +739,10 @@ impl CatRenderer {
         }
     }
 
-    /// Pop-up bubbles and the Zzz, in the order they began (`fx`'s sublayers). Core Animation
-    /// animations, which `render(in:)` never shows: only on screen.
+    /// Pop-up bubbles, then the Zzz (`fx`'s sublayers). Swift interleaves them in the order they
+    /// were added; here every bubble comes before every Z. They don't overlap in practice: the Z's
+    /// sit at y 15 to 45 and the bubbles above the keys. Core Animation animations, which
+    /// `render(in:)` never shows: only on screen.
     fn fx(&self) -> Node {
         let mut nodes = Vec::new();
         if self.options.on_screen {

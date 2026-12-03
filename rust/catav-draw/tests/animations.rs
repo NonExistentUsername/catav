@@ -558,6 +558,15 @@ fn parity_mode_hides_them() {
 
 // MARK: - The renderer's frames
 
+/// One displayed frame at 60 fps, the pattern a view follows: step the session, then apply the
+/// frame it produced at once (`apply` reads the session's clock and pop-ups live).
+fn step_and_apply(session: &mut CatSession, renderer: &mut Renderer, opts: RenderOptions) -> f64 {
+    let t = session.now() + 1.0 / 60.0;
+    let frame = session.step_to(t);
+    renderer.apply(&frame, session, opts);
+    t
+}
+
 /// A session and its renderer, with a key typed until its bubble shows.
 fn typed_bubble(text: &str, opts: RenderOptions) -> (CatSession, Renderer, f64) {
     let catalog = BehaviorCatalog::standard();
@@ -565,16 +574,14 @@ fn typed_bubble(text: &str, opts: RenderOptions) -> (CatSession, Renderer, f64) 
     let mut renderer = Renderer::new(CatTheme::INK, geometry(), &catalog);
     renderer.set_fonts(Arc::new(NoText));
     renderer.layout(Rect::new(0.0, 0.0, 200.0, 172.0), 2.0);
-    for frame in session.advance(0.3, 60.0) {
-        renderer.apply(&frame, &session, opts);
+    for _ in 0..18 {
+        step_and_apply(&mut session, &mut renderer, opts);
     }
     let mut e = KeyEvent::new(KeyEventKind::Down, KeyCode::A, 0.0);
     e.characters = text.to_string();
     session.handle(e);
     for _ in 0..60 {
-        for frame in session.advance(1.0 / 60.0, 60.0) {
-            renderer.apply(&frame, &session, opts);
-        }
+        step_and_apply(&mut session, &mut renderer, opts);
         if let Some(p) = session.popups().first() {
             let at = p.at;
             return (session, renderer, at);
@@ -724,4 +731,67 @@ fn a_bubble_the_session_no_longer_lists_is_dropped() {
     advance(&mut track, 1.1, &[]);
     assert_eq!(track.count(), 0);
     assert!(track.nodes(true).is_empty());
+}
+
+/// A release fades from the step at which the key went up, which only holds when each frame is
+/// applied right after its own step. Applying the frames of one multi-step `advance` afterwards
+/// stamps every release with the batch's end.
+#[test]
+fn a_release_fade_starts_at_the_step_the_key_went_up() {
+    let palette = CatTheme::INK.palette();
+    let (down, rest) = (palette.key_down, palette.kb_key);
+    let make = || {
+        let catalog = BehaviorCatalog::standard();
+        let mut session = CatSession::new(geometry(), BrainConfig::new(), None, catalog.clone());
+        let mut renderer = Renderer::new(CatTheme::INK, geometry(), &catalog);
+        renderer.set_fonts(Arc::new(NoText));
+        renderer.layout(Rect::new(0.0, 0.0, 200.0, 172.0), 2.0);
+        for _ in 0..18 {
+            step_and_apply(&mut session, &mut renderer, SCREEN);
+        }
+        let mut e = KeyEvent::new(KeyEventKind::Down, KeyCode::A, 0.0);
+        e.characters = "a".into();
+        session.handle(e);
+        (session, renderer)
+    };
+    let i = key_index(KeyCode::A);
+    let fill = |r: &Renderer| key_fill(r.display_list(), i);
+
+    // Per displayed frame: find the step at which A comes up.
+    let (mut session, mut renderer) = make();
+    let (mut was_down, mut released) = (false, None);
+    for _ in 0..120 {
+        let t = step_and_apply(&mut session, &mut renderer, SCREEN);
+        let is_down = renderer.cat().down_keys().contains(&KeyCode::A);
+        if was_down && !is_down {
+            released = Some(t);
+            break;
+        }
+        was_down = is_down;
+    }
+    let released = released.expect("the key went down and came up");
+    assert_color(fill(&renderer), down, "the fade starts at the release step");
+    let mut t = released;
+    while t < released + 0.12 {
+        t = step_and_apply(&mut session, &mut renderer, SCREEN);
+    }
+    let mid = fill(&renderer);
+    assert!(mid != down && mid != rest, "half-way through at +0.12 s");
+    while t < released + 0.3 {
+        t = step_and_apply(&mut session, &mut renderer, SCREEN);
+    }
+    assert_color(fill(&renderer), rest, "done 0.3 s after the release");
+
+    // Misuse: the same run, its frames applied after the batch. The release is stamped with the
+    // batch's end, so at that clock the key is only starting to fade, not settled.
+    let (mut session, mut renderer) = make();
+    let frames = session.advance(released + 0.3 - session.now(), 60.0);
+    for frame in &frames {
+        renderer.apply(frame, &session, SCREEN);
+    }
+    assert_color(
+        fill(&renderer),
+        down,
+        "a batch stamps the release with its end",
+    );
 }

@@ -19,6 +19,7 @@ At the app's own frame rates, rendering alone takes:
 | idle | 30 fps | 4.3 % | 2.5 % |
 | asleep | 10 fps | 1.5 % | 1.3 % |
 | idle with Christmas | 30 fps | 7.6 % | 2.7 % |
+| typing (8 keys/s) | 60 fps | 11.2 % | under 5 % (the spec's hand check) |
 
 The section [What's left](#whats-left) has the remaining gap and the next levers.
 
@@ -234,6 +235,15 @@ and the ground shadows are rasterized once (`Cache::static_draws`), and the last
 frame drawn afresh. `a_changed_static_subtree_is_drawn_again` covers a theme change.
 
 **Cost.** Bitmaps take about 2–3 MB at 240 pt; the largest is the rim gradient at 0.8 MB.
+
+The renderer's complete memory at 240 pt, scale 2 (derived from the code and the sizes above, not measured except where said):
+
+- the static bitmaps: about 2–3 MB (measured);
+- up to 8 spare layers kept for reuse (`Cache`'s `SPARE`), each target-sized, 480 × 412 × 4 B = 0.79 MB: up to about 6.3 MB (estimated);
+- `FineScratch`, the thin-stroke buffers kept between frames: about 1 MB (estimated);
+- MacFonts' font data on the heap: about 12.8 MB (estimated; it is shared by every view in the process).
+
+That is roughly 10 MB per view plus the fonts' 12.8 MB once.
 
 **Parity.** The cache changes rounding only. Against BASE, no 2×2 block moved by more than 2/255
 in any frame, and no frame's mean moved by more than 0.034/255.

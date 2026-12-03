@@ -83,7 +83,13 @@ impl Renderer {
     /// Draws `frame` (`CatView.step`'s drawing: `apply(pose)`, then the pressed keys' change).
     /// Drawing state (backlight smoothing, the settled snow's clock, fireworks slots,
     /// hysteresis) advances once per call, so call it exactly when Swift's renderer ran: every
-    /// step of an advance, only the last step of a skip.
+    /// displayed step, only the last step of a skip.
+    ///
+    /// Call it right after the step that produced `frame` (`CatSession::step_to`, or `advance`
+    /// over exactly one frame): it reads the session's clock and pop-ups at call time, and
+    /// `CatFrame` carries no time of its own to check them against. Applying the frames of a
+    /// multi-step `advance` afterwards gives each the batch's end clock and final pop-ups, so
+    /// every release fades from the batch's end and at most one Z spawns per batch.
     ///
     /// Pop-ups float over the keys `session.popups()` names, and the Zzz and key-release fades
     /// follow the session's clock. Core Animation animates them from an opacity of 0 (and a

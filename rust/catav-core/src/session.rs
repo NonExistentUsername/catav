@@ -166,8 +166,8 @@ impl CatSession {
         self.cat.receive(stimulus, now);
     }
 
-    /// The keyboard entry point: the characters stay here, for the key pop-up; the brain gets a
-    /// `KeyInput` without them.
+    /// The keyboard entry point: the characters stay here, for the key pop-up (and only while
+    /// `show_popups` is on); the brain gets a `KeyInput` without them.
     pub fn handle(&mut self, e: KeyEvent) {
         if self.is_paused {
             self.receive(&ActivityReport {
@@ -176,7 +176,10 @@ impl CatSession {
             });
             return;
         }
-        if !self.cat.brain.config().mirroring_paused
+        // With pop-ups off the characters are not kept at all (Swift kept them for 0.3 s
+        // regardless): nothing needs them, and password-field detection is best effort.
+        if self.show_popups
+            && !self.cat.brain.config().mirroring_paused
             && (e.kind == KeyEventKind::Down
                 || e.kind == KeyEventKind::FlagsChanged { is_down: true })
         {
@@ -234,6 +237,11 @@ impl CatSession {
     // MARK: - Clock
 
     /// `advance(by:fps:)`: `by` seconds in steps of `1 / fps`, the last one shorter, each drawn.
+    ///
+    /// The frames are for tests and traces: every step has run by the time they return, so the
+    /// session's clock and pop-ups are the batch's end. To draw, step once per displayed frame
+    /// (`step_to`, or `advance` over exactly one frame) and call `Renderer::apply` right after
+    /// that step: `apply` reads the session's clock and pop-ups live.
     pub fn advance(&mut self, by: f64, fps: f64) -> Vec<CatFrame> {
         let dt = 1.0 / fps;
         let mut remaining = by;

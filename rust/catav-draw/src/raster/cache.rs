@@ -32,6 +32,10 @@ use tiny_skia::{Color, Pixmap, Transform};
 /// Spare layers kept at most; deeper nesting allocates.
 const SPARE: usize = 8;
 
+/// The rasterizer's memory between frames: spare layers, scratch buffers and the static subtrees'
+/// bitmaps. Keep one `Cache` per view. `end_frame` drops every bitmap the frame didn't use, so
+/// two views sharing one (say the Large cat and the 320 pt Settings stage) would each throw away
+/// the other's bitmaps every frame.
 #[derive(Default)]
 pub struct Cache {
     spare: Vec<Pixmap>,
