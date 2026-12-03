@@ -75,6 +75,7 @@
   - The pointer is sent with the step's time.
 - **Stepping contract (handoff):** each displayed frame does one session step, then `Renderer::apply`, then the diff. `catav_step` does the first two and `catav_layer_ops` the third, with nothing in between.
 - **Phase-1 porting rules** still bind Rust ports: Swift names, Swift operand order, `math::min/max`, and each ported test keeps Swift's values. Swift code copied into `MacShell` keeps its names and doc comments.
+- **The Swift bridge** is `MacShell/Bridge/`: one file per C handle or area (`CatavCore.swift` for `RustCat`, and so on), each a thin wrapper with no logic; the spec's "one file" became one folder once the ABI passed 40 functions.
 - **Commits:**
   - every message ends with `Claude-Session: https://claude.ai/code/session_01WEzJBwbRanuq6HK1i2HXfB`;
   - run `cd rust && cargo fmt` first;
@@ -134,6 +135,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
 - **Settings:**
   - `catav_settings_load(snapshot_json)`: the snapshot is every `catav.*` UserDefaults key with a Bool or number value. It returns `{"settings":Settings,"writes":{key:value},"removes":[key]}` (legacy migration included);
   - `catav_settings_save(settings_json)` returns `{"writes":{key:value}}`, every key `ModuleSettingsStore::save` writes;
+  - the snapshot skips string-valued `catav.*` keys (CatKit's `bool(forKey:)` would parse them), and a stored number beyond ±1e9 reads as unset; nothing in 1.0.0 writes either;
   - `catav_is_bedtime(settings_json, int32_t minute) -> bool`.
 - **Sensors:**
   - `catav_senses_wanted(settings_json)` returns `{"backlight","video","battery","music"}` (bools; "on screen" is applied by Swift);
