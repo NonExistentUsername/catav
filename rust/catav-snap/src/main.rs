@@ -5,7 +5,7 @@
 //! catav-snap --scenario <name> [--size <pt>] [--theme …] --ops <dir>
 //! catav-snap --list
 //! catav-snap --list-gallery
-//! catav-snap compare <swift_dir> <rust_dir> [--diff <dir>] [--known <list> --size <pt>]
+//! catav-snap compare <ref_dir> <rust_dir> [--diff <dir>] [--known <list> --size <pt>]
 //! ```
 
 use catav_snap::{compare, snap::Snap};

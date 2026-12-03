@@ -461,7 +461,7 @@ fn missing_and_extra_frames_fail() {
     assert!(line_for(&text, "idle-03").starts_with("FAIL"), "{text}");
     assert!(line_for(&text, "typing-01").starts_with("FAIL"), "{text}");
     assert!(
-        line_for(&text, "tall-01").ends_with("sizes differ: Swift 8×9, Rust 8×8"),
+        line_for(&text, "tall-01").ends_with("sizes differ: reference 8×9, Rust 8×8"),
         "{text}"
     );
     assert!(!text.contains("idle-sheet"), "{text}");

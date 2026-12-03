@@ -1,6 +1,8 @@
 # Porting ledger
 
 > **Closed.** Every row below is ported. CatKit, CatKitTests and catsnap were deleted in phase 3b; this file is history.
+>
+> The Swift paths here and in the Rust doc comments (`CatKit/…`, `CatKitTests/…`, `catsnap/…`) name the files as they are at the `v1.0.0` tag, the last release with the Swift engine: `git show v1.0.0:<path>` opens one, e.g. `git show v1.0.0:CatKit/Render/CatRenderer.swift`.
 
 One row per Swift file in `CatKitTests/`. Each task fills its rows: the Rust file, the number of ported tests, and each unported test with its owning phase. After phase 2's gate (Task 11 of the drawing plan) no test waits for phase 2: every test that stays in Swift is a Mac-shell test, now in `MacShellTests/` (phase 3a, Task 9), and the two energy budgets are ruled in the `RendererBenchmark` row.
 

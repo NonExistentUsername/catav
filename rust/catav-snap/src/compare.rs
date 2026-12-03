@@ -1,7 +1,7 @@
-//! `catav-snap compare <swift_dir> <rust_dir> [--diff <dir>]`: holds every Rust frame to the Swift
+//! `catav-snap compare <ref_dir> <rust_dir> [--diff <dir>]`: holds every Rust frame to the reference
 //! frame of the same name with the parity metric (`catav_draw::parity`, never re-implemented
 //! here), masking the text rects of the Rust frame's sidecar. Prints a line per frame, writes a
-//! side-by-side sheet (Swift | Rust | difference ×4) for each failure, and exits 1 on any failure.
+//! side-by-side sheet (reference | Rust | difference ×4) for each failure, and exits 1 on any failure.
 //!
 //! Frames are the `<name>-NN.png` files of the two trees (subdirectories included; contact sheets
 //! and diff sheets aren't frames). A frame on one side only fails, and so does a Rust frame
@@ -28,13 +28,13 @@ use tiny_skia::Pixmap;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Compared(ParityResult),
-    /// Only Swift drew it.
+    /// Only the reference has it.
     NoRustFrame,
     /// Only Rust drew it.
-    NoSwiftFrame,
+    NoReferenceFrame,
     /// The images' sizes (width, height) differ.
     Sizes {
-        swift: (u32, u32),
+        reference: (u32, u32),
         rust: (u32, u32),
     },
     /// The Rust frame's text rects are missing or unreadable.
@@ -155,21 +155,25 @@ pub struct Sidecar {
     pub view: Option<[f64; 3]>,
 }
 
-/// Compares every frame of `swift` and `rust`, in name order, writing a sheet into `diff` for
+/// Compares every frame of `reference` and `rust`, in name order, writing a sheet into `diff` for
 /// each compared frame that fails. Errors only when a directory can't be read or nothing at all
 /// is there to compare.
-pub fn compare_dirs(swift: &Path, rust: &Path, diff: &Path) -> Result<Vec<FrameReport>, String> {
-    let swift_frames = frames(swift, diff)?;
+pub fn compare_dirs(
+    reference: &Path,
+    rust: &Path,
+    diff: &Path,
+) -> Result<Vec<FrameReport>, String> {
+    let reference_frames = frames(reference, diff)?;
     let rust_frames = frames(rust, diff)?;
-    if swift_frames.is_empty() && rust_frames.is_empty() {
+    if reference_frames.is_empty() && rust_frames.is_empty() {
         return Err(format!(
             "no frames in {} or {}",
-            swift.display(),
+            reference.display(),
             rust.display()
         ));
     }
     let mut out = vec![];
-    for name in swift_frames.union(&rust_frames) {
+    for name in reference_frames.union(&rust_frames) {
         let props = rust_frames
             .contains(name)
             .then(|| read_sidecar(&rust.join(format!("{name}.text.json"))).ok())
@@ -177,10 +181,10 @@ pub fn compare_dirs(swift: &Path, rust: &Path, diff: &Path) -> Result<Vec<FrameR
             .and_then(|s| s.props);
         let (outcome, sheet) = if !rust_frames.contains(name) {
             (Outcome::NoRustFrame, None)
-        } else if !swift_frames.contains(name) {
-            (Outcome::NoSwiftFrame, None)
+        } else if !reference_frames.contains(name) {
+            (Outcome::NoReferenceFrame, None)
         } else {
-            compare_frame(swift, rust, diff, name)
+            compare_frame(reference, rust, diff, name)
         };
         out.push(FrameReport {
             name: name.clone(),
@@ -195,9 +199,14 @@ pub fn compare_dirs(swift: &Path, rust: &Path, diff: &Path) -> Result<Vec<FrameR
 
 /// One frame both sides drew: the metric over the Rust frame's text rects, and the sheet when it
 /// fails.
-fn compare_frame(swift: &Path, rust: &Path, diff: &Path, name: &str) -> (Outcome, Option<PathBuf>) {
+fn compare_frame(
+    reference: &Path,
+    rust: &Path,
+    diff: &Path,
+    name: &str,
+) -> (Outcome, Option<PathBuf>) {
     let png = |dir: &Path| dir.join(format!("{name}.png"));
-    let (a, b) = match (load(&png(swift)), load(&png(rust))) {
+    let (a, b) = match (load(&png(reference)), load(&png(rust))) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => return (Outcome::Unreadable(e), None),
     };
@@ -205,7 +214,7 @@ fn compare_frame(swift: &Path, rust: &Path, diff: &Path, name: &str) -> (Outcome
     if sa != sb {
         return (
             Outcome::Sizes {
-                swift: sa,
+                reference: sa,
                 rust: sb,
             },
             None,
@@ -288,17 +297,17 @@ fn is_frame(stem: &str) -> bool {
     })
 }
 
-/// Swift | Rust | difference (×4, the larger of each color channel's and alpha's, on black),
+/// Reference | Rust | difference (×4, the larger of each color channel's and alpha's, on black),
 /// each picture over a light gray so dark fur shows. `None` if the file can't be written.
-fn write_sheet(swift: &Pixmap, rust: &Pixmap, path: &Path) -> Option<PathBuf> {
-    let (w, h) = (swift.width(), swift.height());
+fn write_sheet(reference: &Pixmap, rust: &Pixmap, path: &Path) -> Option<PathBuf> {
+    let (w, h) = (reference.width(), reference.height());
     let mut sheet = Pixmap::new(w * 3, h)?;
     const BACK: u32 = 224;
     let over = |p: &[u8], c: usize| (p[c] as u32 + BACK * (255 - p[3] as u32) / 255).min(255) as u8;
     for y in 0..h {
         for x in 0..w {
             let i = (y * w + x) as usize * 4;
-            let (a, b) = (&swift.data()[i..i + 4], &rust.data()[i..i + 4]);
+            let (a, b) = (&reference.data()[i..i + 4], &rust.data()[i..i + 4]);
             let d = |c: usize| (a[c].abs_diff(b[c]) as u32 * 4).min(255) as u8;
             let da = d(3);
             let panels = [
@@ -317,12 +326,12 @@ fn write_sheet(swift: &Pixmap, rust: &Pixmap, path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
-/// The 24 × 24 pixels around the worst block, ten times over: Swift | Rust | difference (×4),
+/// The 24 × 24 pixels around the worst block, ten times over: reference | Rust | difference (×4),
 /// as [`write_sheet`] draws them, the block outlined in red. Nothing if it can't be written.
-fn write_zoom(swift: &Pixmap, rust: &Pixmap, at: (u32, u32), path: &Path) {
+fn write_zoom(reference: &Pixmap, rust: &Pixmap, at: (u32, u32), path: &Path) {
     const SIDE: u32 = 24;
     const ZOOM: u32 = 10;
-    let (w, h) = (swift.width(), swift.height());
+    let (w, h) = (reference.width(), reference.height());
     let x0 = (at.0 + 1)
         .saturating_sub(SIDE / 2)
         .min(w.saturating_sub(SIDE));
@@ -345,7 +354,7 @@ fn write_zoom(swift: &Pixmap, rust: &Pixmap, at: (u32, u32), path: &Path) {
     for y in 0..ch {
         for x in 0..cw {
             let i = ((y0 + y) * w + x0 + x) as usize * 4;
-            let (a, b) = (&swift.data()[i..i + 4], &rust.data()[i..i + 4]);
+            let (a, b) = (&reference.data()[i..i + 4], &rust.data()[i..i + 4]);
             let d = |c: usize| (a[c].abs_diff(b[c]) as u32 * 4).min(255) as u8;
             let da = d(3);
             let panels = [
@@ -622,17 +631,17 @@ pub fn describe(f: &FrameReport) -> String {
             line
         }
         Outcome::NoRustFrame => format!("FAIL {}  no Rust frame", f.name),
-        Outcome::NoSwiftFrame => format!("FAIL {}  no Swift frame", f.name),
-        Outcome::Sizes { swift, rust } => format!(
-            "FAIL {}  sizes differ: Swift {}×{}, Rust {}×{}",
-            f.name, swift.0, swift.1, rust.0, rust.1
+        Outcome::NoReferenceFrame => format!("FAIL {}  no reference frame", f.name),
+        Outcome::Sizes { reference, rust } => format!(
+            "FAIL {}  sizes differ: reference {}×{}, Rust {}×{}",
+            f.name, reference.0, reference.1, rust.0, rust.1
         ),
         Outcome::NoTextRects(e) => format!("FAIL {}  no text rects: {e}", f.name),
         Outcome::Unreadable(e) => format!("FAIL {}  unreadable: {e}", f.name),
     }
 }
 
-/// `compare <swift_dir> <rust_dir> [--diff <dir>] [--known <list> --size <pt>]` (`args` after
+/// `compare <ref_dir> <rust_dir> [--diff <dir>] [--known <list> --size <pt>]` (`args` after
 /// `compare`). Returns the exit code: 0 when every frame passes or is a known deviation within
 /// its ceiling, 1 when any fails, 2 on bad arguments, an unreadable list or nothing to compare.
 pub fn run(args: &[String]) -> i32 {
@@ -652,9 +661,9 @@ pub fn run(args: &[String]) -> i32 {
         }
         i += 2;
     }
-    let usage = "usage: catav-snap compare <swift_dir> <rust_dir> [--diff <dir>] \
+    let usage = "usage: catav-snap compare <ref_dir> <rust_dir> [--diff <dir>] \
                  [--known <list> --size <pt>]";
-    let [swift, rust] = &dirs[..] else {
+    let [reference, rust] = &dirs[..] else {
         eprintln!("{usage}");
         return 2;
     };
@@ -679,7 +688,7 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     let diff = diff.unwrap_or_else(|| rust.join("diff"));
-    let mut report = match compare_dirs(swift, rust, &diff) {
+    let mut report = match compare_dirs(reference, rust, &diff) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("catav-snap compare: {e}");
@@ -854,7 +863,7 @@ mod tests {
         let report = [
             frame("a-01", &pass, Some(vec![])),
             frame("a-02", &Outcome::NoRustFrame, None),
-            frame("a-03", &Outcome::NoSwiftFrame, Some(vec![])),
+            frame("a-03", &Outcome::NoReferenceFrame, Some(vec![])),
             frame("b-01", &pass, Some(vec!["teaMug".into()])),
         ];
         assert_eq!(
