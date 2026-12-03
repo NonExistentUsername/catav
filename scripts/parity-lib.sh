@@ -1,10 +1,10 @@
 #!/bin/bash
-# The parts scripts/snap-parity.sh and scripts/ca-parity.sh share, sourced from the repository's
-# root: the arguments, the builds, the scene selection, the renders and the comparison per size.
+# The steps of scripts/ca-parity.sh, sourced from the repository's root: the arguments, the
+# builds, the scene selection, the renders and the comparison per size.
 #
 # The caller sets TOOL (its name, for messages) and OUT (its output directory) before sourcing
 # it, then calls the parity_* functions in order. SIZES, ONLY, THEMES and JOBS come from the
-# environment, as each script's header says.
+# environment, as the script's header says.
 
 export TOOL OUT
 
@@ -13,7 +13,6 @@ ONLY="${ONLY:-}"
 THEMES="${THEMES:-}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 DERIVED=build/DerivedData
-export CATSNAP="$DERIVED/Build/Products/Debug/catsnap"
 export RUST=rust/target/release/catav-snap
 # As the Makefile signs: the local identity once scripts/setup-signing.sh proved it, else ad hoc.
 SIGN_ID="${SIGN_ID:-$([ -f .catav-signing ] && cat .catav-signing || echo -)}"
@@ -34,32 +33,23 @@ parity_check_args() {
   done
 }
 
-# Builds each Xcode scheme given (Debug) into $DERIVED, logging to $OUT/swift-build.log; exits 1
-# on a failure or when one of the products given after `--` isn't there.
-#   parity_build_xcode <scheme>… -- <product>…
-parity_build_xcode() {
-  local schemes=() products=()
-  while [ $# -gt 0 ] && [ "$1" != -- ]; do schemes+=("$1"); shift; done
-  [ $# -gt 0 ] && shift
-  products=("$@")
+# Builds the Debug app (the probe) into $DERIVED, logging to $OUT/app-build.log; exits 1 on a
+# failure or when the app given isn't there.
+#   parity_build_app <app binary>
+parity_build_app() {
   local ok=1
   {
     xcodegen generate --quiet || ok=0
-    for scheme in "${schemes[@]}"; do
-      [ $ok = 1 ] || break
-      xcodebuild -project Catav.xcodeproj -derivedDataPath "$DERIVED" CODE_SIGN_IDENTITY="$SIGN_ID" \
-        CODE_SIGN_STYLE=Manual -scheme "$scheme" -configuration Debug build || ok=0
-    done
-  } >"$OUT/swift-build.log" 2>&1
-  for product in ${products[@]+"${products[@]}"}; do
-    [ -x "$product" ] || ok=0
-  done
+    [ $ok = 1 ] && { xcodebuild -project Catav.xcodeproj -derivedDataPath "$DERIVED" CODE_SIGN_IDENTITY="$SIGN_ID" \
+      CODE_SIGN_STYLE=Manual -scheme Catav -configuration Debug build || ok=0; }
+  } >"$OUT/app-build.log" 2>&1
+  [ -x "$1" ] || ok=0
   [ $ok = 1 ] && return 0
-  echo "$TOOL: ${schemes[*]} didn't build (full log: $OUT/swift-build.log)" >&2
-  if grep -q "error:" "$OUT/swift-build.log"; then
-    grep -E "error:" "$OUT/swift-build.log" | head -30 >&2
+  echo "$TOOL: the app didn't build (full log: $OUT/app-build.log)" >&2
+  if grep -q "error:" "$OUT/app-build.log"; then
+    grep -E "error:" "$OUT/app-build.log" | head -30 >&2
   else
-    tail -20 "$OUT/swift-build.log" >&2
+    tail -20 "$OUT/app-build.log" >&2
   fi
   exit 1
 }
@@ -78,7 +68,7 @@ parity_build_rust() {
   exit 1
 }
 
-# Sets `selected` (the scenes ONLY picks, every scene by default) and GALLERY (catsnap's gallery
+# Sets `selected` (the scenes ONLY picks, every scene by default) and GALLERY (the gallery
 # looks); exits 1 when catav-snap can't list them, 2 when ONLY matches nothing.
 parity_select() {
   local all
@@ -86,7 +76,6 @@ parity_select() {
     echo "$TOOL: catav-snap --list failed" >&2
     exit 1
   fi
-  # `catsnap/Scenarios.swift`'s `galleryThemes()` (harness test `gallery_list_matches_swift`).
   if ! GALLERY=$("$RUST" --list-gallery); then
     echo "$TOOL: catav-snap --list-gallery failed" >&2
     exit 1
@@ -114,12 +103,11 @@ parity_select() {
   fi
 }
 
-# One render: side, size, scene, theme (- for the default), output directory. `swift` is
-# catsnap's PNGs, `rust` catav-snap's, `ca` catav-snap's op streams (`--ops`). (xargs runs it.)
+# One render: side, size, scene, theme (- for the default), output directory. `ref` is
+# catav-snap's PNGs (tiny-skia, the reference), `ca` its op streams (`--ops`). (xargs runs it.)
 # shellcheck disable=SC2329
 render() {
-  local side=$1 size=$2 name=$3 theme=$4 dir=$5 bin=$CATSNAP to=--out
-  [ "$side" = swift ] || bin=$RUST
+  local side=$1 size=$2 name=$3 theme=$4 dir=$5 bin=$RUST to=--out
   [ "$side" = ca ] && to=--ops
   local tag="${name//:/-}"
   [ "$theme" = - ] || tag="$tag@${theme//:/-}"
@@ -173,7 +161,7 @@ parity_render() {   # side
   parity_jobs "$1" | xargs -P "$JOBS" -L 1 bash -c 'render "$@"' _
 }
 
-# Holds each size's frames of $OUT/<side> to Swift's ($OUT/swift) with `catav-snap compare`,
+# Holds each size's frames of $OUT/<side> to the reference's ($OUT/ref) with `catav-snap compare`,
 # extra arguments passed on (`--known <list>`; `--size` is added). Prints each size's failures
 # without props and counts those with props, and sets `status` (1 on any failure, else left)
 # and `summary` (each size's counts).
@@ -185,7 +173,7 @@ parity_compare() {
   for size in $SIZES; do
     local extra=()
     [ $# -gt 0 ] && extra=("$@" --size "$size")
-    "$RUST" compare "$OUT/swift/$size" "$OUT/$side/$size" --diff "$OUT/diff/$size" \
+    "$RUST" compare "$OUT/ref/$size" "$OUT/$side/$size" --diff "$OUT/diff/$size" \
       ${extra[@]+"${extra[@]}"} >"$OUT/compare-$size.txt" 2>&1
     local code=$?
     # (The caller reads it.)

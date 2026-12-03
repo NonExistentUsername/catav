@@ -9,9 +9,10 @@ PRODUCTS  := $(DERIVED)/Build/Products/$(CONFIG)
 APP       := $(PRODUCTS)/Catav.app
 SCENARIO  ?= typing
 SNAPOUT   ?= build/snaps
+OUT       ?= build/icon
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap snap-parity ca-parity snap-review sign-setup clean golden-record bench energy energy-ab dmg rust-test draw-bench
+.PHONY: gen build test run stop install snap ca-parity icon sign-setup clean golden-record energy energy-ab dmg rust-test draw-bench
 
 gen:
 	@xcodegen generate --quiet
@@ -32,15 +33,6 @@ test: gen
 	@FILTER="$(FILTER)" scripts/run-tests.sh
 	@$(if $(FILTER),echo "(FILTER set: rust-test skipped)",$(MAKE) --no-print-directory rust-test)
 
-# Release benchmark: the standard cat vs one with 500 extra modes, transitions and rules (budget < 100 µs/frame).
-bench: gen
-	@mkdir -p build
-	@$(XCB) -scheme Catav -configuration Release ENABLE_TESTABILITY=YES build-for-testing > build/bench-build.log 2>&1 || (grep -E "error:" build/bench-build.log | head -40; echo "** BENCH BUILD FAILED **"; exit 65)
-	@CATAV_BENCH=1 xcrun xctest $(DERIVED)/Build/Products/Release/CatKitTests.xctest > build/bench.log 2>&1; \
-	  grep "BENCH" build/bench.log; \
-	  if grep -q "Test fiveHundredExtraBehaviorsStayWithinTheFrameBudget() passed" build/bench.log && grep -q "Test christmasPropsStayWithinTheEnergyBudget() passed" build/bench.log \
-	     && grep -q "Test newYearPropsStayWithinTheEnergyBudget() passed" build/bench.log; then echo "** BENCH OK **"; else echo "** BENCH FAILED **"; exit 1; fi
-
 # Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,
 # Christmas off and on, idle, asleep and typing (demo typing at 8 keys/s), twice each, and prints its
 # own and WindowServer's CPU. Doesn't touch the installed app or any setting. Keep the display awake
@@ -52,8 +44,9 @@ energy: gen
 	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p 2>/dev/null | grep ENERGY; \
 	done; done
 
-# The energy gate's reading: this checkout's Release app against `main`'s Swift app, interleaved
-# preset by preset in one session (scripts/energy-ab.sh). ROUNDS, PRESETS and BASE=<ref> pass through.
+# The energy gate's reading: this checkout's Release app against the Swift app of the v1.0.0 tag
+# (BASE=<ref> picks another), interleaved preset by preset in one session (scripts/energy-ab.sh).
+# ROUNDS, PRESETS and BASE pass through.
 energy-ab:
 	@ROUNDS="$(ROUNDS)" PRESETS="$(PRESETS)" BASE="$(BASE)" scripts/energy-ab.sh
 
@@ -87,32 +80,28 @@ install:
 	@ditto "$(DERIVED)/Build/Products/Release/Catav.app" "$(HOME)/Applications/Catav.app"
 	@echo "Installed to $(HOME)/Applications/Catav.app"
 
-snap: gen
-	@mkdir -p build $(SNAPOUT)
-	@$(XCB) -scheme catsnap -configuration Debug build > build/snap-build.log 2>&1 || (grep -E "error:" build/snap-build.log | head -30; exit 1)
-	@$(PRODUCTS)/catsnap --scenario $(SCENARIO) --out $(SNAPOUT) $(SNAPARGS)
+# One scenario's frames as PNGs, drawn by catav-snap (rust/catav-snap; `catav-snap --list` names the
+# scenarios) into SNAPOUT. SNAPARGS: --size <pt>, --theme fur:eyes:accessory:keyboard. It has no
+# contact sheet, --video, --trace, --bg, or the `gallery` and `icon` scenarios (`make icon`).
+snap:
+	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && cargo build --release -q -p catav-snap
+	@mkdir -p $(SNAPOUT)
+	@rust/target/release/catav-snap --scenario $(SCENARIO) --out $(SNAPOUT) $(SNAPARGS)
 
-# Phase 2 parity: the Swift catsnap and the Rust catav-snap render the same scenes into
-# build/parity/ and catav-snap compares them (text excluded). ONLY=<glob,…> SIZES="140 240"
-# THEMES=gallery JOBS=<n>; see scripts/snap-parity.sh.
-snap-parity:
-	@SIGN_ID="$(SIGN_ID)" ONLY="$(ONLY)" SIZES="$(SIZES)" THEMES="$(THEMES)" JOBS="$(JOBS)" \
-	  PATH="$$PATH:$(RUSTUP_BIN)" scripts/snap-parity.sh
-
-# Phase 3a: the Mac's Core Animation drawing against Swift catsnap. catav-snap writes the scenes'
-# frames as layer op streams, the Debug app's LayerExecutor draws them (-CatavLayerSnap) and
-# catav-snap compares them with Swift's, no known deviations, into build/parity/ca/.
+# The Mac's Core Animation drawing against catav-snap's own raster (tiny-skia, the reference).
+# catav-snap writes the scenes' frames as PNGs and as layer op streams, the Debug app's
+# LayerExecutor draws the streams (-CatavLayerSnap) and catav-snap compares them, with
+# rust/catav-snap/tests/known_deviations.txt applied, into build/parity/ca/.
 # ONLY=<glob,…> SIZES="140 240" THEMES=gallery JOBS=<n>; see scripts/ca-parity.sh.
 ca-parity:
 	@SIGN_ID="$(SIGN_ID)" ONLY="$(ONLY)" SIZES="$(SIZES)" THEMES="$(THEMES)" JOBS="$(JOBS)" \
 	  PATH="$$PATH:$(RUSTUP_BIN)" scripts/ca-parity.sh
 
-# Review sheets of the last parity run (Swift | Rust | difference per scene, an overview, and the
-# app's on-screen animations drawn by Rust) into build/parity/review/; see its README.md. Run
-# `make snap-parity THEMES=gallery` (it covers 240 pt) first. SIZE=<pt> picks another size.
-snap-review:
-	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && cargo build --release -q -p catav-snap
-	@rust/target/release/catav-snap review --size $(or $(SIZE),240)
+# The app icon's PNGs and Contents.json into OUT (default build/icon), drawn by scripts/make-icon.swift.
+# To change the icon, edit that script and copy the result over
+# Catav/Resources/Assets.xcassets/AppIcon.appiconset.
+icon:
+	@swift scripts/make-icon.swift $(OUT)
 
 sign-setup:
 	@scripts/setup-signing.sh

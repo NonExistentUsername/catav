@@ -342,9 +342,11 @@ waves 24.5 MB (no earlier figure).
 cleans up after itself:
 
 ```
-scripts/energy-ab.sh                          # ROUNDS=2, the five presets below, BASE=main
+scripts/energy-ab.sh                          # ROUNDS=2, the five presets below, BASE=v1.0.0
 ROUNDS=3 PRESETS="typing" scripts/energy-ab.sh
 ```
+
+After phase 3b, `main` has no Swift engine, so the Swift side defaults to the `v1.0.0` tag (`BASE=<ref>` picks another; its app code is what was measured here). The first smoke run (`make energy-ab PRESETS=idle ROUNDS=1`) built v1.0.0 and read idle at Rust 2.03 %, Swift 2.00 %.
 
 1. **Rust:** this checkout's Release app, built as `make energy` builds it (into
    `build/DerivedData`).

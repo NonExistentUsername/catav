@@ -5,10 +5,11 @@
 #
 #   scripts/energy-ab.sh                                  # two rounds of the gated presets
 #   ROUNDS=3 PRESETS="idle typing" scripts/energy-ab.sh
-#   BASE=91642f8 scripts/energy-ab.sh                     # Swift from another commit
+#   BASE=91642f8 scripts/energy-ab.sh                     # Swift from another ref (default: the v1.0.0 tag)
 #
 # - Rust: this checkout's Release app, built as `make energy` builds it, into build/DerivedData.
-# - Swift: BASE's tree (default `main`), unpacked with `git archive` into a temporary directory
+# - Swift: BASE's tree (default the `v1.0.0` tag, the last release with the Swift engine; `main` has none
+#   once the Swift cleanup merges), unpacked with `git archive` into a temporary directory
 #   (no checkout or branch switch: the working tree's tracked files are never touched), given the
 #   measurement-only `typing` patch below, and built Release there, signed the same way. SwiftPM's
 #   checkouts are copied from build/DerivedData/SourcePackages when present, so the build
@@ -27,7 +28,7 @@ cd "$(dirname "$0")/.."
 
 ROUNDS=${ROUNDS:-2}
 PRESETS=${PRESETS:-"idle asleep idle-christmas typing idle-newyear-waves"}
-BASE=${BASE:-main}
+BASE=${BASE:-v1.0.0}
 SIGN_ID=$( [ -f .catav-signing ] && cat .catav-signing || echo "-")
 RUSTUP_BIN=${RUSTUP_BIN:-/opt/homebrew/opt/rustup/bin}
 export PATH="$PATH:$RUSTUP_BIN"
