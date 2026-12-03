@@ -80,6 +80,9 @@ targets:
     sources: [MacShellTests]
     dependencies:
       - target: MacShell
+      # The reference for the differential tests (SettingsBridgeTests), during phase 3a only:
+      # phase 3b turns them into recorded fixtures.
+      - target: CatKit
     settings:
       groups: [rustLink]
       base:

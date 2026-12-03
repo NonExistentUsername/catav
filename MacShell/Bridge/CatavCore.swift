@@ -7,6 +7,8 @@ import Foundation
 // - a live cat is a `RustCat`, which owns its `CatavCat*` and frees it in `deinit`. It is used
 //   from the main thread only (its owner, `CatView`, is main-actor isolated, and `RustCat` isn't
 //   `Sendable`, so it can't leave);
+// - the queries that need no cat (the catalog, the theme's options and colors, the settings
+//   store, bedtime, the senses) are `CoreQuery`'s, from any thread;
 // - cold-path values (setup, config, theme, labels, stimuli) cross as JSON (`BridgeJSON`),
 //   hot-path ones (keys, the pointer, the step, the layer ops) as C values;
 // - an owned string from the core is copied and freed with `catav_string_free`; the op bytes are
@@ -149,6 +151,89 @@ final class RustCat {
 
     /// The current mode's name.
     var mode: String { BridgeJSON.take(catav_cat_mode(cat)) ?? "" }
+}
+
+/// The core's queries that need no cat (the contract's "Instance-free JSON queries"): JSON in
+/// and out, decoded here. Each is pure: any thread may ask. A refused input (a settings key the
+/// catalog doesn't have, a number out of range) gives nil, or false.
+enum CoreQuery {
+    /// The standard catalog: the features in Settings' order, the status lines, Sleep's default.
+    static func catalog() -> BehaviorCatalog? {
+        (decode(catav_catalog_json()) as CatalogJSON?)?.catalog
+    }
+
+    /// Every look option, in Settings' order, with its name.
+    static func themeOptions() -> ThemeOptions? { decode(catav_theme_options_json()) }
+
+    /// The swatch colors of `theme`.
+    static func palette(_ theme: CatTheme) -> CatPalette? {
+        guard let json = BridgeJSON.string(theme) else { return nil }
+        return decode(catav_theme_palette_json(json))
+    }
+
+    /// The settings stored in `snapshot` (every `catav.*` Bool or number), the legacy keys
+    /// migrated, with the writes and removes that brings to the preferences.
+    static func loadSettings(_ snapshot: [String: SettingValue]) -> StoredSettings? {
+        guard let json = BridgeJSON.string(snapshot) else { return nil }
+        return decode(catav_settings_load(json))
+    }
+
+    /// What storing `settings` writes, by preferences key.
+    static func saveSettings(_ settings: ModuleSettings) -> [String: SettingValue]? {
+        struct Saved: Decodable { let writes: [String: SettingValue] }
+        guard let json = BridgeJSON.string(settings) else { return nil }
+        return (decode(catav_settings_save(json)) as Saved?)?.writes
+    }
+
+    static func isBedtime(_ settings: ModuleSettings, minuteOfDay m: Int) -> Bool {
+        guard let json = BridgeJSON.string(settings) else { return false }
+        return catav_is_bedtime(json, Int32(clamping: m))
+    }
+
+    /// Which senses the settings want read ("on screen" is the caller's).
+    struct SensesWanted: Decodable, Equatable {
+        let backlight: Bool
+        let video: Bool
+        let battery: Bool
+        let music: Bool
+    }
+
+    static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? {
+        guard let json = BridgeJSON.string(settings) else { return nil }
+        return decode(catav_senses_wanted(json))
+    }
+
+    /// `old`: the last reading sent (`.none`: none yet; `.some(nil)`: no reading).
+    static func backlightShouldReport(old: Double??, new: Double?) -> Bool {
+        let (state, last): (UInt8, Double) = switch old {
+        case .none: (0, 0)
+        case .some(.none): (1, 0)
+        case .some(.some(let level)): (2, level)
+        }
+        return catav_backlight_should_report(state, last, new != nil, new ?? 0)
+    }
+
+    static func classifyAudio(_ processes: [(bundleID: String, output: Bool, input: Bool)], own: String) -> AudioActivity? {
+        struct Process: Encodable {
+            let bundleID: String
+            let output: Bool
+            let input: Bool
+        }
+        struct Activity: Decodable {
+            let musicApp: Bool
+            let browser: Bool
+            let microphone: Bool
+        }
+        guard let json = BridgeJSON.string(processes.map { Process(bundleID: $0.bundleID, output: $0.output, input: $0.input) }),
+              let a: Activity = decode(catav_audio_classify(json, own)) else { return nil }
+        return AudioActivity(musicApp: a.musicApp, browser: a.browser, microphone: a.microphone)
+    }
+
+    /// An owned JSON string from the core, decoded and freed; nil for NULL or JSON that isn't a `T`.
+    private static func decode<T: Decodable>(_ s: UnsafeMutablePointer<CChar>?) -> T? {
+        guard let text = BridgeJSON.take(s) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: Data(text.utf8))
+    }
 }
 
 /// The JSON the core takes, as the contract shapes it: compact, keys sorted.

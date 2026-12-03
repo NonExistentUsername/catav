@@ -235,8 +235,8 @@ import Testing
 
         var config = BrainConfig()
         config.mirroringPaused = true
-        config.modules.values["christmas"] = .bool(true)
-        config.modules.values["christmas.when"] = .number(2)
+        config.modules.set(.christmas, on: true)
+        config.modules[ChristmasModule.when] = 2
         config.sleepDelay = 3
         #expect(config.sleepDelay == 3)
         #expect(BrainConfig().sleepDelay == 120)
@@ -250,7 +250,7 @@ import Testing
         #expect(cat.setLabels([0x26: "й"]))
         // A module the catalog doesn't have is refused whole.
         var unknown = config
-        unknown.modules.values["noSuchModule"] = .bool(true)
+        unknown.modules.set(ModuleID("noSuchModule"), on: true)
         #expect(!cat.setConfig(unknown))
         #expect(RustCat(setup: .init(layout: .ansi, theme: .ink, config: unknown, widthPt: 240), seed: 1) == nil)
     }
@@ -266,7 +266,7 @@ import Testing
         view.config = config
         #expect(view.config == config)
         var unknown = config
-        unknown.modules.values["noSuchModule"] = .bool(true)
+        unknown.modules.set(ModuleID("noSuchModule"), on: true)
         view.config = unknown
         #expect(view.config == config)
         view.receive(NapRequested())

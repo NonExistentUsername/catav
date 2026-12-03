@@ -3,7 +3,7 @@
 //! plan's "Bridge contracts" (`docs/superpowers/plans/2026-12-03-mac-on-rust.md`).
 //!
 //! - **Handles:** a live cat ([`CatavCat`]) is a pointer the caller frees; it is used from the
-//!   main thread only.
+//!   main thread only. The instance-free queries (catalog, theme, settings, senses) need none.
 //! - **No panics:** the release profile aborts on a panic, so nothing here may panic on any
 //!   input. A null handle is a no-op (or returns false, NULL or a zeroed value); malformed JSON,
 //!   unknown names and non-finite numbers return false or NULL and change nothing.
@@ -16,13 +16,21 @@
 //!   nothing here prints a handle (its op buffer holds pop-up text).
 //!
 //! The parts: `cat` (the live cat and its calls), `json` (setup, config, settings, theme,
-//! labels) and `stimulus` (the stimuli by name).
+//! labels), `stimulus` (the stimuli by name), and the instance-free queries: `catalog` (the
+//! catalog and theme for Settings and the menu), `settings` (the settings store and bedtime) and
+//! `senses` (what the sensors ask).
 
 mod cat;
+mod catalog;
 mod json;
+mod senses;
+mod settings;
 mod stimulus;
 
 pub use cat::*;
+pub use catalog::*;
+pub use senses::*;
+pub use settings::*;
 
 use catav_core::input::key_event::{KeyEventKind, ModifierSet};
 use catav_core::keyboard::demo_keys::DemoKeys;

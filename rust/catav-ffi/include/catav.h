@@ -150,4 +150,63 @@ int32_t catav_demo_key_code(uint32_t scalar);
 
 void catav_string_free(char *s);
 
+/*
+ * MARK: - Catalog and theme (no cat needed)
+ *
+ * Each returns JSON the caller frees with catav_string_free, or NULL on bad input.
+ */
+
+/*
+ * The standard catalog for Settings and the menu:
+ * {"modules":[Module...],"statusText":{"<mode>":"..."},"sleepDelay":number}.
+ * - modules: the switchable features in Settings' order, each {"id","title","summary",
+ *   "switchable","enabledByDefault","settings":[Spec...],"previews":[{"id","title","when"}...]};
+ * - Spec: {"storageKey","title","footnote"?,"kind","default","shownWhen"?,
+ *   "shownWhenEquals"?:[name,value]}, kind {"toggle":{}} | {"choice":[[title,value]...]} |
+ *   {"slider":[min,max]} | {"timeOfDay":{}} | {"location":{"latitude":key,"longitude":key}};
+ * - statusText: every mode's status line (an unknown mode shows the root's, "cat");
+ * - sleepDelay: Sleep's "Fall asleep after" default, in seconds.
+ */
+char *catav_catalog_json(void);
+
+/* Every fur, eyes, accessory and keyboard option: {"fur":[{"raw","name"}...],"eyes",...}. */
+char *catav_theme_options_json(void);
+
+/* A Theme's swatch colors: {"fur","patchA","patchB","iris","kbBody"}, each {"r","g","b","a"}. */
+char *catav_theme_palette_json(const char *theme_json);
+
+/* MARK: - Settings (no cat needed) */
+
+/*
+ * The person's settings from a snapshot of their preferences (every catav.* UserDefaults key
+ * holding a Bool or number), the pre-phase-8 keys migrated first:
+ * {"settings":Settings,"writes":{key:value},"removes":[key]}. Apply the writes and removes to
+ * the preferences. A number beyond ±1e9 counts as not stored.
+ */
+char *catav_settings_load(const char *snapshot_json);
+
+/* What saving Settings writes to the preferences: {"writes":{key:value}}. */
+char *catav_settings_save(const char *settings_json);
+
+/* Whether it's bedtime at `minute` of the day; false on bad Settings. */
+bool catav_is_bedtime(const char *settings_json, int32_t minute);
+
+/* MARK: - Sensors (no cat needed) */
+
+/* Which senses Settings wants read: {"backlight","video","battery","music"} (on screen is yours). */
+char *catav_senses_wanted(const char *settings_json);
+
+/*
+ * Whether a backlight reading is worth sending. old_state: 0 nothing sent yet, 1 sent no
+ * reading, 2 sent `old`; `new_present`: `new` is a reading. False for another state or a reading
+ * that isn't finite.
+ */
+bool catav_backlight_should_report(uint8_t old_state, double old, bool new_present, double new);
+
+/*
+ * Which kinds of apps play sound, from [{"bundleID","output","input"}...], leaving out `own`:
+ * {"musicApp","browser","microphone"}.
+ */
+char *catav_audio_classify(const char *processes_json, const char *own);
+
 #endif /* CATAV_H */

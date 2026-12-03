@@ -9,14 +9,9 @@ public struct BrainConfig: Sendable, Equatable {
     public var mirroringPaused = false
     public init() {}
 
-    /// Sleep's "Fall asleep after" (`SleepModule.fallAsleepAfter`), in seconds.
+    /// Sleep › "Fall asleep after", in seconds.
     public var sleepDelay: TimeInterval {
-        get { if case .number(let v)? = modules.values[Self.sleepDelayKey] { v } else { Self.sleepDelayDefault } }
-        set { modules.values[Self.sleepDelayKey] = .number(newValue) }
+        get { modules[SleepModule.fallAsleepAfter] }
+        set { modules[SleepModule.fallAsleepAfter] = newValue }
     }
-
-    /// `SleepModule.fallAsleepAfter`'s storage key and default (catav-core's
-    /// `SleepModule::FALL_ASLEEP_AFTER`); Task 7's typed keys replace them.
-    static let sleepDelayKey = "sleep.fallAsleepAfter"
-    static let sleepDelayDefault: TimeInterval = 120
 }
