@@ -1,0 +1,361 @@
+//! Strokes: their outlines, and the fine coverage of thin ones (see the module's header in
+//! `raster`, "Shapes").
+
+use super::Bounds;
+use crate::display_list::Stroke;
+use catav_core::math;
+use tiny_skia::{
+    Color, FillRule, LineCap, LineJoin, Path, PathStroker, Pixmap, PixmapMut, PixmapPaint,
+    StrokeDash, Transform,
+};
+
+/// Strokes at most this many device pixels wide have their coverage measured finely
+/// ([`fill_fine`]).
+const FINE_STROKE: f32 = 2.0;
+
+/// How much finer than tiny-skia's default a stroke's outline follows its curves. At the
+/// default, the offset of a tight curve (a confetti streamer's S) strays by a third of a pixel
+/// where Core Graphics' doesn't.
+const STROKE_PRECISION: f32 = 4.0;
+
+/// One outline of a stroke, filled on its own, and where it ends: for a stroke at most 1 device
+/// pixel wide, the butt edges at both ends of its segment (each a pair of points across the
+/// line, in the path's coordinates); none for a wider stroke's single outline.
+pub(super) struct Piece {
+    pub(super) outline: Path,
+    ends: Vec<[tiny_skia::Point; 2]>,
+}
+
+/// The stroke's pieces (dashed first, if it is), the share of its color they are filled with,
+/// and whether they need fine coverage ([`fill_fine`]).
+///
+/// A stroke wider than 1 device pixel is one outline at its width, with round caps and joins
+/// (`LayerKit`'s). One at most 1 pixel wide is drawn as Core Graphics draws it (oracle cases
+/// `stroke_hairline_*` and `stroke_thin_props`):
+/// - 1 pixel wide, at its width's share of the color (a 0.72-px line is a 1-px line at 72 %),
+///   so it covers what the thin line covers along its length, spread over the pixels a 1-px
+///   line touches;
+/// - segment by segment, each with butt caps whatever `lineCap` says and no joins; where
+///   segments meet or cross their coverage builds up ([`fill_fine`]);
+/// - a curve in two halves split at t = ½, each reaching half the line's width (square) past
+///   the split, so they overlap there: a long arc is brighter at its middle, a tight corner
+///   (a keycap's, the paper clip's) saturates (oracle case `stroke_thin_props`; tiny corners
+///   still come out dimmer than Core Graphics draws them);
+/// - except a path that is one straight segment lying along a pixel row or column, which is
+///   drawn at its true width with square caps (a round or square `lineCap` adds half the width
+///   at each end; a butt one, which `LayerKit` never sets, wouldn't).
+///
+/// Measured at 0.28 to 2.16 px, solid and dashed: 1.000 px is thin, 1.001 px isn't. Device
+/// width is the line width times the transform's scale (√|det|).
+pub(super) fn outlines(path: &Path, s: &Stroke, ts: Transform) -> (Vec<Piece>, f32, bool) {
+    let scale = (ts.sx * ts.sy - ts.kx * ts.ky).abs().sqrt();
+    let device_width = s.width * scale;
+    // No width, or a collapsed transform: nothing is drawn.
+    let drawn = device_width > 0.0 && device_width.is_finite();
+    if !drawn {
+        return (vec![], 0.0, false);
+    }
+    let res = PathStroker::compute_resolution_scale(&ts) * STROKE_PRECISION;
+    let dashed = s.dash.as_ref().and_then(|d| {
+        // CG repeats an odd-length pattern to make it even.
+        let mut d = d.clone();
+        if d.len() % 2 == 1 {
+            d.extend_from_within(..);
+        }
+        StrokeDash::new(d, 0.0).and_then(|dash| path.dash(&dash, res))
+    });
+    let source = dashed.as_ref().unwrap_or(path);
+    let fine = device_width <= FINE_STROKE;
+    let whole = |cap| {
+        let stroke = tiny_skia::Stroke {
+            width: s.width,
+            line_cap: cap,
+            line_join: LineJoin::Round,
+            ..tiny_skia::Stroke::default()
+        };
+        source
+            .stroke(&stroke, res)
+            .into_iter()
+            .map(|outline| Piece {
+                outline,
+                ends: vec![],
+            })
+            .collect()
+    };
+    if device_width > 1.0 {
+        return (whole(LineCap::Round), 1.0, fine);
+    }
+    if dashed.is_none() && lies_along_pixels(source, ts) {
+        return (whole(LineCap::Square), 1.0, fine);
+    }
+    let half = s.width / device_width / 2.0;
+    let stroke = tiny_skia::Stroke {
+        width: 2.0 * half,
+        line_cap: LineCap::Butt,
+        line_join: LineJoin::Round,
+        ..tiny_skia::Stroke::default()
+    };
+    let pieces = segments(source)
+        .into_iter()
+        .filter_map(|(segment, from, to, split)| {
+            let mut pb = tiny_skia::PathBuilder::new();
+            pb.push_path(&segment.stroke(&stroke, res)?);
+            // A curve's half reaches half the line's width past the split.
+            for (k, (at, d)) in [from, to].into_iter().enumerate() {
+                if !split[k] {
+                    continue;
+                }
+                let len = (d.x * d.x + d.y * d.y).sqrt();
+                if len == 0.0 {
+                    continue;
+                }
+                let sign = if k == 0 { -1.0 } else { 1.0 };
+                let (ux, uy) = (d.x / len * half * sign, d.y / len * half * sign);
+                let (nx, ny) = (-uy, ux);
+                pb.move_to(at.x + nx, at.y + ny);
+                pb.line_to(at.x + nx + ux, at.y + ny + uy);
+                pb.line_to(at.x - nx + ux, at.y - ny + uy);
+                pb.line_to(at.x - nx, at.y - ny);
+                pb.close();
+            }
+            let outline = pb.finish()?;
+            let across = |at: tiny_skia::Point, d: tiny_skia::Point| {
+                let len = (d.x * d.x + d.y * d.y).sqrt();
+                let n = if len > 0.0 {
+                    tiny_skia::Point::from_xy(-d.y / len * half, d.x / len * half)
+                } else {
+                    tiny_skia::Point::zero()
+                };
+                [
+                    tiny_skia::Point::from_xy(at.x + n.x, at.y + n.y),
+                    tiny_skia::Point::from_xy(at.x - n.x, at.y - n.y),
+                ]
+            };
+            let ends = [(from, split[0]), (to, split[1])]
+                .into_iter()
+                .filter(|(_, s)| !s)
+                .map(|(e, _)| across(e.0, e.1))
+                .collect();
+            Some(Piece { outline, ends })
+        })
+        .collect();
+    (pieces, device_width, fine)
+}
+
+/// Whether `path` is a single straight segment along a pixel row or column under `ts`.
+fn lies_along_pixels(path: &Path, ts: Transform) -> bool {
+    let mut it = path.segments();
+    let (Some(tiny_skia::PathSegment::MoveTo(a)), Some(tiny_skia::PathSegment::LineTo(b))) =
+        (it.next(), it.next())
+    else {
+        return false;
+    };
+    if it.next().is_some() {
+        return false;
+    }
+    let mut p = [a, b];
+    ts.map_points(&mut p);
+    let (dx, dy) = ((p[1].x - p[0].x).abs(), (p[1].y - p[0].y).abs());
+    (dx < 1e-4) != (dy < 1e-4)
+}
+
+/// Subpixels per pixel side for [`fill_fine`].
+const FINE: u32 = 4;
+
+/// Fills `pieces` in `c`, their coverage measured on a grid `FINE` times finer than the
+/// target's (and anti-aliased within it) and averaged per pixel. tiny-skia's anti-aliasing puts
+/// edges on a quarter-pixel grid (4 × 4 samples) where Core Graphics measures exact areas: on a
+/// line a pixel or two wide, a quarter pixel is an eighth to a quarter of the line. Here an edge
+/// lands within a sixteenth of a pixel.
+///
+/// Each piece covers a pixel by its area there times `share`. Pieces build up as Core Graphics'
+/// thin lines do (measured on T-junctions both ways round, crossings, lines drawn two and three
+/// times, polyline corners and the tea mug's snowflake): where a piece ends in a pixel (one of
+/// its end edges crosses it) its coverage adds to what is there; where it runs through, the
+/// larger of the two plus a quarter of the smaller. Either way at most full. Then `c` (the
+/// stroke's color at the layer's opacity) is painted through that coverage.
+pub(super) fn fill_fine(
+    target: &mut PixmapMut,
+    pieces: &[Piece],
+    share: f32,
+    c: Color,
+    ts: Transform,
+) {
+    let (tw, th) = (target.width() as i32, target.height() as i32);
+    let region = pieces
+        .iter()
+        .fold(None, |b, p| Bounds::union(b, Bounds::of(&p.outline, ts)));
+    let Some(region) = region.and_then(|b| b.pixels().clip(0, 0, tw, th)) else {
+        return;
+    };
+    let (rx, ry, rw, rh) = region.xywh();
+    let f = FINE as usize;
+    let samples = (FINE * FINE) as f32;
+    // Coverage per pixel of the region, built up piece by piece.
+    let mut covered = vec![0.0f32; rw as usize * rh as usize];
+    let mut ends: Vec<(i32, i32)> = vec![];
+    for piece in pieces {
+        let Some(at) = Bounds::of(&piece.outline, ts)
+            .and_then(|b| b.pixels().clip(rx, ry, rx + rw as i32, ry + rh as i32))
+        else {
+            continue;
+        };
+        let (px, py, pw, ph) = at.xywh();
+        let Some(mut mask) = tiny_skia::Mask::new(pw * FINE, ph * FINE) else {
+            continue;
+        };
+        let local = ts
+            .post_translate(-px as f32, -py as f32)
+            .post_scale(FINE as f32, FINE as f32);
+        mask.fill_path(&piece.outline, FillRule::Winding, true, local);
+        // The pixels its end edges cross.
+        ends.clear();
+        for edge in &piece.ends {
+            let mut e = *edge;
+            ts.map_points(&mut e);
+            for i in 0..=32 {
+                let t = i as f32 / 32.0;
+                let (x, y) = (
+                    e[0].x + (e[1].x - e[0].x) * t,
+                    e[0].y + (e[1].y - e[0].y) * t,
+                );
+                if x.is_finite() && y.is_finite() {
+                    ends.push((x.floor() as i32, y.floor() as i32));
+                }
+            }
+        }
+        let width = pw as usize * f;
+        for y in 0..ph as usize {
+            for x in 0..pw as usize {
+                let mut sum = 0u32;
+                for row in mask.data()[y * f * width..].chunks_exact(width).take(f) {
+                    sum += row[x * f..x * f + f].iter().map(|&m| m as u32).sum::<u32>();
+                }
+                if sum == 0 {
+                    continue;
+                }
+                let new = sum as f32 / (255.0 * samples) * share;
+                let (gx, gy) = (px + x as i32, py + y as i32);
+                let v = &mut covered[(gy - ry) as usize * rw as usize + (gx - rx) as usize];
+                *v = if ends.contains(&(gx, gy)) {
+                    *v + new
+                } else if new > *v {
+                    new + *v / 4.0
+                } else {
+                    *v + new / 4.0
+                };
+                *v = math::min(*v as f64, 1.0) as f32;
+            }
+        }
+    }
+    let Some(mut layer) = Pixmap::new(rw, rh) else {
+        return;
+    };
+    let rgb = [c.red(), c.green(), c.blue()];
+    let alpha = c.alpha();
+    for (px, &a) in layer.data_mut().chunks_exact_mut(4).zip(&covered) {
+        let a = a * alpha;
+        if a <= 0.0 {
+            continue;
+        }
+        let v = |x: f32| (x * a * 255.0).round() as u8;
+        px.copy_from_slice(&[v(rgb[0]), v(rgb[1]), v(rgb[2]), v(1.0)]);
+    }
+    target.draw_pixmap(
+        rx,
+        ry,
+        layer.as_ref(),
+        &PixmapPaint::default(),
+        Transform::identity(),
+        None,
+    );
+}
+
+/// `path`'s segments (lines and curves, closing lines included), each a path of its own, with
+/// where it starts and ends and its direction there (`(point, direction)`).
+#[allow(clippy::type_complexity)]
+fn segments(
+    path: &Path,
+) -> Vec<(
+    Path,
+    (tiny_skia::Point, tiny_skia::Point),
+    (tiny_skia::Point, tiny_skia::Point),
+    [bool; 2],
+)> {
+    use tiny_skia::Point as P;
+    let mut out = vec![];
+    let (mut start, mut last) = (P::zero(), P::zero());
+    let piece = |from: P, f: &dyn Fn(&mut tiny_skia::PathBuilder)| {
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to(from.x, from.y);
+        f(&mut pb);
+        pb.finish()
+    };
+    let towards = |a: P, b: P| P::from_xy(b.x - a.x, b.y - a.y);
+    let mid = |a: P, b: P| P::from_xy((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    // The first of `ds` that has a length (a curve's control points can sit on its ends).
+    let first = |ds: &[P]| {
+        ds.iter()
+            .copied()
+            .find(|d| d.x != 0.0 || d.y != 0.0)
+            .unwrap_or(P::zero())
+    };
+    for seg in path.segments() {
+        let made = match seg {
+            tiny_skia::PathSegment::MoveTo(p) => {
+                (start, last) = (p, p);
+                continue;
+            }
+            tiny_skia::PathSegment::LineTo(p) => {
+                let d = towards(last, p);
+                let made = piece(last, &|pb| pb.line_to(p.x, p.y))
+                    .map(|m| (m, (last, d), (p, d), [false, false]));
+                last = p;
+                made
+            }
+            tiny_skia::PathSegment::QuadTo(c, p) => {
+                // Halved at t = ½, as Core Graphics draws a thin curve.
+                let (a, b) = (mid(last, c), mid(c, p));
+                let m = mid(a, b);
+                let d0 = first(&[towards(last, c), towards(last, p)]);
+                let dm = first(&[towards(a, b), towards(last, p)]);
+                let d1 = first(&[towards(c, p), towards(last, p)]);
+                out.extend(
+                    piece(last, &|pb| pb.quad_to(a.x, a.y, m.x, m.y))
+                        .map(|q| (q, (last, d0), (m, dm), [false, true])),
+                );
+                let made = piece(m, &|pb| pb.quad_to(b.x, b.y, p.x, p.y))
+                    .map(|q| (q, (m, dm), (p, d1), [true, false]));
+                last = p;
+                made
+            }
+            tiny_skia::PathSegment::CubicTo(c1, c2, p) => {
+                let (a, b, e) = (mid(last, c1), mid(c1, c2), mid(c2, p));
+                let (f, g) = (mid(a, b), mid(b, e));
+                let m = mid(f, g);
+                let d0 = first(&[towards(last, c1), towards(last, c2), towards(last, p)]);
+                let dm = first(&[towards(f, g), towards(last, p)]);
+                let d1 = first(&[towards(c2, p), towards(c1, p), towards(last, p)]);
+                out.extend(
+                    piece(last, &|pb| pb.cubic_to(a.x, a.y, f.x, f.y, m.x, m.y))
+                        .map(|q| (q, (last, d0), (m, dm), [false, true])),
+                );
+                let made = piece(m, &|pb| pb.cubic_to(g.x, g.y, e.x, e.y, p.x, p.y))
+                    .map(|q| (q, (m, dm), (p, d1), [true, false]));
+                last = p;
+                made
+            }
+            tiny_skia::PathSegment::Close => {
+                let d = towards(last, start);
+                let made = (last != start)
+                    .then(|| piece(last, &|pb| pb.line_to(start.x, start.y)))
+                    .flatten()
+                    .map(|m| (m, (last, d), (start, d), [false, false]));
+                last = start;
+                made
+            }
+        };
+        out.extend(made);
+    }
+    out
+}
