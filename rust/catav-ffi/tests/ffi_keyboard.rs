@@ -40,7 +40,11 @@ fn role_name(role: KeyRole) -> String {
 
 #[test]
 fn every_layout_matches_the_core() {
-    for (n, layout) in [(0, PhysicalLayout::Ansi), (1, PhysicalLayout::Iso), (2, PhysicalLayout::Jis)] {
+    for (n, layout) in [
+        (0, PhysicalLayout::Ansi),
+        (1, PhysicalLayout::Iso),
+        (2, PhysicalLayout::Jis),
+    ] {
         let got = keyboard(n).expect("layout");
         let geometry = KeyboardGeometry::make(layout);
         let keys = got["keys"].as_array().unwrap();

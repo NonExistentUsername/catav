@@ -5,12 +5,13 @@ import Foundation
 // The Swift bridge over the Rust core's C ABI (`rust/catav-ffi/include/catav.h`; the contract is
 // the phase 3a plan's "Bridge contracts") is this folder, one file per handle or area, each a thin
 // wrapper; everything else in MacShell goes through it:
-// - a live cat is a `RustCat` (this file), which owns its `CatavCat*` and frees it in `deinit`. It
-//   is used from the main thread only (its owner, `CatView`, is main-actor isolated, and `RustCat`
-//   isn't `Sendable`, so it can't leave);
+// - a live cat or a Settings preview is a `RustCat` (this file), which owns its `CatavCat*` and
+//   frees it in `deinit`. It is used from the main thread only (its owners, `CatView` and
+//   `PreviewPlayer`, are main-actor isolated, and `RustCat` isn't `Sendable`, so it can't leave);
 // - a stats book is a `RustStats` (RustStats.swift), behind `StatsStore`'s lock;
 // - the queries that need no cat (the catalog, the theme's options and colors, the settings
-//   store, bedtime, the senses, placement) are `CoreQuery`'s (CoreQuery.swift), from any thread;
+//   store, bedtime, the senses, demo typing's keys, the keyboard's tables, placement) are
+//   `CoreQuery`'s (CoreQuery.swift), from any thread;
 // - cold-path values (setup, config, theme, labels, stimuli, stats, placement) cross as JSON
 //   (`BridgeJSON`, this file), hot-path ones (keys, the pointer, the step, the layer ops) as C
 //   values;
@@ -20,7 +21,8 @@ import Foundation
 // Privacy: typed characters are passed only inside `RustCat.handle(_:now:)` and
 // `RustStats.recordKey(_:on:at:)`; nothing here logs a key, a label or an op.
 
-/// A live cat in the Rust core: its session, renderer and layer diff behind one handle.
+/// A live cat or a Settings preview in the Rust core: its session, renderer and layer diff behind
+/// one handle.
 final class RustCat {
     /// What `catav_cat_new` takes: `{"layout","theme","config","widthPt"}`.
     struct Setup: Encodable {
@@ -56,6 +58,19 @@ final class RustCat {
     /// positive).
     init?(setup: Setup, seed: UInt64) {
         guard let json = BridgeJSON.string(setup), let cat = catav_cat_new(json, seed) else { return nil }
+        self.cat = cat
+    }
+
+    /// A preview of the scene `preview` of the feature `module`, at scene time 0, its cat seeded as
+    /// every preview's is; `setup.config`'s settings are the person's options. nil for a module or
+    /// scene the core doesn't have, or a setup it refuses. It takes every call a live cat takes, but
+    /// senses only its scene: keys, stimuli, the pointer, bedtime and the grab are ignored, and a
+    /// config is refused (the options are its config: `setPreviewOptions(_:)`). Its scene's clock
+    /// is its own: each `step(now:pointer:)` moves it on by the time since the last, at most 0.1 s.
+    init?(preview: String, of module: ModuleID, setup: Setup) {
+        guard let json = BridgeJSON.string(setup), let cat = catav_preview_new(module.name, preview, json) else {
+            return nil
+        }
         self.cat = cat
     }
 
@@ -141,10 +156,30 @@ final class RustCat {
     func setBedtime(_ on: Bool) { catav_set_bedtime(cat, on) }
     func setGrabbable(_ on: Bool) { catav_set_grabbable(cat, on) }
 
-    // MARK: - Read-outs
+    // MARK: - Read-outs and helpers
 
     /// The current mode's name.
     var mode: String { BridgeJSON.take(catav_cat_mode(cat)) ?? "" }
+
+    /// `seconds` of the cat's time at once, in steps of 1 / `fps`, each drawn (portraits); more than
+    /// 10 000 steps are refused. Read `layerOps()` next.
+    func advance(by seconds: TimeInterval, fps: Double) { catav_advance(cat, seconds, fps) }
+
+    // MARK: - Previews
+
+    /// Runs the scene's skip, unshown. Once, before the preview is shown.
+    func previewStart() { catav_preview_start(cat) }
+
+    /// The person's options for the preview's sandbox. False, and nothing changed, if the core
+    /// refuses them or this is a live cat.
+    @discardableResult
+    func setPreviewOptions(_ options: ModuleSettings) -> Bool {
+        guard let json = BridgeJSON.string(options) else { return false }
+        return catav_preview_set_options(cat, json)
+    }
+
+    /// Whether the scene has shown everything it shows (false for a live cat).
+    var previewIsDone: Bool { catav_preview_is_done(cat) }
 }
 
 extension CatavKeyEvent {

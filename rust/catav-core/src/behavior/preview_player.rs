@@ -96,6 +96,12 @@ impl PreviewPlayer {
         &self.session
     }
 
+    /// The session, for what a shell sets on any view (Swift's `view.geometry`, `isPaused`,
+    /// `showPopups`). The scene's hooks are the player's: leave `before_step` and `on_frame` be.
+    pub fn session_mut(&mut self) -> &mut CatSession {
+        &mut self.session
+    }
+
     /// The preview's cat (Swift's `view.brain` and friends).
     pub fn cat(&self) -> &Cat {
         self.session.cat()

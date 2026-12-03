@@ -2,9 +2,10 @@
 //! `include/catav.h` (`tests/header.rs` keeps the two in step). The contract is the phase 3a
 //! plan's "Bridge contracts" (`docs/superpowers/plans/2026-12-03-mac-on-rust.md`).
 //!
-//! - **Handles:** a live cat ([`CatavCat`]) and a stats book ([`CatavStats`]) are pointers the
-//!   caller frees; each is used from one thread at a time (a cat from the main thread). The
-//!   instance-free queries (catalog, theme, settings, senses, placement) need none.
+//! - **Handles:** a live cat or a Settings preview ([`CatavCat`]) and a stats book
+//!   ([`CatavStats`]) are pointers the caller frees; each is used from one thread at a time (a
+//!   cat from the main thread). The instance-free queries (catalog, theme, settings, senses,
+//!   placement) need none.
 //! - **No panics:** the release profile aborts on a panic, so nothing here may panic on any
 //!   input. A null handle is a no-op (or returns false, NULL or a zeroed value); malformed JSON,
 //!   unknown names and non-finite numbers return false or NULL and change nothing.
@@ -17,7 +18,8 @@
 //!   [`catav_stats_record_key`], never logged; nothing here prints a handle (its op buffer holds
 //!   pop-up text).
 //!
-//! The parts: `cat` (the live cat and its calls), `json` (setup, config, settings, theme,
+//! The parts: `cat` (the live cat and its calls), `preview` (a feature's Settings scene behind
+//! the same handle), `json` (setup, config, settings, theme,
 //! labels), `stimulus` (the stimuli by name), `stats` (the typing statistics and speed), and the
 //! instance-free queries: `catalog` (the catalog and theme for Settings and the menu), `settings`
 //! (the settings store and bedtime), `keyboard` (the keys and US labels for keycap
@@ -28,6 +30,7 @@ mod catalog;
 mod json;
 mod keyboard;
 mod placement;
+mod preview;
 mod senses;
 mod settings;
 mod stats;
@@ -37,6 +40,7 @@ pub use cat::*;
 pub use catalog::*;
 pub use keyboard::*;
 pub use placement::*;
+pub use preview::*;
 pub use senses::*;
 pub use settings::*;
 pub use stats::*;

@@ -7,7 +7,8 @@ import Synchronization
 /// and out, decoded here. Each is pure: any thread may ask. A refused input (a settings key the
 /// catalog doesn't have, a number out of range) gives nil, or false.
 ///
-/// The catalog and theme, the settings store, bedtime, the senses, and placement.
+/// The catalog and theme, the settings store, bedtime, the senses, demo typing's keys, the
+/// keyboard's tables, and placement.
 enum CoreQuery {
     /// The standard catalog: the features in Settings' order, the status lines, Sleep's default.
     static func catalog() -> BehaviorCatalog? {
@@ -80,6 +81,16 @@ enum CoreQuery {
     }
 
     static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? { sensesWantedCache(settings) }
+
+    // MARK: - Demo typing
+
+    /// The US key code demo typing presses for `ch` (`DemoKeys`, in the core), or nil: a character
+    /// of more than one scalar has none.
+    static func demoKeyCode(_ ch: Character) -> KeyCode? {
+        let scalars = ch.unicodeScalars
+        guard scalars.count == 1, let scalar = scalars.first else { return nil }
+        return KeyCode(exactly: catav_demo_key_code(scalar.value))
+    }
 
     // MARK: - Keyboard
 

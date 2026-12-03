@@ -4,11 +4,18 @@
 //! The stepping contract: each displayed frame is one [`catav_step`] (the clock, the pointer,
 //! one session step, then `Renderer::apply`) and then one [`catav_layer_ops`], with nothing in
 //! between. Inputs between frames are stamped at the shell's time (`CatSession::set_now`).
+//!
+//! The same handle holds a Settings preview (`preview`): every call here takes one. A preview's
+//! scene keeps a clock of its own, moved on by the shell's at each step, and its cat senses only
+//! the scene's steps, so the live inputs (keys, stimuli, the pointer, bedtime, the grab) and a
+//! config (its config is the sandbox's) are ignored or refused on it.
 
-use crate::json::{self, Setup};
+use crate::json;
+use crate::preview::Preview;
 use crate::stimulus;
 use crate::{CatavBytes, CatavFrameInfo, CatavKeyEvent, owned_c_string, utf8};
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::preview_player::PreviewPlayer;
 use catav_core::cat::CatFrame;
 use catav_core::geom::{Point, Rect};
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
@@ -18,6 +25,7 @@ use catav_core::session::CatSession;
 use catav_draw::fonts::MacFonts;
 use catav_draw::layer_ops::LayerDiff;
 use catav_draw::renderer::{RenderOptions, Renderer};
+use catav_draw::theme::CatTheme;
 use std::ffi::c_char;
 use std::ptr;
 use std::sync::{Arc, OnceLock};
@@ -39,27 +47,40 @@ const BACKING_SCALE: f64 = 2.0;
 const MAX_ADVANCE_STEPS: f64 = 10_000.0;
 
 /// What steps the cat.
-enum Driver {
+pub(crate) enum Driver {
     /// The person's cat, on the shell's clock.
     Live(CatSession),
+    /// A Settings preview: a scene on a clock of its own, moved on by the shell's.
+    Preview(Preview),
 }
 
 impl Driver {
     fn session(&self) -> &CatSession {
         match self {
             Driver::Live(session) => session,
+            Driver::Preview(preview) => preview.player.session(),
         }
     }
 
     fn session_mut(&mut self) -> &mut CatSession {
         match self {
             Driver::Live(session) => session,
+            Driver::Preview(preview) => preview.player.session_mut(),
+        }
+    }
+
+    /// The person's cat's session, for the live inputs; `None` for a preview, whose cat senses
+    /// only its scene's steps.
+    fn live_mut(&mut self) -> Option<&mut CatSession> {
+        match self {
+            Driver::Live(session) => Some(session),
+            Driver::Preview(_) => None,
         }
     }
 }
 
-/// A live cat behind a C handle: its session, renderer, layer diff and the last ops. No
-/// `Debug`: the op buffer holds pop-up text.
+/// A live cat or a preview behind a C handle: its session, renderer, layer diff and the last
+/// ops. No `Debug`: the op buffer holds pop-up text.
 pub struct CatavCat {
     driver: Driver,
     renderer: Renderer,
@@ -71,27 +92,48 @@ pub struct CatavCat {
 }
 
 impl CatavCat {
-    fn new(setup: Setup, seed: u64, catalog: Arc<BehaviorCatalog>) -> CatavCat {
-        let geometry = KeyboardGeometry::make(setup.layout);
-        let mut renderer = Renderer::new(setup.theme, geometry.clone(), &catalog);
+    /// A cat stepped by `driver`, whose session has `geometry`, drawn in `theme`, `width` points
+    /// wide.
+    pub(crate) fn new(
+        driver: Driver,
+        theme: CatTheme,
+        geometry: KeyboardGeometry,
+        width: f64,
+        catalog: &BehaviorCatalog,
+    ) -> CatavCat {
+        let mut renderer = Renderer::new(theme, geometry, catalog);
         if let Some(fonts) = mac_fonts() {
             renderer.set_fonts(fonts);
         }
-        let session = CatSession::new(geometry, setup.config, Some(seed), catalog);
         let mut cat = CatavCat {
-            last_info: info(&session, false),
-            driver: Driver::Live(session),
+            last_info: info(driver.session(), false),
+            driver,
             renderer,
             diff: LayerDiff::new(),
             ops: vec![],
         };
-        cat.set_width(setup.width);
+        cat.set_width(width);
         cat
     }
 
-    /// The cat's session (for tests and Rust callers).
+    /// The cat's session (for tests and Rust callers): a preview's is its scene's.
     pub fn session(&self) -> &CatSession {
         self.driver.session()
+    }
+
+    /// The preview player, if this is a preview (for tests and Rust callers).
+    pub fn player(&self) -> Option<&PreviewPlayer> {
+        match &self.driver {
+            Driver::Live(_) => None,
+            Driver::Preview(preview) => Some(&preview.player),
+        }
+    }
+
+    pub(crate) fn preview_mut(&mut self) -> Option<&mut Preview> {
+        match &mut self.driver {
+            Driver::Live(_) => None,
+            Driver::Preview(preview) => Some(preview),
+        }
     }
 
     /// The cat's renderer (for tests and Rust callers).
@@ -100,7 +142,7 @@ impl CatavCat {
     }
 
     /// Draws a frame the session just stepped to.
-    fn apply(&mut self, frame: &CatFrame) {
+    pub(crate) fn apply(&mut self, frame: &CatFrame) {
         self.renderer.apply(frame, self.driver.session(), LIVE);
         self.last_info = info(self.driver.session(), frame.output.purring);
     }
@@ -135,8 +177,9 @@ fn mac_fonts() -> Option<Arc<MacFonts>> {
 ///
 /// # Safety
 ///
-/// `cat` is NULL or a live handle from [`catav_cat_new`], not used elsewhere meanwhile.
-unsafe fn handle<'a>(cat: *mut CatavCat) -> Option<&'a mut CatavCat> {
+/// `cat` is NULL or a live handle from [`catav_cat_new`] or `catav_preview_new`, not used
+/// elsewhere meanwhile.
+pub(crate) unsafe fn handle<'a>(cat: *mut CatavCat) -> Option<&'a mut CatavCat> {
     // SAFETY: the caller's contract.
     unsafe { cat.as_mut() }
 }
@@ -156,18 +199,28 @@ pub unsafe extern "C" fn catav_cat_new(setup_json: *const c_char, seed: u64) -> 
     let Some(setup) = unsafe { utf8(setup_json) }.and_then(|j| json::setup(j, &catalog)) else {
         return ptr::null_mut();
     };
-    Box::into_raw(Box::new(CatavCat::new(setup, seed, catalog)))
+    let geometry = KeyboardGeometry::make(setup.layout);
+    let session = CatSession::new(geometry.clone(), setup.config, Some(seed), catalog.clone());
+    let cat = CatavCat::new(
+        Driver::Live(session),
+        setup.theme,
+        geometry,
+        setup.width,
+        &catalog,
+    );
+    Box::into_raw(Box::new(cat))
 }
 
-/// Frees the cat. NULL is a no-op.
+/// Frees the cat or preview. NULL is a no-op.
 ///
 /// # Safety
 ///
-/// `cat` is NULL or a handle from [`catav_cat_new`], not freed before and not used after.
+/// `cat` is NULL or a handle from [`catav_cat_new`] or `catav_preview_new`, not freed before
+/// and not used after.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_cat_free(cat: *mut CatavCat) {
     if !cat.is_null() {
-        // SAFETY: made by `Box::into_raw` in `catav_cat_new`, freed once.
+        // SAFETY: made by `Box::into_raw` in `catav_cat_new` or `catav_preview_new`, freed once.
         drop(unsafe { Box::from_raw(cat) });
     }
 }
@@ -176,6 +229,9 @@ pub unsafe extern "C" fn catav_cat_free(cat: *mut CatavCat) {
 /// tracked, 1: away, 2: at `x`, `y` in canvas units; anything else, or a coordinate that isn't
 /// finite, sends none), the session steps once and the renderer draws the step. A non-finite
 /// `now` steps nothing and returns the last info; a NULL handle returns zeros.
+///
+/// A preview's scene moves on by `clamp(now − last, 0, 0.1)` instead, `last` being the shell's
+/// time at its last step (`Preview::step`); its pointer isn't sent.
 ///
 /// # Safety
 ///
@@ -195,14 +251,18 @@ pub unsafe extern "C" fn catav_step(
     if !now.is_finite() {
         return cat.last_info;
     }
-    let session = cat.driver.session_mut();
-    session.set_now(now);
-    match pointer {
-        1 => session.pointer(None),
-        2 if x.is_finite() && y.is_finite() => session.pointer(Some(Point::new(x, y))),
-        _ => {}
-    }
-    let frame = session.step_to(now);
+    let frame = match &mut cat.driver {
+        Driver::Live(session) => {
+            session.set_now(now);
+            match pointer {
+                1 => session.pointer(None),
+                2 if x.is_finite() && y.is_finite() => session.pointer(Some(Point::new(x, y))),
+                _ => {}
+            }
+            session.step_to(now)
+        }
+        Driver::Preview(preview) => preview.step(now),
+    };
     cat.apply(&frame);
     cat.last_info
 }
@@ -243,7 +303,7 @@ pub unsafe extern "C" fn catav_layer_resync(cat: *mut CatavCat) {
 
 /// A key at `now` (`CatSession::handle`). `characters` is what it typed, for the key pop-up:
 /// NULL or text that isn't UTF-8 is none. They are copied here only, for the session's
-/// pop-up. An unknown `kind` or a non-finite `now` is dropped.
+/// pop-up. An unknown `kind` or a non-finite `now` is dropped, as is any key to a preview.
 ///
 /// # Safety
 ///
@@ -262,17 +322,19 @@ pub unsafe extern "C" fn catav_handle_key(
     if !now.is_finite() {
         return;
     }
+    let Some(session) = cat.driver.live_mut() else {
+        return;
+    };
     // SAFETY: the caller's contract.
     let Some(key) = (unsafe { event.key_event(characters, now) }) else {
         return;
     };
-    let session = cat.driver.session_mut();
     session.set_now(now);
     session.handle(key);
 }
 
 /// A stimulus at `now`: `{"type":"<name>", …fields}` (the contract's names). False, and
-/// nothing sent, for malformed JSON, an unknown name or a non-finite `now`.
+/// nothing sent, for malformed JSON, an unknown name, a non-finite `now` or a preview.
 ///
 /// # Safety
 ///
@@ -290,7 +352,9 @@ pub unsafe extern "C" fn catav_receive(
     if !now.is_finite() {
         return false;
     }
-    let session = cat.driver.session_mut();
+    let Some(session) = cat.driver.live_mut() else {
+        return false;
+    };
     let catalog = session.cat().brain.catalog().clone();
     // SAFETY: the caller's contract.
     let Some(stimulus) = unsafe { utf8(stimulus_json) }.and_then(|j| stimulus::parse(j, &catalog))
@@ -306,7 +370,8 @@ pub unsafe extern "C" fn catav_receive(
 
 /// The brain's config: `{"settings":Settings,"mirroringPaused":bool,"sleepDelay":number}`
 /// (`sleepDelay` may be left out). False, and nothing changed, on bad JSON or a module or
-/// option the catalog doesn't have.
+/// option the catalog doesn't have, and on a preview (its config is the sandbox's: set its
+/// options with `catav_preview_set_options`).
 ///
 /// # Safety
 ///
@@ -314,10 +379,9 @@ pub unsafe extern "C" fn catav_receive(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_config(cat: *mut CatavCat, config_json: *const c_char) -> bool {
     // SAFETY: the caller's contract.
-    let Some(cat) = (unsafe { handle(cat) }) else {
+    let Some(session) = (unsafe { handle(cat) }).and_then(|cat| cat.driver.live_mut()) else {
         return false;
     };
-    let session = cat.driver.session_mut();
     let catalog = session.cat().brain.catalog().clone();
     // SAFETY: the caller's contract.
     let Some(config) = unsafe { utf8(config_json) }.and_then(|j| json::config(j, &catalog)) else {
@@ -456,7 +520,7 @@ pub unsafe extern "C" fn catav_set_reduce_motion(cat: *mut CatavCat, on: bool) {
     }
 }
 
-/// Bedtime began or ended (the brain hears only a change).
+/// Bedtime began or ended (the brain hears only a change). Ignored by a preview.
 ///
 /// # Safety
 ///
@@ -464,12 +528,13 @@ pub unsafe extern "C" fn catav_set_reduce_motion(cat: *mut CatavCat, on: bool) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_bedtime(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
-    if let Some(cat) = unsafe { handle(cat) } {
-        cat.driver.session_mut().set_bedtime(on);
+    if let Some(session) = unsafe { handle(cat) }.and_then(|cat| cat.driver.live_mut()) {
+        session.set_bedtime(on);
     }
 }
 
-/// The cat may be picked up (Option held over it): it anticipates the grab.
+/// The cat may be picked up (Option held over it): it anticipates the grab. Ignored by a
+/// preview.
 ///
 /// # Safety
 ///
@@ -477,8 +542,8 @@ pub unsafe extern "C" fn catav_set_bedtime(cat: *mut CatavCat, on: bool) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_grabbable(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
-    if let Some(cat) = unsafe { handle(cat) } {
-        cat.driver.session_mut().cat_mut().set_anticipating_grab(on);
+    if let Some(session) = unsafe { handle(cat) }.and_then(|cat| cat.driver.live_mut()) {
+        session.cat_mut().set_anticipating_grab(on);
     }
 }
 
@@ -500,8 +565,8 @@ pub unsafe extern "C" fn catav_cat_mode(cat: *const CatavCat) -> *mut c_char {
 }
 
 /// `seconds` of the cat's time in steps of `1 / fps`, the last one shorter, each drawn
-/// (`advance(by:fps:)` for portraits). Ignored unless both are positive and finite and it is
-/// at most 10 000 steps.
+/// (`advance(by:fps:)` for portraits; a preview's scene time, the shell's clock left as it
+/// is). Ignored unless both are positive and finite and it is at most 10 000 steps.
 ///
 /// # Safety
 ///

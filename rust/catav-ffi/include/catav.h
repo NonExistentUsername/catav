@@ -25,7 +25,7 @@
 
 /* MARK: - Types */
 
-/* A live cat: its session, renderer and layer diff. */
+/* A live cat or a Settings preview: its session, renderer and layer diff. */
 typedef struct CatavCat CatavCat;
 
 /* The person's typing statistics (a StatsBook) and typing speed (TypingMetrics). */
@@ -70,6 +70,7 @@ typedef struct {
  */
 CatavCat *catav_cat_new(const char *setup_json, uint64_t seed);
 
+/* Frees a cat or a preview. */
 void catav_cat_free(CatavCat *cat);
 
 /*
@@ -153,6 +154,35 @@ void catav_advance(CatavCat *cat, double seconds, double fps);
 int32_t catav_demo_key_code(uint32_t scalar);
 
 void catav_string_free(char *s);
+
+/*
+ * MARK: - Previews
+ *
+ * A feature's Settings scene on a cat of its own, behind a CatavCat that takes every call above:
+ * - catav_step moves the scene on by clamp(now - last, 0, 0.1), `last` being the `now` of the
+ *   previous step (0 before the first), so the scene keeps its own clock; the pointer isn't sent;
+ * - its cat senses only the scene's steps: catav_handle_key, catav_set_bedtime and
+ *   catav_set_grabbable are ignored, catav_receive returns false;
+ * - catav_set_config returns false: its config is the sandbox's, set through the options.
+ * The preview calls on a live cat change nothing (and return false).
+ */
+
+/*
+ * A preview of the scene `preview_id` of the feature `module_id` (the catalog's ids), seeded as
+ * every preview is, at scene time 0; NULL for an unknown module or preview or a refused setup.
+ * The setup is catav_cat_new's; its config's settings are the person's options (the sandbox
+ * turns every other feature off and puts the scene's setup on top). Free it with catav_cat_free.
+ */
+CatavCat *catav_preview_new(const char *module_id, const char *preview_id, const char *setup_json);
+
+/* Runs the scene's skip, its first seconds at once, unshown. Call once, before showing it. */
+void catav_preview_start(CatavCat *cat);
+
+/* The person's options (Settings) changed: the scene's cat takes them, the scene carries on. */
+bool catav_preview_set_options(CatavCat *cat, const char *settings_json);
+
+/* Whether the scene has shown everything it shows. */
+bool catav_preview_is_done(const CatavCat *cat);
 
 /*
  * MARK: - Catalog and theme (no cat needed)

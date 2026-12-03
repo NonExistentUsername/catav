@@ -14,6 +14,10 @@ import QuartzCore
 /// Typed characters go to the core for the key pop-up only, inside `handle(_:)`. Pausing drops the
 /// pop-ups and flushes their layers at once, in the same main-thread turn. Nothing here logs a key,
 /// a label or an op.
+///
+/// The same view shows a Settings preview (`PreviewPlayer`'s view, over a preview's `RustCat`):
+/// the core moves the scene on by the view's clock, and its cat senses only its scene. Demo typing
+/// (`demoText`) types the given text only; `portrait(theme:pixels:)` draws a still cat.
 @MainActor
 public final class CatView: NSView {
     private let cat: RustCat
@@ -26,6 +30,9 @@ public final class CatView: NSView {
     /// Set by `tick(at:pointer:)` (tests): the view's time is then the last hand-stepped time.
     private var manualTime: TimeInterval?
     private var lastPurring = false
+    /// Demo typing's keys still to press, in time order (tests read it).
+    private(set) var demoQueue: [(at: TimeInterval, event: KeyEvent)] = []
+    private var nextDemoLoop: TimeInterval = 0
     /// The session's time at the last step (its frame info's `now`): where the ops' animations
     /// start on the media clock.
     private var frameNow: TimeInterval?
@@ -63,6 +70,8 @@ public final class CatView: NSView {
             link?.isPaused = isPaused
         }
     }
+    /// When set, the cat types this text on a loop (settings preview, onboarding).
+    public var demoText: String? { didSet { demoQueue.removeAll(); nextDemoLoop = now + 0.8 } }
     /// When false the cat ignores the real mouse pointer (previews).
     public var tracksPointer = true
     public var onPurrChanged: ((Bool) -> Void)?
@@ -75,20 +84,26 @@ public final class CatView: NSView {
 
     /// `seed` fixes the cat's random choices (tests). A config the core refuses is replaced by the
     /// default one.
-    init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, seed: UInt64) {
-        let size = LayerExecutor.canvasBounds.size
+    convenience init(geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig, seed: UInt64) {
+        let width = LayerExecutor.canvasBounds.width
         func make(_ config: BrainConfig) -> RustCat? {
-            RustCat(setup: .init(layout: geometry.layout, theme: theme, config: config, widthPt: size.width), seed: seed)
+            RustCat(setup: .init(layout: geometry.layout, theme: theme, config: config, widthPt: width), seed: seed)
         }
         if let cat = make(config) {
-            self.cat = cat
-            acceptedConfig = config
+            self.init(cat: cat, geometry: geometry, theme: theme, config: config)
         } else if let cat = make(BrainConfig()) {
-            self.cat = cat
-            acceptedConfig = BrainConfig()
+            self.init(cat: cat, geometry: geometry, theme: theme, config: BrainConfig())
         } else {
             fatalError("The Rust core refused a default cat")
         }
+    }
+
+    /// The view of `cat`, made on `geometry` in `theme` with `config` (as the core took them), its
+    /// clock starting at 0: a live cat, or a preview's.
+    init(cat: RustCat, geometry: KeyboardGeometry, theme: CatTheme, config: BrainConfig) {
+        let size = LayerExecutor.canvasBounds.size
+        self.cat = cat
+        acceptedConfig = config
         self.geometry = geometry
         self.theme = theme
         startTime = CACurrentMediaTime()
@@ -164,12 +179,15 @@ public final class CatView: NSView {
 
     /// The keyboard entry point: the characters go to the core for the key pop-up only; the brain
     /// gets the key without them. While paused a key only counts as activity.
-    public func handle(_ e: KeyEvent) {
+    public func handle(_ e: KeyEvent) { handle(e, at: now) }
+
+    /// A key stamped at `t` (demo typing's, at its step's time).
+    private func handle(_ e: KeyEvent, at t: TimeInterval) {
         // Don't make the first key after a nap wait for a slow frame.
         if !isPaused, let link, link.preferredFrameRateRange.maximum < 60 {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         }
-        cat.handle(e, now: now)
+        cat.handle(e, now: t)
     }
 
     /// ⌥ held over the cat (it can be picked up): ears perk.
@@ -177,9 +195,11 @@ public final class CatView: NSView {
 
     // MARK: - Frame
 
-    /// One frame at `t`: the step, the purr's change, then the layer ops applied, and the display
-    /// link set to the mode's frame rate.
+    /// One frame at `t`: demo typing's keys due by then, the step, the purr's change, then the
+    /// layer ops applied, and the display link set to the mode's frame rate. (CatKit sent the
+    /// pointer before the demo keys; here it goes with the step, after them, at the same time.)
     private func step(to t: TimeInterval, pointer: RustCat.Pointer) {
+        runDemo(at: t)
         let info = cat.step(now: t, pointer: pointer)
         frameNow = info.now
         if info.purring != lastPurring {
@@ -223,6 +243,51 @@ public final class CatView: NSView {
         return .at(CGPoint(x: local.x / k, y: (bounds.height - local.y) / k))
     }
 
+    // MARK: - Portraits
+
+    /// A square head-and-shoulders portrait of a cat in `theme` (settings swatches, avatars), as
+    /// CatKit's: a cat seeded as a manual CatKit view is (42), 0.6 s in at 30 fps, drawn in a
+    /// 200 × 172 view at `pixels` / 88 pixels a point and cropped to (56, 12, 88, 88). nil if the
+    /// core refuses the theme or the image can't be made.
+    public static func portrait(theme: CatTheme, pixels: CGFloat) -> CGImage? {
+        let size = CGSize(width: 200, height: 172)
+        guard let cat = RustCat(setup: .init(layout: .ansi, theme: theme, config: BrainConfig(), widthPt: size.width),
+                                seed: 42) else { return nil }
+        cat.advance(by: 0.6, fps: 30)
+        let crop = CGRect(x: 56, y: 12, width: 88, height: 88)
+        let scale = pixels / crop.width
+        guard let full = LayerExecutor.snapshot(canvasSize: size, scale: scale, stream: Data(cat.layerOps())) else {
+            return nil
+        }
+        return full.cropping(to: CGRect(x: crop.minX * scale, y: crop.minY * scale, width: crop.width * scale,
+                                        height: crop.height * scale))
+    }
+
+    // MARK: - Demo typing
+
+    /// Presses the demo text's keys due by `t`, each at `t`, queueing the next pass of the text
+    /// when the last one is done and its pause is over.
+    private func runDemo(at t: TimeInterval) {
+        guard let text = demoText, !text.isEmpty else { return }
+        if demoQueue.isEmpty, t >= nextDemoLoop {
+            var at = t
+            for ch in text {
+                guard let code = DemoKeys.code(for: ch) else { at += 0.2; continue }
+                let s = String(ch)
+                demoQueue.append((at, KeyEvent(kind: .down, code: code, characters: s, time: at)))
+                demoQueue.append((at + 0.07, KeyEvent(kind: .up, code: code, characters: s, time: at + 0.07)))
+                at += Double.random(in: 0.13...0.24)
+            }
+            demoQueue.sort { $0.at < $1.at }
+            nextDemoLoop = at + 2.2
+        }
+        while let first = demoQueue.first, first.at <= t {
+            demoQueue.removeFirst()
+            handle(first.event, at: t)
+            cat.receive(ActivityReport(sinceAnyInput: 0, sinceKeyboard: 0), now: t)
+        }
+    }
+
     // MARK: - Tests
 
     /// One frame at `t` on the view's own clock, stopped there (tests): with `pointer` the pointer
@@ -232,9 +297,20 @@ public final class CatView: NSView {
         step(to: t, pointer: pointer.map(RustCat.Pointer.at) ?? polledPointer())
     }
 
+    /// One display-link frame on the view's live clock, as `frameTick` steps it (tests).
+    func tickLive() { step(to: now, pointer: polledPointer()) }
+
+    /// The session's time at the last step (a preview's scene time); nil before the first.
+    var sessionTime: TimeInterval? { frameNow }
+
     /// The layers the executor holds, the canvas not counted.
     var layerCount: Int { executor.layerCount }
 
     /// The canvas the executor fills.
     var canvasLayer: CALayer { canvas }
+}
+
+/// Maps characters to US key codes for demo typing (the core's table).
+public enum DemoKeys {
+    public static func code(for ch: Character) -> KeyCode? { CoreQuery.demoKeyCode(ch) }
 }
