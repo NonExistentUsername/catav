@@ -606,6 +606,35 @@ These are risks no task's main tests cover. Each has a test in its owning task:
 - [ ] **Step 6: Check the size.** The Release `Catav.app` grows ≤ 3 MB over `main`'s (`du -sk`). Record it in `mac-energy.md`.
 - [ ] **Step 7: Commit:** "mac: the app runs on the Rust core".
 
+### Task 11b: The core's per-frame cost (energy gate)
+
+Added after Task 11's side-by-side run. Rust against Swift, interleaved in one session: idle +0.3–0.6 pp, idle-christmas +0.6–0.7, typing +1.1, New Year waves +3.3 (5.7 % against 2.4 %). Core Animation's commit costs what Swift's does. The extra is the core's per-frame work: session step and `Renderer::apply` rebuild the whole display list (about 370 nodes), and the differ compares it deeply against the last one. Swift's renderer sets about 70 properties. On the efficiency cores the app runs on, that costs 3–5× the bench's figures. Task 11's report (`.superpowers/sdd/2026-12-03-mac-on-rust/task-11-report.md`, "Where Rust spends more") has the `sample` breakdown.
+
+**Gate (spec §4, "within +0.5 percentage point of today's figures", read against Swift measured in the same session, because the machine's load moves both):**
+- Rust minus Swift ≤ +0.5 pp for idle, asleep, idle-christmas and typing, interleaved with `main`'s Release build as in Task 11, two rounds.
+- New Year waves is reported, with a target of ≤ +1.0 pp.
+
+**Files:** as the profile leads. Expect `rust/catav-draw/src/{renderer.rs, render/*, props/*, display_list.rs, layer_ops/diff.rs}`, `rust/catav-ffi/src/cat.rs`, `rust/catav-draw/benches/render.rs`, and `docs/superpowers/notes/2026-12-03-mac-energy.md`.
+
+**Interfaces:**
+- Unchanged: the C ABI, the op-stream format, and what each frame's display list contains.
+- Allowed: how nodes are shared or built (for example `Arc`-shared unchanged subtrees with a pointer-equality fast path in the differ).
+
+- [ ] **Step 1: Measure first.**
+  - Add a bench line for the Mac's path to `benches/render.rs`: step, `apply` and diff per frame with `{ on_screen: true, text: true, core_animation: true }`, for idle, typing, christmas and newYear waves. Record its baseline.
+  - Profile the energy probe (`sample` or Instruments) and list the top costs.
+- [ ] **Step 2: Fix the largest costs, one at a time.** Measure after each with the bench line and record it. Candidate levers:
+  - unchanged subtrees built again and deep-compared every frame; share them between frames so the differ skips them in O(1);
+  - `PropDrawings::apply` and prop-output clones (the garland's 240 bulb `MutablePath` → `Path` rebuilds, HeadphonesDrawing's `Vec`), already listed in `render-cost.md` "Measured and not done";
+  - allocations in the display-list build;
+  - the Swift executor's decode and sets, if the profile shows them.
+- [ ] **Step 3: Nothing visible changes.**
+  - `make rust-test` passes, including `replaying_ops_reproduces_every_frame`;
+  - `make snap-parity` and `make ca-parity SIZES="140 240"` pass, with `snap_hashes.txt` unchanged;
+  - `make test` passes.
+- [ ] **Step 4: Gate.** Run Rust against Swift interleaved (idle, asleep, idle-christmas, typing, newyear-waves; two rounds; machine load noted). Write the table to `mac-energy.md`. If a gated figure still misses, report DONE_WITH_CONCERNS with the new profile.
+- [ ] **Step 5: Commit:** "draw: the core's per-frame work cut for the Mac's energy gate".
+
 ### Task 12: Release pipeline, docs and the hands-on list
 
 **Files:**
