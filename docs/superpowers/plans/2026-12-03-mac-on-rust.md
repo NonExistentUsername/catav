@@ -141,15 +141,16 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
   - `catav_senses_wanted(settings_json)` returns `{"backlight","video","battery","music"}` (bools; "on screen" is applied by Swift);
   - `catav_backlight_should_report(uint8_t old_state, double old, bool new_present, double new) -> bool`, where old_state is 0 (none sent yet), 1 (sent nil) or 2 (sent `old`);
   - `catav_audio_classify(processes_json, const char *own)` takes `[{"bundleID","output","input"}…]` and returns `{"musicApp","browser","microphone"}`.
-- **Placement:** `catav_placement(request_json)` returns a reply. Each request is `{"op":"anchor"|"frame"|"clamp"|"targetFrame"|"defaultFrame"|"isFullScreen", …the Rust function's arguments by name}`, and the reply is `{"result": …}`.
+- **Placement:** `catav_placement(request_json)` returns a reply. Each request is `{"op":"anchor"|"frame"|"clamp"|"targetFrame"|"defaultFrame"|"isFullScreen", …arguments in camelCase}`, and the reply is `{"result": …}`. Geometry uses CoreGraphics' Codable forms; `CornerAnchor` is `{"displayID","corner","offset":[dx,dy]}` (the stored `catav.anchor`); `visibleFrames` is `{"<display id>":rect}`; e.g. `frame` takes `anchor`, `size`, `visibleFrames`, `mainID`, and `targetFrame` takes optional `anchor`, `mainID`, `preferredID` and may reply `null`.
 - **Stats:**
   - `catav_stats_new(const char *json_or_null) -> CatavStats*` (`NULL` on bad JSON) and `catav_stats_free`;
   - `catav_stats_record_key(stats, CatavKeyEvent, const char *characters, int32_t y, m, d, double at)`, which records to `StatsBook` and `TypingMetrics`;
   - `catav_stats_record_wpm(stats, double wpm, int32_t y, m, d)`;
   - `catav_stats_wpm(stats, double now) -> double` (NaN for none);
   - `catav_stats_report(stats, int32_t y, m, d)` returns `{"today":Day,"week":[Day×7],"streak":n,"recap":Recap|null}`;
-  - `catav_stats_to_json(stats)`;
+  - `catav_stats_to_json(stats)`, which writes `{"days":[…],"version":2}`: version 2 means Gregorian days. 1.0.0's CatKit files are version 1, and MacShell's `StatsStore.load` re-keys a version-1 file once when the calendar isn't Gregorian;
   - `catav_stats_reset(stats)`.
+  - A stats handle is used from one thread at a time (StatsStore's lock).
 
 **JSON shapes:**
 - **`Theme`:** Swift `CatTheme`'s Codable form, byte-compatible with what 1.0.0 stored in `catav.theme`: `{"fur","eyes","accessory","keyboard","increaseContrast"}` with raw-value strings.
