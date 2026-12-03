@@ -30,34 +30,18 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The names `Scenarios.named(_:)` switches on, in the file's order.
+/// The names `catsnap/Scenarios.swift`'s `Scenarios.named(_:)` switched on, in its order, as
+/// recorded in `data/swift_scenarios.txt` when Swift's tree was deleted.
 fn swift_scenario_names() -> Vec<String> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catsnap/Scenarios.swift");
-    let source = std::fs::read_to_string(path).expect("catsnap/Scenarios.swift");
-    let body = source
-        .split("static func named(")
-        .nth(1)
-        .expect("Scenarios.named")
-        .split("default:")
-        .next()
-        .unwrap();
-    let mut names = Vec::new();
-    for line in body.lines() {
-        // `case "a", "b":   // a comment: maybe with colons`
-        let Some(mut rest) = line.trim().strip_prefix("case ") else {
-            continue;
-        };
-        while let Some(quoted) = rest.strip_prefix('"') {
-            let end = quoted.find('"').unwrap();
-            names.push(quoted[..end].to_string());
-            rest = quoted[end + 1..].trim_start();
-            match rest.strip_prefix(',') {
-                Some(next) => rest = next.trim_start(),
-                None => break,
-            }
-        }
-    }
-    names
+    recorded("swift_scenarios.txt")
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+fn recorded(file: &str) -> String {
+    let path = format!("{}/tests/data/{file}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
 /// Swift's standard catalog's activities: catsnap takes `action:<name>` for each.
@@ -113,9 +97,9 @@ fn scenario_list_matches_swift() {
     assert_eq!(listed, expected);
 }
 
-/// `catsnap/Scenarios.swift`'s `galleryThemes()` body, whitespace aside: each fur, each accessory
-/// but none, each other eye color, each other keyboard on ginger. If Swift changes it, this test
-/// fails until `scenarios::gallery_themes` follows.
+/// `data/gallery_rule.txt` is the body of `catsnap/Scenarios.swift`'s `galleryThemes()` as Swift had
+/// it, whitespace aside: each fur, each accessory but none, each other eye color, each other
+/// keyboard on ginger. The test holds `scenarios::gallery_themes` to that rule.
 const SWIFT_GALLERY_RULE: &str = "var out: [(String, CatTheme)] = [] \
     for fur in FurColor.allCases { out.append((fur.displayName, CatTheme(fur: fur))) } \
     for acc in Accessory.allCases where acc != .none { out.append((acc.displayName, CatTheme(accessory: acc))) } \
@@ -127,57 +111,40 @@ fn squeeze(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The cases of `enum <name>` in `CatKit/Render/CatTheme.swift`, in order (`allCases`).
-fn swift_cases(source: &str, name: &str) -> Vec<String> {
-    let body = source
-        .split(&format!("enum {name}:"))
-        .nth(1)
-        .unwrap_or_else(|| panic!("enum {name}"));
-    let line = body
+/// The cases of `enum <name>` in `CatTheme.swift`, in order (`allCases`), from the recorded data.
+fn swift_cases(name: &str) -> Vec<String> {
+    let data = recorded("theme_defaults.txt");
+    let line = data
         .lines()
-        .find_map(|l| l.trim().strip_prefix("case "))
-        .unwrap();
-    line.split(',').map(|c| c.trim().to_string()).collect()
+        .find_map(|l| l.strip_prefix(&format!("cases {name} ")))
+        .unwrap_or_else(|| panic!("enum {name}"));
+    line.split(' ').map(str::to_string).collect()
 }
 
-/// `CatTheme.init`'s default for `label: Type = .value`.
-fn swift_default(source: &str, label: &str) -> String {
-    let (_, rest) = source.split_once(&format!("{label}: ")).unwrap();
-    let (_, value) = rest.split_once(" = .").unwrap();
-    value.chars().take_while(|c| c.is_alphanumeric()).collect()
+/// `CatTheme.init`'s default for `label`, from the recorded data.
+fn swift_default(label: &str) -> String {
+    let data = recorded("theme_defaults.txt");
+    data.lines()
+        .find_map(|l| l.strip_prefix(&format!("default {label} ")))
+        .unwrap_or_else(|| panic!("default {label}"))
+        .to_string()
 }
 
 /// `catav-snap --list-gallery` prints catsnap's gallery looks (`--theme` arguments), in
-/// `Scenarios.galleryThemes()`'s order: the rule is Swift's own, read from its source, over
-/// the enums' cases as `CatTheme.swift` lists them.
+/// `Scenarios.galleryThemes()`'s order: the rule is Swift's own, recorded from its source,
+/// over the enums' cases as `CatTheme.swift` listed them.
 #[test]
 fn gallery_list_matches_swift() {
-    let scenarios = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../catsnap/Scenarios.swift"
-    ))
-    .unwrap();
-    let body = scenarios
-        .split("static func galleryThemes() -> [(String, CatTheme)] {")
-        .nth(1)
-        .expect("Scenarios.galleryThemes")
-        .split("\n    }\n")
-        .next()
-        .unwrap();
-    assert_eq!(squeeze(body), squeeze(SWIFT_GALLERY_RULE));
+    assert_eq!(
+        squeeze(&recorded("gallery_rule.txt")),
+        squeeze(SWIFT_GALLERY_RULE)
+    );
 
-    let theme = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../CatKit/Render/CatTheme.swift"
-    ))
-    .unwrap();
-    let init = theme.split("public init(fur:").nth(1).unwrap();
-    let init = format!("fur:{}", init.split(')').next().unwrap());
     let (fur, eyes, acc, kb) = (
-        swift_default(&init, "fur"),
-        swift_default(&init, "eyes"),
-        swift_default(&init, "accessory"),
-        swift_default(&init, "keyboard"),
+        swift_default("fur"),
+        swift_default("eyes"),
+        swift_default("accessory"),
+        swift_default("keyboard"),
     );
     assert_eq!(
         (fur.as_str(), eyes.as_str(), acc.as_str(), kb.as_str()),
@@ -185,22 +152,16 @@ fn gallery_list_matches_swift() {
     );
     let look = |f: &str, e: &str, a: &str, k: &str| format!("{f}:{e}:{a}:{k}");
     let mut expected = vec![];
-    for f in swift_cases(&theme, "FurColor") {
+    for f in swift_cases("FurColor") {
         expected.push(look(&f, &eyes, &acc, &kb));
     }
-    for a in swift_cases(&theme, "Accessory")
-        .iter()
-        .filter(|a| **a != "none")
-    {
+    for a in swift_cases("Accessory").iter().filter(|a| **a != "none") {
         expected.push(look(&fur, &eyes, a, &kb));
     }
-    for e in swift_cases(&theme, "EyeColor")
-        .iter()
-        .filter(|e| **e != "gold")
-    {
+    for e in swift_cases("EyeColor").iter().filter(|e| **e != "gold") {
         expected.push(look(&fur, e, &acc, &kb));
     }
-    for k in swift_cases(&theme, "KeyboardFinish")
+    for k in swift_cases("KeyboardFinish")
         .iter()
         .filter(|k| **k != "spaceGray")
     {

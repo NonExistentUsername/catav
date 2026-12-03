@@ -1,11 +1,19 @@
-//! The golden harness: `BehaviorGoldenTests.swift` against the Swift fixtures.
-//! The 20 comparisons are the phase 1 gate: byte-identical on macOS.
+//! The golden harness: the 20 behavior traces in `tests/fixtures/golden` (recorded by Swift,
+//! `BehaviorGoldenTests.swift`) against Rust's. The comparisons are the phase 1 gate:
+//! byte-identical on macOS.
+//!
+//! Recording (overwrites the fixtures; only on a known-good baseline):
+//! `CATAV_RECORD_GOLDEN=1 cargo test -p catav-core --test golden`. `CATAV_GOLDEN_OUT=<dir>`
+//! records somewhere else.
 
 mod support;
 
+use flate2::Compression;
 use flate2::read::DeflateDecoder;
+use flate2::write::DeflateEncoder;
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::{Read, Write};
+use std::path::PathBuf;
 use support::scenarios::GoldenScenario;
 use support::trace::{num, trace};
 
@@ -37,10 +45,7 @@ fn trace_is_deterministic() {
 
 #[test]
 fn every_fixture_has_a_scenario() {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../CatKitTests/BehaviorGolden/Fixtures"
-    );
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/golden");
     let stems: BTreeSet<String> = std::fs::read_dir(dir)
         .expect("fixtures directory")
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -65,12 +70,65 @@ fn same(a: &str, b: &str) -> bool {
     }
 }
 
-fn check(name: &str, path: &str) {
-    let packed = std::fs::read(path).unwrap_or_else(|e| panic!("{name}: no fixture ({e})"));
-    let mut recorded = String::new();
-    DeflateDecoder::new(&packed[..])
-        .read_to_string(&mut recorded)
+fn fixtures_dir() -> std::path::PathBuf {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/golden").into()
+}
+
+fn inflate(name: &str, packed: &[u8]) -> String {
+    let mut text = String::new();
+    DeflateDecoder::new(packed)
+        .read_to_string(&mut text)
         .unwrap_or_else(|e| panic!("{name}: cannot inflate fixture ({e})"));
+    text
+}
+
+/// Writes `<name>.trace.zlib` (raw deflate, as the fixtures are) into `dir`.
+fn record(name: &str, dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut enc = DeflateEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(trace(&GoldenScenario::by_name(name)).as_bytes())
+        .unwrap();
+    std::fs::write(
+        dir.join(format!("{name}.trace.zlib")),
+        enc.finish().unwrap(),
+    )
+    .unwrap();
+}
+
+fn recording_dir() -> Option<std::path::PathBuf> {
+    if std::env::var("CATAV_RECORD_GOLDEN").as_deref() != Ok("1") {
+        return None;
+    }
+    Some(
+        std::env::var_os("CATAV_GOLDEN_OUT")
+            .map(Into::into)
+            .unwrap_or_else(fixtures_dir),
+    )
+}
+
+/// The recorder writes what `check` compares: each scenario's trace, inflated, equals the
+/// committed fixture's (the compressed bytes may differ between deflate implementations).
+#[test]
+#[cfg(target_os = "macos")]
+fn the_recorder_reproduces_every_fixture() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("golden-recorded");
+    let _ = std::fs::remove_dir_all(&dir);
+    for name in GoldenScenario::names() {
+        record(name, &dir);
+        let file = format!("{name}.trace.zlib");
+        let recorded = inflate(name, &std::fs::read(dir.join(&file)).unwrap());
+        let committed = inflate(name, &std::fs::read(fixtures_dir().join(&file)).unwrap());
+        assert!(recorded == committed, "{name}: recorded trace differs");
+    }
+}
+
+fn check(name: &str, path: &str) {
+    if let Some(dir) = recording_dir() {
+        record(name, &dir);
+        return;
+    }
+    let packed = std::fs::read(path).unwrap_or_else(|e| panic!("{name}: no fixture ({e})"));
+    let recorded = inflate(name, &packed);
     let now = trace(&GoldenScenario::by_name(name));
     if cfg!(target_os = "macos") && recorded == now {
         return;
@@ -125,7 +183,7 @@ macro_rules! golden {
                 $name,
                 concat!(
                     env!("CARGO_MANIFEST_DIR"),
-                    "/../../CatKitTests/BehaviorGolden/Fixtures/",
+                    "/tests/fixtures/golden/",
                     $name,
                     ".trace.zlib"
                 ),

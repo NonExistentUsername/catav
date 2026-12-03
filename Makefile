@@ -41,7 +41,6 @@ bench: gen
 	  if grep -q "Test fiveHundredExtraBehaviorsStayWithinTheFrameBudget() passed" build/bench.log && grep -q "Test christmasPropsStayWithinTheEnergyBudget() passed" build/bench.log \
 	     && grep -q "Test newYearPropsStayWithinTheEnergyBudget() passed" build/bench.log; then echo "** BENCH OK **"; else echo "** BENCH FAILED **"; exit 1; fi
 
-# Records the behavior golden master (CatKitTests/BehaviorGolden/Fixtures). Only on a known-good baseline.
 # Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,
 # Christmas off and on, idle, asleep and typing (demo typing at 8 keys/s), twice each, and prints its
 # own and WindowServer's CPU. Doesn't touch the installed app or any setting. Keep the display awake
@@ -70,8 +69,10 @@ dmg: gen
 	  build > build/dmg-build.log 2>&1 || (grep -E "error:" build/dmg-build.log | head -40; echo "** DMG BUILD FAILED **"; exit 65)
 	@scripts/make-dmg.sh "$(DERIVED)/Build/Products/Release/Catav.app" build
 
+# WARNING: overwrites the behavior golden master (rust/catav-core/tests/fixtures/golden) with what
+# Rust produces now. Only on a known-good baseline. (CATAV_GOLDEN_OUT=<dir> records elsewhere.)
 golden-record:
-	@CATAV_RECORD_GOLDEN=1 $(MAKE) test
+	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && CATAV_RECORD_GOLDEN=1 cargo test -p catav-core --test golden
 
 run: build stop
 	@open -n "$(APP)" --args $(ARGS)

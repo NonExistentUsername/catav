@@ -1,0 +1,8 @@
+        var out: [(String, CatTheme)] = []
+        for fur in FurColor.allCases { out.append((fur.displayName, CatTheme(fur: fur))) }
+        for acc in Accessory.allCases where acc != .none { out.append((acc.displayName, CatTheme(accessory: acc))) }
+        for eyes in EyeColor.allCases where eyes != .gold { out.append(("\(eyes.displayName) eyes", CatTheme(eyes: eyes))) }
+        for kb in KeyboardFinish.allCases where kb != .spaceGray {
+            out.append((kb.displayName, CatTheme(fur: .ginger, keyboard: kb)))
+        }
+        return out

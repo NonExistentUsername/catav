@@ -5,7 +5,8 @@ import Testing
 /// Golden master: today's behavior, recorded tick by tick, must be reproduced exactly.
 /// Record (on the baseline only): `make golden-record`.
 @Suite struct BehaviorGoldenTests {
-    static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures")
+    // The fixtures moved to rust/ in phase 3b; this file goes away with CatKitTests in Task 4.
+    static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../rust/catav-core/tests/fixtures/golden")
 
     @Test(arguments: GoldenScenarios.all.map(\.name))
     func matchesRecordedTrace(_ name: String) throws {
