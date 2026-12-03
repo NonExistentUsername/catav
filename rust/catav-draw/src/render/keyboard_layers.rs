@@ -386,8 +386,11 @@ impl KeyboardLayers {
 
     // MARK: - Nodes
 
-    /// The keyboard's container, back to front: lip, body, highlight, strip, underglow, key
-    /// shades, the strip's slots, then each key's shape and label in the geometry's order.
+    /// The keyboard's container, back to front: lip, body, highlight and strip (in a
+    /// `keyboardBody` group), underglow, key shades, the strip's slots, then each key's shape and
+    /// label in the geometry's order, the two in a `keyCap` group. Everything but the underglow
+    /// and the strip's pressed slots is static: the rasterizer keeps its bitmap while it stays
+    /// the same (a key is drawn again when it is pressed, lit, fading or recolored).
     ///
     /// A pressed or lit key casts a shadow in its color; on screen from its own path
     /// (`shadowPath`), under `render(in:)` from what it draws. The underglow alike.
@@ -395,20 +398,19 @@ impl KeyboardLayers {
         let p = &self.palette;
         let id = NodeId::new;
         let mut out = Vec::new();
+        // Lip, body, highlight and strip: one static bitmap.
+        let mut base = Vec::new();
         let mut put = |name: &'static str,
                        path: &Option<Path>,
                        fill: Option<RGBA>,
                        stroke: Option<(RGBA, f32)>| {
             if let Some(path) = path {
-                out.push(
-                    Node::shape(
-                        id(name),
-                        path.clone(),
-                        fill.map(Paint::Solid),
-                        stroke.map(line),
-                    )
-                    .as_static(),
-                );
+                base.push(Node::shape(
+                    id(name),
+                    path.clone(),
+                    fill.map(Paint::Solid),
+                    stroke.map(line),
+                ));
             }
         };
         put("lip", &self.lip, Some(p.kb_lip), None);
@@ -416,17 +418,17 @@ impl KeyboardLayers {
         let highlight = RGBA::gray(1.0, if p.kb_body.r > 0.6 { 0.7 } else { 0.10 });
         put("highlight", &self.highlight, None, Some((highlight, 0.6)));
         if let Some(strip) = &self.strip {
-            out.push(
+            base.push(
                 Node::shape(
                     id("strip"),
                     strip.clone(),
                     Some(Paint::Solid(p.kb_key)),
                     None,
                 )
-                .with_opacity(0.55)
-                .as_static(),
+                .with_opacity(0.55),
             );
         }
+        out.push(Node::group(id("keyboardBody"), base).as_static());
         if self.backlight != 0.0
             && let Some(glow) = &self.underglow
         {
@@ -471,6 +473,7 @@ impl KeyboardLayers {
         }
         for (i, k) in self.keys.iter().enumerate() {
             let i = i as u32;
+            let mut cap = Vec::with_capacity(2);
             let down = self.down.contains(&k.code);
             let press = if down {
                 make_translation(0.0, 0.7)
@@ -502,7 +505,7 @@ impl KeyboardLayers {
                 if down {
                     shape = shape.with_transform(press);
                 }
-                out.push(shape);
+                cap.push(shape);
             }
             if opts.text {
                 let (size, weight) = Self::label_font(&k.label);
@@ -522,12 +525,13 @@ impl KeyboardLayers {
                     align: Align::Center,
                     upright: true,
                 };
-                out.push(
+                cap.push(
                     Node::Text(run)
                         .with_opacity(k.label_opacity)
                         .with_transform(press),
                 );
             }
+            out.push(Node::group(NodeId::indexed("keyCap", i), cap).as_static());
         }
         Node::group(id("keyboard"), out)
     }

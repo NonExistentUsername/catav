@@ -22,6 +22,13 @@
 //!   composites both first, like any subtree. A mask on the shadowed group clips both.
 //! - **Text:** the [`Fonts`] lay a run out and outline its glyphs ([`text`]); the glyphs are
 //!   filled in the run's color.
+//! - **Static subtrees** (`Node::Group { is_static: true, .. }`) are drawn once and composited
+//!   from their bitmap while they stay the same ([`Cache`]).
+//!
+//! Work is kept to what shows: an offscreen layer is cleared, masked and composited only over
+//! the region its content and mask reach (`offscreen`, `composite.rs`), with what is drawn in it
+//! exactly what a whole cleared layer would hold, so these shortcuts leave every pixel as it was.
+//! Static subtrees are the exception: a group drawn apart rounds a little differently.
 
 pub mod blur;
 mod cache;
@@ -61,14 +68,18 @@ pub fn render(
     fonts: &dyn Fonts,
     cache: &mut Cache,
 ) {
+    cache.begin_frame(fonts);
     let mut r = Raster {
         cache,
         fonts,
         width: target.width(),
         height: target.height(),
         clip: None,
+        path: 0,
+        alone: false,
     };
     r.node(&list.root, &mut target.as_mut(), base, 1.0);
+    r.cache.end_frame();
 }
 
 struct Raster<'a> {
@@ -79,6 +90,11 @@ struct Raster<'a> {
     /// The pixels of the layer being drawn that will ever be read (an offscreen's region), or
     /// `None` for all of them. What is drawn outside never shows.
     clip: Option<PixelRect>,
+    /// The identity of the group being drawn: its id and its ancestors' ([`cache::identity`]).
+    path: u64,
+    /// Drawing a static subtree on its own, for its bitmap: static groups within it are drawn
+    /// as part of it.
+    alone: bool,
 }
 
 impl Raster<'_> {
@@ -86,6 +102,10 @@ impl Raster<'_> {
     fn node(&mut self, node: &Node, target: &mut PixmapMut, ts: Transform, alpha: f32) {
         match node {
             Node::Group {
+                is_static: true, ..
+            } if !self.alone => self.cached(node, target, ts, alpha),
+            Node::Group {
+                id,
                 transform,
                 opacity,
                 mask,
@@ -98,6 +118,8 @@ impl Raster<'_> {
                     return;
                 }
                 let ts = ts.pre_concat(*transform);
+                let outer = self.path;
+                self.path = cache::identity(outer, *id);
                 if let Some(s) = shadow.as_ref().filter(|s| casts(s)) {
                     self.shadowed(target, s, a, mask.as_ref(), ts, children);
                 } else if mask.is_some() || (*opacity < 1.0 && primitives(children) > 1) {
@@ -111,6 +133,7 @@ impl Raster<'_> {
                         self.node(c, target, ts, a);
                     }
                 }
+                self.path = outer;
             }
             Node::Shape {
                 path, fill, stroke, ..
@@ -130,6 +153,66 @@ impl Raster<'_> {
                 }
             }
         }
+    }
+
+    /// A static subtree: its bitmap from the cache, drawn and kept first if the cache has none for
+    /// this very subtree under this transform ([`Cache`]), composited at `alpha`.
+    ///
+    /// A static group without a shadow composites its subtree at its own opacity (offscreen
+    /// when it holds more than one primitive; a lone primitive takes the opacity into its
+    /// color, which rounds alike), so its bitmap is drawn opaque and composited at that opacity,
+    /// and a fading group isn't drawn again. A shadowed one applies its opacity to its shadow
+    /// and its content apart: its opacity is part of what is kept.
+    fn cached(&mut self, node: &Node, target: &mut PixmapMut, ts: Transform, alpha: f32) {
+        let Node::Group {
+            opacity, shadow, ..
+        } = node
+        else {
+            return;
+        };
+        let fades = shadow.is_none();
+        let a = if fades { alpha * unit(*opacity) } else { alpha };
+        let key = self.cache.static_key(cache::identity(self.path, node.id()));
+        let layer = (self.width, self.height);
+        if !self.cache.statics.has(key, node, ts, layer, fades) {
+            let drawn = if fades { opaque(node) } else { node.clone() };
+            let bitmap = self.alone(&drawn, ts);
+            self.cache.statics.keep(key, drawn, ts, layer, bitmap);
+        }
+        // NaN draws nothing either.
+        if a.is_nan() || a <= 0.0 {
+            return;
+        }
+        if let Some((bitmap, at)) = self.cache.statics.bitmap(key) {
+            let (w, h) = (bitmap.width() as i32, bitmap.height() as i32);
+            let all = PixelRect::new(at.0, at.1, at.0 + w, at.1 + h);
+            // What is read of it: an offscreen reads its region alone.
+            if let Some(within) = match self.clip {
+                Some(c) => all.clip(c.x0, c.y0, c.x1, c.y1),
+                None => Some(all),
+            } {
+                composite::composite(target, bitmap.as_ref(), at, within, a, None);
+            }
+        }
+    }
+
+    /// `node` drawn on its own, opaque, into a clear layer the size of the one being drawn: the
+    /// pixels it covers there, and where they go. `None` when it draws nothing in the layer.
+    fn alone(&mut self, node: &Node, ts: Transform) -> Option<(Pixmap, (i32, i32))> {
+        self.cache.count_static_draw(node.id());
+        let content = std::slice::from_ref(node);
+        let (w, h) = (self.width as i32, self.height as i32);
+        let region = self.bounds(content, ts)?.pixels().clip(0, 0, w, h)?;
+        let mut layer = self.cache.take_dirty(self.width, self.height)?;
+        clear(&mut layer, region);
+        let outer = (self.clip.replace(region), self.alone);
+        self.alone = true;
+        self.node(node, &mut layer.as_mut(), ts, 1.0);
+        (self.clip, self.alone) = outer;
+        let (x, y, rw, rh) = region.xywh();
+        let bitmap = tiny_skia::IntRect::from_xywh(x, y, rw, rh).and_then(|r| layer.clone_rect(r));
+        self.cache.give(layer);
+        Some((bitmap?, (x, y)))
     }
 
     /// A group with a shadow: its content offscreen, the shadow of that content's alpha (or of
@@ -569,6 +652,15 @@ impl PixelRect {
     }
 }
 
+/// `node` (a group) at full opacity.
+fn opaque(node: &Node) -> Node {
+    let mut n = node.clone();
+    if let Node::Group { opacity, .. } = &mut n {
+        *opacity = 1.0;
+    }
+    n
+}
+
 /// Clears `region` of `layer` (in its pixels).
 fn clear(layer: &mut Pixmap, region: PixelRect) {
     let w = layer.width() as i32;
@@ -610,11 +702,10 @@ fn clipped_rect(path: &Path, ts: Transform, clip: PixelRect) -> Option<Option<Pa
     // As `fill_path` maps it.
     let device = path.clone().transform(ts)?;
     let p = device.points();
-    let along = |a: tiny_skia::Point, b: tiny_skia::Point| a.x == b.x || a.y == b.y;
-    let alternating =
+    let axis_aligned =
         (p[0].y == p[1].y && p[1].x == p[2].x && p[2].y == p[3].y && p[3].x == p[0].x)
             || (p[0].x == p[1].x && p[1].y == p[2].y && p[2].x == p[3].x && p[3].y == p[0].y);
-    if !alternating || !along(p[3], p[0]) {
+    if !axis_aligned {
         return None;
     }
     let b = device.bounds();

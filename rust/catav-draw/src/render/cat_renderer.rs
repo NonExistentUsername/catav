@@ -841,10 +841,10 @@ impl CatRenderer {
                 None,
                 canvas,
             );
-            children.push(
-                Node::shape(ID("rimGradient"), fill, Some(paint), None)
-                    .with_mask(Mask::Shapes(mask)),
-            );
+            // The gradient lies still on the canvas while its mask follows the cat: static.
+            let gradient = Node::shape(ID("rimFill"), fill, Some(paint), None).as_static();
+            children
+                .push(Node::group(ID("rimGradient"), vec![gradient]).with_mask(Mask::Shapes(mask)));
         }
         let tail_fill = if p.has_patches {
             p.patch_a

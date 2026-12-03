@@ -285,15 +285,22 @@ impl PropArt for GarlandDrawing {
             .into_iter()
             .flatten()
             .collect();
+            // Every part keeps its path and color; only the light's opacities change, which the
+            // rasterizer composites a static bitmap at.
             halos.push(
-                Node::group(NodeId::indexed("bulbGlow", ix), glow).with_opacity(bulb.glow_opacity),
+                Node::group(NodeId::indexed("bulbGlow", ix), glow)
+                    .with_opacity(bulb.glow_opacity)
+                    .as_static(),
             );
-            glass.extend(shape(
-                NodeId::indexed("bulbBody", ix),
-                &bulb.body,
-                look.and_then(|l| solid(l.body_fill)),
-                look.and_then(|l| line(l.body_stroke, 0.25)),
-            ));
+            glass.extend(
+                shape(
+                    NodeId::indexed("bulbBody", ix),
+                    &bulb.body,
+                    look.and_then(|l| solid(l.body_fill)),
+                    look.and_then(|l| line(l.body_stroke, 0.25)),
+                )
+                .map(Node::as_static),
+            );
             glass.extend(
                 shape(
                     NodeId::indexed("bulbDimmer", ix),
@@ -301,7 +308,7 @@ impl PropArt for GarlandDrawing {
                     solid(black),
                     None,
                 )
-                .map(|n| n.with_opacity(bulb.dimmer_opacity)),
+                .map(|n| n.with_opacity(bulb.dimmer_opacity).as_static()),
             );
             glass.extend(
                 shape(
@@ -310,35 +317,41 @@ impl PropArt for GarlandDrawing {
                     look.and_then(|l| solid(l.core)),
                     None,
                 )
-                .map(|n| n.with_opacity(bulb.core_opacity)),
+                .map(|n| n.with_opacity(bulb.core_opacity).as_static()),
             );
         }
+        // The wire, its shadow and the sockets never change: static.
         let mut group = vec![];
-        group.extend(shape(
-            ID("garlandShadow"),
-            &self.wire.copy_using(&Affine::translation(0.3, 0.9)),
-            None,
-            line(RGBA::hex(0x000000, 0.28), 0.9),
-        ));
+        group.extend(
+            shape(
+                ID("garlandShadow"),
+                &self.wire.copy_using(&Affine::translation(0.3, 0.9)),
+                None,
+                line(RGBA::hex(0x000000, 0.28), 0.9),
+            )
+            .map(Node::as_static),
+        );
         group.push(Node::group(ID("garlandHalos"), halos));
-        group.extend(shape(
+        let mut strand = vec![];
+        strand.extend(shape(
             ID("garlandWire"),
             &self.wire,
             None,
             line(RGBA::hex(0x163521, 1.0), 0.9),
         ));
-        group.extend(shape(
+        strand.extend(shape(
             ID("garlandTwist"),
             &self.wire,
             None,
             dashed(RGBA::hex(0x3F6B4A, 0.5), 0.3, &[0.5, 0.7]),
         ));
-        group.extend(shape(
+        strand.extend(shape(
             ID("garlandSockets"),
             &self.sockets,
             solid(RGBA::hex(0x1D4A2A, 1.0)),
             line(RGBA::hex(0x0E2414, 0.8), 0.2),
         ));
+        group.push(Node::group(ID("garlandStrand"), strand).as_static());
         group.push(Node::group(ID("garlandGlass"), glass));
         let garland = Node::group(ID("garland"), group).with_opacity(presence(pose) as f32);
         PropOutput {

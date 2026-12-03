@@ -34,12 +34,12 @@ impl NodeId {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Node {
     /// A `CALayer` with sublayers. `transform` maps the children into the parent's space (the
     /// layer's anchor is the canvas origin, as `LayerKit.configure` sets it). `opacity`, `mask`
     /// and `shadow` apply to the composited subtree. `is_static` marks a subtree that never
-    /// changes between frames, for the raster cache (Task 10).
+    /// changes from frame to frame: the rasterizer keeps its bitmap ([`crate::raster::Cache`]).
     Group {
         id: NodeId,
         transform: Transform,
@@ -117,7 +117,7 @@ pub struct Stroke {
 }
 
 /// A layer's `mask`, in the masked group's coordinates (after its transform).
-#[derive(Clone, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Mask {
     /// The alpha of the rendered nodes (`CALayer.mask`).
     Shapes(Vec<Node>),
@@ -132,7 +132,7 @@ pub enum Mask {
 /// `render(in:)` ignores `shadowPath` and always casts from the content, which is what the
 /// parity renderers reproduce with `path: None`. On screen Core Animation uses the path: that's
 /// what `path` keeps, for phase 3 to decide.
-#[derive(Clone, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Shadow {
     pub color: RGBA,
     pub opacity: f32,
