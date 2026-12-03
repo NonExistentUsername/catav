@@ -1,0 +1,154 @@
+{
+"batteryEnabledByDefault":true,
+"modules":[
+{"enabledByDefault":true,"id":"sleep","previews":[
+{"id":"fallAsleep","title":"Falls asleep","when":"When you’ve been away for the “Fall asleep after” time."},
+{"id":"wake","title":"Wakes with a start","when":"When you type while it’s asleep."}
+],"settings":[
+{"defaultValue":"n:120.0","kind":"choice 30 seconds=30.0, 1 minute=60.0, 2 minutes=120.0, 3 minutes=180.0, 5 minutes=300.0, 10 minutes=600.0, 15 minutes=900.0","module":"sleep","name":"fallAsleepAfter","storageKey":"sleep.fallAsleepAfter","title":"Fall asleep after"},
+{"defaultValue":"b:true","kind":"toggle","module":"sleep","name":"bedtime","storageKey":"sleep.bedtime","title":"Bedtime"},
+{"defaultValue":"n:1380.0","kind":"timeOfDay","module":"sleep","name":"bedtimeStart","shownWhen":"bedtime","storageKey":"sleep.bedtimeStart","title":"From"},
+{"defaultValue":"n:360.0","kind":"timeOfDay","module":"sleep","name":"bedtimeEnd","shownWhen":"bedtime","storageKey":"sleep.bedtimeEnd","title":"To"}
+],"summary":"Naps when you're away; sleepier at bedtime.","switchable":true,"title":"Sleep"},
+{"enabledByDefault":true,"id":"routines","previews":[
+{"id":"eat","title":"Eats","when":"Now and then while you’re away, between naps."},
+{"id":"wash","title":"Washes","when":"Now and then while you’re away, between naps."},
+{"id":"paperClip","title":"Paper clip","when":"Now and then while you’re away, between naps."},
+{"id":"litter","title":"Litter box","when":"Now and then while you’re away, between naps."}
+],"settings":[
+{"defaultValue":"n:1.0","kind":"choice Rarely=0.0, Sometimes=1.0, Often=2.0","module":"routines","name":"often","storageKey":"routines.often","title":"How often"},
+{"defaultValue":"b:true","kind":"toggle","module":"routines","name":"eats","storageKey":"routines.eats","title":"Eats"},
+{"defaultValue":"b:true","kind":"toggle","module":"routines","name":"washes","storageKey":"routines.washes","title":"Washes"},
+{"defaultValue":"b:true","kind":"toggle","module":"routines","name":"litter","storageKey":"routines.litter","title":"Visits the litter box"},
+{"defaultValue":"b:true","kind":"toggle","module":"routines","name":"paperClip","storageKey":"routines.paperClip","title":"Plays with a paper clip"}
+],"summary":"Eats, washes and visits the litter box between naps.","switchable":true,"title":"Routines while you're away"},
+{"enabledByDefault":true,"id":"welcomeBack","previews":[
+{"id":"back","title":"Back after hours","when":"When you come back after the time you chose."}
+],"settings":[
+{"defaultValue":"n:7200.0","kind":"choice 1 hour=3600.0, 2 hours=7200.0, 4 hours=14400.0","module":"welcomeBack","name":"after","storageKey":"welcomeBack.after","title":"Away for"}
+],"summary":"Greets you when you’re back after hours away.","switchable":true,"title":"Welcome back"},
+{"enabledByDefault":true,"id":"idleLife","previews":[
+{"id":"stretch","title":"Stretch","when":"Now and then when you’re not typing."},
+{"id":"yawn","title":"Yawn","when":"Now and then when you’re not typing."},
+{"id":"groom","title":"Groom","when":"Now and then when you’re not typing."},
+{"id":"slowBlink","title":"Slow blink","when":"Now and then when you’re not typing."},
+{"id":"lookAround","title":"Look around","when":"Now and then when you’re not typing."},
+{"id":"earTwitch","title":"Ear twitch","when":"Now and then when you’re not typing."},
+{"id":"tailCurl","title":"Tail curl","when":"Now and then when you’re not typing."},
+{"id":"sitShift","title":"Shifts position","when":"Now and then when you’re not typing."}
+],"settings":[],"summary":"Grooms, stretches, yawns, and watches your pointer.","switchable":true,"title":"Idle life"},
+{"enabledByDefault":true,"id":"petting","previews":[
+{"id":"stroke","title":"Being stroked","when":"Move the pointer back and forth over its head."}
+],"settings":[
+{"defaultValue":"b:false","kind":"toggle","module":"petting","name":"purr","storageKey":"petting.purr","title":"Purr when petted"},
+{"defaultValue":"n:0.5","kind":"slider 0.05...1.0","module":"petting","name":"purrVolume","shownWhen":"purr","storageKey":"petting.purrVolume","title":"Volume"}
+],"summary":"Stroke the cat by moving the pointer back and forth over its head.","switchable":true,"title":"Petting"},
+{"enabledByDefault":true,"id":"reactions","previews":[
+{"id":"zone","title":"In the zone","when":"When you type fast and steady, its ears go forward."},
+{"id":"deleteSpree","title":"Delete spree","when":"After a run of deletes, its ears go flat."},
+{"id":"enterTap","title":"Nod at Return","when":"When you press Return."},
+{"id":"copyPaste","title":"Copy and paste","when":"When you press ⌘C, then ⌘V."},
+{"id":"save","title":"Save","when":"When you press ⌘S."},
+{"id":"heldKey","title":"Held key","when":"When you hold a key down."},
+{"id":"capsLock","title":"Caps Lock","when":"When you type with Caps Lock on."}
+],"settings":[
+{"defaultValue":"b:true","kind":"toggle","module":"reactions","name":"copyPaste","storageKey":"reactions.copyPaste","title":"Copy and paste"},
+{"defaultValue":"b:true","kind":"toggle","module":"reactions","name":"save","storageKey":"reactions.save","title":"Save"},
+{"defaultValue":"b:true","kind":"toggle","module":"reactions","name":"heldKey","storageKey":"reactions.heldKey","title":"Held keys"},
+{"defaultValue":"b:true","kind":"toggle","module":"reactions","name":"capsLock","storageKey":"reactions.capsLock","title":"Caps Lock"}
+],"summary":"Ears forward when you're in the zone, flattened after a run of deletes.","switchable":true,"title":"Reactions to typing"},
+{"enabledByDefault":true,"id":"dozing","previews":[
+{"id":"nodOff","title":"Nods off at the keys","when":"After a long stretch of typing."},
+{"id":"caught","title":"Caught napping","when":"When you stop typing while it dozes."}
+],"settings":[
+{"defaultValue":"n:2700.0","kind":"choice 20 minutes of typing=1200.0, 45 minutes of typing=2700.0, 90 minutes of typing=5400.0","module":"dozing","name":"after","storageKey":"dozing.after","title":"Nods off after"}
+],"summary":"After a long stretch of typing, the cat nods off at the keys — its paws keep typing.","switchable":true,"title":"Dozing off while typing"},
+{"enabledByDefault":false,"id":"breakReminders","previews":[
+{"id":"nudge","title":"The nudge","when":"After the “Every” time of typing without a break."}
+],"settings":[
+{"defaultValue":"n:3000.0","kind":"choice 25 minutes=1500.0, 50 minutes=3000.0, 1 hour 30 minutes=5400.0","module":"breakReminders","name":"every","storageKey":"breakReminders.every","title":"Every"}
+],"summary":"After long stretches of typing, the cat stretches and looks at you.","switchable":true,"title":"Break reminders"},
+{"enabledByDefault":true,"id":"popcorn","previews":[
+{"id":"popcorn","title":"Popcorn","when":"While a video plays."},
+{"id":"tea","title":"Winter tea","when":"While a video plays, in winter."}
+],"settings":[
+{"defaultValue":"n:0.0","kind":"choice Auto (tea in winter)=0.0, Popcorn=1.0, Tea=2.0","module":"popcorn","name":"snack","storageKey":"popcorn.snack","title":"Snack"}
+],"summary":"Snacks beside the keyboard while a video plays — tea in winter.","switchable":true,"title":"Popcorn while watching videos"},
+{"enabledByDefault":true,"id":"headphones","previews":[
+{"id":"putOn","title":"Puts them on","when":"When you wear headphones."}
+],"settings":[],"summary":"Puts on headphones when you're wearing yours.","switchable":true,"title":"Headphones"},
+{"enabledByDefault":true,"id":"music","previews":[
+{"id":"music","title":"Music","when":"While music plays, and you’re not typing."},
+{"id":"headphones","title":"With headphones","when":"While music plays in your headphones."}
+],"settings":[],"summary":"Bobs along when music plays.","switchable":true,"title":"Music"},
+{"enabledByDefault":true,"id":"battery","previews":[
+{"id":"low","title":"Low battery","when":"Below 20 %."},
+{"id":"flat","title":"Nearly empty","when":"Below 10 %, while you’re away."},
+{"id":"pluggedIn","title":"Plugged in","when":"When you plug in the charger."}
+],"settings":[],"summary":"Droops when your battery runs low; perks up when plugged in.","switchable":true,"title":"Battery"},
+{"enabledByDefault":true,"id":"keyboardBacklight","previews":[
+{"id":"glow","title":"The glow","when":"With Sync it follows your Mac’s keyboard; with Custom it stays at your level."}
+],"settings":[
+{"defaultValue":"n:0.0","footnote":"Sync needs a Mac with a backlit keyboard. The glow shows on the Space Gray and Midnight keyboards; on Silver, as on a real silver keyboard, it hardly shows.","kind":"choice Sync with this Mac=0.0, Off=1.0, Custom=2.0","module":"keyboardBacklight","name":"mode","storageKey":"keyboardBacklight.mode","title":"Backlight"},
+{"defaultValue":"n:0.6","kind":"slider 0.1...1.0","module":"keyboardBacklight","name":"brightness","shownWhenEquals":{"name":"mode","value":2},"storageKey":"keyboardBacklight.brightness","title":"Brightness"}
+],"summary":"The cat's keyboard glows like yours.","switchable":true,"title":"Keyboard backlight"},
+{"enabledByDefault":true,"id":"nightEyes","previews":[
+{"id":"nightfall","title":"Nightfall","when":"Around sunset, where you are."},
+{"id":"night","title":"Night","when":"After dark."}
+],"settings":[
+{"defaultValue":"n:0.0","kind":"choice After sunset=0.0, Always=1.0","module":"nightEyes","name":"when","storageKey":"nightEyes.when","title":"When"},
+{"defaultValue":"b:false","footnote":"Your location stays on this Mac. Without it, Catav estimates sunset from your time zone.","kind":"location nightEyes.latitude 0.0 nightEyes.longitude 0.0","module":"nightEyes","name":"located","storageKey":"nightEyes.located","title":"Location"}
+],"summary":"After dark, only its eyes and the keys glow.","switchable":true,"title":"Night eyes"},
+{"enabledByDefault":true,"id":"christmas","previews":[
+{"id":"hatAndSnow","title":"Hat and snow","when":"Around Christmas, or as you set in “When”."},
+{"id":"shake","title":"Snow shake","when":"Snow settles on its ears while it sits still; then it shakes it off."}
+],"settings":[
+{"defaultValue":"n:0.0","kind":"choice Around Christmas (Dec 20–26)=0.0, Holiday season (Dec 1 – Jan 15)=1.0, Always=2.0","module":"christmas","name":"when","storageKey":"christmas.when","title":"When"},
+{"defaultValue":"b:true","kind":"toggle","module":"christmas","name":"hat","storageKey":"christmas.hat","title":"Santa hat"},
+{"defaultValue":"b:true","kind":"toggle","module":"christmas","name":"snow","storageKey":"christmas.snow","title":"Snow"}
+],"summary":"A Santa hat and gentle snow around Christmas.","switchable":true,"title":"Christmas"},
+{"enabledByDefault":true,"id":"newYear","previews":[
+{"id":"garland","title":"Garland and scarf","when":"Around New Year, or as you set in “When”."},
+{"id":"fireworks","title":"Fireworks","when":"On the evening of December 31."},
+{"id":"midnight","title":"Midnight","when":"The last seconds of the year: a countdown, then the finale."}
+],"settings":[
+{"defaultValue":"n:0.0","kind":"choice Around New Year (Dec 27 – Jan 7)=0.0, Holiday season (Dec 1 – Jan 15)=1.0, Always=2.0","module":"newYear","name":"when","storageKey":"newYear.when","title":"When"},
+{"defaultValue":"b:true","kind":"toggle","module":"newYear","name":"garlands","storageKey":"newYear.garlands","title":"Garlands"},
+{"defaultValue":"n:0.0","kind":"choice Classic multicolor=0.0, Warm white=1.0, Cool white=2.0, Red & green=3.0, Blue & silver=4.0, Gold=5.0","module":"newYear","name":"colors","shownWhen":"garlands","storageKey":"newYear.colors","title":"Garland colors"},
+{"defaultValue":"n:0.0","kind":"choice Combination (cycles through all)=0.0, Steady=1.0, Twinkle=2.0, Slow fade=3.0, Chase=4.0, In waves=5.0, Alternating flash=6.0, Random sparkle=7.0","module":"newYear","name":"lightMode","shownWhen":"garlands","storageKey":"newYear.lightMode","title":"Light mode"},
+{"defaultValue":"b:true","kind":"toggle","module":"newYear","name":"scarf","storageKey":"newYear.scarf","title":"Holiday scarf"},
+{"defaultValue":"b:true","footnote":"Fireworks from 6 pm on New Year's Eve, the countdown on the number row and the midnight finale; every evening with Always.","kind":"toggle","module":"newYear","name":"fireworks","storageKey":"newYear.fireworks","title":"Fireworks"}
+],"summary":"Garlands, a holiday scarf and fireworks at midnight.","switchable":true,"title":"New Year"}
+],
+"musicSummary":"Bobs along when music plays.",
+"pettingStorageKeys":["petting.purr","petting.purrVolume"],
+"popcornPreviewIDs":["popcorn","tea"],
+"sleepDelay":120,
+"sleepID":"sleep",
+"sleepTitle":"Sleep",
+"statusTexts":[
+{"mode":"cat","text":"Keeping you company"},
+{"mode":"awake","text":"Keeping you company"},
+{"mode":"attending","text":"Keeping you company"},
+{"mode":"resting","text":"Keeping you company"},
+{"mode":"dragged","text":"Being carried"},
+{"mode":"typing","text":"Typing with you"},
+{"mode":"idle","text":"Keeping you company"},
+{"mode":"coveringEyes","text":"Not looking"},
+{"mode":"asleep","text":"Napping"},
+{"mode":"drowsy","text":"Getting sleepy"},
+{"mode":"petting","text":"Purring"},
+{"mode":"breakNudge","text":"Time for a stretch"},
+{"mode":"watchingVideo","text":"Watching with you"},
+{"mode":"newYearsEve","text":"Counting down to the New Year"},
+{"mode":"dozingAtKeys","text":"Typing in its sleep"},
+{"mode":"routine","text":"Taking care of itself"},
+{"mode":"batteryLow","text":"Low on battery"},
+{"mode":"batteryFlat","text":"Nearly out of battery"},
+{"mode":"listening","text":"Listening along"},
+{"mode":"listeningWithHeadphones","text":"Lost in the music"},
+{"mode":"noSuchMode","text":"Keeping you company"}
+],
+"switchable":["battery","breakReminders","christmas","dozing","headphones","idleLife","keyboardBacklight","music","newYear","nightEyes","petting","popcorn","reactions","routines","sleep","welcomeBack"],
+"typedKeys":{"ChristmasModule.when":{"defaultValue":"n:0.0","module":"christmas","name":"when","storageKey":"christmas.when"},"KeyboardBacklightModule.brightness":{"defaultValue":"n:0.6","module":"keyboardBacklight","name":"brightness","storageKey":"keyboardBacklight.brightness"},"KeyboardBacklightModule.mode":{"defaultValue":"n:0.0","module":"keyboardBacklight","name":"mode","storageKey":"keyboardBacklight.mode"},"NewYearModule.lightMode":{"defaultValue":"n:0.0","module":"newYear","name":"lightMode","storageKey":"newYear.lightMode"},"NewYearModule.when":{"defaultValue":"n:0.0","module":"newYear","name":"when","storageKey":"newYear.when"},"PettingModule.purr":{"defaultValue":"b:false","module":"petting","name":"purr","storageKey":"petting.purr"},"PettingModule.purrVolume":{"defaultValue":"n:0.5","module":"petting","name":"purrVolume","storageKey":"petting.purrVolume"},"SleepModule.fallAsleepAfter":{"defaultValue":"n:120.0","module":"sleep","name":"fallAsleepAfter","storageKey":"sleep.fallAsleepAfter"}}
+}

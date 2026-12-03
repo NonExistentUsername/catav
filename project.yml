@@ -77,11 +77,14 @@ targets:
   MacShellTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [MacShellTests]
+    sources:
+      # The differential tests read CatKit's recorded answers from the source tree.
+      - path: MacShellTests
+        excludes: ["Fixtures/**"]
     dependencies:
       - target: MacShell
-      # The reference for the differential tests (SettingsBridgeTests), during phase 3a only:
-      # phase 3b turns them into recorded fixtures.
+      # For MacShellTests/Recording only, the recorder of those answers; both go in phase 3b's
+      # Task 4, with CatKit.
       - target: CatKit
     settings:
       groups: [rustLink]

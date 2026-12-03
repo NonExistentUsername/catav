@@ -1,14 +1,13 @@
 import AppKit
 import Foundation
+import ImageIO
 import QuartzCore
 import Testing
-@testable import CatKit
 @testable import MacShell
 
 // Previews, portraits and demo typing on the Rust core. The portrait, a preview's skip and the
-// demo keys are held to CatKit's (the reference during phase 3a), so this file imports both
-// modules: every shared name is qualified with its module, and the key-code statics both declare
-// on `UInt16` aren't used.
+// demo keys are held to CatKit's, 1.0.0's Swift engine, by their recorded copies
+// (`RecordedAnswers`): `Fixtures/PreviewTests.<test>.json`, and CatKit's portraits as PNGs.
 
 @MainActor
 @Suite struct PreviewTests {
@@ -47,7 +46,8 @@ import Testing
     /// and `skip_rejects_infinity`): after `start()` the view's display-link frames go on from the
     /// skipped time, in real time, not from the view's age.
     @Test func liveSkipContinuesFromTheSkippedTime() throws {
-        let skip = try #require(CatKit.SleepModule().previews.first { $0.id == "wake" }?.skip)
+        // CatKit's skip of Sleep's "wake" scene.
+        let skip = try #require(try RecordedAnswers.load("PreviewTests.liveSkipContinuesFromTheSkippedTime", as: [String: Double].self)["skip"])
         #expect(skip > 10)
         let pl = try player("wake", of: .sleep)
         pl.start()
@@ -104,7 +104,8 @@ import Testing
 
     // MARK: - Portraits
 
-    /// The Ink portrait (Settings' swatches and avatars) against CatKit's, at 88 px and at
+    /// The Ink portrait (Settings' swatches and avatars) against CatKit's (recorded as
+    /// `PreviewTests.portraitMatchesCatKit.<px>.png`, its pixels exactly), at 88 px and at
     /// Settings' 104: the same crop of the same cat, each channel within 8/255 over the parity
     /// metric's 2×2 blocks (`catav_draw::parity`, step 3), the mean within 0.25/255, and at 104 px
     /// every pixel within 8/255. The crop, (56, 12, 88, 88) in canvas units, ends above the
@@ -113,7 +114,9 @@ import Testing
     /// differ do by at most 4.)
     @Test func portraitMatchesCatKit() throws {
         for px in [88, 104] as [CGFloat] {
-            let old = Pixels(try #require(CatKit.CatView.portrait(theme: .ink, pixels: px)))
+            let old = Pixels(try #require(try Self.png("PreviewTests.portraitMatchesCatKit.\(Int(px)).png")))
+            // Every pixel CatKit drew (at 104 px its crop rounds out to 105).
+            #expect(old.width == old.height && old.width * old.height == (px == 88 ? 7_744 : 11_025))
             let new = Pixels(try #require(MacShell.CatView.portrait(theme: .ink, pixels: px)))
             try #require(new.width == old.width && new.height == old.height, "\(px) px")
             let d = Difference(old, new)
@@ -133,8 +136,12 @@ import Testing
     /// later, 0.13–0.24 s apart, and 0.2 s more over a character without one. The cat types and the
     /// key pops up; the text loops; no text, no keys.
     @Test func demoTypingPressesDemoKeys() throws {
-        for ch in "aZ09 \n\t-=[];',./\\`€éЙ🐈" + "\r\n" {
-            #expect(MacShell.DemoKeys.code(for: ch) == CatKit.DemoKeys.code(for: ch), "\(ch.unicodeScalars.map(\.value))")
+        let recorded = try RecordedAnswers.load("PreviewTests.demoTypingPressesDemoKeys", as: [DemoKey].self)
+        #expect(recorded.count == 23)
+        let characters = Array("aZ09 \n\t-=[];',./\\`€éЙ🐈" + "\r\n")
+        #expect(characters.map(String.init) == recorded.map(\.character))
+        for (ch, o) in zip(characters, recorded) {
+            #expect(MacShell.DemoKeys.code(for: ch) == o.code, "\(ch.unicodeScalars.map(\.value))")
         }
         func key(_ ch: Character) throws -> UInt16 { try #require(MacShell.DemoKeys.code(for: ch)) }
         let (j, space, k, ret) = (try key("j"), try key(" "), try key("k"), try key("\n"))
@@ -189,6 +196,18 @@ import Testing
             view.tick(at: t)
             #expect(view.demoQueue.isEmpty)
         }
+    }
+
+    /// A character and CatKit's demo key for it.
+    struct DemoKey: Codable {
+        var character: String
+        var code: KeyCode?
+    }
+
+    /// A recorded image.
+    static func png(_ file: String) throws -> CGImage? {
+        let source = try #require(CGImageSourceCreateWithData(RecordedAnswers.data(file) as CFData, nil))
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     /// `demoKeyInterval` sets demo typing's pace: one value is a steady one (the energy probe's

@@ -1,83 +1,85 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import CatKit
 @testable import MacShell
 
-// Differential tests: MacShell's stats store, typing speed and placement (on the Rust core) against
-// CatKit's, the reference until phase 3b records them as fixtures. Both modules declare the same
-// names (`StatsStore`, `DayStats`, `Placement`, `KeyEvent`, …), so every shared name here is
-// qualified with its module, and key codes are numbers (both declare the named ones on `UInt16`).
-// CatKit is imported only in the differential test files.
+// Differential tests: MacShell's stats store, typing speed and placement (on the Rust core) held
+// to CatKit's, 1.0.0's Swift engine, by its recorded answers (`RecordedAnswers`):
+// `Fixtures/StatsPlacementTests.<test>.json`, and the stats files CatKit's store wrote
+// (`….stats.json`, `….buddhist.json`, `….japanese.json`), which MacShell loads as they are. Each
+// test checks it has every case the live comparison with CatKit had, and that it generated the
+// same inputs the answers were recorded for (`InputDigest`).
 
 @Suite struct StatsPlacementTests {
     // MARK: - Stats
 
-    /// Review Focus 1, upgrading from 1.0.0: a stats file CatKit's store wrote loads unchanged, and
-    /// every query answers as CatKit's over 60 days of history and the weeks around them. The file
-    /// MacShell then writes loads back in CatKit with the same days (a downgrade keeps them).
+    /// Review Focus 1, upgrading from 1.0.0: a stats file CatKit's store wrote (60 days of
+    /// history from 2026-10-01: the clocks go back on 10-25 in Kyiv, eight Mondays) loads
+    /// unchanged, and every query answers as CatKit's over those days and the weeks around them.
+    /// The file MacShell then writes holds the days as CatKit read them (a downgrade keeps them).
     @Test func aCatKitStatsFileLoads() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.aCatKitStatsFileLoads", as: RecordedQueries.self)
+        let written = try RecordedAnswers.data("StatsPlacementTests.aCatKitStatsFileLoads.stats.json")
+        let oldDays = try JSONDecoder().decode(StatsFile.self, from: written).days
+        #expect(oldDays.count == 47)
+        #expect(old.answers.count == 264)
         try Self.withDirectory { dir in
             let url = dir.appendingPathComponent("stats.json")
-            let old = CatKit.StatsStore(fileURL: url, calendar: Self.calendar)
-            var rng = Rng(state: 8)
-            // 2026-10-01 … 11-29: the clocks go back on 10-25 (Kyiv), eight Mondays.
-            for n in 0..<60 {
-                let day = Self.calendar.date(byAdding: .day, value: n, to: Self.date(2026, 10, 1, 0))!
-                Self.typeADay(day, &rng) { old.recordKey(at: $0, producesCharacter: $1) } wpm: { old.recordWPM($0, at: $1) }
-            }
-            try old.save()
-            let written = try Data(contentsOf: url)
-
+            try Self.put(written, at: url)
             let new = MacShell.StatsStore(fileURL: url, calendar: Self.calendar)
             try new.load()
             #expect(try Data(contentsOf: url) == written, "loading doesn't write")
             let (recaps, longestStreak) = Self.expectSameQueries(new, old, from: Self.date(2026, 9, 17), days: 88)
-            #expect(recaps >= 7)
-            #expect(longestStreak >= 3)
+            #expect(recaps == 9)
+            #expect(longestStreak == 6)
 
             try new.save()
-            let reloaded = CatKit.StatsStore(fileURL: url, calendar: Self.calendar)
-            try reloaded.load()
-            #expect(reloaded.allDays == old.allDays)
-            #expect(old.allDays.count >= 40)
+            #expect(try JSONDecoder().decode(StatsFile.self, from: Data(contentsOf: url)).days == oldDays)
         }
+    }
+
+    struct NonGregorian: Codable {
+        /// Queries over 34 days from BE 2567-02-09, CatKit's days in Buddhist years.
+        var buddhist: RecordedQueries
+        /// Today at BE 2567-02-29 23:00.
+        var leapDay: Day
+        /// Queries over 9 days from 2026-11-27, CatKit's days in Reiwa years.
+        var japanese: RecordedQueries
     }
 
     /// The ruling on 1.0.0's calendars: CatKit named days in the person's calendar, so a Thai
     /// (Buddhist) or Japanese file holds that calendar's year numbers, while MacShell counts
     /// Gregorian days. Loading re-keys such a file's days to their Gregorian dates, once (what it
     /// saves is version 2, which loads as it is), and every query answers as CatKit's on the same
-    /// dates, the days named in Gregorian. The history has a leap day (BE 2567 is 2024) and a
-    /// month's end.
+    /// dates, the days named in Gregorian. The Buddhist history (BE 2567-02-12 … 03-06, 2024:
+    /// Mondays on 02-12, 02-19, 02-26 and 03-04) has a leap day and a month's end.
     @Test func aNonGregorianCatKitFileKeepsItsHistory() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.aNonGregorianCatKitFileKeepsItsHistory", as: NonGregorian.self)
+        let written = try RecordedAnswers.data("StatsPlacementTests.aNonGregorianCatKitFileKeepsItsHistory.buddhist.json")
+        let jWritten = try RecordedAnswers.data("StatsPlacementTests.aNonGregorianCatKitFileKeepsItsHistory.japanese.json")
+        let oldDays = try JSONDecoder().decode(StatsFile.self, from: written).days
+        #expect(oldDays.count == 16)
+        #expect(old.buddhist.answers.count == 102)
+        #expect(old.japanese.answers.count == 27)
+        #expect(oldDays.allSatisfy { $0.day.hasPrefix("2567-") }, "CatKit named the days in Buddhist years")
+        #expect(oldDays.contains { $0.day == "2567-02-29" })
         try Self.withDirectory { dir in
             var buddhist = Calendar(identifier: .buddhist)
             buddhist.timeZone = TimeZone(identifier: "Asia/Bangkok")!
             let url = dir.appendingPathComponent("stats.json")
-            let old = CatKit.StatsStore(fileURL: url, calendar: buddhist)
-            var rng = Rng(state: 13)
-            // BE 2567-02-12 … 03-06 (2024): Mondays on 02-12, 02-19, 02-26 and 03-04.
+            try Self.put(written, at: url)
             let start = buddhist.date(from: DateComponents(year: 2567, month: 2, day: 12))!
-            for n in 0..<24 {
-                let day = buddhist.date(byAdding: .day, value: n, to: start)!
-                Self.typeADay(day, &rng) { old.recordKey(at: $0, producesCharacter: $1) } wpm: { old.recordWPM($0, at: $1) }
-            }
             let leapDay = buddhist.date(from: DateComponents(year: 2567, month: 2, day: 29, hour: 23))!
-            for i in 0..<3 { old.recordKey(at: leapDay.addingTimeInterval(Double(i)), producesCharacter: true) }
-            try old.save()
-            #expect(old.allDays.allSatisfy { $0.day.hasPrefix("2567-") }, "CatKit named the days in Buddhist years")
-            #expect(old.allDays.contains { $0.day == "2567-02-29" })
 
             let new = MacShell.StatsStore(fileURL: url, calendar: buddhist)
             try new.load()
             let gregorian = { (key: String) in String(Int(key.prefix(4))! - 543) + key.dropFirst(4) }
             let from = buddhist.date(byAdding: .day, value: -3, to: start)!
-            let (recaps, longest) = Self.expectSameQueries(new, old, from: from, days: 34, rekey: gregorian)
-            #expect(recaps >= 3)
-            #expect(longest >= 1)
-            #expect(Self.day(new.today(leapDay)) == Self.day(old.today(leapDay), gregorian))
-            #expect(Self.day(new.today(leapDay)).day == "2024-02-29")
+            let (recaps, longest) = Self.expectSameQueries(new, old.buddhist, from: from, days: 34, rekey: gregorian)
+            #expect(recaps == 4)
+            #expect(longest == 4)
+            #expect(Day(new.today(leapDay)) == old.leapDay.rekeyed(gregorian))
+            #expect(Day(new.today(leapDay)).day == "2024-02-29")
 
             // Saved as version 2 with the same numbers under Gregorian days; a second load and save
             // changes nothing.
@@ -85,112 +87,212 @@ import Testing
             let first = try Data(contentsOf: url)
             let file = try JSONDecoder().decode(StatsFile.self, from: first)
             #expect(file.version == 2)
-            #expect(file.days == old.allDays.map { var d = $0; d.day = gregorian(d.day); return d })
+            #expect(file.days == oldDays.map { var d = $0; d.day = gregorian(d.day); return d })
             let again = MacShell.StatsStore(fileURL: url, calendar: buddhist)
             try again.load()
             try again.save()
             #expect(try Data(contentsOf: url) == first)
-            _ = Self.expectSameQueries(again, old, from: from, days: 34, rekey: gregorian)
+            _ = Self.expectSameQueries(again, old.buddhist, from: from, days: 34, rekey: gregorian)
 
             // Japanese: years counted in the era (Reiwa 8 is 2026), the era not in the key.
             var japanese = Calendar(identifier: .japanese)
             japanese.timeZone = TimeZone(identifier: "Asia/Tokyo")!
             var tokyo = Calendar(identifier: .gregorian)
             tokyo.timeZone = japanese.timeZone
+            #expect(try JSONDecoder().decode(StatsFile.self, from: jWritten).days.map(\.day) == ["0008-11-30", "0008-12-01"])
             let jURL = dir.appendingPathComponent("japanese.json")
-            let jOld = CatKit.StatsStore(fileURL: jURL, calendar: japanese)
-            for (day, keys) in [(30, 600), (31, 120)] {
-                let morning = tokyo.date(from: DateComponents(year: 2026, month: day == 30 ? 11 : 12, day: day == 30 ? 30 : 1, hour: 9))!
-                for i in 0..<keys { jOld.recordKey(at: morning.addingTimeInterval(Double(i) * 0.3), producesCharacter: i % 5 != 0) }
-                jOld.recordWPM(61.5, at: morning)
-            }
-            try jOld.save()
-            #expect(jOld.allDays.map(\.day) == ["0008-11-30", "0008-12-01"])
+            try Self.put(jWritten, at: jURL)
             let jNew = MacShell.StatsStore(fileURL: jURL, calendar: japanese)
             try jNew.load()
             let reiwa = { (key: String) in String(Int(key.prefix(4))! + 2018) + key.dropFirst(4) }
-            _ = Self.expectSameQueries(jNew, jOld, from: tokyo.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 12))!,
+            _ = Self.expectSameQueries(jNew, old.japanese, from: tokyo.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 12))!,
                                        days: 9, rekey: reiwa)
-            #expect(Self.day(jNew.today(tokyo.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12))!)).day == "2026-11-30")
+            #expect(Day(jNew.today(tokyo.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12))!)).day == "2026-11-30")
         }
     }
 
-    /// Keys and speeds recorded into both stores, as CatKit's `AppModel` recorded them (presses
-    /// only, no auto-repeats), over midnights, the end of daylight saving and pauses either side of
-    /// the 2 s active gap; a year later the old days are pruned from both.
+    struct Recording: Codable {
+        var inputs: String
+        /// Queries over 40 days from 2026-10-13, after the keys.
+        var queries: RecordedQueries
+        /// The days CatKit's store saved after the keys, then a year on after one more key, then
+        /// after a reset.
+        var days, daysAYearOn, daysAfterReset: [StatsFile.Day]
+        /// Queries over 3 days from 2026-10-13, after the reset.
+        var queriesAfterReset: RecordedQueries
+    }
+
+    /// Keys and speeds recorded into the store (`recordingInputs`), CatKit's as its `AppModel`
+    /// recorded them (presses only, no auto-repeats), over midnights, the end of daylight saving
+    /// and pauses either side of the 2 s active gap; a year later the old days are pruned.
     @Test func recordingMatchesCatKit() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.recordingMatchesCatKit", as: Recording.self)
+        #expect(old.queries.answers.count == 120)
+        #expect(old.days.count == 15)
+        #expect(old.daysAYearOn.count == 1)
+        #expect(old.daysAfterReset.isEmpty)
+        #expect(old.queriesAfterReset.answers.count == 9)
+        let inputs = Self.recordingInputs()
+        #expect(inputs.count == 8000)
+        #expect(Self.digest(inputs) == old.inputs, "the inputs")
         try Self.withDirectory { dir in
-            let old = CatKit.StatsStore(fileURL: dir.appendingPathComponent("old.json"), calendar: Self.calendar)
-            let new = MacShell.StatsStore(fileURL: dir.appendingPathComponent("new.json"), calendar: Self.calendar)
-            var rng = Rng(state: 3)
-            var t = Self.date(2026, 10, 20, 21).timeIntervalSinceReferenceDate
-            for _ in 0..<8000 {
-                t += Self.gap(&rng)
-                let key = Self.keys[rng.int(0...Self.keys.count - 1)]
-                let at = Date(timeIntervalSinceReferenceDate: t)
-                let e = key.catKit(at: t)
-                if e.kind == .down, !e.isRepeat { old.recordKey(at: at, producesCharacter: e.producesCharacter) }
-                new.recordKey(key.shell(at: t), at: at)
-                if rng.int(0...30) == 0 {
-                    let wpm = rng.unit() * 130 - 10   // a few aren't speeds
-                    old.recordWPM(wpm, at: at)
-                    new.recordWPM(wpm, at: at)
-                }
+            let url = dir.appendingPathComponent("new.json")
+            let new = MacShell.StatsStore(fileURL: url, calendar: Self.calendar)
+            for input in inputs {
+                let at = Date(timeIntervalSinceReferenceDate: input.t)
+                new.recordKey(Self.keys[input.key].shell(at: input.t), at: at)
+                if let wpm = input.wpm { new.recordWPM(wpm, at: at) }
             }
-            let last = Date(timeIntervalSinceReferenceDate: t)
-            let (recaps, longestStreak) = Self.expectSameQueries(new, old, from: Self.date(2026, 10, 13), days: 40)
-            #expect(recaps >= 2)
-            #expect(longestStreak >= 2)
-            try Self.expectSameDays(new, old, in: dir)
+            let last = Date(timeIntervalSinceReferenceDate: inputs.last?.t ?? 0)
+            let (recaps, longestStreak) = Self.expectSameQueries(new, old.queries, from: Self.date(2026, 10, 13), days: 40)
+            #expect(recaps == 3)
+            #expect(longestStreak == 2)
+            try Self.expectSameDays(new, old.days, at: url)
 
             // A year on, one key: every older day is pruned.
             let later = Self.calendar.date(byAdding: .day, value: 370, to: last)!
-            old.recordKey(at: later, producesCharacter: true)
             new.recordKey(Self.keys[0].shell(at: later.timeIntervalSinceReferenceDate), at: later)
-            try Self.expectSameDays(new, old, in: dir)
-            #expect(old.allDays.count == 1)
-            #expect(Self.day(new.today(later)).keys == 1)
+            try Self.expectSameDays(new, old.daysAYearOn, at: url)
+            #expect(Day(new.today(later)).keys == 1)
 
-            // Reset empties both (and saves).
-            old.reset()
+            // Reset empties it (and saves).
             new.reset()
-            _ = Self.expectSameQueries(new, old, from: Self.date(2026, 10, 13), days: 3)
-            #expect(Self.day(new.today(later)).keys == 0)
-            try Self.expectSameDays(new, old, in: dir)
+            _ = Self.expectSameQueries(new, old.queriesAfterReset, from: Self.date(2026, 10, 13), days: 3)
+            #expect(Day(new.today(later)).keys == 0)
+            try Self.expectSameDays(new, old.daysAfterReset, at: url)
         }
     }
 
-    /// The typing speed, fed as CatKit's `AppModel` fed its `TypingMetrics` (presses only, no
-    /// auto-repeats), asked after every key and between keys.
-    @Test func wpmMatchesCatKit() {
-        var metrics = CatKit.TypingMetrics()
+    struct Wpm: Codable {
+        var inputs: String
+        /// CatKit's speed at each key's `wpmProbes`, in order; nil for none.
+        var wpm: [Double?]
+    }
+
+    /// The typing speed, fed every key (`wpmInputs`; CatKit's `TypingMetrics` was fed as its
+    /// `AppModel` fed it, presses only, no auto-repeats), asked after every key and between keys.
+    @Test func wpmMatchesCatKit() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.wpmMatchesCatKit", as: Wpm.self)
+        let inputs = Self.wpmInputs()
+        #expect(inputs.count == 6000)
+        #expect(Self.digest(inputs.map { (t: $0.t, key: $0.key, wpm: nil) }) == old.inputs, "the inputs")
+        try #require(old.wpm.count == 30_000)
         let new = MacShell.StatsStore(fileURL: nil, calendar: Self.calendar)
-        var rng = Rng(state: 5)
-        var t = Self.date(2026, 12, 3, 9).timeIntervalSinceReferenceDate
-        var speeds = 0, firstMismatch: String?
-        for i in 0..<6000 {
-            // Bursts of fast typing, short pauses, and now and then a long one.
-            t += i % 400 == 399 ? 40 + rng.unit() * 60 : (rng.int(0...20) == 0 ? 0.5 + rng.unit() * 3 : 0.04 + rng.unit() * 0.3)
-            let key = Self.keys[rng.int(0...Self.keys.count - 1)]
-            let e = key.catKit(at: t)
-            if e.kind == .down, !e.isRepeat { metrics.record(CatKit.KeyInput(e), at: t) }
-            new.recordKey(key.shell(at: t), at: Date(timeIntervalSinceReferenceDate: t))
-            for probe in [t, t + 0.05, t + 1.9, t + 2.5, t + 61] {
-                let old = metrics.wpm(at: probe), got = new.wpm(at: Date(timeIntervalSinceReferenceDate: probe))
-                if old != nil { speeds += 1 }
-                if got != old, firstMismatch == nil { firstMismatch = "key \(i) at +\(probe - t): \(String(describing: got)) vs \(String(describing: old))" }
+        var speeds = 0, compared = 0, firstMismatch: String?
+        for (i, input) in inputs.enumerated() {
+            new.recordKey(Self.keys[input.key].shell(at: input.t), at: Date(timeIntervalSinceReferenceDate: input.t))
+            for (j, probe) in Self.wpmProbes(input.t).enumerated() {
+                let want = old.wpm[i * 5 + j], got = new.wpm(at: Date(timeIntervalSinceReferenceDate: probe))
+                if want != nil { speeds += 1 }
+                if got != want, firstMismatch == nil {
+                    firstMismatch = "key \(i) at +\(probe - input.t): \(String(describing: got)) vs \(String(describing: want))"
+                }
+                compared += 1
             }
         }
         #expect(firstMismatch == nil, "\(firstMismatch ?? "")")
-        #expect(speeds > 10_000)
+        #expect(compared == 30_000)
+        #expect(speeds == 23_044)
+    }
+
+    /// 6000 keys from 2026-12-03 09:00: bursts of fast typing, short pauses, and now and then a
+    /// long one; each key's time and index in `keys`.
+    static func wpmInputs() -> [(t: TimeInterval, key: Int)] {
+        var rng = Rng(state: 5)
+        var t = date(2026, 12, 3, 9).timeIntervalSinceReferenceDate
+        return (0..<6000).map { i in
+            t += i % 400 == 399 ? 40 + rng.unit() * 60 : (rng.int(0...20) == 0 ? 0.5 + rng.unit() * 3 : 0.04 + rng.unit() * 0.3)
+            return (t, rng.int(0...keys.count - 1))
+        }
+    }
+
+    /// When the speed is asked after a key at `t`.
+    static func wpmProbes(_ t: TimeInterval) -> [TimeInterval] { [t, t + 0.05, t + 1.9, t + 2.5, t + 61] }
+
+    /// 8000 keys from 2026-10-20 21:00 (`gap` apart) and a speed now and then (a few aren't
+    /// speeds): each key's time, index in `keys`, and the speed recorded with it.
+    static func recordingInputs() -> [(t: TimeInterval, key: Int, wpm: Double?)] {
+        var rng = Rng(state: 3)
+        var t = date(2026, 10, 20, 21).timeIntervalSinceReferenceDate
+        return (0..<8000).map { _ in
+            t += gap(&rng)
+            let key = rng.int(0...keys.count - 1)
+            let wpm = rng.int(0...30) == 0 ? rng.unit() * 130 - 10 : nil
+            return (t, key, wpm)
+        }
+    }
+
+    static func digest(_ inputs: [(t: TimeInterval, key: Int, wpm: Double?)]) -> String {
+        var d = InputDigest()
+        for i in inputs { d.add("\(i.t.bitPattern) \(i.key) \(i.wpm.map { "\($0.bitPattern)" } ?? "-")") }
+        return d.hex
     }
 
     // MARK: - Placement
 
+    struct PlacementAnswers: Codable {
+        /// `ScreenCorner.allCases`, by raw value.
+        var corners: [String]
+        var inputs: String
+        /// The distinct answers: a frame `[x, y, width, height]`, an anchor `[displayID, its
+        /// corner's index in corners, dx, dy]`, or `[]` for none.
+        var answers: [[Double]]
+        /// Each case's answer, by its index in `answers`.
+        var cases: [Int]
+    }
+
     /// Every placement function over a grid of window frames, anchors (each corner, offsets in and
     /// beyond the screen), screen sets (one, two either side, three, none) and display ids
     /// (attached or not; main and preferred or not).
-    @Test func placementMatchesCatKit() {
+    @Test func placementMatchesCatKit() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.placementMatchesCatKit", as: PlacementAnswers.self)
+        #expect(MacShell.ScreenCorner.allCases.map(\.rawValue) == old.corners)
+        let cases = Self.placementCases(corners: old.corners)
+        #expect(cases.count == 14_742)
+        #expect(old.cases.count == cases.count)
+        var digest = InputDigest()
+        for c in cases { digest.add(c.description) }
+        #expect(digest.hex == old.inputs, "the inputs")
+        var compared = 0
+        for (c, i) in zip(cases, old.cases) {
+            let recorded = old.answers.indices.contains(i) ? old.answers[i] : [.nan]
+            #expect(Self.same(c, recorded, corners: old.corners), "\(c): recorded \(recorded)")
+            compared += 1
+        }
+        #expect(compared == 14_742)
+        let sizes = Self.placementSizes
+        #expect(MacShell.Placement.targetFrame(anchor: nil, size: sizes[0], visibleFrames: [:], mainID: 1, preferredID: 1) == nil)
+    }
+
+    /// One question to `Placement`.
+    enum PlacementCase: CustomStringConvertible {
+        case anchor(frame: CGRect, visible: CGRect, displayID: UInt32)
+        case clamp(frame: CGRect, visible: CGRect)
+        case defaultFrame(size: CGSize, mainVisible: CGRect)
+        case frame(anchor: Anchor, size: CGSize, frames: [UInt32: CGRect], mainID: UInt32)
+        case target(anchor: Anchor?, size: CGSize, frames: [UInt32: CGRect], mainID: UInt32?, preferredID: UInt32?)
+
+        var description: String {
+            let r = StatsPlacementTests.describe
+            func s(_ s: CGSize) -> String { "\(s.width)x\(s.height)" }
+            func fs(_ f: [UInt32: CGRect]) -> String { "[" + f.sorted { $0.key < $1.key }.map { "\($0.key): \(r($0.value))" }.joined(separator: ", ") + "]" }
+            func a(_ a: Anchor?) -> String { a.map { "\($0.displayID) \($0.corner) \($0.offset.dx) \($0.offset.dy)" } ?? "none" }
+            func id(_ i: UInt32?) -> String { i.map { "\($0)" } ?? "none" }
+            return switch self {
+            case let .anchor(frame, visible, displayID): "anchor for \(r(frame)) on \(r(visible)) display \(displayID)"
+            case let .clamp(frame, visible): "clamp \(r(frame)) into \(r(visible))"
+            case let .defaultFrame(size, visible): "default \(s(size)) main \(r(visible))"
+            case let .frame(anchor, size, frames, mainID): "frame for \(a(anchor)) \(s(size)) in \(fs(frames)) main \(mainID)"
+            case let .target(anchor, size, frames, mainID, preferredID):
+                "target for \(a(anchor)) \(s(size)) in \(fs(frames)) main \(id(mainID)) preferred \(id(preferredID))"
+            }
+        }
+    }
+
+    static let placementSizes = [CGSize(width: 140, height: 120), CGSize(width: 180, height: 155), CGSize(width: 240, height: 206)]
+
+    /// The questions `placementMatchesCatKit` asks, in order (each screen set's displays by id).
+    static func placementCases(corners: [String]) -> [PlacementCase] {
         let screenSets: [[UInt32: CGRect]] = [
             [1: CGRect(x: 0, y: 0, width: 1440, height: 875)],
             [1: CGRect(x: 0, y: 70, width: 1512, height: 875), 5: CGRect(x: -1920, y: -300, width: 1920, height: 1055)],
@@ -198,52 +300,37 @@ import Testing
              9: CGRect(x: 0.5, y: 1440, width: 1728.25, height: 1085)],
             [:],
         ]
-        let sizes = [CGSize(width: 140, height: 120), CGSize(width: 180, height: 155), CGSize(width: 240, height: 206)]
+        let sizes = placementSizes
         let origins = [CGPoint(x: 16, y: 16), CGPoint(x: 1200.5, y: 40.25), CGPoint(x: 700, y: 400), CGPoint(x: 20, y: 760),
                        CGPoint(x: 1300, y: 700), CGPoint(x: -50, y: -30), CGPoint(x: 1500, y: 900), CGPoint(x: -1800, y: 500),
                        CGPoint(x: 2600, y: 1000), CGPoint(x: 100, y: 2400)]
         let ids: [UInt32] = [1, 2, 3, 5, 9, 42]
         let offsets = [CGVector(dx: 16, dy: 16), CGVector(dx: 0, dy: 0), CGVector(dx: -30, dy: 500.5), CGVector(dx: 3000, dy: 12.75)]
-        var compared = 0
-        func same<T: Equatable>(_ new: T, _ old: T, _ what: @autoclosure () -> String) {
-            compared += 1
-            #expect(new == old, "\(what())")
-        }
-
+        var out: [PlacementCase] = []
         for frames in screenSets {
-            for (id, visible) in frames {
+            for (id, visible) in frames.sorted(by: { $0.key < $1.key }) {
                 for origin in origins {
                     for size in sizes {
                         let frame = CGRect(origin: origin, size: size)
-                        let new = MacShell.Placement.anchor(for: frame, on: visible, displayID: id)
-                        let old = CatKit.Placement.anchor(for: frame, on: visible, displayID: id)
-                        same(Self.anchor(new), Self.anchor(old), "anchor \(frame) on \(visible)")
-                        same(MacShell.Placement.clamp(frame, into: visible), CatKit.Placement.clamp(frame, into: visible), "clamp \(frame)")
+                        out.append(.anchor(frame: frame, visible: visible, displayID: id))
+                        out.append(.clamp(frame: frame, visible: visible))
                     }
                 }
-                for size in sizes {
-                    same(MacShell.Placement.defaultFrame(size: size, mainVisible: visible),
-                         CatKit.Placement.defaultFrame(size: size, mainVisible: visible), "default \(size)")
-                }
+                for size in sizes { out.append(.defaultFrame(size: size, mainVisible: visible)) }
             }
-            for corner in CatKit.ScreenCorner.allCases {
+            for corner in corners {
                 for offset in offsets {
                     for id in ids {
-                        let old = CatKit.CornerAnchor(displayID: id, corner: corner, offset: offset)
-                        let new = MacShell.CornerAnchor(displayID: id, corner: MacShell.ScreenCorner(rawValue: corner.rawValue)!, offset: offset)
+                        let anchor = Anchor(displayID: id, corner: corner, offset: offset)
                         for size in sizes {
-                            // CatKit falls back to an arbitrary display when neither the anchor's nor
+                            // CatKit fell back to an arbitrary display when neither the anchor's nor
                             // the main one is attached (the core takes the lowest id); the app always
                             // passes an attached main display.
                             for mainID in ids where frames[mainID] != nil || frames[id] != nil || frames.count <= 1 {
-                                same(MacShell.Placement.frame(for: new, size: size, visibleFrames: frames, mainID: mainID),
-                                     CatKit.Placement.frame(for: old, size: size, visibleFrames: frames, mainID: mainID),
-                                     "frame for \(old) main \(mainID) in \(frames)")
+                                out.append(.frame(anchor: anchor, size: size, frames: frames, mainID: mainID))
                             }
                             for mainID in [nil] + ids {
-                                same(MacShell.Placement.targetFrame(anchor: new, size: size, visibleFrames: frames, mainID: mainID, preferredID: nil),
-                                     CatKit.Placement.targetFrame(anchor: old, size: size, visibleFrames: frames, mainID: mainID, preferredID: nil),
-                                     "target for \(old) main \(String(describing: mainID))")
+                                out.append(.target(anchor: anchor, size: size, frames: frames, mainID: mainID, preferredID: nil))
                             }
                         }
                     }
@@ -252,21 +339,67 @@ import Testing
             for size in sizes {
                 for mainID in [nil] + ids {
                     for preferredID in [nil] + ids {
-                        same(MacShell.Placement.targetFrame(anchor: nil, size: size, visibleFrames: frames, mainID: mainID, preferredID: preferredID),
-                             CatKit.Placement.targetFrame(anchor: nil, size: size, visibleFrames: frames, mainID: mainID, preferredID: preferredID),
-                             "target main \(String(describing: mainID)) preferred \(String(describing: preferredID)) in \(frames)")
+                        out.append(.target(anchor: nil, size: size, frames: frames, mainID: mainID, preferredID: preferredID))
                     }
                 }
             }
         }
-        #expect(compared > 10_000)
-        #expect(MacShell.Placement.targetFrame(anchor: nil, size: sizes[0], visibleFrames: [:], mainID: 1, preferredID: 1) == nil)
+        return out
+    }
+
+    /// Whether MacShell answers `c` as recorded, compared as the live test compared them (`==` on
+    /// the frame, or on the anchor's fields).
+    static func same(_ c: PlacementCase, _ recorded: [Double], corners: [String]) -> Bool {
+        func shell(_ a: Anchor) -> MacShell.CornerAnchor? {
+            MacShell.ScreenCorner(rawValue: a.corner).map { MacShell.CornerAnchor(displayID: a.displayID, corner: $0, offset: a.offset) }
+        }
+        switch c {
+        case let .anchor(frame, visible, id):
+            guard recorded.count == 4, let corner = Int(exactly: recorded[1]), corners.indices.contains(corner),
+                  let displayID = UInt32(exactly: recorded[0]) else { return false }
+            let old = Anchor(displayID: displayID, corner: corners[corner], offset: CGVector(dx: recorded[2], dy: recorded[3]))
+            return Anchor(MacShell.Placement.anchor(for: frame, on: visible, displayID: id)) == old
+        case let .clamp(frame, visible):
+            return MacShell.Placement.clamp(frame, into: visible) == Self.rect(recorded)
+        case let .defaultFrame(size, visible):
+            return MacShell.Placement.defaultFrame(size: size, mainVisible: visible) == Self.rect(recorded)
+        case let .frame(anchor, size, frames, mainID):
+            guard let anchor = shell(anchor) else { return false }
+            return MacShell.Placement.frame(for: anchor, size: size, visibleFrames: frames, mainID: mainID) == Self.rect(recorded)
+        case let .target(anchor, size, frames, mainID, preferredID):
+            let shellAnchor = anchor.flatMap(shell)
+            guard (anchor == nil) == (shellAnchor == nil), recorded.isEmpty || recorded.count == 4 else { return false }
+            return MacShell.Placement.targetFrame(anchor: shellAnchor, size: size, visibleFrames: frames, mainID: mainID,
+                                                  preferredID: preferredID) == Self.rect(recorded)
+        }
+    }
+
+    struct AnchorAnswers: Codable {
+        struct Stored: Codable {
+            /// What 1.0.0 stored (`catav.anchor`: `JSONEncoder`'s data, its keys in its order).
+            var stored: String
+            /// CatKit's encoding with sorted keys.
+            var sorted: String
+            var anchor: Anchor
+            /// Where CatKit placed the cat, `[x, y, width, height]`.
+            var frame: [Double]
+        }
+
+        struct Dragged: Codable {
+            var sorted: String
+            var anchor: Anchor
+        }
+
+        var stored: [Stored]
+        var dragged: [Dragged]
     }
 
     /// Review Focus 1: the anchor 1.0.0 stored (`catav.anchor`, `JSONEncoder`'s data) reads back as
     /// MacShell's `CornerAnchor` field for field, encodes as CatKit's did, and places the cat where
-    /// CatKit does through the core; the core's own anchors store the same way.
+    /// CatKit did through the core; the core's own anchors store the same way. (`Anchor` decodes as
+    /// CatKit's `CornerAnchor` did: the same keys and types.)
     @Test func anchorJSONRoundTrips() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.anchorJSONRoundTrips", as: AnchorAnswers.self)
         let suite = "catav.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
@@ -275,41 +408,77 @@ import Testing
         let visible = CGRect(x: -1440, y: 25, width: 1440, height: 875)
         let size = CGSize(width: 180, height: 155)
 
-        for corner in CatKit.ScreenCorner.allCases {
-            for offset in [CGVector(dx: 16, dy: 16), CGVector(dx: 0.1 + 0.2, dy: -12.75), CGVector(dx: 1234.5678901234567, dy: 0)] {
-                for id: UInt32 in [1, 69_733_382, .max] {
-                    let old = CatKit.CornerAnchor(displayID: id, corner: corner, offset: offset)
-                    defaults.set(try JSONEncoder().encode(old), forKey: "catav.anchor")   // AppSettings.store
+        let inputs = Self.anchorInputs(corners: MacShell.ScreenCorner.allCases.map(\.rawValue))
+        #expect(inputs.count == 36)
+        #expect(old.stored.count == inputs.count)
+        for (input, o) in zip(inputs, old.stored) {
+            #expect(o.anchor == input, "the inputs")
+            defaults.set(Data(o.stored.utf8), forKey: "catav.anchor")   // AppSettings.store
 
-                    let data = try #require(defaults.data(forKey: "catav.anchor"))
-                    let new = try JSONDecoder().decode(MacShell.CornerAnchor.self, from: data)
-                    #expect(Self.anchor(new) == Self.anchor(old))
-                    #expect(try sorted.encode(new) == sorted.encode(old))
-                    #expect(try JSONDecoder().decode(CatKit.CornerAnchor.self, from: JSONEncoder().encode(new)) == old)
+            let data = try #require(defaults.data(forKey: "catav.anchor"))
+            let new = try JSONDecoder().decode(MacShell.CornerAnchor.self, from: data)
+            #expect(Anchor(new) == o.anchor)
+            #expect(String(decoding: try sorted.encode(new), as: UTF8.self) == o.sorted)
+            #expect(try JSONDecoder().decode(Anchor.self, from: JSONEncoder().encode(new)) == o.anchor)
 
-                    let frames = [id: visible, 2: CGRect(x: 0, y: 0, width: 1512, height: 945)]
-                    #expect(MacShell.Placement.frame(for: new, size: size, visibleFrames: frames, mainID: 2)
-                        == CatKit.Placement.frame(for: old, size: size, visibleFrames: frames, mainID: 2))
-                }
-            }
+            let frames = [input.displayID: visible, 2: CGRect(x: 0, y: 0, width: 1512, height: 945)]
+            let frame = MacShell.Placement.frame(for: new, size: size, visibleFrames: frames, mainID: 2)
+            #expect(frame == Self.rect(o.frame), "\(o.anchor)")
         }
 
         // After a drag: the core's anchor stores as CatKit's would.
-        for frame in [CGRect(x: -237.25, y: 40.5, width: 180, height: 155), CGRect(x: -1400, y: 700.125, width: 240, height: 206)] {
+        let drags = [CGRect(x: -237.25, y: 40.5, width: 180, height: 155), CGRect(x: -1400, y: 700.125, width: 240, height: 206)]
+        #expect(old.dragged.count == drags.count)
+        for (frame, o) in zip(drags, old.dragged) {
             let new = MacShell.Placement.anchor(for: frame, on: visible, displayID: 4)
-            let old = CatKit.Placement.anchor(for: frame, on: visible, displayID: 4)
-            #expect(try sorted.encode(new) == sorted.encode(old))
+            #expect(Anchor(new) == o.anchor)
+            #expect(String(decoding: try sorted.encode(new), as: UTF8.self) == o.sorted)
             defaults.set(try JSONEncoder().encode(new), forKey: "catav.anchor")
             let stored = try #require(defaults.data(forKey: "catav.anchor"))
-            #expect(try JSONDecoder().decode(CatKit.CornerAnchor.self, from: stored) == old)
+            #expect(try JSONDecoder().decode(Anchor.self, from: stored) == o.anchor)
         }
     }
 
+    /// Each corner, with offsets whole, inexact and long, on displays with small and huge ids.
+    static func anchorInputs(corners: [String]) -> [Anchor] {
+        corners.flatMap { corner in
+            [CGVector(dx: 16, dy: 16), CGVector(dx: 0.1 + 0.2, dy: -12.75), CGVector(dx: 1234.5678901234567, dy: 0)].flatMap { offset in
+                ([1, 69_733_382, .max] as [UInt32]).map { Anchor(displayID: $0, corner: corner, offset: offset) }
+            }
+        }
+    }
+
+    struct FullScreenAnswers: Codable {
+        var inputs: String
+        var answers: [Bool]
+    }
+
     /// Full screen: one of the app's windows within 1 pt of the screen's frame, each edge.
-    @Test func fullScreenMatchesCatKit() {
+    @Test func fullScreenMatchesCatKit() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.fullScreenMatchesCatKit", as: FullScreenAnswers.self)
+        let cases = Self.fullScreenCases()
+        #expect(cases.count == 240)
+        #expect(old.answers.count == cases.count)
+        var digest = InputDigest()
+        for c in cases { digest.add(c.windows.map(Self.describe).joined(separator: ", ") + " on " + Self.describe(c.screen)) }
+        #expect(digest.hex == old.inputs, "the inputs")
+        for (c, o) in zip(cases, old.answers) {
+            #expect(MacShell.FullScreen.isFullScreen(appWindowBounds: c.windows, screenFrame: c.screen) == o, "\(c.windows) on \(c.screen)")
+        }
+        #expect(Set(old.answers) == [true, false])
+        let other = CGRect(x: 100, y: 100, width: 800, height: 600)
+        for screen in [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: -1920, y: -180, width: 1920, height: 1080)] {
+            #expect(!MacShell.FullScreen.isFullScreen(appWindowBounds: [], screenFrame: screen))
+            #expect(!MacShell.FullScreen.isFullScreen(appWindowBounds: [other], screenFrame: screen))
+        }
+    }
+
+    /// Two screens; a window at each of them, moved, grown, shrunk or inset by up to 2 pt, alone or
+    /// with another window before or after it.
+    static func fullScreenCases() -> [(windows: [CGRect], screen: CGRect)] {
         let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: -1920, y: -180, width: 1920, height: 1080)]
         let other = CGRect(x: 100, y: 100, width: 800, height: 600)
-        var answers: Set<Bool> = []
+        var out: [(windows: [CGRect], screen: CGRect)] = []
         for screen in screens {
             for delta: CGFloat in [0, 0.5, -0.5, 1, -1, 1.0001, -1.5, 2] {
                 let windows = [
@@ -319,17 +488,11 @@ import Testing
                     screen.insetBy(dx: delta, dy: delta),
                 ]
                 for window in windows {
-                    for list in [[window], [other, window], [window, other]] {
-                        let new = MacShell.FullScreen.isFullScreen(appWindowBounds: list, screenFrame: screen)
-                        #expect(new == CatKit.FullScreen.isFullScreen(appWindowBounds: list, screenFrame: screen), "\(list) on \(screen)")
-                        answers.insert(new)
-                    }
+                    for list in [[window], [other, window], [window, other]] { out.append((list, screen)) }
                 }
             }
-            #expect(!MacShell.FullScreen.isFullScreen(appWindowBounds: [], screenFrame: screen))
-            #expect(!MacShell.FullScreen.isFullScreen(appWindowBounds: [other], screenFrame: screen))
         }
-        #expect(answers == [true, false])
+        return out
     }
 
     // MARK: - Helpers
@@ -361,7 +524,7 @@ import Testing
         mutating func int(_ r: ClosedRange<Int>) -> Int { r.lowerBound + Int(next() % UInt64(r.count)) }
     }
 
-    /// A key as both modules see it.
+    /// A key, as MacShell is given it.
     struct Key {
         enum Kind { case down, up, flags }
         var kind = Kind.down
@@ -369,16 +532,6 @@ import Testing
         var characters: String
         var modifiers: UInt8 = 0
         var isRepeat = false
-
-        func catKit(at t: TimeInterval) -> CatKit.KeyEvent {
-            let k: CatKit.KeyEvent.Kind = switch kind {
-            case .down: .down
-            case .up: .up
-            case .flags: .flagsChanged(isDown: true)
-            }
-            return CatKit.KeyEvent(kind: k, code: code, isRepeat: isRepeat, characters: characters,
-                                   modifiers: CatKit.ModifierSet(rawValue: modifiers), time: t)
-        }
 
         func shell(at t: TimeInterval) -> MacShell.KeyEvent {
             let k: MacShell.KeyEvent.Kind = switch kind {
@@ -414,105 +567,113 @@ import Testing
         }
     }
 
-    /// One day of keys from a random hour (none on some days, 500 or more on others) and a few
-    /// speed samples.
-    static func typeADay(_ day: Date, _ rng: inout Rng, key: (Date, Bool) -> Void, wpm: (Double, Date) -> Void) {
-        let count = switch rng.int(0...9) {
-        case 0, 1: 0
-        case 2...4: rng.int(20...400)
-        default: rng.int(500...900)
+    /// A day's numbers.
+    struct Day: Codable, Hashable {
+        var day: String
+        var keys: Int
+        var activeSeconds, wpmSum: Double
+        var wpmCount: Int
+        var peakWPM: Double
+        var averageWPM: Double?
+
+        init(_ d: MacShell.DayStats) {
+            (day, keys, activeSeconds, wpmSum, wpmCount, peakWPM, averageWPM) =
+                (d.day, d.keys, d.activeSeconds, d.wpmSum, d.wpmCount, d.peakWPM, d.averageWPM)
         }
-        var t = day.addingTimeInterval(Double(rng.int(6...20)) * 3_600 + rng.unit() * 600)
-        for _ in 0..<count {
-            t += gap(&rng, hours: false)
-            key(t, rng.int(0...9) < 8)
+
+        /// CatKit's day key as MacShell names the day (Gregorian).
+        func rekeyed(_ rekey: (String) -> String) -> Day {
+            var d = self
+            d.day = rekey(day)
+            return d
         }
-        for _ in 0..<(count > 0 ? rng.int(0...4) : 0) {
-            wpm(20 + rng.unit() * 90, t)
+    }
+
+    struct Recap: Codable, Equatable {
+        var keys, previousWeekKeys: Int
+        var bestDay: String?
+        var averageWPM: Double?
+
+        init(_ r: MacShell.WeeklyRecap) {
+            (keys, previousWeekKeys, bestDay, averageWPM) = (r.keys, r.previousWeekKeys, r.bestDay, r.averageWPM)
+        }
+
+        func rekeyed(_ rekey: (String) -> String) -> Recap {
+            var r = self
+            r.bestDay = bestDay.map(rekey)
+            return r
         }
     }
 
-    /// A day's numbers, comparable across the two modules.
-    struct Day: Equatable {
-        let day: String
-        let keys: Int
-        let activeSeconds, wpmSum: Double
-        let wpmCount: Int
-        let peakWPM: Double
-        let averageWPM: Double?
+    /// CatKit's answers to today, the week, the streak and the recap at each of `queryDates`, its
+    /// days in one table.
+    struct RecordedQueries: Codable {
+        struct Answer: Codable {
+            /// `timeIntervalSinceReferenceDate`.
+            var date: Double
+            /// Indices in `days`.
+            var today: Int
+            var week: [Int]
+            var streak: Int
+            var recap: Recap?
+        }
+
+        var days: [Day]
+        var answers: [Answer]
     }
 
-    /// `rekey`: CatKit's day key as MacShell names the day (Gregorian).
-    static func day(_ d: CatKit.DayStats, _ rekey: (String) -> String = { $0 }) -> Day {
-        Day(day: rekey(d.day), keys: d.keys, activeSeconds: d.activeSeconds, wpmSum: d.wpmSum, wpmCount: d.wpmCount,
-            peakWPM: d.peakWPM, averageWPM: d.averageWPM)
+    /// A stats file as 1.0.0's CatKit read it (`StatsStore.File`; the version not looked at), every
+    /// day's numbers required.
+    struct StatsFile: Codable {
+        struct Day: Codable, Equatable {
+            var day: String
+            var keys: Int
+            var activeSeconds, wpmSum: Double
+            var wpmCount: Int
+            var peakWPM: Double
+        }
+
+        var version: Int
+        var days: [Day]
     }
 
-    static func day(_ d: MacShell.DayStats) -> Day {
-        Day(day: d.day, keys: d.keys, activeSeconds: d.activeSeconds, wpmSum: d.wpmSum, wpmCount: d.wpmCount,
-            peakWPM: d.peakWPM, averageWPM: d.averageWPM)
-    }
-
-    /// A stats file as both stores write it.
-    struct StatsFile: Decodable {
-        let version: Int
-        let days: [CatKit.DayStats]
-    }
-
-    struct Recap: Equatable {
-        let keys, previousWeekKeys: Int
-        let bestDay: String?
-        let averageWPM: Double?
-    }
-
-    static func recap(_ r: CatKit.WeeklyRecap?, _ rekey: (String) -> String = { $0 }) -> Recap? {
-        r.map { Recap(keys: $0.keys, previousWeekKeys: $0.previousWeekKeys, bestDay: $0.bestDay.map(rekey), averageWPM: $0.averageWPM) }
-    }
-
-    static func recap(_ r: MacShell.WeeklyRecap?) -> Recap? {
-        r.map { Recap(keys: $0.keys, previousWeekKeys: $0.previousWeekKeys, bestDay: $0.bestDay, averageWPM: $0.averageWPM) }
-    }
-
-    struct Anchor: Equatable {
-        let displayID: UInt32
-        let corner: String
-        let offset: CGVector
-    }
-
-    static func anchor(_ a: CatKit.CornerAnchor) -> Anchor { Anchor(displayID: a.displayID, corner: a.corner.rawValue, offset: a.offset) }
-    static func anchor(_ a: MacShell.CornerAnchor) -> Anchor { Anchor(displayID: a.displayID, corner: a.corner.rawValue, offset: a.offset) }
-
-    /// Today, the week, the streak and the recap on each of `days` days from `start`, early, at noon
-    /// and late; returns how many recaps there were and the longest streak. `rekey` names CatKit's
-    /// days as MacShell does (its Gregorian day, for a store on another calendar).
-    @discardableResult
-    static func expectSameQueries(_ new: MacShell.StatsStore, _ old: CatKit.StatsStore, from start: Date, days: Int,
-                                  rekey: (String) -> String = { $0 }) -> (Int, Int) {
-        var recaps = 0, longest = 0
-        for n in 0..<days {
+    /// Each of `days` days from `start`, early, at noon and late.
+    static func queryDates(from start: Date, days: Int) -> [Date] {
+        (0..<days).flatMap { n -> [Date] in
             let noon = calendar.date(byAdding: .day, value: n, to: start)!
-            for date in [noon.addingTimeInterval(-11.5 * 3_600), noon, noon.addingTimeInterval(11.75 * 3_600)] {
-                #expect(day(new.today(date)) == day(old.today(date), rekey), "today \(date)")
-                #expect(new.week(endingOn: date).map { day($0) } == old.week(endingOn: date).map { day($0, rekey) }, "week \(date)")
-                let streak = new.streak(asOf: date)
-                #expect(streak == old.streak(asOf: date), "streak \(date)")
-                #expect(recap(new.recap(for: date)) == recap(old.recap(for: date), rekey), "recap \(date)")
-                if old.recap(for: date) != nil { recaps += 1 }
-                longest = max(longest, streak)
-            }
+            return [noon.addingTimeInterval(-11.5 * 3_600), noon, noon.addingTimeInterval(11.75 * 3_600)]
+        }
+    }
+
+    /// Today, the week, the streak and the recap at each of `queryDates` as recorded; returns how
+    /// many recaps there were and the longest streak. `rekey` names CatKit's days as MacShell does
+    /// (its Gregorian day, for a store on another calendar).
+    @discardableResult
+    static func expectSameQueries(_ new: MacShell.StatsStore, _ old: RecordedQueries, from start: Date, days: Int,
+                                  rekey: (String) -> String = { $0 }, sourceLocation: SourceLocation = #_sourceLocation) -> (Int, Int) {
+        let dates = queryDates(from: start, days: days)
+        #expect(old.answers.count == dates.count, sourceLocation: sourceLocation)
+        func row(_ i: Int) -> Day { old.days[i].rekeyed(rekey) }
+        var recaps = 0, longest = 0
+        for (date, o) in zip(dates, old.answers) {
+            #expect(o.date == date.timeIntervalSinceReferenceDate, "the inputs", sourceLocation: sourceLocation)
+            #expect(Day(new.today(date)) == row(o.today), "today \(date)", sourceLocation: sourceLocation)
+            #expect(new.week(endingOn: date).map(Day.init) == o.week.map { row($0) }, "week \(date)", sourceLocation: sourceLocation)
+            let streak = new.streak(asOf: date)
+            #expect(streak == o.streak, "streak \(date)", sourceLocation: sourceLocation)
+            #expect(new.recap(for: date).map(Recap.init) == o.recap?.rekeyed(rekey), "recap \(date)", sourceLocation: sourceLocation)
+            if o.recap != nil { recaps += 1 }
+            longest = max(longest, streak)
         }
         return (recaps / 3, longest)
     }
 
-    /// Both stores save the same days.
-    static func expectSameDays(_ new: MacShell.StatsStore, _ old: CatKit.StatsStore, in dir: URL) throws {
-        struct File: Decodable { let days: [CatKit.DayStats] }
+    /// The store saves the days CatKit's saved.
+    static func expectSameDays(_ new: MacShell.StatsStore, _ old: [StatsFile.Day], at url: URL,
+                               sourceLocation: SourceLocation = #_sourceLocation) throws {
         try new.save()
-        try old.save()
-        let newDays = try JSONDecoder().decode(File.self, from: Data(contentsOf: dir.appendingPathComponent("new.json"))).days
-        let oldDays = try JSONDecoder().decode(File.self, from: Data(contentsOf: dir.appendingPathComponent("old.json"))).days
-        #expect(newDays == oldDays)
-        #expect(newDays == old.allDays)
+        let days = try JSONDecoder().decode(StatsFile.self, from: Data(contentsOf: url)).days
+        #expect(days == old, sourceLocation: sourceLocation)
     }
 
     /// A directory of its own, removed after; the stores create it when they save.
@@ -521,4 +682,27 @@ import Testing
         defer { try? FileManager.default.removeItem(at: dir) }
         try body(dir)
     }
+
+    /// A recorded frame, `[x, y, width, height]`; nil for none.
+    static func rect(_ v: [Double]) -> CGRect? { v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : nil }
+
+    static func describe(_ r: CGRect) -> String { "(\(r.origin.x) \(r.origin.y) \(r.size.width) \(r.size.height))" }
+
+    /// Writes recorded bytes where a store will find them.
+    static func put(_ data: Data, at url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url)
+    }
+
+    /// An anchor's fields; decodes and encodes as CatKit's `CornerAnchor` did (the same keys and
+    /// types, the corner by its raw value).
+    struct Anchor: Codable, Equatable {
+        var displayID: UInt32
+        var corner: String
+        var offset: CGVector
+    }
+}
+
+extension StatsPlacementTests.Anchor {
+    init(_ a: MacShell.CornerAnchor) { self.init(displayID: a.displayID, corner: a.corner.rawValue, offset: a.offset) }
 }
