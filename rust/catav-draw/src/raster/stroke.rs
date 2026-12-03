@@ -1,12 +1,12 @@
 //! Strokes: their outlines, and the fine coverage of thin ones (see the module's header in
 //! `raster`, "Shapes").
 
-use super::Bounds;
+use super::{Bounds, composite};
 use crate::display_list::Stroke;
 use catav_core::math;
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Path, PathStroker, Pixmap, PixmapMut, PixmapPaint,
-    StrokeDash, Transform,
+    Color, FillRule, IntSize, LineCap, LineJoin, Path, PathStroker, PixmapMut, StrokeDash,
+    Transform,
 };
 
 /// Strokes at most this many device pixels wide have their coverage measured finely
@@ -174,12 +174,16 @@ const FINE: u32 = 4;
 /// its end edges crosses it) its coverage adds to what is there; where it runs through, the
 /// larger of the two plus a quarter of the smaller. Either way at most full. Then `c` (the
 /// stroke's color at the layer's opacity) is painted through that coverage.
+///
+/// The buffers come from `scratch` and only the pixels a piece covers are visited, so scattered
+/// thin paths (far snowflakes) cost what they cover, not their bounding box.
 pub(super) fn fill_fine(
     target: &mut PixmapMut,
     pieces: &[Piece],
     share: f32,
     c: Color,
     ts: Transform,
+    scratch: &mut FineScratch,
 ) {
     let (tw, th) = (target.width() as i32, target.height() as i32);
     let region = pieces
@@ -191,9 +195,17 @@ pub(super) fn fill_fine(
     let (rx, ry, rw, rh) = region.xywh();
     let f = FINE as usize;
     let samples = (FINE * FINE) as f32;
-    // Coverage per pixel of the region, built up piece by piece.
-    let mut covered = vec![0.0f32; rw as usize * rh as usize];
-    let mut ends: Vec<(i32, i32)> = vec![];
+    // Coverage per pixel of the region, built up piece by piece: zero but where `touched` says.
+    let area = rw as usize * rh as usize;
+    if scratch.covered.len() < area {
+        scratch.covered.resize(area, 0.0);
+    }
+    let FineScratch {
+        covered,
+        touched,
+        mask: mask_data,
+        ends,
+    } = scratch;
     for piece in pieces {
         let Some(at) = Bounds::of(&piece.outline, ts)
             .and_then(|b| b.pixels().clip(rx, ry, rx + rw as i32, ry + rh as i32))
@@ -201,15 +213,21 @@ pub(super) fn fill_fine(
             continue;
         };
         let (px, py, pw, ph) = at.xywh();
-        let Some(mut mask) = tiny_skia::Mask::new(pw * FINE, ph * FINE) else {
+        let mut data = std::mem::take(mask_data);
+        data.clear();
+        data.resize((pw * FINE) as usize * (ph * FINE) as usize, 0);
+        let Some(mut mask) = IntSize::from_wh(pw * FINE, ph * FINE)
+            .and_then(|size| tiny_skia::Mask::from_vec(data, size))
+        else {
             continue;
         };
         let local = ts
             .post_translate(-px as f32, -py as f32)
             .post_scale(FINE as f32, FINE as f32);
         mask.fill_path(&piece.outline, FillRule::Winding, true, local);
-        // The pixels its end edges cross.
+        // The pixels of the piece's rect its end edges cross.
         ends.clear();
+        ends.resize(pw as usize * ph as usize, false);
         for edge in &piece.ends {
             let mut e = *edge;
             ts.map_points(&mut e);
@@ -220,15 +238,19 @@ pub(super) fn fill_fine(
                     e[0].y + (e[1].y - e[0].y) * t,
                 );
                 if x.is_finite() && y.is_finite() {
-                    ends.push((x.floor() as i32, y.floor() as i32));
+                    let (ex, ey) = (x.floor() as i32 - px, y.floor() as i32 - py);
+                    if (0..pw as i32).contains(&ex) && (0..ph as i32).contains(&ey) {
+                        ends[ey as usize * pw as usize + ex as usize] = true;
+                    }
                 }
             }
         }
         let width = pw as usize * f;
         for y in 0..ph as usize {
+            let rows = &mask.data()[y * f * width..(y + 1) * f * width];
             for x in 0..pw as usize {
                 let mut sum = 0u32;
-                for row in mask.data()[y * f * width..].chunks_exact(width).take(f) {
+                for row in rows.chunks_exact(width) {
                     sum += row[x * f..x * f + f].iter().map(|&m| m as u32).sum::<u32>();
                 }
                 if sum == 0 {
@@ -236,8 +258,12 @@ pub(super) fn fill_fine(
                 }
                 let new = sum as f32 / (255.0 * samples) * share;
                 let (gx, gy) = (px + x as i32, py + y as i32);
-                let v = &mut covered[(gy - ry) as usize * rw as usize + (gx - rx) as usize];
-                *v = if ends.contains(&(gx, gy)) {
+                let i = (gy - ry) as usize * rw as usize + (gx - rx) as usize;
+                let v = &mut covered[i];
+                if *v == 0.0 {
+                    touched.push(i as u32);
+                }
+                *v = if ends[y * pw as usize + x] {
                     *v + new
                 } else if new > *v {
                     new + *v / 4.0
@@ -247,28 +273,36 @@ pub(super) fn fill_fine(
                 *v = math::min(*v as f64, 1.0) as f32;
             }
         }
+        *mask_data = mask.take();
     }
-    let Some(mut layer) = Pixmap::new(rw, rh) else {
-        return;
-    };
+    // `c` through the coverage, over the target as `draw_pixmap` puts a layer of it there.
     let rgb = [c.red(), c.green(), c.blue()];
     let alpha = c.alpha();
-    for (px, &a) in layer.data_mut().chunks_exact_mut(4).zip(&covered) {
-        let a = a * alpha;
+    let data = target.data_mut();
+    for &i in touched.iter() {
+        let v = &mut covered[i as usize];
+        let a = *v * alpha;
+        *v = 0.0;
         if a <= 0.0 {
             continue;
         }
-        let v = |x: f32| (x * a * 255.0).round() as u8;
-        px.copy_from_slice(&[v(rgb[0]), v(rgb[1]), v(rgb[2]), v(1.0)]);
+        let level = |x: f32| (x * a * 255.0).round() as u8;
+        let (x, y) = (rx + (i % rw) as i32, ry + (i / rw) as i32);
+        let at = (y * tw + x) as usize * 4;
+        let px = [level(rgb[0]), level(rgb[1]), level(rgb[2]), level(1.0)];
+        composite::over(px, &mut data[at..at + 4], 1.0);
     }
-    target.draw_pixmap(
-        rx,
-        ry,
-        layer.as_ref(),
-        &PixmapPaint::default(),
-        Transform::identity(),
-        None,
-    );
+    touched.clear();
+}
+
+/// What [`fill_fine`] reuses from call to call: coverage per pixel (all zero between calls), the
+/// pixels a call covered, a piece's fine mask and its end pixels.
+#[derive(Default)]
+pub(crate) struct FineScratch {
+    covered: Vec<f32>,
+    touched: Vec<u32>,
+    mask: Vec<u8>,
+    ends: Vec<bool>,
 }
 
 /// `path`'s segments (lines and curves, closing lines included), each a path of its own, with

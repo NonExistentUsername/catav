@@ -36,7 +36,7 @@ pub(crate) fn dest_in(c: u8, m: u8) -> u8 {
 /// The premultiplied pixel `s` over `d` at `opacity` (`Scale1Float` when under 1, then
 /// `SourceOverRgba`).
 #[inline(always)]
-fn over(s: [u8; 4], d: &mut [u8], opacity: f32) {
+pub(super) fn over(s: [u8; 4], d: &mut [u8], opacity: f32) {
     if s[3] == 255 && opacity == 1.0 {
         // `d · 0 + s`, stored back as it was read.
         d.copy_from_slice(&s);

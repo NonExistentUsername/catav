@@ -2,6 +2,7 @@
 //! and shadows draw into, reused instead of reallocated. Task 10 adds a bitmap per static subtree
 //! (`Node::Group { is_static: true, .. }`), keyed by its `NodeId`, device transform and theme.
 
+use super::stroke::FineScratch;
 use tiny_skia::{Color, Pixmap};
 
 /// Spare layers kept at most; deeper nesting allocates.
@@ -10,6 +11,8 @@ const SPARE: usize = 8;
 #[derive(Default)]
 pub struct Cache {
     spare: Vec<Pixmap>,
+    /// Thin strokes' working buffers.
+    pub(super) fine: FineScratch,
 }
 
 impl Cache {

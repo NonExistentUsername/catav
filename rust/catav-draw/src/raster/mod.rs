@@ -423,7 +423,8 @@ impl Raster<'_> {
         if let Some(s) = stroke {
             let (pieces, share, fine) = outlines(path, s, ts);
             if fine {
-                fill_fine(target, &pieces, share, color(s.color, alpha), ts);
+                let c = color(s.color, alpha);
+                fill_fine(target, &pieces, share, c, ts, &mut self.cache.fine);
             } else {
                 let shader = Shader::SolidColor(color(s.color, alpha * share));
                 for piece in &pieces {
