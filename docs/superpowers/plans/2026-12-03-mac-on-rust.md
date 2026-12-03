@@ -191,7 +191,8 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
 - **Diffing rules:**
   - an equal subtree is skipped whole (the `is_static` contract);
   - a change of layer kind is `Remove` + `Create`;
-  - `Children` is sent only when the parent's key list changed.
+  - `Children` is sent only when the parent's list of child handles changed: a key added, removed or moved, or a child re-created by a kind change.
+  - After `LayerDiff::reset`, the next stream assumes an empty executor and sends no `Remove`s, so the executor drops every layer but the canvas first (`LayerExecutor.reset()`).
 
 ## Review Focus
 
