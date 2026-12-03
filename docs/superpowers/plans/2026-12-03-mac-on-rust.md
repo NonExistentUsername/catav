@@ -128,9 +128,9 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
 
 **Instance-free JSON queries (Tasks 7–8):** each returns `char*` (`NULL` on bad input) unless noted.
 - **Catalog and theme:**
-  - `catav_catalog_json()` returns `{"modules":[Module…] in settings_order(),"statusText":{"<mode>":"…"}}`, where `Module` is `{"id","title","summary","switchable","enabledByDefault","settings":[Spec…],"previews":[{"id","title","when"}]}`;
-  - `catav_theme_options_json()` returns every fur, eye, accessory and keyboard: `{"raw","name"}`;
-  - `catav_theme_palette_json(theme_json)` returns the `CatPalette`'s colors used by Settings.
+  - `catav_catalog_json()` returns `{"modules":[Module…] in settings_order(),"statusText":{"<mode>":"…"},"sleepDelay":120}` (`sleepDelay` is `SleepModule::FALL_ASLEEP_AFTER`'s default), where `Module` is `{"id","title","summary","switchable","enabledByDefault","settings":[Spec…],"previews":[{"id","title","when"}]}`;
+  - `catav_theme_options_json()` returns `{"fur":[{"raw","name"}…],"eyes":[…],"accessory":[…],"keyboard":[…]}` in `ALL` order;
+  - `catav_theme_palette_json(theme_json)` returns the colors Settings reads: `{"fur","patchA","patchB","iris","kbBody"}`, each `{"r","g","b","a"}`.
 - **Settings:**
   - `catav_settings_load(snapshot_json)`: the snapshot is every `catav.*` UserDefaults key with a Bool or number value. It returns `{"settings":Settings,"writes":{key:value},"removes":[key]}` (legacy migration included);
   - `catav_settings_save(settings_json)` returns `{"writes":{key:value}}`, every key `ModuleSettingsStore::save` writes;
@@ -138,7 +138,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
 - **Sensors:**
   - `catav_senses_wanted(settings_json)` returns `{"backlight","video","battery","music"}` (bools; "on screen" is applied by Swift);
   - `catav_backlight_should_report(uint8_t old_state, double old, bool new_present, double new) -> bool`, where old_state is 0 (none sent yet), 1 (sent nil) or 2 (sent `old`);
-  - `catav_audio_classify(processes_json, const char *own)` returns `{"musicApp","browser","microphone"}`.
+  - `catav_audio_classify(processes_json, const char *own)` takes `[{"bundleID","output","input"}…]` and returns `{"musicApp","browser","microphone"}`.
 - **Placement:** `catav_placement(request_json)` returns a reply. Each request is `{"op":"anchor"|"frame"|"clamp"|"targetFrame"|"defaultFrame"|"isFullScreen", …the Rust function's arguments by name}`, and the reply is `{"result": …}`.
 - **Stats:**
   - `catav_stats_new(const char *json_or_null) -> CatavStats*` (`NULL` on bad JSON) and `catav_stats_free`;
@@ -155,6 +155,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
 - **`Settings`:** `{"<module id>":bool, "<module>.<name>":bool|number, …}`, the explicitly set values (`ModuleSettings::entries`). Numbers beyond ±1e9 are refused (a huge value overflowed integer math in a debug build); every function taking `Settings` parses it through `catav-ffi`'s `json::module_settings`.
 - **`Spec`:**
   - `{"storageKey","title","footnote"?,"kind","default","shownWhen"?,"shownWhenEquals"?:[key,value]}`;
+  - `shownWhen` and `shownWhenEquals`' first element are the option's name (e.g. `["mode",2]`), as in Rust and CatKit;
   - `kind` is `{"toggle":{}}` | `{"choice":[[title,value]…]}` | `{"slider":[min,max]}` | `{"timeOfDay":{}}` | `{"location":{"latitude":key,"longitude":key}}`.
 - **Stimulus:** `{"type":"<name>", …fields in camelCase}`. The names, with the core structs' fields:
   - `activityReport`, `localTime`, `secureInputChanged`, `modifiersReported`;
