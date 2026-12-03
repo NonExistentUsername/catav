@@ -1,6 +1,7 @@
 import CCatav
 import CoreGraphics
 import Foundation
+import Synchronization
 
 /// The core's queries that need no cat (the contract's "Instance-free JSON queries"): JSON in
 /// and out, decoded here. Each is pure: any thread may ask. A refused input (a settings key the
@@ -49,10 +50,36 @@ enum CoreQuery {
         let music: Bool
     }
 
-    static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? {
-        guard let json = BridgeJSON.string(settings) else { return nil }
-        return BridgeJSON.decode(catav_senses_wanted(json))
+    /// Remembers the core's last reply to `sensesWanted`, keyed by the settings asked about (a
+    /// refusal is a reply too). `SenseLoop` asks every 0.5 s and the settings seldom change, so
+    /// an equal value costs no bridge call. `ask` is the call to the core (a closure so tests can
+    /// count it).
+    final class SensesWantedCache: Sendable {
+        private struct Last {
+            var settings: ModuleSettings?
+            var reply: SensesWanted?
+        }
+
+        private let last = Mutex(Last())
+        private let ask: @Sendable (ModuleSettings) -> SensesWanted?
+
+        init(ask: @escaping @Sendable (ModuleSettings) -> SensesWanted?) { self.ask = ask }
+
+        func callAsFunction(_ settings: ModuleSettings) -> SensesWanted? {
+            last.withLock { last in
+                if last.settings == settings { return last.reply }
+                let reply = ask(settings)
+                last = Last(settings: settings, reply: reply)
+                return reply
+            }
+        }
     }
+
+    private static let sensesWantedCache = SensesWantedCache { settings in
+        BridgeJSON.string(settings).flatMap { BridgeJSON.decode(catav_senses_wanted($0)) }
+    }
+
+    static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? { sensesWantedCache(settings) }
 
     /// `old`: the last reading sent (`.none`: none yet; `.some(nil)`: no reading).
     static func backlightShouldReport(old: Double??, new: Double?) -> Bool {
