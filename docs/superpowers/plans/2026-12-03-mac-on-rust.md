@@ -115,7 +115,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
   - `catav_set_show_popups`, `catav_set_reduce_motion`, `catav_set_bedtime` and `catav_set_grabbable` (each `cat, bool`).
 - **Read-outs and helpers:**
   - `catav_cat_mode(cat) -> char*`, the mode's name;
-  - `catav_advance(cat, double seconds, double fps)` (portraits: steps and applies each step);
+  - `catav_advance(cat, double seconds, double fps)` (portraits: steps and applies each step; refuses more than 10 000 steps);
   - `catav_demo_key_code(uint32_t scalar) -> int32_t` (−1 for none);
   - `catav_string_free(char*)`.
 - **Previews (Task 10):**
@@ -152,7 +152,7 @@ This is the cross-task interface. Tasks cite it rather than restate it. Names ar
 **JSON shapes:**
 - **`Theme`:** Swift `CatTheme`'s Codable form, byte-compatible with what 1.0.0 stored in `catav.theme`: `{"fur","eyes","accessory","keyboard","increaseContrast"}` with raw-value strings.
 - **`Config`:** `{"settings":Settings,"mirroringPaused":bool,"sleepDelay":number}`.
-- **`Settings`:** `{"<module id>":bool, "<module>.<name>":bool|number, …}`, the explicitly set values (`ModuleSettings::entries`).
+- **`Settings`:** `{"<module id>":bool, "<module>.<name>":bool|number, …}`, the explicitly set values (`ModuleSettings::entries`). Numbers beyond ±1e9 are refused (a huge value overflowed integer math in a debug build); every function taking `Settings` parses it through `catav-ffi`'s `json::module_settings`.
 - **`Spec`:**
   - `{"storageKey","title","footnote"?,"kind","default","shownWhen"?,"shownWhenEquals"?:[key,value]}`;
   - `kind` is `{"toggle":{}}` | `{"choice":[[title,value]…]}` | `{"slider":[min,max]}` | `{"timeOfDay":{}}` | `{"location":{"latitude":key,"longitude":key}}`.
@@ -285,7 +285,7 @@ These are risks no task's main tests cover. Each has a test in its owning task:
     - `skip_rejects_infinity`: `skip(f64::INFINITY)` and `skip(-f64::INFINITY)` return `None` at once.
   - In `ffi_cat.rs`, through the exported functions:
     - `a_live_cat_steps_and_emits_ops`;
-    - `an_idle_step_emits_few_ops`: ≤ 40 bytes per changed node, so an idle frame is under 4 KB;
+    - `an_idle_step_emits_few_ops`: no op is sent twice to one layer in a frame, the mean idle frame is under 4 KB, and every idle frame is under a quarter of the full tree's stream (breathing resends paths of 170–350 bytes, and a blink swaps about 30 layers);
     - `bad_input_is_refused`: malformed setup JSON → `NULL`; malformed or unknown stimulus → `false`; null handles everywhere are no-ops; NaN `now` returns the last info; non-UTF-8 characters are ignored (Review Focus 3);
     - `every_stimulus_kind_is_accepted`: one JSON per name in the contract;
     - `pausing_removes_popup_layers`: type a key, step until a pop-up `Text` op appears, then `catav_set_paused(true)`. The next ops remove those handles, and no later `Text` op carries the character (Review Focus 2);
