@@ -3,6 +3,7 @@
 
 use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::key_code::KeyCode;
+use catav_core::platform::Platform;
 use catav_core::stats::{LocalDay, StatsBook};
 use catav_shell::stats::{StatsTracker, local_day};
 
@@ -100,6 +101,27 @@ fn keys_without_characters_do_not_count_toward_the_speed() {
     }
     assert_eq!(t.report(DAY).unwrap().today.keys, 40);
     assert_eq!(t.wpm(at), None);
+}
+
+/// AltGr text (Windows reports AltGr as Ctrl+Alt) counts toward the speed on the desktop; on
+/// the Mac, a key with Control held never types.
+#[test]
+fn altgr_text_counts_toward_the_speed_on_the_desktop() {
+    let typed = |platform| {
+        let mut t = StatsTracker::new();
+        t.set_platform(platform);
+        let mut at = 0.0;
+        for _ in 0..20 {
+            let mut e = key(KeyEventKind::Down, "@", at);
+            e.modifiers = ModifierSet::CONTROL | ModifierSet::OPTION;
+            t.record_key(&e, DAY, at);
+            at += 0.2;
+        }
+        assert_eq!(t.report(DAY).unwrap().today.keys, 20);
+        t.wpm(at)
+    };
+    assert!(typed(Platform::Desktop).is_some());
+    assert_eq!(typed(Platform::Mac), None);
 }
 
 #[test]

@@ -8,7 +8,8 @@ use crate::behavior::reactions::reaction_rule::ReactionRule;
 use crate::behavior::senses::stimulus::{KeyInput, Stimulus};
 
 /// ⌘C or ⌘X: the cat picks up a glowing chip (none already held; at most once every 3 s); ⌘V pats
-/// it down, or gives a small pat with nothing held (at most every 3 s).
+/// it down, or gives a small pat with nothing held (at most every 3 s). Ctrl on the desktop
+/// (`BrainConfig::shortcut_modifier`).
 #[derive(Clone, Copy, Debug)]
 pub struct CopyPasteRule;
 
@@ -27,7 +28,7 @@ impl ReactionRule for CopyPasteRule {
             return None;
         }
         let s = facts.fact::<Shortcuts>();
-        match Shortcut::new(key) {
+        match Shortcut::new(key, facts.config.shortcut_modifier) {
             Shortcut::Copy => s.picks_up(t).then(Gesture::pick_up_chip),
             Shortcut::Paste => {
                 if s.holding_chip(t) {
@@ -53,7 +54,7 @@ impl ReactionRule for SaveRule {
     fn react(&self, stimulus: &dyn Stimulus, facts: &BrainFacts, t: f64) -> Option<Gesture> {
         let key = stimulus.get::<KeyInput>()?;
         if !facts.config.modules.get(ReactionsModule::SAVE)
-            || Shortcut::new(key) != Shortcut::Save
+            || Shortcut::new(key, facts.config.shortcut_modifier) != Shortcut::Save
             || !facts.fact::<Shortcuts>().stamps(t)
         {
             return None;
@@ -91,7 +92,7 @@ impl ReactionRule for CapsShoutRule {
     fn react(&self, stimulus: &dyn Stimulus, facts: &BrainFacts, t: f64) -> Option<Gesture> {
         let key = stimulus.get::<KeyInput>()?;
         if !facts.config.modules.get(ReactionsModule::CAPS_LOCK)
-            || Shortcut::new(key) != Shortcut::CapsLetter
+            || Shortcut::new(key, facts.config.shortcut_modifier) != Shortcut::CapsLetter
             || !facts.fact::<Shortcuts>().shouts(t)
         {
             return None;

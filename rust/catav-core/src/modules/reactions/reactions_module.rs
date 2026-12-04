@@ -9,6 +9,7 @@ use crate::behavior::behavior_preview::BehaviorPreview;
 use crate::behavior::catalog_builder::CatalogBuilder;
 use crate::behavior::module::{BehaviorModule, ModuleID};
 use crate::behavior::module_settings::{SettingKey, SettingSpec};
+use crate::platform::Platform;
 
 impl ModuleID {
     pub const REACTIONS: ModuleID = ModuleID::new("reactions");
@@ -49,7 +50,11 @@ impl BehaviorModule for ReactionsModule {
     }
 
     fn previews(&self) -> Vec<BehaviorPreview> {
-        super::reactions_previews::previews()
+        self.previews_on(Platform::Mac)
+    }
+
+    fn previews_on(&self, platform: Platform) -> Vec<BehaviorPreview> {
+        super::reactions_previews::previews(platform)
     }
 
     fn register(&self, catalog: &mut CatalogBuilder) {

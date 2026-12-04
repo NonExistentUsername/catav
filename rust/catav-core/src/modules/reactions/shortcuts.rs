@@ -12,7 +12,8 @@ use crate::keyboard::key_code::KeyCode;
 /// (as it was before the key), so a rule's gesture and the fact always agree.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Shortcuts {
-    /// The last ⌘C or ⌘X (refreshed on each); cleared by a ⌘V that pats the chip down.
+    /// The last ⌘C or ⌘X (Ctrl on the desktop; refreshed on each); cleared by a ⌘V that pats the
+    /// chip down.
     pub copied_at: Option<f64>,
     /// The last pickup the cat played.
     pub picked_up_at: Option<f64>,
@@ -115,7 +116,8 @@ impl Shortcuts {
     ];
 }
 
-/// A shortcut as the reactions see it.
+/// A shortcut as the reactions see it: Copy, Paste and Save typed with the config's
+/// `shortcut_modifier` (⌘ on the Mac, Ctrl on Windows and Linux).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Shortcut {
     Copy,
@@ -126,11 +128,13 @@ pub(crate) enum Shortcut {
 }
 
 impl Shortcut {
-    pub(crate) fn new(key: &KeyInput) -> Shortcut {
+    /// `key` with `modifier` as the shortcut modifier. A key that types text is no shortcut:
+    /// AltGr+C typing "ć" on Windows comes as Ctrl+Alt+C (on the Mac, ⌘ never types).
+    pub(crate) fn new(key: &KeyInput, modifier: ModifierSet) -> Shortcut {
         if key.kind != KeyEventKind::Down || key.is_repeat {
             return Shortcut::Other;
         }
-        if key.modifiers.contains(ModifierSet::COMMAND) {
+        if !modifier.is_empty() && key.modifiers.contains(modifier) && !key.types_text {
             match key.code {
                 KeyCode::C | KeyCode::X => Shortcut::Copy,
                 KeyCode::V => Shortcut::Paste,
@@ -162,7 +166,7 @@ impl Projection for ShortcutsProjection {
         };
         let m = &facts.config.modules;
         let mut s = facts.fact::<Shortcuts>();
-        match Shortcut::new(key) {
+        match Shortcut::new(key, facts.config.shortcut_modifier) {
             Shortcut::Copy if m.get(ReactionsModule::COPY_PASTE) => {
                 if s.picks_up(t) {
                     s.picked_up_at = Some(t);

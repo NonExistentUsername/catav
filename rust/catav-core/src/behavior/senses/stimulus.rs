@@ -4,6 +4,7 @@ use crate::behavior::activity::Activity;
 use crate::geom::Point;
 use crate::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use crate::keyboard::key_code::KeyCode;
+use crate::platform::Platform;
 use std::any::Any;
 use std::fmt::Debug;
 
@@ -42,14 +43,20 @@ impl KeyInput {
         }
     }
 
-    /// `e` without its characters.
+    /// `e` without its characters, on the Mac.
     pub fn from_event(e: &KeyEvent) -> KeyInput {
+        KeyInput::from_event_on(e, Platform::Mac)
+    }
+
+    /// `e` without its characters, whether it typed text read on `platform`
+    /// (`KeyEvent::produces_character_on`: AltGr text types on Windows and Linux).
+    pub fn from_event_on(e: &KeyEvent, platform: Platform) -> KeyInput {
         KeyInput {
             kind: e.kind,
             code: e.code,
             is_repeat: e.is_repeat,
             modifiers: e.modifiers,
-            types_text: e.produces_character(),
+            types_text: e.produces_character_on(platform),
         }
     }
 

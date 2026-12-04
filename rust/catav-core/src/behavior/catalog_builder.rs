@@ -13,6 +13,7 @@ use super::reactions::reaction_rule::ReactionRule;
 use super::senses::projection::Projection;
 use crate::animation::animation_layer::LayerSpec;
 use crate::animation::clips::ClipSpec;
+use crate::platform::{Availability, Platform};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -156,9 +157,21 @@ impl CatalogBuilder {
         self.owners.props.push(self.module);
     }
 
-    /// The catalog of `modules`. Panics with every problem listed if they don't fit together.
+    /// The catalog of `modules`, on the Mac. Panics with every problem listed if they don't fit
+    /// together.
     pub fn build(modules: Vec<Arc<dyn BehaviorModule>>) -> BehaviorCatalog {
-        let (b, tree, problems) = Self::assemble(&modules);
+        Self::build_on(modules, Platform::Mac, Availability::all())
+    }
+
+    /// The catalog of `modules` for `platform`, which can serve `availability`: the same parts,
+    /// its previews checked as they play there. Panics with every problem listed if they don't fit
+    /// together.
+    pub fn build_on(
+        modules: Vec<Arc<dyn BehaviorModule>>,
+        platform: Platform,
+        availability: Availability,
+    ) -> BehaviorCatalog {
+        let (b, tree, problems) = Self::assemble(&modules, platform);
         let Some(tree) = tree.filter(|_| problems.is_empty()) else {
             panic!("Invalid behavior modules: {}", problems.join("; "));
         };
@@ -173,11 +186,12 @@ impl CatalogBuilder {
             b.props,
             b.owners,
         )
+        .on(platform, availability)
     }
 
-    /// Everything wrong with `modules` together; empty when they build.
+    /// Everything wrong with `modules` together, on the Mac; empty when they build.
     pub fn problems(modules: &[Arc<dyn BehaviorModule>]) -> Vec<String> {
-        Self::assemble(modules).2
+        Self::assemble(modules, Platform::Mac).2
     }
 
     /// Each layer with those anchored to it (and to them, …) just before and after it.
@@ -203,6 +217,7 @@ impl CatalogBuilder {
     /// problem.
     fn assemble(
         modules: &[Arc<dyn BehaviorModule>],
+        platform: Platform,
     ) -> (CatalogBuilder, Option<ModeTree>, Vec<String>) {
         let mut problems: Vec<String> = vec![];
         let mut seen: HashSet<ModuleID> = HashSet::new();
@@ -277,7 +292,7 @@ impl CatalogBuilder {
             &b.props,
         ));
         for m in modules {
-            problems.extend(Self::preview_problems(&m.previews()));
+            problems.extend(Self::preview_problems(&m.previews_on(platform)));
         }
         (b, tree, problems)
     }

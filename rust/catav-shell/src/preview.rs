@@ -45,7 +45,10 @@ impl PreviewDriver {
             .modules()
             .iter()
             .find(|m| m.id().name() == module_id)?;
-        let preview = module.previews().into_iter().find(|p| p.id == preview_id)?;
+        let preview = module
+            .previews_on(catalog.platform())
+            .into_iter()
+            .find(|p| p.id == preview_id)?;
         let player = PreviewPlayer::new(preview, module.id(), options, geometry, catalog.clone());
         Some(PreviewDriver { player, last: 0.0 })
     }

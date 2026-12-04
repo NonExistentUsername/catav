@@ -136,16 +136,22 @@ fn each_key_falls_back_to_its_default() {
     assert_eq!(empty, AppPrefs::desktop());
 }
 
-/// `AppSettings.brainConfig`: the module settings and the mirroring pause.
+/// `AppSettings.brainConfig`: the module settings and the mirroring pause, and the platform's
+/// shortcut modifier (⌘ on the Mac, Ctrl on the desktop).
 #[test]
 fn brain_config_takes_the_modules_and_the_mirroring_pause() {
+    use catav_core::input::key_event::ModifierSet;
+    use catav_core::platform::Platform;
     let mut modules = ModuleSettings::new();
     modules.set_on(catav_core::behavior::module::ModuleID::SLEEP, false);
     let prefs = AppPrefs {
         mirroring_paused: true,
         ..AppPrefs::desktop()
     };
-    let config = prefs.brain_config(modules.clone());
+    let config = prefs.brain_config(modules.clone(), Platform::Desktop);
     assert_eq!(config.modules, modules);
     assert!(config.mirroring_paused);
+    assert_eq!(config.shortcut_modifier, ModifierSet::CONTROL);
+    let mac = AppPrefs::mac().brain_config(modules, Platform::Mac);
+    assert_eq!(mac.shortcut_modifier, ModifierSet::COMMAND);
 }

@@ -1,6 +1,7 @@
 //! `Input/KeyEvent.swift`.
 
 use crate::keyboard::key_code::KeyCode;
+use crate::platform::Platform;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct ModifierSet(pub u8);
@@ -86,11 +87,23 @@ impl KeyEvent {
         }
     }
 
-    /// True for a key press that types visible text (letters, digits, punctuation, space).
+    /// True for a key press that types visible text (letters, digits, punctuation, space), on
+    /// the Mac: never with ⌘ or Control held.
     pub fn produces_character(&self) -> bool {
+        self.produces_character_on(Platform::Mac)
+    }
+
+    /// `produces_character` on `platform`. On Windows and Linux, Ctrl+Alt with a character (and
+    /// no Win) types it: Windows reports AltGr as Ctrl+Alt, and AltGr types Polish ą, German @
+    /// and Ukrainian ґ. Ctrl alone, or Win, still never types.
+    pub fn produces_character_on(&self, platform: Platform) -> bool {
+        let m = self.modifiers;
+        let alt_gr = platform == Platform::Desktop
+            && m.contains(ModifierSet::CONTROL | ModifierSet::OPTION)
+            && !m.contains(ModifierSet::COMMAND);
         if self.kind != KeyEventKind::Down
-            || self.modifiers.contains(ModifierSet::COMMAND)
-            || self.modifiers.contains(ModifierSet::CONTROL)
+            || m.contains(ModifierSet::COMMAND)
+            || (m.contains(ModifierSet::CONTROL) && !alt_gr)
         {
             return false;
         }

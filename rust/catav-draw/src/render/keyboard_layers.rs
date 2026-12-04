@@ -350,7 +350,11 @@ impl KeyboardLayers {
     /// A label's point size and weight: 4.6 pt semibold for one letter or digit, 3.4 pt
     /// otherwise (semibold for one character, medium for more). Characters are counted as
     /// `char`s; every key label is one scalar per character.
-    fn label_font(text: &str) -> (f64, f32) {
+    ///
+    /// On a PC keyboard (`pc`) the words (Ctrl, Shift, Enter: three characters or more) are
+    /// 3.0 pt, one size for all, so ISO's one-unit-wide Enter keeps room on both sides
+    /// (`tests/pc_labels.rs`). The Mac's keyboards have no such word.
+    fn label_font(text: &str, pc: bool) -> (f64, f32) {
         let count = text.chars().count();
         let letter_or_digit = text
             .chars()
@@ -358,6 +362,8 @@ impl KeyboardLayers {
             .is_some_and(|c| c.is_alphabetic() || c.is_numeric());
         let size = if count <= 1 && letter_or_digit {
             4.6
+        } else if pc && count >= 3 {
+            3.0
         } else {
             3.4
         };
@@ -498,6 +504,7 @@ impl KeyboardLayers {
                 ));
             }
         }
+        let pc = self.geometry.layout.is_pc();
         for (i, (k, memo)) in self.keys.iter().zip(&built.caps).enumerate() {
             let (mut fill, stroke, label, shadow, shadow_opacity) = self.paint(k.code);
             if opts.on_screen
@@ -516,7 +523,7 @@ impl KeyboardLayers {
                 on_screen: opts.on_screen,
                 text: opts.text,
             };
-            out.push(memo.get(look, || Self::cap(i as u32, k, look)));
+            out.push(memo.get(look, || Self::cap(i as u32, k, look, pc)));
         }
         Node::group(NodeId::new("keyboard"), built.list.share(out))
     }
@@ -578,8 +585,8 @@ impl KeyboardLayers {
         )
     }
 
-    /// Key `i`'s shape and label, in a `keyCap` group.
-    fn cap(i: u32, k: &Key, look: CapLook) -> Node {
+    /// Key `i`'s shape and label, in a `keyCap` group; `pc` for a PC keyboard's label sizes.
+    fn cap(i: u32, k: &Key, look: CapLook, pc: bool) -> Node {
         let mut cap = Vec::with_capacity(2);
         let press = if look.down {
             make_translation(0.0, 0.7)
@@ -608,7 +615,7 @@ impl KeyboardLayers {
             cap.push(shape);
         }
         if look.text {
-            let (size, weight) = Self::label_font(&k.label);
+            let (size, weight) = Self::label_font(&k.label, pc);
             let run = TextRun {
                 id: NodeId::indexed("keyLabel", i),
                 text: k.label.clone(),

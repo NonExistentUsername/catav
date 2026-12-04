@@ -6,6 +6,7 @@ use crate::behavior::behavior_preview::BehaviorPreview;
 use crate::behavior::catalog_builder::CatalogBuilder;
 use crate::behavior::module::{BehaviorModule, ModuleID};
 use crate::behavior::module_settings::{SettingKey, SettingKind, SettingSpec};
+use crate::platform::Platform;
 
 impl ModuleID {
     pub const NIGHT_EYES: ModuleID = ModuleID::new("nightEyes");
@@ -40,6 +41,10 @@ impl BehaviorModule for NightEyesModule {
     }
 
     fn settings(&self) -> Vec<SettingSpec> {
+        self.settings_on(Platform::Mac)
+    }
+
+    fn settings_on(&self, platform: Platform) -> Vec<SettingSpec> {
         vec![
             SettingSpec::number(
                 Self::WHEN,
@@ -47,10 +52,12 @@ impl BehaviorModule for NightEyesModule {
                 SettingKind::Choice(vec![("After sunset", 0.0), ("Always", 1.0)]),
             ),
             SettingSpec::location(Self::LOCATED, Self::LATITUDE, Self::LONGITUDE, "Location")
-                .with_footnote(
+                .with_footnote(platform.pick(
                     "Your location stays on this Mac. Without it, Catav estimates sunset from \
                      your time zone.",
-                ),
+                    "Your location stays on this computer. Without it, Catav estimates sunset \
+                     from your time zone.",
+                )),
         ]
     }
 

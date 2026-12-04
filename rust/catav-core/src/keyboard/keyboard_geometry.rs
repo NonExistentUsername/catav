@@ -15,15 +15,28 @@ pub struct KeyCap {
     pub symbol: Option<&'static str>,
 }
 
+/// The keyboard's shape: a MacBook's ANSI, ISO or JIS, or a PC's ANSI or ISO (phase 4, appended so
+/// the FFI's layout bytes 0–2 keep their meaning). JIS is the Mac's only.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum PhysicalLayout {
     Ansi,
     Iso,
     Jis,
+    PcAnsi,
+    PcIso,
+}
+
+impl PhysicalLayout {
+    /// A PC keyboard (Windows and Linux): its keys named in words, Ctrl, Win and Alt along the
+    /// bottom, and no fn key.
+    pub fn is_pc(self) -> bool {
+        matches!(self, PhysicalLayout::PcAnsi | PhysicalLayout::PcIso)
+    }
 }
 
 /// A MacBook-style keyboard without the function row, plus a thin strip on top that
-/// stands in for Escape and the F-keys.
+/// stands in for Escape and the F-keys. A PC's keeps the MacBook's rows and widths, so the cat
+/// sits at it the same way; the Mac's key codes name its keys (the shells map their own to them).
 #[derive(Clone, Debug)]
 pub struct KeyboardGeometry {
     pub layout: PhysicalLayout,
@@ -85,9 +98,19 @@ impl KeyboardGeometry {
 
     pub fn make(layout: PhysicalLayout) -> KeyboardGeometry {
         match layout {
-            PhysicalLayout::Ansi => KeyboardGeometry::new(PhysicalLayout::Ansi, ansi_keys()),
-            PhysicalLayout::Iso => KeyboardGeometry::new(PhysicalLayout::Iso, iso_keys()),
-            PhysicalLayout::Jis => KeyboardGeometry::new(PhysicalLayout::Jis, jis_keys()),
+            PhysicalLayout::Ansi => {
+                KeyboardGeometry::new(layout, ansi_keys(&Symbols::MAC, mac_bottom_row()))
+            }
+            PhysicalLayout::Iso => {
+                KeyboardGeometry::new(layout, iso_keys(&Symbols::MAC, mac_bottom_row()))
+            }
+            PhysicalLayout::Jis => KeyboardGeometry::new(layout, jis_keys()),
+            PhysicalLayout::PcAnsi => {
+                KeyboardGeometry::new(layout, ansi_keys(&Symbols::PC, pc_bottom_row("Alt")))
+            }
+            PhysicalLayout::PcIso => {
+                KeyboardGeometry::new(layout, iso_keys(&Symbols::PC, pc_bottom_row("AltGr")))
+            }
         }
     }
 
@@ -97,6 +120,32 @@ impl KeyboardGeometry {
 }
 
 // MARK: - Layout tables
+
+/// What the non-character keys show: the Mac's glyphs, or a PC's words.
+struct Symbols {
+    delete: &'static str,
+    tab: &'static str,
+    caps_lock: &'static str,
+    ret: &'static str,
+    shift: &'static str,
+}
+
+impl Symbols {
+    const MAC: Symbols = Symbols {
+        delete: "⌫",
+        tab: "⇥",
+        caps_lock: "⇪",
+        ret: "⏎",
+        shift: "⇧",
+    };
+    const PC: Symbols = Symbols {
+        delete: "Bksp",
+        tab: "Tab",
+        caps_lock: "Caps",
+        ret: "Enter",
+        shift: "Shift",
+    };
+}
 
 fn ch(code: KeyCode) -> Spec {
     Spec {
@@ -285,7 +334,56 @@ fn mac_bottom_row() -> Vec<KeyCap> {
     keys
 }
 
-fn ansi_keys() -> Vec<KeyCap> {
+/// A PC's bottom row: Ctrl, Win, Alt, space, Alt (AltGr on ISO), Ctrl, then the arrows as on a
+/// MacBook. No fn key (a PC's keyboard hooks can't see it); the right Win and Menu keys don't fit
+/// the MacBook's width and are left out.
+fn pc_bottom_row(right_alt: &'static str) -> Vec<KeyCap> {
+    let mut keys = row(
+        4,
+        vec![
+            md(
+                KeyCode::CONTROL,
+                1.25,
+                ModifierKind::Control,
+                Side::Left,
+                "Ctrl",
+            ),
+            md(
+                KeyCode::COMMAND,
+                1.25,
+                ModifierKind::Command,
+                Side::Left,
+                "Win",
+            ),
+            md(
+                KeyCode::OPTION,
+                1.25,
+                ModifierKind::Option,
+                Side::Left,
+                "Alt",
+            ),
+            space(5.25),
+            md(
+                KeyCode::RIGHT_OPTION,
+                1.25,
+                ModifierKind::Option,
+                Side::Right,
+                right_alt,
+            ),
+            md(
+                KeyCode::RIGHT_CONTROL,
+                1.25,
+                ModifierKind::Control,
+                Side::Right,
+                "Ctrl",
+            ),
+        ],
+    );
+    keys.extend(arrows(11.5));
+    keys
+}
+
+fn ansi_keys(s: &Symbols, bottom_row: Vec<KeyCap>) -> Vec<KeyCap> {
     let mut keys = row(
         0,
         specs(vec![
@@ -294,14 +392,14 @@ fn ansi_keys() -> Vec<KeyCap> {
             vec![
                 ch(KeyCode::MINUS),
                 ch(KeyCode::EQUAL),
-                sp(KeyCode::DELETE, 1.5, "⌫"),
+                sp(KeyCode::DELETE, 1.5, s.delete),
             ],
         ]),
     );
     keys.extend(row(
         1,
         specs(vec![
-            vec![sp(KeyCode::TAB, 1.5, "⇥")],
+            vec![sp(KeyCode::TAB, 1.5, s.tab)],
             chs(&Q_ROW),
             vec![
                 ch(KeyCode::LEFT_BRACKET),
@@ -318,13 +416,13 @@ fn ansi_keys() -> Vec<KeyCap> {
                 1.75,
                 ModifierKind::CapsLock,
                 Side::Left,
-                "⇪",
+                s.caps_lock,
             )],
             chs(&A_ROW),
             vec![
                 ch(KeyCode::SEMICOLON),
                 ch(KeyCode::QUOTE),
-                sp(KeyCode::RETURN, 1.75, "⏎"),
+                sp(KeyCode::RETURN, 1.75, s.ret),
             ],
         ]),
     ));
@@ -336,7 +434,7 @@ fn ansi_keys() -> Vec<KeyCap> {
                 2.25,
                 ModifierKind::Shift,
                 Side::Left,
-                "⇧",
+                s.shift,
             )],
             chs(&Z_ROW),
             vec![md(
@@ -344,16 +442,16 @@ fn ansi_keys() -> Vec<KeyCap> {
                 2.25,
                 ModifierKind::Shift,
                 Side::Right,
-                "⇧",
+                s.shift,
             )],
         ]),
     ));
-    keys.extend(mac_bottom_row());
+    keys.extend(bottom_row);
     keys
 }
 
 /// Tall Return occupying the right column of rows 1-2 (the ISO/JIS "L" simplified to a rectangle).
-fn tall_return() -> KeyCap {
+fn tall_return(symbol: &'static str) -> KeyCap {
     KeyCap {
         code: KeyCode::RETURN,
         rect: Rect::new(
@@ -363,11 +461,11 @@ fn tall_return() -> KeyCap {
             2.0 * KeyboardGeometry::ROW_PITCH,
         ),
         role: KeyRole::Special,
-        symbol: Some("⏎"),
+        symbol: Some(symbol),
     }
 }
 
-fn iso_keys() -> Vec<KeyCap> {
+fn iso_keys(s: &Symbols, bottom_row: Vec<KeyCap>) -> Vec<KeyCap> {
     let mut keys = row(
         0,
         specs(vec![
@@ -376,14 +474,14 @@ fn iso_keys() -> Vec<KeyCap> {
             vec![
                 ch(KeyCode::MINUS),
                 ch(KeyCode::EQUAL),
-                sp(KeyCode::DELETE, 1.5, "⌫"),
+                sp(KeyCode::DELETE, 1.5, s.delete),
             ],
         ]),
     );
     keys.extend(row(
         1,
         specs(vec![
-            vec![sp(KeyCode::TAB, 1.5, "⇥")],
+            vec![sp(KeyCode::TAB, 1.5, s.tab)],
             chs(&Q_ROW),
             vec![ch(KeyCode::LEFT_BRACKET), ch(KeyCode::RIGHT_BRACKET)],
         ]),
@@ -396,7 +494,7 @@ fn iso_keys() -> Vec<KeyCap> {
                 1.5,
                 ModifierKind::CapsLock,
                 Side::Left,
-                "⇪",
+                s.caps_lock,
             )],
             chs(&A_ROW),
             vec![
@@ -406,7 +504,7 @@ fn iso_keys() -> Vec<KeyCap> {
             ],
         ]),
     ));
-    keys.push(tall_return());
+    keys.push(tall_return(s.ret));
     keys.extend(row(
         3,
         specs(vec![
@@ -416,7 +514,7 @@ fn iso_keys() -> Vec<KeyCap> {
                     1.25,
                     ModifierKind::Shift,
                     Side::Left,
-                    "⇧",
+                    s.shift,
                 ),
                 ch(KeyCode::GRAVE),
             ],
@@ -426,11 +524,11 @@ fn iso_keys() -> Vec<KeyCap> {
                 2.25,
                 ModifierKind::Shift,
                 Side::Right,
-                "⇧",
+                s.shift,
             )],
         ]),
     ));
-    keys.extend(mac_bottom_row());
+    keys.extend(bottom_row);
     keys
 }
 
@@ -473,7 +571,7 @@ fn jis_keys() -> Vec<KeyCap> {
             ],
         ]),
     ));
-    keys.push(tall_return());
+    keys.push(tall_return(Symbols::MAC.ret));
     keys.extend(row(
         3,
         specs(vec![
@@ -538,7 +636,8 @@ fn jis_keys() -> Vec<KeyCap> {
     keys
 }
 
-/// Keys a MacBook lacks, mapped to the key a MacBook user would press instead.
+/// Keys a MacBook lacks, mapped to the key a MacBook user would press instead; and the right Win
+/// key, which a PC's drawing leaves out, to the left one.
 const ALIASES: &[(KeyCode, KeyCode)] = &[
     (KeyCode::FORWARD_DELETE, KeyCode::DELETE),
     (KeyCode::RIGHT_CONTROL, KeyCode::CONTROL),
@@ -572,6 +671,7 @@ const ALIASES: &[(KeyCode, KeyCode)] = &[
     (KeyCode::JIS_EISU, KeyCode::COMMAND),
     (KeyCode::JIS_KANA, KeyCode::RIGHT_COMMAND),
     (KeyCode::FUNCTION, KeyCode::CONTROL),
+    (KeyCode::RIGHT_COMMAND, KeyCode::COMMAND),
 ];
 
 const STRIP_SLOTS: &[(KeyCode, i64)] = &[

@@ -25,6 +25,7 @@ use crate::modules::reactions::reactions_module::ReactionsModule;
 use crate::modules::routines::routines_module::RoutinesModule;
 use crate::modules::sleep::sleep_module::SleepModule;
 use crate::modules::welcome_back::welcome_back_module::WelcomeBackModule;
+use crate::platform::{Availability, Platform};
 use std::sync::{Arc, LazyLock};
 
 static STANDARD: LazyLock<Arc<BehaviorCatalog>> =
@@ -34,6 +35,19 @@ impl BehaviorCatalog {
     /// The cat as it ships: the core cat plus its feature modules (`modules/`).
     pub fn standard() -> Arc<BehaviorCatalog> {
         STANDARD.clone()
+    }
+
+    /// The cat as it ships on `platform`, which can serve `availability` (phase 4: Windows and
+    /// Linux). The Mac with everything is `standard()`; any other is built anew, once per shell.
+    pub fn standard_on(platform: Platform, availability: Availability) -> Arc<BehaviorCatalog> {
+        if platform == Platform::Mac && availability == Availability::all() {
+            return Self::standard();
+        }
+        Arc::new(CatalogBuilder::build_on(
+            Self::standard_modules(),
+            platform,
+            availability,
+        ))
     }
 
     /// The modules the cat ships with, core first, in Swift's order: activities are picked,

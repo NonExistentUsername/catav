@@ -7,6 +7,7 @@ use crate::behavior::catalog_builder::CatalogBuilder;
 use crate::behavior::module::{BehaviorModule, ModuleID};
 use crate::behavior::module_settings::{ModuleSettings, SettingKey, SettingKind, SettingSpec};
 use crate::math::{max, min};
+use crate::platform::Platform;
 
 impl ModuleID {
     pub const KEYBOARD_BACKLIGHT: ModuleID = ModuleID::new("keyboardBacklight");
@@ -63,20 +64,29 @@ impl BehaviorModule for KeyboardBacklightModule {
     }
 
     fn settings(&self) -> Vec<SettingSpec> {
+        self.settings_on(Platform::Mac)
+    }
+
+    fn settings_on(&self, platform: Platform) -> Vec<SettingSpec> {
         vec![
             SettingSpec::number(
                 Self::MODE,
                 "Backlight",
                 SettingKind::Choice(vec![
-                    ("Sync with this Mac", 0.0),
+                    (
+                        platform.pick("Sync with this Mac", "Sync with this computer"),
+                        0.0,
+                    ),
                     ("Off", 1.0),
                     ("Custom", 2.0),
                 ]),
             )
-            .with_footnote(
+            .with_footnote(platform.pick(
                 "Sync needs a Mac with a backlit keyboard. The glow shows on the Space Gray and \
                  Midnight keyboards; on Silver, as on a real silver keyboard, it hardly shows.",
-            ),
+                "Sync needs a computer with a backlit keyboard. The glow shows on the Space Gray \
+                 and Midnight keyboards; on Silver, as on a real silver keyboard, it hardly shows.",
+            )),
             SettingSpec::number(
                 Self::BRIGHTNESS,
                 "Brightness",
@@ -87,7 +97,11 @@ impl BehaviorModule for KeyboardBacklightModule {
     }
 
     fn previews(&self) -> Vec<BehaviorPreview> {
-        super::keyboard_backlight_previews::previews()
+        self.previews_on(Platform::Mac)
+    }
+
+    fn previews_on(&self, platform: Platform) -> Vec<BehaviorPreview> {
+        super::keyboard_backlight_previews::previews(platform)
     }
 
     fn register(&self, catalog: &mut CatalogBuilder) {

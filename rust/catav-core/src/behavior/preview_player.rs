@@ -68,15 +68,15 @@ impl PreviewPlayer {
         }
     }
 
-    /// The sandbox config: the person's options, every other switchable feature off, this one on,
-    /// then the scene's setup.
+    /// The sandbox config: the catalog's platform's (its shortcut modifier), the person's options,
+    /// every other switchable feature off, this one on, then the scene's setup.
     pub fn config(
         preview: &BehaviorPreview,
         module: ModuleID,
         options: &ModuleSettings,
         catalog: &BehaviorCatalog,
     ) -> BrainConfig {
-        let mut c = BrainConfig::new();
+        let mut c = BrainConfig::for_platform(catalog.platform());
         c.modules = options.clone();
         for m in catalog.modules() {
             if m.switchable() {

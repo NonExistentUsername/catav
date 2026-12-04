@@ -44,12 +44,14 @@ impl std::error::Error for SettingsError {}
 /// The settings a key-value map names (`Settings` JSON, a settings file's entries): a switch
 /// for each switchable module named by its id, an option for each storage key a module declares
 /// (a place's coordinates included), each of its type, numbers within ±1e9. One entry the
-/// catalog doesn't take refuses the whole map.
+/// catalog doesn't take refuses the whole map. A feature the catalog's computer can't serve
+/// reads as off (its switch is kept).
 pub fn settings_from_map<'a>(
     map: impl IntoIterator<Item = (&'a str, SettingValue)>,
     catalog: &BehaviorCatalog,
 ) -> Result<ModuleSettings, SettingsError> {
     let mut settings = ModuleSettings::new();
+    settings.set_availability(catalog.availability().clone());
     for (key, value) in map {
         set_entry(&mut settings, catalog, key, value)?;
     }

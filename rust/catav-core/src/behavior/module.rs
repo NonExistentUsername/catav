@@ -3,6 +3,7 @@
 use super::behavior_preview::BehaviorPreview;
 use super::catalog_builder::CatalogBuilder;
 use super::module_settings::SettingSpec;
+use crate::platform::Platform;
 use std::fmt;
 
 /// Names a behavior module (stable: it also prefixes the module's stored settings).
@@ -49,6 +50,20 @@ pub trait BehaviorModule: Send + Sync {
     /// Scenes Settings can play to show the feature (a ▶ beside it), in the order shown.
     fn previews(&self) -> Vec<BehaviorPreview> {
         vec![]
+    }
+    /// `settings()` as Settings shows them on `platform`: the same options (keys, kinds,
+    /// defaults), worded for that computer ("this Mac" or "this computer"). A module whose words
+    /// name the computer overrides both, `settings()` being its Mac wording.
+    fn settings_on(&self, platform: Platform) -> Vec<SettingSpec> {
+        let _ = platform;
+        self.settings()
+    }
+    /// `previews()` as they play on `platform`: the same scenes, worded and keyed for that
+    /// computer (⌘C or Ctrl+C). A module whose scenes name the computer or its keys overrides
+    /// both, `previews()` being its Mac scenes.
+    fn previews_on(&self, platform: Platform) -> Vec<BehaviorPreview> {
+        let _ = platform;
+        self.previews()
     }
     fn register(&self, catalog: &mut CatalogBuilder);
 }

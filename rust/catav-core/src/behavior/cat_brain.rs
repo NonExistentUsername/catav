@@ -19,11 +19,13 @@ use super::reactions::reaction_rule::ReactionRule;
 use super::senses::projection::Projection;
 use super::senses::stimulus::{ActivityStarted, Stimulus};
 use crate::geom::Point;
+use crate::input::key_event::ModifierSet;
 use crate::keyboard::keyboard_geometry::KeyboardGeometry;
 use crate::math::max;
 use crate::modules::break_reminders::break_reminders_module::BreakRemindersModule;
 use crate::modules::reactions::reactions_module::ReactionsModule;
 use crate::modules::sleep::sleep_module::SleepModule;
+use crate::platform::Platform;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -38,16 +40,37 @@ pub enum Gaze {
     None,
 }
 
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct BrainConfig {
     /// The module switches and option values; empty = everything at its default.
     pub modules: ModuleSettings,
     pub mirroring_paused: bool,
+    /// What Copy, Paste and Save are typed with (one modifier): ⌘, as on the Mac, unless the
+    /// shell says otherwise (Ctrl on Windows and Linux, `Platform::shortcut_modifier`).
+    pub shortcut_modifier: ModifierSet,
+}
+
+impl Default for BrainConfig {
+    fn default() -> BrainConfig {
+        BrainConfig {
+            modules: ModuleSettings::default(),
+            mirroring_paused: false,
+            shortcut_modifier: ModifierSet::COMMAND,
+        }
+    }
 }
 
 impl BrainConfig {
     pub fn new() -> BrainConfig {
         BrainConfig::default()
+    }
+
+    /// The default config on `platform`: its shortcut modifier (`new()` is the Mac's).
+    pub fn for_platform(platform: Platform) -> BrainConfig {
+        BrainConfig {
+            shortcut_modifier: platform.shortcut_modifier(),
+            ..BrainConfig::default()
+        }
     }
 
     /// Sleep › "Fall asleep after".
@@ -228,7 +251,14 @@ impl CatBrain {
     /// Switches filter what starts, never what's in progress: an off module's moods aren't entered
     /// (a cat in one leaves), its activities aren't picked, its rules are silent and its props go.
     /// Its projections keep running, so turning it back on resumes where it was.
+    ///
+    /// The catalog's availability is the config's too: a feature this computer can't serve reads
+    /// as off to every part of the brain, whatever settings the shell passed.
     fn apply_switches(&mut self) {
+        if self.facts.config.modules.availability() != self.catalog.availability() {
+            let availability = self.catalog.availability().clone();
+            self.facts.config.modules.set_availability(availability);
+        }
         let config = &self.facts.config;
         self.off = self
             .catalog

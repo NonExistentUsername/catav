@@ -90,6 +90,7 @@ fn brain_config(c: ConfigJson, catalog: &BehaviorCatalog) -> Option<BrainConfig>
     let mut config = BrainConfig {
         modules: module_settings(&c.settings, catalog)?,
         mirroring_paused: c.mirroring_paused,
+        ..BrainConfig::new()
     };
     if let Some(delay) = c.sleep_delay {
         config.set_sleep_delay(number(SettingJson::Number(delay))?);

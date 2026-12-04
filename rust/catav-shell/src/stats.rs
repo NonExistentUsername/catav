@@ -11,6 +11,7 @@ use crate::bounds::bounded;
 use catav_core::behavior::senses::stimulus::KeyInput;
 use catav_core::behavior::typing_metrics::TypingMetrics;
 use catav_core::input::key_event::{KeyEvent, KeyEventKind};
+use catav_core::platform::Platform;
 use catav_core::stats::{DayStats, LocalDay, StatsBook, WeeklyRecap};
 
 /// The local day `year-month-day`, if it is a day of the Gregorian calendar in years 1…9999 (the
@@ -49,15 +50,20 @@ pub struct Report {
 pub struct StatsTracker {
     book: StatsBook,
     metrics: TypingMetrics,
+    /// Whose rule says a key typed a character (`KeyEvent::produces_character_on`): on Windows
+    /// and Linux, AltGr text counts.
+    platform: Platform,
 }
 
 impl StatsTracker {
-    /// An empty book, with no typing yet.
+    /// An empty book, with no typing yet, on the Mac.
     pub fn new() -> StatsTracker {
-        StatsTracker {
-            book: StatsBook::new(),
-            metrics: TypingMetrics::new(),
-        }
+        StatsTracker::default()
+    }
+
+    /// Keys from now on read on `platform` (the Mac unless set).
+    pub fn set_platform(&mut self, platform: Platform) {
+        self.platform = platform;
     }
 
     /// A book from a stats file (`StatsBook::to_json`, or CatKit's), with no typing yet; `None`
@@ -78,7 +84,7 @@ impl StatsTracker {
         };
         book.all_days().iter().all(fits).then(|| StatsTracker {
             book,
-            metrics: TypingMetrics::new(),
+            ..StatsTracker::default()
         })
     }
 
@@ -89,14 +95,15 @@ impl StatsTracker {
 
     /// A key at `at` (seconds, the clock [`StatsTracker::wpm`] is asked on) on the local day
     /// `day`. A press that isn't an auto-repeat counts toward the day's keys and active time,
-    /// and, if it types a character (`KeyEvent::produces_character`), toward the typing speed;
+    /// and, if it types a character (`KeyEvent::produces_character_on` the tracker's platform),
+    /// toward the typing speed;
     /// other events are ignored, as CatKit's `AppModel` did, and so are a time that isn't finite
     /// and a day that isn't one. The characters are read here and not kept.
     pub fn record_key(&mut self, e: &KeyEvent, day: LocalDay, at: f64) {
         if !at.is_finite() || !is_day(day) || e.is_repeat || e.kind != KeyEventKind::Down {
             return;
         }
-        let key = KeyInput::from_event(e);
+        let key = KeyInput::from_event_on(e, self.platform);
         self.book.record_key(day, at, key.types_text);
         self.metrics.record(&key, at);
     }

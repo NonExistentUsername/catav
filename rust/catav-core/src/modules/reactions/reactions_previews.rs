@@ -10,17 +10,20 @@ use crate::behavior::senses::stimulus::ModifiersReported;
 use crate::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use crate::keyboard::demo_keys::DemoKeys;
 use crate::keyboard::key_code::KeyCode;
+use crate::platform::Platform;
 
-/// `ReactionsModule`'s previews.
-pub(super) fn previews() -> Vec<BehaviorPreview> {
+/// `ReactionsModule`'s previews, on `platform`: Copy, Paste and Save with its shortcut modifier
+/// (⌘ or Ctrl) and its words, Return or Enter as its keycap says.
+pub(super) fn previews(platform: Platform) -> Vec<BehaviorPreview> {
+    let modifier = platform.shortcut_modifier();
     let pangram = "the quick brown fox jumps over the lazy dog ";
     let deletes: Vec<PreviewStep> = (0..6)
         .flat_map(|i| PreviewStep::key(KeyCode::DELETE, "\u{7f}", 0.5 + 0.22 * (i as f64)))
         .collect();
     let mut enter_tap = PreviewStep::type_text("ok", 0.5, 0.18);
     enter_tap.extend(PreviewStep::key(KeyCode::RETURN, "\r", 1.0));
-    let mut copy_paste = chord(KeyCode::C, 0.5);
-    copy_paste.extend(chord(KeyCode::V, 3.5));
+    let mut copy_paste = chord(KeyCode::C, modifier, 0.5);
+    copy_paste.extend(chord(KeyCode::V, modifier, 3.5));
     let mut caps = vec![PreviewStep::send(
         ModifiersReported {
             modifiers: ModifierSet::CAPS_LOCK,
@@ -53,8 +56,8 @@ pub(super) fn previews() -> Vec<BehaviorPreview> {
         .with_steps(deletes),
         BehaviorPreview::new(
             "enterTap",
-            "Nod at Return",
-            "When you press Return.",
+            platform.pick("Nod at Return", "Nod at Enter"),
+            platform.pick("When you press Return.", "When you press Enter."),
             3.0,
             vec![PreviewTarget::gesture(Gesture::enter_tap())],
         )
@@ -62,7 +65,10 @@ pub(super) fn previews() -> Vec<BehaviorPreview> {
         BehaviorPreview::new(
             "copyPaste",
             "Copy and paste",
-            "When you press ⌘C, then ⌘V.",
+            platform.pick(
+                "When you press ⌘C, then ⌘V.",
+                "When you press Ctrl+C, then Ctrl+V.",
+            ),
             5.0,
             vec![
                 PreviewTarget::gesture(Gesture::pick_up_chip()),
@@ -75,12 +81,12 @@ pub(super) fn previews() -> Vec<BehaviorPreview> {
         BehaviorPreview::new(
             "save",
             "Save",
-            "When you press ⌘S.",
+            platform.pick("When you press ⌘S.", "When you press Ctrl+S."),
             2.0,
             vec![PreviewTarget::gesture(Gesture::save_stamp())],
         )
         .with_setup(|c| c.modules.set(ReactionsModule::SAVE, true))
-        .with_steps(chord(KeyCode::S, 0.5)),
+        .with_steps(chord(KeyCode::S, modifier, 0.5)),
         BehaviorPreview::new(
             "heldKey",
             "Held key",
@@ -119,12 +125,11 @@ fn event(
     PreviewStep::new(t, PreviewStepEvent::Key(e))
 }
 
-/// ⌘ and a key: down, then up 0.08 s later.
-fn chord(code: KeyCode, t: f64) -> Vec<PreviewStep> {
-    let command = ModifierSet::COMMAND;
+/// The shortcut modifier (⌘ or Ctrl) and a key: down, then up 0.08 s later.
+fn chord(code: KeyCode, modifier: ModifierSet, t: f64) -> Vec<PreviewStep> {
     vec![
-        event(KeyEventKind::Down, code, false, command, t),
-        event(KeyEventKind::Up, code, false, command, t + 0.08),
+        event(KeyEventKind::Down, code, false, modifier, t),
+        event(KeyEventKind::Up, code, false, modifier, t + 0.08),
     ]
 }
 

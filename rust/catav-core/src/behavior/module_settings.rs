@@ -1,6 +1,7 @@
 //! `Behavior/ModuleSettings.swift`.
 
 use super::module::{BehaviorModule, ModuleID};
+use crate::platform::Availability;
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -191,11 +192,16 @@ impl SettingSpec {
 
 /// The module switches and option values the person chose. Anything not set is at its default, so
 /// an empty one is the cat as it ships. Any value is kept, not just a declared choice.
+///
+/// With them, which features this computer can serve (phase 4): one it can't reads as off,
+/// however it is switched, and the switch is kept for a computer that can.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct ModuleSettings {
     /// Switches by module name, options by `SettingKey::storage_key` ("module.name"). One map
     /// keeps the brain's facts (which carry the config) cheap to hand to every condition and rule.
     values: BTreeMap<String, SettingValue>,
+    /// Not a setting: never in `entries`, so never stored.
+    availability: Availability,
 }
 
 impl ModuleSettings {
@@ -203,8 +209,12 @@ impl ModuleSettings {
         ModuleSettings::default()
     }
 
-    /// Swift's `isOn(_:default:)`.
+    /// Swift's `isOn(_:default:)`; off, whatever the switch, for a feature this computer can't
+    /// serve.
     pub fn is_on_id(&self, id: ModuleID, default: bool) -> bool {
+        if !self.availability.is_available(id) {
+            return false;
+        }
         match self.values.get(id.name()) {
             Some(SettingValue::Bool(v)) => *v,
             _ => default,
@@ -214,6 +224,15 @@ impl ModuleSettings {
     /// Whether `module` is on: its switch, else its default.
     pub fn is_on(&self, module: &dyn BehaviorModule) -> bool {
         self.is_on_id(module.id(), module.enabled_by_default())
+    }
+
+    /// Which features this computer can serve (everything, unless a shell says otherwise).
+    pub fn availability(&self) -> &Availability {
+        &self.availability
+    }
+
+    pub fn set_availability(&mut self, availability: Availability) {
+        self.availability = availability;
     }
 
     /// Swift's `set(_:on:)`.

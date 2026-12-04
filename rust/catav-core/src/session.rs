@@ -212,7 +212,8 @@ impl CatSession {
                 }
             }
         }
-        self.receive(&KeyInput::from_event(&e));
+        let platform = self.cat.brain.catalog().platform();
+        self.receive(&KeyInput::from_event_on(&e, platform));
     }
 
     /// A pointer position in canvas units, or `None` when it left (`pointer(canvas:)`).
@@ -351,9 +352,10 @@ impl CatSession {
     }
 
     /// The pop-up's text for a key-down: what it typed (trimmed, at most 2 characters), else the
-    /// key's symbol, else "esc"; nothing for a character key whose typing is hidden.
+    /// key's symbol, else "esc"; nothing for a character key whose typing is hidden. What types
+    /// is read on the catalog's platform: on Windows and Linux, AltGr text pops up too.
     fn popup_label(&self, e: &KeyEvent) -> Option<String> {
-        if e.produces_character() {
+        if e.produces_character_on(self.cat.brain.catalog().platform()) {
             let s = e.characters.trim();
             return if s.is_empty() {
                 None

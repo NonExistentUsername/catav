@@ -5,6 +5,7 @@
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::placement::CornerAnchor;
+use catav_core::platform::Platform;
 use catav_draw::theme::CatTheme;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -146,12 +147,13 @@ impl AppPrefs {
             .unwrap_or_else(|_| "{}".to_string())
     }
 
-    /// The brain's config (`AppSettings.brainConfig`): the module settings and the mirroring
-    /// pause.
-    pub fn brain_config(&self, modules: ModuleSettings) -> BrainConfig {
+    /// The brain's config (`AppSettings.brainConfig`) on `platform`: the module settings, the
+    /// mirroring pause and the platform's shortcut modifier.
+    pub fn brain_config(&self, modules: ModuleSettings, platform: Platform) -> BrainConfig {
         BrainConfig {
             modules,
             mirroring_paused: self.mirroring_paused,
+            ..BrainConfig::for_platform(platform)
         }
     }
 }

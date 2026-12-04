@@ -12,6 +12,7 @@ use super::senses::projection::Projection;
 use crate::animation::animation_layer::LayerSpec;
 use crate::animation::clips::{ClipID, ClipSpec};
 use crate::animation::layers::clip_layer::Kneading;
+use crate::platform::{Availability, Platform};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -49,6 +50,11 @@ pub struct BehaviorCatalog {
     props: Vec<Arc<dyn Prop>>,
     /// Which module registered each part.
     owners: Owners,
+    /// The computer it was built for: how Settings words its features and how its previews
+    /// play (`BehaviorModule::settings_on`, `previews_on`), and whether AltGr text types.
+    platform: Platform,
+    /// The features that computer can serve; the others read as off (`ModuleSettings::is_on`).
+    availability: Availability,
 }
 
 impl BehaviorCatalog {
@@ -93,7 +99,26 @@ impl BehaviorCatalog {
             reactions,
             props,
             owners,
+            platform: Platform::Mac,
+            availability: Availability::all(),
         }
+    }
+
+    /// The same catalog for `platform`, which can serve `availability`.
+    pub(crate) fn on(mut self, platform: Platform, availability: Availability) -> BehaviorCatalog {
+        self.platform = platform;
+        self.availability = availability;
+        self
+    }
+
+    /// The computer it was built for (the Mac, unless built with `CatalogBuilder::build_on`).
+    pub fn platform(&self) -> Platform {
+        self.platform
+    }
+
+    /// The features that computer can serve (all, unless built with `CatalogBuilder::build_on`).
+    pub fn availability(&self) -> &Availability {
+        &self.availability
     }
 
     /// A catalog from parts rather than modules; every part belongs to core, so no switch reaches
@@ -274,6 +299,7 @@ impl BehaviorCatalog {
             self.props,
             self.owners,
         )
+        .on(self.platform, self.availability)
     }
 
     /// Everything wrong with a catalog definition; empty when it is valid. With no `modes` (a tree
