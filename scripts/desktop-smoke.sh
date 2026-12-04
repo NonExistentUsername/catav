@@ -3,8 +3,9 @@
 # probe for a few seconds, then checks that the cat's window had a 32-bit ARGB visual (xwininfo),
 # never takes the keyboard focus (WM_HINTS input False, xprop), that every frame was shown, that
 # the key reader reported what it can read (no keyboard is readable on a server: that's fine),
-# with the text from the X server's keymap, and that the screenshot it read back from the server
-# shows the cat.
+# with the text from the X server's keymap, that the password watcher said whether it can tell
+# password fields (without a session's accessibility bus it can't: that's fine too), and that the
+# screenshot it read back from the server shows the cat.
 #
 #   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
 set -euo pipefail
@@ -54,6 +55,9 @@ grep -Eq "^ENERGY $PRESET catav [0-9.]+%( cycles [0-9.]+%)?$" "$LOG" || { echo "
 KEYS=$(grep -E "^PROBE $PRESET keys: " "$LOG" || true)
 echo "$KEYS" | grep -Eq "^PROBE $PRESET keys: (keyboards read|no keyboard found|keyboards not readable), [0-9]+ key events read, text from the X server$" \
   || { echo "FAIL: the key reader didn't report, or the keymap isn't the X server's (${KEYS:-no keys line})"; exit 1; }
+PASSWORD=$(grep -E "^PROBE $PRESET password fields: " "$LOG" || true)
+echo "$PASSWORD" | grep -Eq "^PROBE $PRESET password fields: (watched|not detectable), [0-9]+ focus changes$" \
+  || { echo "FAIL: the password watcher didn't report (${PASSWORD:-no password line})"; exit 1; }
 VISIBLE=$(sed -n 's/^SCREENSHOT .* \([0-9]*\) visible px$/\1/p' "$LOG")
 if [ "${VISIBLE:-0}" -lt 1000 ]; then
   echo "FAIL: the screenshot shows no cat (${VISIBLE:-no} visible pixels)"

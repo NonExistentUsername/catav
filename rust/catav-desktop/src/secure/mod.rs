@@ -1,0 +1,241 @@
+//! Password fields (spec §2, §4): while one has focus, no key reaches the cat's brain, its
+//! statistics or its pop-ups, and the cat covers its eyes, as for the Mac's Secure Input.
+//!
+//! - A [`FocusSource`] watches the focus on a thread of its own ([`spawn_source`]) and tells the
+//!   loop through a [`Reporter`] whether a password field has it, and whether it can tell at all
+//!   ([`Detection`]): UI Automation on Windows ([`windows`]), AT-SPI on Linux ([`linux`]).
+//! - [`KeyRoute`], in the loop, runs every key through the password gate (`KeyGate`) to the
+//!   statistics and the cat, and applies the watcher's messages. As a field takes focus the keys
+//!   held are let go in the cat, which is told (`SecureInputChanged`: it covers its eyes while
+//!   the keyboard is in use). The keys typed in the field are dropped; the cat hears of them only
+//!   as the keyboard's use (`ActivityReport`, at most every [`USE_REPORT_INTERVAL`], as the Mac's
+//!   idle poll tells it), so its eyes stay covered while the person types.
+//!
+//! Best effort: which apps report a password field is in
+//! `docs/superpowers/notes/2026-12-04-password-fields.md`. A watcher that can't tell says so
+//! ([`Detection::Unavailable`]), and keys then always reach the cat (pop-ups are off by default).
+//!
+//! Privacy: only booleans cross from the watchers. No app, window or element name, and no value,
+//! is read into the app, logged or kept.
+
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(windows)]
+pub mod windows;
+
+use catav_core::behavior::senses::stimulus::ActivityReport;
+use catav_core::input::key_event::KeyEvent;
+use catav_core::stats::LocalDay;
+use catav_shell::driver::CatDriver;
+use catav_shell::gate::{Admit, KeyGate};
+use catav_shell::stats::StatsTracker;
+
+/// Whether the watcher can tell password fields at all (for the tray, later).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Detection {
+    /// It watches the focus.
+    Watching,
+    /// It can't (no accessibility bus, UI Automation failed): no field ever counts as focused.
+    Unavailable,
+}
+
+impl Detection {
+    /// In words, for the probe (and the tray, later).
+    pub fn describe(self) -> &'static str {
+        match self {
+            Detection::Watching => "watched",
+            Detection::Unavailable => "not detectable",
+        }
+    }
+}
+
+/// What the watcher tells the loop.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FocusMessage {
+    /// Whether it can tell.
+    Detection(Detection),
+    /// A password field gained (`true`) or lost the focus.
+    PasswordFocused(bool),
+}
+
+/// The watcher's side of the line to the loop: it sends changes only, and says when the loop is
+/// gone (the watcher then ends).
+pub struct Reporter {
+    send: Box<dyn FnMut(FocusMessage) -> bool + Send>,
+    focused: bool,
+    detection: Option<Detection>,
+    /// The loop still takes messages.
+    open: bool,
+    /// The "can't tell" line was printed.
+    logged: bool,
+}
+
+impl Reporter {
+    /// A reporter sending through `send`, which says whether the loop took the message. Nothing
+    /// is focused to begin with.
+    pub fn new(send: impl FnMut(FocusMessage) -> bool + Send + 'static) -> Reporter {
+        Reporter {
+            send: Box::new(send),
+            focused: false,
+            detection: None,
+            open: true,
+            logged: false,
+        }
+    }
+
+    /// A password field has the focus, or not; sent if it changed. False once the loop is gone.
+    pub fn focused(&mut self, on: bool) -> bool {
+        if on != self.focused {
+            self.focused = on;
+            self.send(FocusMessage::PasswordFocused(on));
+        }
+        self.open
+    }
+
+    /// Whether the watcher can tell; sent if it changed. False once the loop is gone.
+    pub fn detection(&mut self, detection: Detection) -> bool {
+        if self.detection != Some(detection) {
+            self.detection = Some(detection);
+            self.send(FocusMessage::Detection(detection));
+        }
+        self.open
+    }
+
+    /// The watcher can't tell (`why`: what it lacks, in words of its own, never an OS message):
+    /// the focus is let go first, and the first time a line says so on stderr. False once the
+    /// loop is gone.
+    pub fn unavailable(&mut self, why: &'static str) -> bool {
+        self.focused(false);
+        if !self.logged {
+            self.logged = true;
+            eprintln!(
+                "catav-desktop: password fields can't be detected ({why}); keys always reach the cat"
+            );
+        }
+        self.detection(Detection::Unavailable)
+    }
+
+    /// The loop still takes messages.
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn send(&mut self, message: FocusMessage) {
+        if self.open {
+            self.open = (self.send)(message);
+        }
+    }
+}
+
+/// What watches the focus: it runs on a thread of its own ([`spawn_source`]) until the loop is
+/// gone, telling `report` what changes.
+pub trait FocusSource: Send + 'static {
+    fn watch(self, report: Reporter);
+}
+
+/// Starts `source` on the thread "catav-password", its messages sent through `send` (to the
+/// loop), which says whether the loop took them.
+pub fn spawn_source<S: FocusSource>(
+    source: S,
+    send: impl FnMut(FocusMessage) -> bool + Send + 'static,
+) -> std::io::Result<()> {
+    let report = Reporter::new(send);
+    std::thread::Builder::new()
+        .name("catav-password".into())
+        .spawn(move || source.watch(report))
+        .map(drop)
+}
+
+/// At most this often, in seconds, the keys typed in a password field tell the cat the keyboard
+/// is in use (the Mac's idle poll runs every half second; the brain covers the eyes for 3 s
+/// after the keyboard's last use).
+pub const USE_REPORT_INTERVAL: f64 = 0.5;
+
+/// The person's keys from the keyboard on: through the password gate to the statistics and the
+/// cat; and the password watcher's messages.
+pub struct KeyRoute {
+    gate: KeyGate,
+    stats: StatsTracker,
+    detection: Option<Detection>,
+    /// When the keyboard's use in a password field was last reported to the cat.
+    used_at: f64,
+}
+
+impl KeyRoute {
+    /// Keys counted in `stats` (in memory until Task 10's statistics file).
+    pub fn new(stats: StatsTracker) -> KeyRoute {
+        KeyRoute {
+            gate: KeyGate::new(),
+            stats,
+            detection: None,
+            used_at: f64::NEG_INFINITY,
+        }
+    }
+
+    /// A key event at its time: through the gate to the statistics (on `day`) and the cat (its
+    /// text goes with it, and is dropped there). Whether it reached them: in a password field it
+    /// doesn't, and the cat hears only that the keyboard is in use.
+    pub fn key(&mut self, e: KeyEvent, day: LocalDay, cat: &mut CatDriver) -> bool {
+        let t = e.time;
+        if self.gate.admit(&e) == Admit::Drop {
+            if self.gate.is_focused()
+                && (t - self.used_at >= USE_REPORT_INTERVAL || t < self.used_at)
+            {
+                self.used_at = t;
+                cat.receive(
+                    &ActivityReport {
+                        since_any_input: 0.0,
+                        since_keyboard: 0.0,
+                    },
+                    t,
+                );
+            }
+            return false;
+        }
+        self.stats.record_key(&e, day, t);
+        cat.handle_key(e, t);
+        true
+    }
+
+    /// A message from the password watcher at the cat's time `t`. Whether the cat was told
+    /// something (draw a frame now): a field took or lost the focus, or a watcher that can no
+    /// longer tell let it go.
+    pub fn focus_message(&mut self, message: FocusMessage, t: f64, cat: &mut CatDriver) -> bool {
+        match message {
+            FocusMessage::Detection(detection) => {
+                self.detection = Some(detection);
+                detection == Detection::Unavailable && self.focus(false, t, cat)
+            }
+            FocusMessage::PasswordFocused(on) => self.focus(on, t, cat),
+        }
+    }
+
+    /// The gate's focus change, applied in its order: the held keys' releases to the cat, then
+    /// the Secure Input change.
+    fn focus(&mut self, on: bool, t: f64, cat: &mut CatDriver) -> bool {
+        let change = self.gate.password_focused(on, t);
+        let Some(secure) = change.secure else {
+            return false;
+        };
+        for e in change.releases {
+            cat.handle_key(e, t);
+        }
+        cat.receive(&secure, t);
+        self.used_at = f64::NEG_INFINITY;
+        true
+    }
+
+    /// Whether the watcher can tell; `None` until it has said.
+    pub fn detection(&self) -> Option<Detection> {
+        self.detection
+    }
+
+    /// Whether a password field has the focus.
+    pub fn is_focused(&self) -> bool {
+        self.gate.is_focused()
+    }
+
+    pub fn stats(&self) -> &StatsTracker {
+        &self.stats
+    }
+}

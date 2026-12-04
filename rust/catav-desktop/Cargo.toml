@@ -21,30 +21,38 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "
 # x11rb sets the SHAPE input region and the window manager's states, and its libxcb connection
 # (dlopened, as winit's) hands xkbcommon the X server's keymap; libc reads the CPU time and polls
 # the keyboards. evdev reads the keyboards; xkbcommon (links libxkbcommon and libxkbcommon-x11)
-# says what their keys type.
+# says what their keys type. atspi and zbus watch the focus for password fields (AT-SPI, the
+# accessibility bus): zbus 5, the major the tray (ksni) and the other D-Bus services share, its own
+# executor (async-io) and the blocking API on the watcher's thread; atspi's proxies and events only
+# (its connection feature would also open a connection to every accessible application).
 [target.'cfg(target_os = "linux")'.dependencies]
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
 x11rb = { version = "0.13", features = ["shape", "allow-unsafe-code", "dl-libxcb"] }
 libc = "0.2"
 evdev = { version = "0.13.2", default-features = false }
 xkbcommon = { version = "0.9.0", default-features = false, features = ["x11"] }
+atspi = { version = "0.30.0", default-features = false, features = ["proxies"] }
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 # Windows: the layered cat window (CreateWindowExW, UpdateLayeredWindowIndirect), DPI, the
 # cursor, the CPU time and cycles, the parent's console (Security and FileSystem: CONOUT$), the
 # keyboard's Raw Input and ToUnicodeEx (UI_Input, KeyboardAndMouse), the session's lock and
-# switch notifications (RemoteDesktop), the local date (SystemInformation).
+# switch notifications (RemoteDesktop), the local date (SystemInformation), password fields
+# through UI Automation on a COM thread (Accessibility, Com).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",

@@ -6,6 +6,8 @@
 //! - [`present`]: the cat's window on each OS; [`pixels`]: the frame in each OS's format.
 //! - [`keys`]: every key the person presses, as the cat's key events (Raw Input on Windows,
 //!   evdev on Linux), and the text each types (`ToUnicodeEx`, xkbcommon).
+//! - [`secure`]: password fields: the watcher of the focus (UI Automation on Windows, AT-SPI on
+//!   Linux) and the keys' route through the password gate to the statistics and the cat.
 //! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner.
 //! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot; [`console`]: where
 //!   the Windows app's text goes (it has no console window).
@@ -25,3 +27,4 @@ pub mod place;
 pub mod png;
 pub mod present;
 pub mod probe;
+pub mod secure;

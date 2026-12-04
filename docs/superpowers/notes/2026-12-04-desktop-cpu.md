@@ -225,3 +225,30 @@ The reader costs nothing between keys: its thread sleeps in `poll`, woken by ino
 device comes, goes or changes permissions (and every 30 s anyway; every 3 s without inotify). Under Xvfb in Docker (no keyboard to read), the idle probe ran at 20.0
 fps with 200 loop wake-ups in 5 s, as before the readers (201); its CPU figure (6.18 %, quiet VM)
 is within the quiet VM's noise of the same run of the Task 6 binary (7.19 %).
+
+## Task 9: password fields
+
+Task 9 added the password watcher: UI Automation on Windows (the windows crate's
+`Win32_UI_Accessibility` and `Win32_System_Com`; no new crate), and AT-SPI on Linux through
+`atspi` 0.30 (proxies only) on `zbus` 5.19 (`async-io`, `blocking-api`), which brings zvariant,
+zbus_names, enumflags2, async-io, async-executor, event-listener and the other smol crates. The
+profile and cross toolchains are Task 6's. Sizes are the release binaries as cargo writes them
+(`strip = true`), measured the way Task 8 measured them; Task 8's figures were re-measured from
+its commit with the same toolchain.
+
+| Target | Binary | gzip -9 | Change | Headroom |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **4.69 MB** (4,686,504 B) | 1.98 MB | +1.19 MB | 3.3 MB |
+| Windows x86-64 (cross-built, mingw) | **2.50 MB** (2,503,212 B) | 1.11 MB | +55 KB | 5.5 MB |
+| Linux arm64 (Docker) | 4.42 MB (4,418,752 B) | 1.89 MB | +1.18 MB | 3.6 MB |
+
+The Linux increase is zbus and atspi, as the ecosystem study measured (§4: evdev, xkbcommon,
+atspi and zbus together at 1.32 MB). The tray's `ksni` (Task 10) uses the same zbus 5, so that cost
+is paid once. `NEEDED` is unchanged: zbus is pure Rust. The Windows binary now also imports
+`ole32.dll` and `combase.dll` (COM).
+
+The watcher costs nothing between focus changes. On Linux its thread blocks on the accessibility
+bus and gets one small message per focus change; on Windows UI Automation calls the handler on
+its own threads. Under Xvfb in Docker without a session bus, the idle probe ran at 20.0 fps with
+201 loop wake-ups in 5 s, as before (201), and printed
+`PROBE idle password fields: not detectable, 0 focus changes`.

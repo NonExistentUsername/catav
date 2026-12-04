@@ -59,6 +59,13 @@ ignore = [
     # ttf-parser (catav-draw's glyph outlines) is archived: no fix exists and no vulnerability is
     # reported, only "unmaintained". Replacing it (skrifa is the suggested successor) is its own task.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, with no known vulnerability" },
+    # zbus 5's own companion crates (catav-desktop on Linux: AT-SPI's password fields, phase 4a Task 9;
+    # the tray's ksni in Task 10): zbus 6 merged them into itself, so the standalone crates are marked
+    # unmaintained, with no known vulnerability. atspi 0.30 and ksni 0.3, the newest of each, are both
+    # on zbus 5, which still uses them. These go when those crates move to zbus 6.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: zbus 5's, merged into zbus 6; no known vulnerability" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: zbus 5's, merged into zbus 6; no known vulnerability" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: zbus 5's, merged into zbus 6; no known vulnerability" },
 ]
 
 [sources]
