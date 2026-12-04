@@ -15,7 +15,8 @@
 //!   resizes the window.
 //!
 //! The window never activates (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), stays above others
-//! (`WS_EX_TOPMOST`) and has no taskbar button (`WS_EX_TOOLWINDOW`).
+//! (`WS_EX_TOPMOST`) and has no taskbar button (`WS_EX_TOOLWINDOW`). It is also where the
+//! keyboard's Raw Input arrives (`WM_INPUT`, [`crate::keys::windows`]).
 
 use super::{Failures, PointerState, Presenter, Signal};
 use crate::hit::takes_pointer;
@@ -42,8 +43,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowRect, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_SHOWNOACTIVATE,
     SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WM_CAPTURECHANGED, WM_CLOSE,
-    WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    WM_DPICHANGED, WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::w;
 
@@ -156,6 +158,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             with_state(|s| s.signals.push(Signal::Closed));
             return LRESULT(0);
         }
+        // The keyboard's Raw Input (`keys::windows`); DefWindowProcW then cleans up after it.
+        WM_INPUT => crate::keys::windows::on_input(lparam),
         _ => {}
     }
     // SAFETY: the default handling of a message for our own window.
@@ -316,6 +320,11 @@ impl Win32Presenter {
                 let _ = DeleteObject(dib.bitmap.into());
             }
         }
+    }
+
+    /// The window, for the keyboard's Raw Input to be delivered to.
+    pub fn hwnd(&self) -> HWND {
+        self.hwnd
     }
 
     fn set_transparent(&mut self, on: bool) {

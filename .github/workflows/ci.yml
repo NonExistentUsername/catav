@@ -47,9 +47,11 @@ jobs:
           git log -1 --format='%H %s'
           echo "event commit: $GITHUB_SHA"
 
+      # The desktop app links libxkbcommon and libxkbcommon-x11 (its key text); its tests compile
+      # keymaps from xkb-data (libxkbcommon0 brings it).
       - name: Linux packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev
 
       # Newer rustup versions don't install a pinned toolchain on first use, so install exactly the one
       # rust/rust-toolchain.toml names (channel and components), up front.
@@ -87,8 +89,9 @@ jobs:
 
   # The Windows and Linux app: clippy on its OS code, a release build uploaded as an artifact
   # (catav-desktop-windows-x86_64.zip, catav-desktop-linux-x86_64.tar.gz: the binary, the app's
-  # license and the bundled font's), and on Linux a smoke run under Xvfb: the CPU probe for 5 s, a
-  # 32-bit ARGB window, and a screenshot read back from the X server that shows the cat.
+  # license and the bundled font's; on Linux the keyboard's udev rule too), and on Linux a smoke run
+  # under Xvfb: the CPU probe for 5 s, a 32-bit ARGB window, the key reader's report, and a
+  # screenshot read back from the X server that shows the cat.
   desktop:
     name: desktop (${{ matrix.os }})
     strategy:
@@ -113,14 +116,15 @@ jobs:
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
 
-      # winit, softbuffer and x11rb load the X libraries at run time (nothing links them); Xvfb and
-      # xwininfo are for the smoke run.
+      # winit, softbuffer and x11rb load the X libraries at run time; the app links libxkbcommon and
+      # libxkbcommon-x11 (the keys' text, the X server's keymap). Xvfb and xwininfo are for the
+      # smoke run.
       - name: Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev xvfb xauth x11-utils \
-            libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            xvfb xauth x11-utils libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
 
       - name: Rust
         run: |
@@ -170,6 +174,7 @@ jobs:
             (cd pkg && 7z a -tzip ../catav-desktop-windows-x86_64.zip catav-desktop)
           else
             cp rust/target/release/catav-desktop pkg/catav-desktop/
+            cp packaging/linux/70-catav-input.rules pkg/catav-desktop/
             tar -C pkg -czf catav-desktop-linux-x86_64.tar.gz catav-desktop
           fi
           ls -l pkg/catav-desktop catav-desktop-*

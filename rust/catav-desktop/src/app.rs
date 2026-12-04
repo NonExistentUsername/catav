@@ -5,11 +5,21 @@
 //! 3. `CatDriver::step` steps the cat and says what changed;
 //! 4. only that is redrawn into the frame (`render_region`) and presented.
 //!
+//! Keys ([`crate::keys`]) come as they are pressed: on Windows as Raw Input at the cat's window,
+//! taken each loop turn; on Linux from the evdev reader thread, as the loop's user events. Each
+//! is made into the cat's key event, goes through the password gate (`KeyGate`: always open
+//! until Task 9 tells it of password fields) to the statistics and the cat, and wakes the
+//! pacer; the keyboard's shape turns ISO at its first 102nd key. The probe's cat types from its
+//! script: the person's keys are read and counted, and go no further.
+//!
 //! The cat is the desktop's ([`Desktop`]): Ctrl shortcuts, its availability, pop-ups off,
-//! Large, a random seed, fonts from the system over the bundled ones. Settings files, keys,
-//! the tray and placement memory come in later tasks: until then the defaults stand.
+//! Large, a random seed, fonts from the system over the bundled ones. Settings files, the
+//! statistics' file, the tray and placement memory come in later tasks: until then the
+//! defaults stand, and the statistics are kept in memory.
 
 use crate::hit::{canvas_point, hit_region, takes_pointer};
+use crate::keys::linux::Message;
+use crate::keys::{Keyboard, KeyboardAccess};
 use crate::place::corner_position;
 use crate::present::{Presenter, Signal};
 use crate::probe::{
@@ -18,14 +28,18 @@ use crate::probe::{
 };
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded};
 use catav_core::behavior::settings_storage::MemoryStorage;
+use catav_core::input::key_event::KeyEvent;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
+use catav_core::stats::LocalDay;
 use catav_draw::fonts::BundledFonts;
 use catav_draw::raster::{Cache, Fonts, PixelRect, render_region};
 use catav_shell::app::Desktop;
 use catav_shell::demo::DemoTyper;
 use catav_shell::driver::{CatDriver, FrameOut, Pointer, Viewport};
+use catav_shell::gate::{Admit, KeyGate};
 use catav_shell::pacer::{FramePacer, Policy};
 use catav_shell::prefs::AppPrefs;
+use catav_shell::stats::StatsTracker;
 use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
 use std::sync::Arc;
@@ -33,13 +47,20 @@ use std::time::{Duration, Instant, SystemTime};
 use tiny_skia::Pixmap;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, DeviceEvents, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, DeviceEvents, EventLoop, EventLoopProxy};
 use winit::window::WindowId;
 
 #[cfg(windows)]
 type OsPresenter = crate::present::windows::Win32Presenter;
 #[cfg(target_os = "linux")]
 type OsPresenter = crate::present::x11::X11Presenter;
+#[cfg(windows)]
+type OsTranslator = crate::keys::windows::WinTranslator;
+#[cfg(target_os = "linux")]
+type OsTranslator = crate::keys::linux::XkbTranslator;
+
+/// The loop's user events: the Linux key reader's messages (Windows sends none).
+type UserEvent = Message;
 
 /// Runs the app until the window closes, or the probe is done.
 pub fn run(command: Command) -> Result<(), String> {
@@ -47,7 +68,7 @@ pub fn run(command: Command) -> Result<(), String> {
         Command::Probe(args) => Some(args),
         Command::Run | Command::Help => None,
     };
-    let mut builder = EventLoop::builder();
+    let mut builder = EventLoop::<UserEvent>::with_user_event();
     #[cfg(target_os = "linux")]
     {
         use winit::platform::x11::EventLoopBuilderExtX11;
@@ -62,6 +83,7 @@ pub fn run(command: Command) -> Result<(), String> {
     event_loop.listen_device_events(DeviceEvents::Never);
     let mut app = App {
         probe,
+        proxy: event_loop.create_proxy(),
         cat: None,
         error: None,
     };
@@ -73,16 +95,18 @@ pub fn run(command: Command) -> Result<(), String> {
 
 struct App {
     probe: Option<ProbeArgs>,
+    /// For the Linux key reader to reach the loop.
+    proxy: EventLoopProxy<UserEvent>,
     cat: Option<Cat>,
     error: Option<String>,
 }
 
-impl ApplicationHandler for App {
+impl ApplicationHandler<UserEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.cat.is_some() {
             return;
         }
-        match Cat::new(event_loop, self.probe.clone()) {
+        match Cat::new(event_loop, self.probe.clone(), &self.proxy) {
             Ok(cat) => self.cat = Some(cat),
             Err(e) => {
                 self.error = Some(e);
@@ -101,6 +125,12 @@ impl ApplicationHandler for App {
         let _ = event;
     }
 
+    fn user_event(&mut self, _: &ActiveEventLoop, message: UserEvent) {
+        if let Some(cat) = &mut self.cat {
+            cat.reader_message(message, Instant::now());
+        }
+    }
+
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let Some(cat) = &mut self.cat else {
             return;
@@ -110,11 +140,15 @@ impl ApplicationHandler for App {
             event_loop.exit();
             return;
         }
+        let keys_due = cat.take_keys(now);
         let presented = (now >= cat.next_frame).then(|| cat.frame(now));
         let mut wake = cat.next_frame;
+        if let Some(due) = keys_due {
+            wake = wake.min(due);
+        }
         if let Some(probe) = &mut cat.probe {
             probe.count(presented);
-            match probe.tick(now, &mut cat.presenter, &mut cat.timing) {
+            match probe.tick(now, &mut cat.presenter, &mut cat.timing, &cat.keys) {
                 Some(deadline) => wake = wake.min(deadline),
                 None => {
                     event_loop.exit();
@@ -151,10 +185,33 @@ struct Cat {
     timing: Timing,
     demo: Option<DemoTyper>,
     probe: Option<Probe>,
+    keys: Keys,
+}
+
+/// The keyboard: the OS's keys made into the cat's, the password gate before the statistics
+/// and the cat, and what the tray will show.
+struct Keys {
+    keyboard: Keyboard<OsTranslator>,
+    /// Windows: Raw Input's records made into keys.
+    #[cfg(windows)]
+    raw: crate::keys::windows::RawKeys,
+    /// The keyboard's shape the cat has.
+    layout: PhysicalLayout,
+    gate: KeyGate,
+    /// In memory until Task 10's statistics file.
+    stats: StatsTracker,
+    /// `None` until the reader has looked (Linux).
+    access: Option<KeyboardAccess>,
+    /// Key events read while the probe runs (its cat doesn't get them).
+    read: u64,
 }
 
 impl Cat {
-    fn new(event_loop: &ActiveEventLoop, probe: Option<ProbeArgs>) -> Result<Cat, String> {
+    fn new(
+        event_loop: &ActiveEventLoop,
+        probe: Option<ProbeArgs>,
+        proxy: &EventLoopProxy<UserEvent>,
+    ) -> Result<Cat, String> {
         let desktop = Desktop::new();
         let prefs = AppPrefs::desktop();
         // The settings file comes with Task 10; until then the defaults (or the probe's preset).
@@ -190,6 +247,35 @@ impl Cat {
         let hit = hit_region(&viewport);
         presenter.set_hit_region(&hit);
         let frame = Pixmap::new(size.0, size.1).ok_or("no pixels for the cat")?;
+
+        // The keyboard: Raw Input at the cat's window; the evdev reader thread.
+        #[cfg(windows)]
+        let access = {
+            let _ = proxy;
+            Some(match crate::keys::windows::register(presenter.hwnd()) {
+                Ok(()) => KeyboardAccess::Ok,
+                Err(_) => KeyboardAccess::Denied,
+            })
+        };
+        #[cfg(target_os = "linux")]
+        let access = {
+            let proxy = proxy.clone();
+            let reader = crate::keys::linux::spawn_reader(
+                crate::keys::linux::INPUT_DIR.into(),
+                move |message| proxy.send_event(message).is_ok(),
+            );
+            reader.is_err().then_some(KeyboardAccess::Denied)
+        };
+        let keys = Keys {
+            keyboard: Keyboard::new(OsTranslator::new(), PhysicalLayout::PcAnsi),
+            #[cfg(windows)]
+            raw: crate::keys::windows::RawKeys::new(),
+            layout: PhysicalLayout::PcAnsi,
+            gate: KeyGate::new(),
+            stats: desktop.stats(),
+            access,
+            read: 0,
+        };
 
         let start = Instant::now();
         let demo = probe
@@ -231,6 +317,7 @@ impl Cat {
             timing: Timing::default(),
             demo,
             probe,
+            keys,
         };
         // The window's own display, should it differ from the primary's scale.
         let actual = cat.presenter.scale();
@@ -323,6 +410,80 @@ impl Cat {
         true
     }
 
+    /// Windows: the Raw Input records the window procedure queued since the last turn, made
+    /// into the cat's keys; when the loop must wake for a held-back left Ctrl (AltGr's rule).
+    /// Linux's keys come as user events: nothing to take.
+    #[cfg(windows)]
+    fn take_keys(&mut self, now: Instant) -> Option<Instant> {
+        let t = self.time(now);
+        let mut keys = self.keys.raw.flush(t);
+        for record in crate::keys::windows::take_input() {
+            keys.extend(self.keys.raw.push(record, t));
+        }
+        for (key, press) in keys {
+            if let Some(e) = self.keys.keyboard.key(key, press, t) {
+                self.deliver(e, now);
+            }
+        }
+        let due = self.keys.raw.deadline()?;
+        Some(self.start + Duration::from_secs_f64(due))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn take_keys(&mut self, _now: Instant) -> Option<Instant> {
+        None
+    }
+
+    /// A message from the Linux key reader.
+    fn reader_message(&mut self, message: Message, now: Instant) {
+        match message {
+            Message::Key { code, value } => {
+                #[cfg(target_os = "linux")]
+                if let Some(press) = crate::keys::linux::press(value) {
+                    let t = self.time(now);
+                    if let Some(e) = self.keys.keyboard.key(code, press, t) {
+                        self.deliver(e, now);
+                    }
+                }
+                #[cfg(not(target_os = "linux"))]
+                let _ = (code, value, now);
+            }
+            Message::Access(access) => self.keys.access = Some(access),
+            Message::Locks { caps, num } => {
+                #[cfg(target_os = "linux")]
+                self.keys.keyboard.translator_mut().set_locks(caps, num);
+                #[cfg(not(target_os = "linux"))]
+                let _ = (caps, num);
+            }
+        }
+    }
+
+    /// A key event of the person's: the keyboard's shape if it just turned ISO, then through
+    /// the password gate to the statistics and the cat, and the pacer woken so the paw doesn't
+    /// wait for a slow frame. Its text goes with it and is dropped there.
+    fn deliver(&mut self, e: KeyEvent, now: Instant) {
+        if self.probe.is_some() {
+            self.keys.read += 1;
+            return;
+        }
+        let layout = self.keys.keyboard.layout();
+        if layout != self.keys.layout {
+            self.keys.layout = layout;
+            self.driver.set_physical_layout(layout);
+            self.driver.invalidate();
+            self.next_frame = now;
+        }
+        if self.keys.gate.admit(&e) == Admit::Drop {
+            return;
+        }
+        let t = e.time;
+        self.keys.stats.record_key(&e, local_day(), t);
+        self.driver.handle_key(e, t);
+        if self.pacer.on_key().is_some() {
+            self.next_frame = self.next_frame.min(now);
+        }
+    }
+
     /// The window is on a display of another `scale`: the frame, the hit region and the window
     /// take its size, and the next frame, drawn whole, comes now.
     fn relayout(&mut self, scale: f64, now: Instant) {
@@ -342,6 +503,42 @@ impl Cat {
         self.hit = hit_region(&viewport);
         self.presenter.set_hit_region(&self.hit);
         self.next_frame = now;
+    }
+}
+
+/// Today's date where the person is, for the statistics (Task 10's clock takes over).
+fn local_day() -> LocalDay {
+    let none = LocalDay {
+        year: 0,
+        month: 0,
+        day: 0,
+    };
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: `time` and `localtime_r` write only the values they are given.
+        unsafe {
+            let now = libc::time(std::ptr::null_mut());
+            let mut tm: libc::tm = std::mem::zeroed();
+            if libc::localtime_r(&now, &mut tm).is_null() {
+                return none;
+            }
+            LocalDay {
+                year: tm.tm_year + 1900,
+                month: u32::try_from(tm.tm_mon + 1).unwrap_or(0),
+                day: u32::try_from(tm.tm_mday).unwrap_or(0),
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = none;
+        // SAFETY: a plain query.
+        let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        LocalDay {
+            year: i32::from(st.wYear),
+            month: u32::from(st.wMonth),
+            day: u32::from(st.wDay),
+        }
     }
 }
 
@@ -412,6 +609,7 @@ impl Probe {
         now: Instant,
         presenter: &mut OsPresenter,
         timing: &mut Timing,
+        keys: &Keys,
     ) -> Option<Instant> {
         let Some((from, cpu, cycles_from)) = self.started else {
             if now < self.measure_from {
@@ -449,6 +647,15 @@ impl Probe {
         println!(
             "PROBE {} µs a frame: pointer {pointer:.0}, step {step:.0}, draw {draw:.0}, present {present:.0}",
             self.args.preset.name(),
+        );
+        // How many keys, never which.
+        println!(
+            "PROBE {} keys: {}, {} key events read, text from {}",
+            self.args.preset.name(),
+            keys.access
+                .map_or("not known yet", KeyboardAccess::describe),
+            keys.read,
+            keys.keyboard.translator().source(),
         );
         if let Some(path) = &self.args.screenshot {
             match presenter.screenshot() {

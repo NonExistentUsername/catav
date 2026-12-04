@@ -1,0 +1,455 @@
+//! The keyboard on Linux: the keyboards' evdev devices, read on a thread of their own, and
+//! xkbcommon for the text.
+//!
+//! - **Reading** ([`spawn_reader`]): every `/dev/input/event*` that is a keyboard (udev's
+//!   `ID_INPUT_KEYBOARD` test: it has every key from Escape to S, [`is_keyboard`]), opened
+//!   read-only; `poll` over them, each key's evdev code and value (up, down, repeat) sent to the
+//!   event loop as a [`Message`]. Keyboards come and go (re-scanned every [`RESCAN`]); one that
+//!   goes away lets go of its keys. The devices need the `uaccess` udev rule
+//!   (`packaging/linux/70-catav-input.rules`) to be readable by the person at the seat; without
+//!   it they are root's, and [`Message::Access`] says so ([`KeyboardAccess::Denied`]).
+//! - **Text** ([`XkbTranslator`]): an xkbcommon state fed every key (evdev code + 8), the
+//!   keymap the X server has (xkbcommon-x11: the session's layouts and options, through XWayland
+//!   too), or xkbcommon's defaults (`XKB_DEFAULT_*`, else US) when there is no X server. Its
+//!   Caps Lock and Num Lock start as the keyboard's lights show them ([`Message::Locks`]). The
+//!   active layout (of several) is the server's at start, then follows the keymap's own
+//!   switching keys (XKB options); a desktop's own switcher (GNOME's, KDE's) isn't followed:
+//!   whether a key types text, all the cat needs, doesn't change with it, only which text.
+//! - **ISO**: the first press of `KEY_102ND` (the key left of Z). The devices' key bitmaps can't
+//!   tell: a USB keyboard's HID descriptor lists the ISO key on ANSI boards too.
+//!
+//! The reader keeps only which keys of each keyboard are down (to let go of them should the
+//! keyboard go away) and sends the codes only to the event loop; the text is made there, for the
+//! one event it belongs to.
+
+use super::{KeyboardAccess, Press};
+
+/// What the reader thread sends the event loop.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Message {
+    /// A key: its evdev code and value (0 up, 1 down, 2 repeat).
+    Key { code: u16, value: i32 },
+    /// Whether the keyboards can be read, at start and whenever it changes.
+    Access(KeyboardAccess),
+    /// A keyboard was opened: its Caps Lock and Num Lock lights.
+    Locks { caps: bool, num: bool },
+}
+
+/// Whether a device with the keys `has` is a keyboard, as udev's `input_id` decides
+/// `ID_INPUT_KEYBOARD`: every key from evdev 1 to 31 (Escape, the number row, Q to ], Return,
+/// left Ctrl, A, S).
+pub fn is_keyboard(has: impl Fn(u16) -> bool) -> bool {
+    (1..32).all(has)
+}
+
+/// The access state from the keyboards open and the devices that couldn't be opened.
+pub fn access(keyboards: usize, denied: usize) -> KeyboardAccess {
+    if keyboards > 0 {
+        KeyboardAccess::Ok
+    } else if denied > 0 {
+        KeyboardAccess::Denied
+    } else {
+        KeyboardAccess::NoDevices
+    }
+}
+
+/// An evdev key value as a press.
+pub fn press(value: i32) -> Option<Press> {
+    match value {
+        0 => Some(Press::Up),
+        1 => Some(Press::Down),
+        2 => Some(Press::Repeat),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub use os::*;
+
+#[cfg(target_os = "linux")]
+mod os {
+    use super::{Message, access, is_keyboard};
+    use crate::keys::table::{self, evdev_codes};
+    use crate::keys::{KeyboardAccess, Press, Translator};
+    use catav_core::keyboard::key_code::KeyCode;
+    use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
+    use evdev::{Device, EventType, LedCode};
+    use std::collections::HashSet;
+    use std::fs::OpenOptions;
+    use std::io;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    use std::path::{Path, PathBuf};
+    use std::thread::JoinHandle;
+    use std::time::{Duration, Instant};
+    use xkbcommon::xkb;
+
+    /// Where the input devices are.
+    pub const INPUT_DIR: &str = "/dev/input";
+    /// How often the devices are looked for again (keyboards plugged in, access granted).
+    pub const RESCAN: Duration = Duration::from_secs(3);
+    /// Key codes past this are buttons (a keyboard's touchpad) and media keys: not read.
+    const KEYS_END: u16 = 0x100;
+
+    /// Starts the reader thread over the devices in `dir` ([`INPUT_DIR`]); it hands each
+    /// message to `send` and stops when `send` says the loop is gone (false).
+    pub fn spawn_reader(
+        dir: PathBuf,
+        send: impl FnMut(Message) -> bool + Send + 'static,
+    ) -> io::Result<JoinHandle<()>> {
+        std::thread::Builder::new()
+            .name("catav-keys".to_string())
+            .spawn(move || Reader::new(dir).run(send))
+    }
+
+    /// An open keyboard and its keys down.
+    struct Open {
+        inode: u64,
+        device: Device,
+        down: Vec<u16>,
+    }
+
+    struct Reader {
+        dir: PathBuf,
+        open: Vec<Open>,
+        /// Devices seen that aren't keyboards (by inode, so a new device at a reused path is
+        /// looked at again).
+        others: HashSet<u64>,
+        denied: usize,
+        access: Option<KeyboardAccess>,
+    }
+
+    impl Reader {
+        fn new(dir: PathBuf) -> Reader {
+            Reader {
+                dir,
+                open: vec![],
+                others: HashSet::new(),
+                denied: 0,
+                access: None,
+            }
+        }
+
+        fn run(mut self, mut send: impl FnMut(Message) -> bool) {
+            let mut next_scan = Instant::now();
+            loop {
+                if Instant::now() >= next_scan {
+                    if !self.scan(&mut send) {
+                        return;
+                    }
+                    next_scan = Instant::now() + RESCAN;
+                }
+                let wait = next_scan.saturating_duration_since(Instant::now());
+                let mut fds: Vec<libc::pollfd> = self
+                    .open
+                    .iter()
+                    .map(|o| libc::pollfd {
+                        fd: o.device.as_raw_fd(),
+                        events: libc::POLLIN,
+                        revents: 0,
+                    })
+                    .collect();
+                let ms = i32::try_from(wait.as_millis() + 1).unwrap_or(i32::MAX);
+                // SAFETY: `fds` is a live array of `fds.len()` pollfds.
+                let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
+                if n <= 0 {
+                    continue;
+                }
+                let mut lost = vec![];
+                for (i, fd) in fds.iter().enumerate() {
+                    if fd.revents == 0 {
+                        continue;
+                    }
+                    if fd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                        lost.push(i);
+                        continue;
+                    }
+                    match self.read(i, &mut send) {
+                        Ok(true) => {}
+                        Ok(false) => return,
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                        Err(_) => lost.push(i),
+                    }
+                }
+                for i in lost.into_iter().rev() {
+                    let gone = self.open.remove(i);
+                    for code in gone.down {
+                        if !send(Message::Key { code, value: 0 }) {
+                            return;
+                        }
+                    }
+                }
+                if !self.report(&mut send) {
+                    return;
+                }
+            }
+        }
+
+        /// The keys device `i` has ready. False when the loop is gone.
+        fn read(&mut self, i: usize, send: &mut impl FnMut(Message) -> bool) -> io::Result<bool> {
+            let open = &mut self.open[i];
+            for event in open.device.fetch_events()? {
+                if event.event_type() != EventType::KEY || event.code() >= KEYS_END {
+                    continue;
+                }
+                let (code, value) = (event.code(), event.value());
+                match value {
+                    0 => open.down.retain(|c| *c != code),
+                    1 if !open.down.contains(&code) => open.down.push(code),
+                    _ => {}
+                }
+                if !send(Message::Key { code, value }) {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+
+        /// Opens the keyboards not open yet. False when the loop is gone.
+        fn scan(&mut self, send: &mut impl FnMut(Message) -> bool) -> bool {
+            let mut present = HashSet::new();
+            let mut denied = 0;
+            let entries = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
+            for entry in entries {
+                if !entry.file_name().to_string_lossy().starts_with("event") {
+                    continue;
+                }
+                let path = entry.path();
+                let Ok(meta) = std::fs::metadata(&path) else {
+                    continue;
+                };
+                let inode = meta.ino();
+                present.insert(inode);
+                if self.others.contains(&inode) || self.open.iter().any(|o| o.inode == inode) {
+                    continue;
+                }
+                match open_keyboard(&path) {
+                    Ok(Some(device)) => {
+                        let lights = device.get_led_state().ok();
+                        self.open.push(Open {
+                            inode,
+                            device,
+                            down: vec![],
+                        });
+                        if let Some(lights) = lights {
+                            let locks = Message::Locks {
+                                caps: lights.contains(LedCode::LED_CAPSL),
+                                num: lights.contains(LedCode::LED_NUML),
+                            };
+                            if !send(locks) {
+                                return false;
+                            }
+                        }
+                    }
+                    Ok(None) => {
+                        self.others.insert(inode);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::PermissionDenied => denied += 1,
+                    Err(_) => {}
+                }
+            }
+            self.others.retain(|i| present.contains(i));
+            self.denied = denied;
+            self.report(send)
+        }
+
+        /// Sends the access state if it changed. False when the loop is gone.
+        fn report(&mut self, send: &mut impl FnMut(Message) -> bool) -> bool {
+            let now = access(self.open.len(), self.denied);
+            if self.access == Some(now) {
+                return true;
+            }
+            self.access = Some(now);
+            send(Message::Access(now))
+        }
+    }
+
+    /// The device at `path` if it is a keyboard (read-only, non-blocking); `None` if it isn't.
+    fn open_keyboard(path: &Path) -> io::Result<Option<Device>> {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(path)?;
+        let device = Device::from_fd(file.into())?;
+        let keyboard = device
+            .supported_keys()
+            .is_some_and(|keys| is_keyboard(|c| keys.contains(evdev::KeyCode::new(c))));
+        Ok(keyboard.then_some(device))
+    }
+
+    /// Linux's keys: evdev codes through the table, xkbcommon for the text.
+    pub struct XkbTranslator {
+        /// The state and its keymap; none if xkbcommon has no keymap at all (its data missing):
+        /// then keys type nothing and Caps Lock is kept by its key and the lights.
+        xkb: Option<(xkb::State, xkb::Keymap)>,
+        caps: bool,
+        source: &'static str,
+    }
+
+    impl XkbTranslator {
+        /// With the X server's keymap, or xkbcommon's defaults without one.
+        pub fn new() -> XkbTranslator {
+            XkbTranslator::from_x_server()
+                .or_else(|| XkbTranslator::from_names("", ""))
+                .unwrap_or(XkbTranslator {
+                    xkb: None,
+                    caps: false,
+                    source: "no keymap",
+                })
+        }
+
+        /// With the layout and variant named (RMLVO, the default rules and model): `None` if
+        /// xkbcommon can't make the keymap (no xkb-data).
+        pub fn from_names(layout: &str, variant: &str) -> Option<XkbTranslator> {
+            let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+            let keymap = xkb::Keymap::new_from_names(
+                &context,
+                "",
+                "",
+                layout,
+                variant,
+                None,
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )?;
+            Some(XkbTranslator {
+                xkb: Some((xkb::State::new(&keymap), keymap)),
+                caps: false,
+                source: "xkbcommon's defaults",
+            })
+        }
+
+        /// With the keymap and state of the X server's core keyboard (its connection closed
+        /// after).
+        fn from_x_server() -> Option<XkbTranslator> {
+            let (conn, _) = x11rb::xcb_ffi::XCBConnection::connect(None).ok()?;
+            let (mut major, mut minor, mut event, mut error) = (0, 0, 0, 0);
+            let ok = xkb::x11::setup_xkb_extension(
+                &conn,
+                xkb::x11::MIN_MAJOR_XKB_VERSION,
+                xkb::x11::MIN_MINOR_XKB_VERSION,
+                xkb::x11::SetupXkbExtensionFlags::NoFlags,
+                &mut major,
+                &mut minor,
+                &mut event,
+                &mut error,
+            );
+            if !ok {
+                return None;
+            }
+            let device = xkb::x11::get_core_keyboard_device_id(&conn);
+            if device < 0 {
+                return None;
+            }
+            let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+            let keymap = xkb::x11::keymap_new_from_device(
+                &context,
+                &conn,
+                device,
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            );
+            if keymap.get_raw_ptr().is_null() {
+                return None;
+            }
+            let state = xkb::x11::state_new_from_device(&keymap, &conn, device);
+            if state.get_raw_ptr().is_null() {
+                return None;
+            }
+            Some(XkbTranslator {
+                xkb: Some((state, keymap)),
+                caps: false,
+                source: "the X server",
+            })
+        }
+
+        /// Where the keymap came from, for the probe's log.
+        pub fn source(&self) -> &'static str {
+            self.source
+        }
+
+        /// Caps Lock and Num Lock as a keyboard's lights show them.
+        pub fn set_locks(&mut self, caps: bool, num: bool) {
+            self.caps = caps;
+            let Some((state, keymap)) = &mut self.xkb else {
+                return;
+            };
+            let mut locked = state.serialize_mods(xkb::STATE_MODS_LOCKED);
+            for (name, on) in [(xkb::MOD_NAME_CAPS, caps), (xkb::MOD_NAME_NUM, num)] {
+                let index = keymap.mod_get_index(name);
+                if index >= 32 {
+                    continue;
+                }
+                if on {
+                    locked |= 1 << index;
+                } else {
+                    locked &= !(1 << index);
+                }
+            }
+            let (depressed, latched) = (
+                state.serialize_mods(xkb::STATE_MODS_DEPRESSED),
+                state.serialize_mods(xkb::STATE_MODS_LATCHED),
+            );
+            let layouts = (
+                state.serialize_layout(xkb::STATE_LAYOUT_DEPRESSED),
+                state.serialize_layout(xkb::STATE_LAYOUT_LATCHED),
+                state.serialize_layout(xkb::STATE_LAYOUT_LOCKED),
+            );
+            state.update_mask(depressed, latched, locked, layouts.0, layouts.1, layouts.2);
+        }
+    }
+
+    impl Default for XkbTranslator {
+        fn default() -> XkbTranslator {
+            XkbTranslator::new()
+        }
+    }
+
+    impl Translator for XkbTranslator {
+        type Key = u16;
+
+        fn code(&self, key: u16, layout: PhysicalLayout) -> Option<KeyCode> {
+            table::from_evdev(key, layout)
+        }
+
+        fn is_iso_key(&self, key: u16) -> bool {
+            key == evdev_codes::KEY_102ND
+        }
+
+        fn translate(&mut self, key: u16, press: Press, _held: &[KeyCode]) -> String {
+            let Some((state, _)) = &mut self.xkb else {
+                if key == evdev_codes::KEY_CAPSLOCK && press == Press::Down {
+                    self.caps = !self.caps;
+                }
+                return String::new();
+            };
+            let keycode = xkb::Keycode::new(u32::from(key) + 8);
+            // The text before the key changes the state (xkbcommon's convention). Alt+key is a
+            // shortcut, not text (AltGr is a level of its own, not Alt).
+            let text = match press {
+                Press::Up => String::new(),
+                _ if state.mod_name_is_active(xkb::MOD_NAME_ALT, xkb::STATE_MODS_EFFECTIVE) => {
+                    String::new()
+                }
+                _ => state.key_get_utf8(keycode),
+            };
+            match press {
+                Press::Down => {
+                    state.update_key(keycode, xkb::KeyDirection::Down);
+                }
+                Press::Up => {
+                    state.update_key(keycode, xkb::KeyDirection::Up);
+                }
+                Press::Repeat => {}
+            }
+            text
+        }
+
+        fn caps_lock(&self) -> bool {
+            match &self.xkb {
+                Some((state, _)) => {
+                    state.mod_name_is_active(xkb::MOD_NAME_CAPS, xkb::STATE_MODS_LOCKED)
+                }
+                None => self.caps,
+            }
+        }
+    }
+}

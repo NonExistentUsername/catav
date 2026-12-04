@@ -200,3 +200,25 @@ What this says:
   CPUs), and the clock drops between frames. Task 5's estimate (the bench's busy-core figures ×
   2–4) assumes a busy core, so it may be optimistic on such machines. Only a run on the user's
   PC (`catav-desktop.exe --probe idle`, Task 7's instructions) can tell.
+
+## Task 8: the keyboard readers
+
+Task 8 added the key readers: Raw Input and `ToUnicodeEx` on Windows (the windows crate's
+`Win32_UI_Input`; no new crate), evdev 0.13 and xkbcommon 0.9 (`x11`) on Linux, with evdev's
+nix 0.29 and bitvec (funty, radium, tap, wyz). Same profile and cross toolchains as Task 6.
+
+| Target | Binary | gzip -9 | Change | Headroom |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **3.49 MB** (3,489,400 B) | 1.50 MB | +102 KB | 4.5 MB |
+| Windows x86-64 (cross-built, mingw) | **2.43 MB** (2,434,470 B) | 1.08 MB | +45 KB | 5.6 MB |
+| Linux arm64 (Docker) | 3.24 MB (3,238,328 B) | 1.42 MB | +86 KB | 4.8 MB |
+
+The Linux binary now links `libxkbcommon.so.0` and `libxkbcommon-x11.so.0` besides libc, libm
+and libgcc_s (`NEEDED`). Both are on every X11 and XWayland desktop (winit loads
+`libxkbcommon-x11` at run time already); building needs `libxkbcommon-dev` and
+`libxkbcommon-x11-dev`.
+
+The reader costs nothing between keys: its thread sleeps in `poll` and wakes every 3 s to look
+for keyboards plugged in. Under Xvfb in Docker (no keyboard to read), the idle probe ran at 20.0
+fps with 200 loop wake-ups in 5 s, as before the readers (201); its CPU figure (6.18 %, quiet VM)
+is within the quiet VM's noise of the same run of the Task 6 binary (7.19 %).

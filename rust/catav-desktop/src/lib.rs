@@ -4,6 +4,8 @@
 //! - [`app`]: the event loop and the frame loop (`FramePacer` with the desktop's rates,
 //!   `CatDriver::step`, `render_region` of the damage, the presenter).
 //! - [`present`]: the cat's window on each OS; [`pixels`]: the frame in each OS's format.
+//! - [`keys`]: every key the person presses, as the cat's key events (Raw Input on Windows,
+//!   evdev on Linux), and the text each types (`ToUnicodeEx`, xkbcommon).
 //! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner.
 //! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot; [`console`]: where
 //!   the Windows app's text goes (it has no console window).
@@ -17,6 +19,7 @@
 pub mod app;
 pub mod console;
 pub mod hit;
+pub mod keys;
 pub mod pixels;
 pub mod place;
 pub mod png;
