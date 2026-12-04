@@ -17,6 +17,44 @@ Catav is free and open source (MIT). It runs on macOS 26 or newer, on Apple sili
 
 To check a download: `shasum -a 256 -c Catav-<version>.dmg.sha256` next to the DMG.
 
+## Windows and Linux preview
+
+A preview of the same cat for Windows and Linux. It sits in a corner of the screen and types along, but it has no Settings window or statistics yet. **It hasn't been tried on a real Windows PC yet**, and on Linux it was tested only on a virtual display, so expect rough edges.
+
+**Get it.** There's no release yet: every push builds the preview on GitHub Actions, and each build is kept for 30 days.
+
+1. In the repository's **Actions** tab, open the latest green **CI** run and scroll to **Artifacts**. You need to be signed in to GitHub to download them.
+2. Download `catav-desktop-windows-x86_64.zip` or `catav-desktop-linux-x86_64.tar.gz`. Each has the app, its license, the bundled font's license and `THIRD-PARTY-NOTICES.txt`. The Linux one also has the keyboard rule (below).
+3. **Windows 10 or 11:** unzip it and run `catav-desktop.exe`. The app isn't signed, so SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
+4. **Linux (x86-64):** run `tar -xzf catav-desktop-linux-x86_64.tar.gz`, then `catav-desktop/catav-desktop`. It runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all have, and it needs libxkbcommon-x11, which they normally have installed. Then set up keyboard access (below).
+
+To build it yourself, run `cd rust && cargo build --release -p catav-desktop` on Windows or Linux. Linux also needs `pkg-config`, `libxkbcommon-dev` and `libxkbcommon-x11-dev`.
+
+**Using it.** Hold **Alt** and drag the cat to move it; it remembers its corner. The tray icon's menu has **Show Cat**, **Pause Typing Along** and **Quit Catav**. Starting the app again brings a hidden cat back rather than adding a second one. It keeps its settings and daily key counts in `%APPDATA%\Catav` (Windows) or `~/.config/catav` (Linux). Nothing typed is stored, logged or sent, and the app never goes online.
+
+**Key pop-ups are off.** The Mac shows a little pop-up of each key you type. Windows and Linux can't always tell when you're typing into a password field (below), so the pop-ups are off there, and the preview has no switch for them yet.
+
+**Linux: let the cat see the keyboard.** The cat reads key presses from the keyboard devices (`/dev/input/event*`): on Wayland that's the only way an app can see keys typed into other apps. Only root (and the `input` group) can read them by default. Until the cat can, the tray menu says **Keyboard not readable — see README**, and the cat doesn't type along (it still breathes, naps and can be petted). The download's `70-catav-input.rules` gives the person at the computer that access:
+
+```sh
+sudo cp catav-desktop/70-catav-input.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+Then log out and back in. The rule tags each keyboard `uaccess`. systemd-logind then gives the user of the active session read and write access to the keyboards, and takes it back while another user's session is active. **Be aware what that grants:** every program you run, not only Catav, can then read every key you type in every app, and inject keystrokes as if you typed them. Catav opens the keyboards read-only and keeps nothing typed. To take the access back, delete `/etc/udev/rules.d/70-catav-input.rules` and run the two commands again.
+
+The other way is to join the `input` group (`sudo usermod -aG input $USER`, then log out and in). It grants the same access without the rule, but to every input device (mice and touchpads too), and in every session of yours, even while someone else is using the computer. The rule is the narrower choice.
+
+On Windows the cat needs no permission; if the tray still says the keyboard isn't readable, quit Catav and start it again.
+
+**GNOME: the tray icon.** GNOME has no tray of its own. Ubuntu turns on its AppIndicator extension; on Fedora and other GNOME desktops, install the "AppIndicator and KStatusNotifierItem Support" extension to see Catav's icon. Without it, start Catav again to bring a hidden cat back, and quit it with `pkill catav-desktop`. KDE Plasma, Cinnamon and Xfce show the icon in their panels.
+
+**Password fields.** While a password field has the focus, the cat covers its eyes, and the keys you type there don't reach it: no paws, no counting, no pop-ups. It ignores the keyboard the same way while the screen is locked. Windows and Linux have nothing like the Mac's Secure Input, so Catav asks the accessibility interface (UI Automation on Windows, AT-SPI on Linux) whether the focused field is a password field. That works in most Windows apps and browsers, and on Linux in GTK apps and (on X11 or XWayland) Qt apps. It doesn't work in Linux browsers and terminals, or in console password prompts anywhere, and a key typed the instant a field takes the focus can slip through. On Windows, Chrome and Edge turn on their accessibility support when Catav watches the focus, which may cost them some memory and CPU. Details: [docs/superpowers/notes/2026-12-04-password-fields.md](docs/superpowers/notes/2026-12-04-password-fields.md).
+
+If the tray menu says **Password fields: detection unavailable**, Catav couldn't reach that interface (on Linux, the session's accessibility bus, which GNOME, KDE Plasma, Cinnamon and Xfce start at login). Keys typed into password fields then reach the cat like any others. Choose **Pause Typing Along** while you type a password, or quit the cat.
+
+**Not there yet:** Settings, the statistics, a shortcut to hide the cat, starting at login, and the keycaps in your keyboard's own layout (they show US labels). Battery, headphones, music, the keyboard backlight and the popcorn bucket are Mac-only for now.
+
 ## Build from source
 
 You need Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and Rust through rustup (`brew install rustup`; Homebrew's rustup isn't on your `PATH`, and the build finds it anyway). The cat's logic and drawing are a Rust library, built with the toolchain pinned in `rust/rust-toolchain.toml` (Rust 1.92.0): run `cd rust && "$(brew --prefix rustup)/bin/rustup" toolchain install` once. An app you build yourself isn't blocked by macOS at all.
@@ -146,3 +184,5 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The Windows and Linux app bundles subsets of the Noto Sans and Noto Sans JP fonts, under the SIL Open Font License 1.1 ([rust/catav-draw/assets/fonts/OFL.txt](rust/catav-draw/assets/fonts/OFL.txt)). On Windows it also carries a table of Windows time zone names from the Unicode CLDR, under the Unicode License v3 ([rust/catav-desktop/data/windows_zones.tsv](rust/catav-desktop/data/windows_zones.tsv)). Its downloads carry `THIRD-PARTY-NOTICES.txt`, which lists the Rust crates it's built from with their licenses; `scripts/third-party-notices.py` writes it.

@@ -14,8 +14,10 @@ The holiday scenes miss widely. Dirty rects save only 1–5 % per frame, and no 
 the cat breathes every frame.
 
 Per the plan, the inexact bitmap reuse (ecosystem study §7, "d-CPU") is the next lever, and it
-needs the user's OK. Task 7's probes on the user's Windows PC will replace the 2–4× guess with a
-measurement.
+needs the user's OK. Task 7's probes on the user's Windows PC were to replace the 2–4× guess with a
+measurement. Task 7 was skipped (the user had no Windows PC at hand) and d-CPU wasn't built, so
+phase 4a ends on this estimate; the phase 4a handoff (`2026-12-04-phase4a-handoff.md`) says what
+to measure on real hardware, and how.
 
 ## How it's measured
 
@@ -131,9 +133,9 @@ less for the damage alone.
    head from kept bitmaps, resampled, rather than re-rasterizing them. The study estimates idle
    at 0.8–3.6 % at 20 fps on the x86 range. This needs the user's OK (Global Constraints): the
    on-screen pixels soften at sub-pixel offsets. The parity path stays exact.
-2. **Measure before deciding.** Task 7 runs the probes on the user's Windows PC. If its core is
-   about half as fast as the M4's, idle and asleep at 100 % sit right at the target and 125 %
-   misses by about a quarter.
+2. **Measure before deciding.** The probes on the user's Windows PC (Task 7's, skipped; now the
+   handoff's try checklist). If its core is about half as fast as the M4's, idle and asleep at
+   100 % sit right at the target and 125 % misses by about a quarter.
 3. **Presenting** (Task 6) is still to be measured on top: ULW from a DIB with `prcDirty`, X11
    SHM. (X11 SHM: 6–10 µs a frame, below; Windows' ULW needs the user's PC.)
 
@@ -297,6 +299,37 @@ thread block on their buses between messages.
 
 **Under Wine (Docker, amd64 emulation) the Windows build's loop woke about 8,000 times a second**
 (25,078 wake-ups in a 3 s idle probe, 35 % CPU, 20.0 fps): the same at Task 9's commit, so it isn't
-Task 10's, and it may be Wine's (winit's `WaitUntil` on its message wait). Whether real Windows does
-the same is unknown until the CI smoke (which prints the line) or the user's try: the probe's
-`loop wake-ups` should be about twice its frames.
+Task 10's. It is Wine's: see the next section.
+
+## Wine's figures don't count
+
+The investigation (`2026-12-04-wine-wakeups.md`) found the cause in Wine 10, not in Catav. winit's
+hidden window asks for an internal paint at each message, Wine's server never counts that paint
+down, so `QS_PAINT` stays set and every wait of winit's returns at once. A bare winit loop spins the
+same way under Wine. Windows sends an internal paint once and clears the flag.
+
+So **every CPU and wake-up figure from the Windows build under Wine is invalid** (about 35 % of a
+core and 8,000 wake-ups a second whatever the app does) unless the note's Wine-only patch is
+applied. With it, the idle probe woke 427 times in 10 s at 20 fps under Wine. The patch isn't
+shipped (a ruling: Wine isn't a target). CI's Windows job gates on the count instead: its 3 s idle
+probe must wake at most 300 times (about 60–75 expected on Windows).
+
+## Phase 4a's final sizes (Task 11)
+
+Release binaries as cargo writes them (`strip = true`), cross-built in Docker the way Tasks 8–10
+measured, at the end of phase 4a. Budget: 8 MB.
+
+| Target | Binary | gzip -9 | Change (vs Task 10's fixes) | Headroom |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **6.01 MB** (6,011,880 B) | 2.54 MB | none | 2.0 MB |
+| Windows x86-64 (cross-built, mingw) | **3.02 MB** (3,016,164 B) | 1.34 MB | +2.6 KB | 5.0 MB |
+| Linux arm64 (Docker) | 5.63 MB (5,631,760 B) | 2.43 MB | none | 2.4 MB |
+
+The Windows change is the Unicode License's full text, now in the header of the CLDR table the
+binary embeds (`rust/catav-desktop/data/windows_zones.tsv`). The Linux binaries don't keep that
+table, since only Windows looks zones up in it. The artifacts CI builds are MSVC's on Windows, which
+can differ from mingw's by about ±10 %.
+
+Phase 4b's Settings and statistics (eframe/egui 0.35 on glow: about 3.5 MB alone on Linux arm64,
+ecosystem study §3 and §9) don't fit in the 2.0 MB left on Linux x86-64. The handoff lists the
+options.

@@ -1,8 +1,8 @@
 # On every push and pull request: the Rust workspace's tests on macOS, Linux and Windows (the portable
 # core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves), clippy and the
-# whole workspace on macOS, the desktop app built on Linux and Windows (its binaries uploaded, and a
-# smoke run under Xvfb on Linux), cargo-deny on Linux, and a non-gating render-cost bench on Linux and
-# Windows.
+# whole workspace on macOS, the desktop app built on Linux and Windows (its preview packages uploaded
+# for 30 days, a smoke run under Xvfb on Linux, a probe run and its loop wake-up gate on Windows),
+# cargo-deny on Linux, and a non-gating render-cost bench on Linux and Windows.
 name: CI
 
 on:
@@ -87,11 +87,13 @@ jobs:
         working-directory: rust
         run: cargo test --locked -p catav-core -p catav-draw -p catav-snap -p catav-shell -p catav-desktop
 
-  # The Windows and Linux app: clippy on its OS code, a release build uploaded as an artifact
-  # (catav-desktop-windows-x86_64.zip, catav-desktop-linux-x86_64.tar.gz: the binary, the app's
-  # license and the bundled font's; on Linux the keyboard's udev rule too), and on Linux a smoke run
-  # under Xvfb: the CPU probe for 5 s, a 32-bit ARGB window, the key reader's report, and a
-  # screenshot read back from the X server that shows the cat.
+  # The Windows and Linux app: clippy on its OS code, a release build uploaded as an artifact kept
+  # for 30 days (catav-desktop-windows-x86_64.zip, catav-desktop-linux-x86_64.tar.gz: the binary,
+  # the app's license, the bundled font's, and THIRD-PARTY-NOTICES.txt with every crate's; on Linux
+  # the keyboard's udev rule too; README.md's "Windows and Linux preview" says how to run them), on
+  # Linux a smoke run under Xvfb: the CPU probe for 5 s, a 32-bit ARGB window, the key reader's
+  # report, and a screenshot read back from the X server that shows the cat; on Windows the probe
+  # for 3 s and a gate on its loop's wake-ups.
   desktop:
     name: desktop (${{ matrix.os }})
     strategy:
@@ -164,11 +166,18 @@ jobs:
           awk -v f="${FPS:-0}" 'BEGIN { exit !(f >= 17 && f <= 23) }' || { echo "FAIL: ${FPS:-no} fps, not about 20"; exit 1; }
           grep -q 'present failures 0,' probe.txt || { echo "FAIL: frames failed to show"; exit 1; }
 
+      # THIRD-PARTY-NOTICES.txt: every crate in this build with its license files, the fonts' and
+      # the CLDR table's notices (scripts/third-party-notices.py, from cargo's metadata for this
+      # runner's target). Python 3 is on both runners: python3 on Linux, python on Windows (where
+      # python3 can be the Store's stub).
       - name: Package
         run: |
           mkdir -p pkg/catav-desktop
           cp LICENSE pkg/catav-desktop/LICENSE.txt
           cp rust/catav-draw/assets/fonts/OFL.txt pkg/catav-desktop/OFL-NotoSans.txt
+          PY=python3; python3 -c '' 2>/dev/null || PY=python
+          TARGET=$(cd rust && rustc -vV | tr -d '\r' | sed -n 's/^host: //p')
+          "$PY" scripts/third-party-notices.py --target "$TARGET" -o pkg/catav-desktop/THIRD-PARTY-NOTICES.txt
           if [ "$RUNNER_OS" = Windows ]; then
             cp rust/target/release/catav-desktop.exe pkg/catav-desktop/
             (cd pkg && 7z a -tzip ../catav-desktop-windows-x86_64.zip catav-desktop)
@@ -179,11 +188,14 @@ jobs:
           fi
           ls -l pkg/catav-desktop catav-desktop-*
 
+      # archive: false uploads the file as it is, named after itself (upload-artifact ignores
+      # `name` then): the run's Artifacts list offers the .zip and the .tar.gz to download.
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ runner.os == 'Windows' && 'catav-desktop-windows-x86_64.zip' || 'catav-desktop-linux-x86_64.tar.gz' }}
           path: ${{ runner.os == 'Windows' && 'catav-desktop-windows-x86_64.zip' || 'catav-desktop-linux-x86_64.tar.gz' }}
           archive: false
+          retention-days: 30
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -192,7 +204,23 @@ jobs:
           name: desktop-smoke.png
           path: desktop-smoke.png
           archive: false
+          retention-days: 30
           if-no-files-found: warn
+
+      # Gating, unlike the smoke run: the loop's wake-ups in its idle probe. On Windows the loop
+      # wakes about once a frame (60-75 in 3 s: the frames, the senses' half-second tick, the
+      # probe's end, the odd tray message). Under Wine it wakes about 8,000 times a second, because
+      # Wine's server leaves QS_PAINT set after winit's internal paint and every wait returns at
+      # once (docs/superpowers/notes/2026-12-04-wine-wakeups.md). Real Windows clears it; this
+      # step checks that it does. No count (the probe didn't finish) fails too. It runs after the
+      # upload, so a build that fails it can still be tried.
+      - name: Loop wake-ups (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          WAKES=$(tr -d '\r' < probe.txt | sed -n 's/^PROBE idle frames .*, loop wake-ups \([0-9][0-9]*\)$/\1/p' || true)
+          echo "loop wake-ups in the 3 s idle probe: ${WAKES:-none} (about 60-75 expected, 300 at most)"
+          [ -n "$WAKES" ] || { echo "FAIL: the probe printed no loop wake-ups"; exit 1; }
+          [ "$WAKES" -le 300 ] || { echo "FAIL: $WAKES loop wake-ups in 3 s: the event loop spins between frames"; exit 1; }
 
   # Licenses, duplicates, advisories and sources (rust/deny.toml). One OS is enough: the lock file is shared.
   deny:
