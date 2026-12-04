@@ -10,6 +10,8 @@ description = "Catav on Windows and Linux: the cat in a corner of the screen."
 catav-core = { path = "../catav-core" }
 catav-draw = { path = "../catav-draw" }
 catav-shell = { path = "../catav-shell" }
+# prefs.json is checked to be a JSON object before it's read (catav-shell's own serde_json).
+serde_json = "1"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 
 # The event loop (winit keeps it; the cat window is the platform presenter's). X11 only on Linux:
@@ -18,39 +20,49 @@ tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
 
 # Linux: softbuffer's X11 backend presents the ARGB window (its alpha survives, Task 6's spike);
-# x11rb sets the SHAPE input region and the window manager's states, and its libxcb connection
-# (dlopened, as winit's) hands xkbcommon the X server's keymap; libc reads the CPU time and polls
-# the keyboards. evdev reads the keyboards; xkbcommon (links libxkbcommon and libxkbcommon-x11)
+# x11rb sets the SHAPE input region and the window manager's states, reads the screen saver
+# extension's idle time in X11 sessions, and its libxcb connection (dlopened, as winit's) hands
+# xkbcommon the X server's keymap; libc reads the CPU time and the local time, and polls the
+# keyboards. evdev reads the keyboards; xkbcommon (links libxkbcommon and libxkbcommon-x11)
 # says what their keys type. atspi and zbus watch the focus for password fields (AT-SPI, the
-# accessibility bus): zbus 5, the major the tray (ksni) and the other D-Bus services share, its own
-# executor (async-io) and the blocking API on the watcher's thread; atspi's proxies and events only
-# (its connection feature would also open a connection to every accessible application).
+# accessibility bus): zbus 5, the major the tray (ksni), the idle time (Mutter, the screen saver)
+# and the lock screen (logind) share, its own executor (async-io) and the blocking API on the
+# watchers' threads; atspi's proxies and events only (its connection feature would also open a
+# connection to every accessible application).
 [target.'cfg(target_os = "linux")'.dependencies]
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
-x11rb = { version = "0.13", features = ["shape", "allow-unsafe-code", "dl-libxcb"] }
+x11rb = { version = "0.13", features = ["shape", "screensaver", "allow-unsafe-code", "dl-libxcb"] }
 libc = "0.2"
 evdev = { version = "0.13.2", default-features = false }
 xkbcommon = { version = "0.9.0", default-features = false, features = ["x11"] }
 atspi = { version = "0.30.0", default-features = false, features = ["proxies"] }
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+# The tray: tray-icon's StatusNotifierItem backend (ksni, on the same zbus 5; its own thread), no GTK.
+tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
 
 # Windows: the layered cat window (CreateWindowExW, UpdateLayeredWindowIndirect), DPI, the
 # cursor, the CPU time and cycles, the parent's console (Security and FileSystem: CONOUT$), the
 # keyboard's Raw Input and ToUnicodeEx (UI_Input, KeyboardAndMouse), the session's lock and
 # switch notifications (RemoteDesktop), the local date (SystemInformation), password fields
-# through UI Automation on a COM thread (Accessibility, Com).
+# through UI Automation on a COM thread (Accessibility, Com); the single instance's named mutex,
+# the user's SID and WM_COPYDATA (Threading, Security_Authorization, DataExchange); the idle
+# time (GetLastInputInfo), the time zone (System_Time) and the region (Globalization).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Globalization",
     "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Console",
+    "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
@@ -58,6 +70,8 @@ windows = { version = "0.101", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# The tray: tray-icon's Windows backend (Shell_NotifyIcon, a muda menu), on winit's thread.
+tray-icon = { version = "0.28.0", default-features = false }
 
 [dev-dependencies]
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd", "png-format"] }

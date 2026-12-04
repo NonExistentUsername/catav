@@ -15,6 +15,8 @@
 //! - On Windows the loop also asks, before each turn's key-downs, whether the focused window is
 //!   a Win32 password edit ([`KeyRoute::check_focus`], [`is_password_edit`]): a synchronous check
 //!   that closes most of the gap before UI Automation's event comes.
+//! - The session's lock screen shuts the same gate ([`KeyRoute::set_locked`], [`lock`]): on
+//!   Linux the lock screen is in the session and evdev reads its keys.
 //!
 //! Best effort: which apps report a password field is in
 //! `docs/superpowers/notes/2026-12-04-password-fields.md`. A watcher that can't tell says so
@@ -25,6 +27,7 @@
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod lock;
 #[cfg(windows)]
 pub mod windows;
 
@@ -206,6 +209,8 @@ pub struct KeyRoute {
     watched: bool,
     /// The synchronous check's last word ([`KeyRoute::check_focus`]), until the watcher's next.
     checked: bool,
+    /// The session is locked ([`KeyRoute::set_locked`]).
+    locked: bool,
     /// The keyboard's shape the cat has.
     layout: PhysicalLayout,
     /// When the keyboard's use in a password field was last reported to the cat.
@@ -213,7 +218,7 @@ pub struct KeyRoute {
 }
 
 impl KeyRoute {
-    /// Keys counted in `stats` (in memory until Task 10's statistics file), for a cat whose
+    /// Keys counted in `stats` (the statistics file's, saved by the loop), for a cat whose
     /// keyboard is `layout`.
     pub fn new(stats: StatsTracker, layout: PhysicalLayout) -> KeyRoute {
         KeyRoute {
@@ -222,6 +227,7 @@ impl KeyRoute {
             detection: None,
             watched: false,
             checked: false,
+            locked: false,
             layout,
             used_at: f64::NEG_INFINITY,
         }
@@ -288,12 +294,12 @@ impl KeyRoute {
                     return false;
                 }
                 self.watched = false;
-                self.focus(self.checked, t, cat)
+                self.apply(t, cat)
             }
             FocusMessage::PasswordFocused(on) => {
                 self.watched = on;
                 self.checked = false;
-                self.focus(on, t, cat)
+                self.apply(t, cat)
             }
         }
     }
@@ -314,7 +320,28 @@ impl KeyRoute {
             return false;
         }
         self.checked = query();
-        self.focus(self.checked, t, cat)
+        self.apply(t, cat)
+    }
+
+    /// The session was locked (`true`) or unlocked at the cat's time `t`: while locked the gate
+    /// is shut as for a password field (every key dropped, the held ones let go, the eyes
+    /// covered); the unlock opens it unless a password field has the focus. Whether the cat was
+    /// told something (draw a frame now).
+    pub fn set_locked(&mut self, on: bool, t: f64, cat: &mut CatDriver) -> bool {
+        self.locked = on;
+        self.apply(t, cat)
+    }
+
+    /// Whether the session is locked.
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+
+    /// The gate shut while a password field has the focus (the watcher's or the check's word) or
+    /// the session is locked.
+    fn apply(&mut self, t: f64, cat: &mut CatDriver) -> bool {
+        let on = self.watched || self.checked || self.locked;
+        self.focus(on, t, cat)
     }
 
     /// The gate's focus change, applied in its order: the held keys' releases to the cat, then
@@ -337,12 +364,17 @@ impl KeyRoute {
         self.detection
     }
 
-    /// Whether a password field has the focus.
+    /// Whether the gate is shut: a password field has the focus, or the session is locked.
     pub fn is_focused(&self) -> bool {
         self.gate.is_focused()
     }
 
     pub fn stats(&self) -> &StatsTracker {
         &self.stats
+    }
+
+    /// The statistics, for the loop's typing-speed samples.
+    pub fn stats_mut(&mut self) -> &mut StatsTracker {
+        &mut self.stats
     }
 }

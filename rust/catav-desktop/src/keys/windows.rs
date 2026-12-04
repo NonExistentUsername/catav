@@ -453,8 +453,9 @@ mod os {
         /// A keyboard record.
         Record(RawKeyboard),
         /// The session was locked, unlocked or switched (`WM_WTSSESSION_CHANGE`): keys held
-        /// then are let go, since their key-ups happen where Raw Input doesn't reach.
-        SessionChanged,
+        /// then are let go, since their key-ups happen where Raw Input doesn't reach. `locked`:
+        /// a lock (`Some(true)`) or an unlock, which shut and open the password gate.
+        Session { locked: Option<bool> },
     }
 
     thread_local! {
@@ -500,17 +501,21 @@ mod os {
     /// console or a remote connection switching sessions.
     pub fn on_session_change(wparam: WPARAM) {
         let change = wparam.0 as u32;
-        if [
-            WTS_CONSOLE_CONNECT,
-            WTS_CONSOLE_DISCONNECT,
-            WTS_REMOTE_CONNECT,
-            WTS_REMOTE_DISCONNECT,
-            WTS_SESSION_LOCK,
-            WTS_SESSION_UNLOCK,
-        ]
-        .contains(&change)
+        let locked = match change {
+            WTS_SESSION_LOCK => Some(true),
+            WTS_SESSION_UNLOCK => Some(false),
+            _ => None,
+        };
+        if locked.is_some()
+            || [
+                WTS_CONSOLE_CONNECT,
+                WTS_CONSOLE_DISCONNECT,
+                WTS_REMOTE_CONNECT,
+                WTS_REMOTE_DISCONNECT,
+            ]
+            .contains(&change)
         {
-            queue(Input::SessionChanged);
+            queue(Input::Session { locked });
         }
     }
 

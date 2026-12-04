@@ -3,6 +3,7 @@
 //! (the spec's password-field ruling: detection there is best effort) and on on the Mac; the
 //! desktop's cat is Large by default (the size its CPU target is set at), the Mac's Medium.
 
+use crate::bounds::bounded;
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::placement::CornerAnchor;
@@ -114,7 +115,9 @@ impl AppPrefs {
 
     /// The preferences in `json`, each key read on its own as AppSettings reads it: a missing
     /// key, or a value that isn't one, is its value in `defaults` (an unknown size, a theme that
-    /// doesn't decode, a display id beyond `u32`). Text that isn't a JSON object is `defaults`.
+    /// doesn't decode, a display id beyond `u32`, an anchor whose offset is beyond ±1e9,
+    /// `bounds::bounded`: the file is the person's to edit). Text that isn't a JSON object is
+    /// `defaults`.
     pub fn from_json(json: &str, defaults: AppPrefs) -> AppPrefs {
         match serde_json::from_str::<Map<String, Value>>(json) {
             Ok(map) => AppPrefs::from_map(&map, defaults),
@@ -129,7 +132,13 @@ impl AppPrefs {
         AppPrefs {
             size: read(map, "catav.size").unwrap_or(d.size),
             display_id: read::<u32>(map, "catav.displayID").or(d.display_id),
-            anchor: read(map, "catav.anchor").or(d.anchor),
+            anchor: read::<CornerAnchor>(map, "catav.anchor")
+                .filter(|a| {
+                    [a.offset.dx, a.offset.dy]
+                        .into_iter()
+                        .all(|n| bounded(n).is_some())
+                })
+                .or(d.anchor),
             hide_in_full_screen: read(map, "catav.hideInFullScreen")
                 .unwrap_or(d.hide_in_full_screen),
             hide_from_capture: read(map, "catav.hideFromCapture").unwrap_or(d.hide_from_capture),

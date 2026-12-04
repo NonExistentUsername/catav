@@ -1,40 +1,56 @@
 //! The event loop and the cat's frames. winit runs the loop (`ControlFlow::WaitUntil` the next
-//! frame); each frame, at the desktop pacer's rate (idle 20, typing 30, asleep 10 fps):
+//! frame or tick); each frame, at the desktop pacer's rate (idle 20, typing 30, asleep 10 fps):
 //! 1. demo keys due (the probe's typing) go to the cat, and wake the pacer;
 //! 2. the pointer is polled (Windows: also the click-through poll) and sent in canvas units;
 //! 3. `CatDriver::step` steps the cat and says what changed;
 //! 4. only that is redrawn into the frame (`render_region`) and presented.
 //!
+//! Every half second the senses tick ([`crate::senses`]), as the Mac's `pollActivity`: a sleep's
+//! end (`MacSlept`), the idle time (`ActivityReport`), the local time; every 2 s the typing
+//! speed's sample and the displays' look (the cat placed again if they changed); every 30 s the
+//! statistics' save and bedtime. The tray's menu follows the cat at each tick.
+//!
 //! Keys ([`crate::keys`]) come as they are pressed: on Windows as Raw Input at the cat's window,
 //! taken each loop turn; on Linux from the evdev reader thread, as the loop's user events. Each
 //! is made into the cat's key event, goes through the password gate to the statistics and the
 //! cat ([`KeyRoute`]), and wakes the pacer; the keyboard's shape turns ISO at its first 102nd
-//! key. The password watcher ([`crate::secure`]: UI Automation's COM thread on Windows, AT-SPI's
-//! thread on Linux) sends its messages as user events too: a password field taking the focus
-//! lets go of the keys held in the cat and covers its eyes, and its keys go no further. The
-//! probe's cat types from its script: the person's keys are read and counted, and the password
-//! focus changes counted, and they go no further.
+//! key. The password watcher ([`crate::secure`]) and the lock watcher (Linux:
+//! [`crate::secure::lock`]; Windows: the session's lock notification) send their messages as
+//! user events too: a password field taking the focus, or the session locking, lets go of the
+//! keys held in the cat and covers its eyes, and their keys go no further. So do the tray's
+//! commands and a second launch's request to show the cat ([`crate::instance`]).
 //!
 //! The cat is the desktop's ([`Desktop`]): Ctrl shortcuts, its availability, pop-ups off,
-//! Large, a random seed, fonts from the system over the bundled ones. Settings files, the
-//! statistics' file, the tray and placement memory come in later tasks: until then the
-//! defaults stand, and the statistics are kept in memory.
+//! Large, a random seed, fonts from the system over the bundled ones; its settings, preferences
+//! and statistics from the config folder ([`Store`]); its corner from the anchor remembered for
+//! its display ([`crate::place`]), stored when an Alt-drag ends.
+//!
+//! The probe (`--probe`) runs the same app on the defaults and its preset: nothing is read or
+//! written, there is no single instance, and the person's keys, the password and lock watchers'
+//! word and the senses' readings are read and counted but go no further than the count.
 
 use crate::hit::{canvas_point, hit_region, takes_pointer};
+use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
 use crate::keys::{Keyboard, KeyboardAccess};
-use crate::place::corner_position;
+use crate::place::{Display, position, settle, target_display};
 use crate::present::{Presenter, Signal};
 use crate::probe::{
     Command, CycleReading, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, cycles, energy_line,
     probe_day,
 };
+use crate::secure::lock::LockMessage;
 use crate::secure::{FocusMessage, KeyRoute, spawn_source};
+use crate::senses::time::local_day;
+use crate::senses::{Reading, Senses};
+use crate::store::{Store, config_dir};
+use crate::tray::{Tray, TrayCommand, TrayState};
+use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded};
 use catav_core::behavior::settings_storage::MemoryStorage;
 use catav_core::input::key_event::KeyEvent;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
-use catav_core::stats::LocalDay;
+use catav_core::modules::sleep::sleep_module::SleepModule;
 use catav_draw::fonts::BundledFonts;
 use catav_draw::raster::{Cache, Fonts, PixelRect, render_region};
 use catav_shell::app::Desktop;
@@ -65,6 +81,11 @@ type OsFocus = crate::secure::windows::UiaFocus;
 #[cfg(target_os = "linux")]
 type OsFocus = crate::secure::linux::AtspiFocus;
 
+/// The shortest gap between two typing-speed samples (the Mac's `sampleTyping`).
+const WPM_SAMPLE: Duration = Duration::from_secs(5);
+/// A window manager's move is taken as the cat put down once it has rested this long.
+const MOVE_SETTLES: Duration = Duration::from_secs(1);
+
 /// The loop's user events, from the threads that watch for it.
 enum UserEvent {
     /// The Linux key reader's (Windows' keys come as Raw Input at the cat's window).
@@ -72,10 +93,18 @@ enum UserEvent {
     Keys(Message),
     /// The password watcher's.
     Password(FocusMessage),
+    /// The Linux lock watcher's.
+    #[cfg_attr(windows, allow(dead_code))]
+    Lock(LockMessage),
+    /// The tray's menu.
+    Tray(TrayCommand),
+    /// A second launch's.
+    Instance(Request),
 }
 
-/// Runs the app until the window closes, or the probe is done.
-pub fn run(command: Command) -> Result<(), String> {
+/// Runs the app until it quits (the tray, the window closed) or the probe is done. `instance`:
+/// the single instance's listener, for the app (not the probe).
+pub fn run(command: Command, instance: Option<Listener>) -> Result<(), String> {
     let probe = match command {
         Command::Probe(args) => Some(args),
         Command::Run | Command::Help => None,
@@ -95,6 +124,7 @@ pub fn run(command: Command) -> Result<(), String> {
     event_loop.listen_device_events(DeviceEvents::Never);
     let mut app = App {
         probe,
+        instance,
         proxy: event_loop.create_proxy(),
         cat: None,
         error: None,
@@ -102,12 +132,16 @@ pub fn run(command: Command) -> Result<(), String> {
     event_loop
         .run_app(&mut app)
         .map_err(|e| format!("the event loop: {e}"))?;
+    if let Some(cat) = &mut app.cat {
+        cat.save_all();
+    }
     app.error.map_or(Ok(()), Err)
 }
 
 struct App {
     probe: Option<ProbeArgs>,
-    /// For the Linux key reader to reach the loop.
+    instance: Option<Listener>,
+    /// For the watchers' threads to reach the loop.
     proxy: EventLoopProxy<UserEvent>,
     cat: Option<Cat>,
     error: Option<String>,
@@ -119,7 +153,19 @@ impl ApplicationHandler<UserEvent> for App {
             return;
         }
         match Cat::new(event_loop, self.probe.clone(), &self.proxy) {
-            Ok(cat) => self.cat = Some(cat),
+            Ok(cat) => {
+                // A second launch's requests, from now on.
+                if let Some(listener) = self.instance.take() {
+                    let proxy = self.proxy.clone();
+                    let spawned = listener.spawn(move |request| {
+                        proxy.send_event(UserEvent::Instance(request)).is_ok()
+                    });
+                    if let Err(e) = spawned {
+                        eprintln!("catav-desktop: no thread for a second launch's requests: {e}");
+                    }
+                }
+                self.cat = Some(cat);
+            }
             Err(e) => {
                 self.error = Some(e);
                 event_loop.exit();
@@ -137,12 +183,21 @@ impl ApplicationHandler<UserEvent> for App {
         let _ = event;
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, event: UserEvent) {
-        if let Some(cat) = &mut self.cat {
-            match event {
-                UserEvent::Keys(message) => cat.reader_message(message, Instant::now()),
-                UserEvent::Password(message) => cat.password_message(message, Instant::now()),
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        let Some(cat) = &mut self.cat else {
+            return;
+        };
+        let now = Instant::now();
+        match event {
+            UserEvent::Keys(message) => cat.reader_message(message, now),
+            UserEvent::Password(message) => cat.password_message(message, now),
+            UserEvent::Lock(message) => cat.lock_message(message, now),
+            UserEvent::Tray(command) => {
+                if !cat.tray_command(command, now) {
+                    event_loop.exit();
+                }
             }
+            UserEvent::Instance(Request::Show) => cat.set_visible(true, now),
         }
     }
 
@@ -156,8 +211,13 @@ impl ApplicationHandler<UserEvent> for App {
             return;
         }
         let keys_due = cat.take_keys(now);
-        let presented = (now >= cat.next_frame).then(|| cat.frame(now));
-        let mut wake = cat.next_frame;
+        cat.tick(now);
+        let showing = !cat.pacer.is_paused();
+        let presented = (showing && now >= cat.next_frame).then(|| cat.frame(now));
+        let mut wake = cat.senses.next();
+        if showing {
+            wake = wake.min(cat.next_frame);
+        }
         if let Some(due) = keys_due {
             wake = wake.min(due);
         }
@@ -177,17 +237,25 @@ impl ApplicationHandler<UserEvent> for App {
 
 /// The cat on screen.
 struct Cat {
+    desktop: Desktop,
+    /// The module settings the brain's config was made from.
+    modules: ModuleSettings,
+    prefs: AppPrefs,
+    /// The config folder's files (none for the probe, or without a folder).
+    store: Option<Store>,
     driver: CatDriver,
     pacer: FramePacer,
     presenter: OsPresenter,
     /// The frame the window shows: its pixels at the window's size.
     frame: Pixmap,
     cache: Cache,
-    /// The cat's width in points (the Large size), and the display's scale.
+    /// The cat's width in points (the Large size), and its window's display's scale.
     width: f64,
     scale: f64,
     viewport: Viewport,
     hit: [PixelRect; 2],
+    /// The displays as last looked at.
+    displays: Vec<Display>,
     /// The cat's clock starts with the window.
     start: Instant,
     next_frame: Instant,
@@ -196,6 +264,16 @@ struct Cat {
     grabbable: bool,
     /// Between `Signal::DragBegan` and `DragEnded`.
     dragging: bool,
+    /// When the window manager last moved the window, until it is taken as put down.
+    moved_at: Option<Instant>,
+    senses: Senses,
+    tray: Option<Tray>,
+    /// Keys reached the statistics since they were saved (every 30 s, and on quit).
+    stats_dirty: bool,
+    /// The last typing-speed sample.
+    wpm_sampled: Option<Instant>,
+    /// A save failed and said so (once).
+    save_failed: bool,
     /// Where the frames' time goes (the probe reports it).
     timing: Timing,
     demo: Option<DemoTyper>,
@@ -204,21 +282,22 @@ struct Cat {
 }
 
 /// The keyboard: the OS's keys made into the cat's, the password gate before the statistics
-/// and the cat, and what the tray will show.
+/// and the cat, and what the tray shows.
 struct Keys {
     keyboard: Keyboard<OsTranslator>,
     /// Windows: Raw Input's records made into keys.
     #[cfg(windows)]
     raw: crate::keys::windows::RawKeys,
-    /// The password gate, the statistics (in memory until Task 10's file), the keyboard's shape
-    /// the cat has, and whether password fields can be told.
+    /// The password and lock gate, the statistics, the keyboard's shape the cat has, and
+    /// whether password fields can be told.
     route: KeyRoute,
     /// `None` until the reader has looked (Linux).
     access: Option<KeyboardAccess>,
     /// Key events read while the probe runs (its cat doesn't get them).
     read: u64,
-    /// Password focus changes while the probe runs (its cat isn't told).
+    /// Password focus and lock changes while the probe runs (its cat isn't told).
     password_changes: u64,
+    lock_changes: u64,
 }
 
 impl Cat {
@@ -228,37 +307,71 @@ impl Cat {
         proxy: &EventLoopProxy<UserEvent>,
     ) -> Result<Cat, String> {
         let desktop = Desktop::new();
-        let prefs = AppPrefs::desktop();
-        // The settings file comes with Task 10; until then the defaults (or the probe's preset).
-        let mut modules = desktop.load_settings(&MemoryStorage::new());
+        // The person's files; the probe runs on the defaults and writes nothing.
+        let mut store = match (&probe, config_dir()) {
+            (None, Some(dir)) => match Store::open(&dir) {
+                Ok(store) => Some(store),
+                Err(e) => {
+                    eprintln!("catav-desktop: the config folder: {e}; nothing will be kept");
+                    None
+                }
+            },
+            (None, None) => {
+                eprintln!("catav-desktop: no config folder; nothing will be kept");
+                None
+            }
+            (Some(_), _) => None,
+        };
+        let mut prefs = store
+            .as_ref()
+            .map_or(AppPrefs::desktop(), Store::load_prefs);
+        let mut modules = match &store {
+            Some(store) => store.load_settings(&desktop),
+            None => desktop.load_settings(&MemoryStorage::new()),
+        };
         if let Some(p) = &probe {
             p.preset.configure(&mut modules);
+            prefs.cat_visible = true;
         }
+        let stats = match &mut store {
+            Some(store) => store.load_stats(&desktop),
+            None => desktop.stats(),
+        };
         let seed = random_seed();
         let (fonts, fonts_name) = load_fonts();
-        let mut driver = desktop.driver(&prefs, modules, PhysicalLayout::PcAnsi, seed, Some(fonts));
+        let mut driver = desktop.driver(
+            &prefs,
+            modules.clone(),
+            PhysicalLayout::PcAnsi,
+            seed,
+            Some(fonts),
+        );
         if probe.is_some() {
             driver.receive(&probe_day(), 0.0);
         }
 
+        // The display the anchor (or the preference, or the primary) names, at its scale.
         #[cfg(windows)]
-        let (work, scale) = OsPresenter::primary_work_area()?;
+        let displays = OsPresenter::displays();
         #[cfg(target_os = "linux")]
-        let (work, scale) = OsPresenter::primary_work_area(event_loop)?;
+        let displays = OsPresenter::start_displays(event_loop);
+        let target = target_display(&displays, prefs.anchor.as_ref(), prefs.display_id).copied();
+        let scale = target.map_or(1.0, |d| d.scale);
         let width = prefs.size.width();
         if !driver.set_width(width, scale) {
             return Err(format!("no cat at {width} pt and scale {scale}"));
         }
         let viewport = driver.viewport().ok_or("no pixels for the cat")?;
         let size = (viewport.width, viewport.height);
-        let at = corner_position(work, size, scale);
+        let at = target.map_or((0, 0), |d| position(&d, prefs.anchor.as_ref(), size));
+        let visible = prefs.cat_visible;
         #[cfg(windows)]
         let mut presenter = {
             let _ = event_loop;
             OsPresenter::new(size, at)?
         };
         #[cfg(target_os = "linux")]
-        let mut presenter = OsPresenter::new(event_loop, size, at)?;
+        let mut presenter = OsPresenter::new(event_loop, size, at, visible)?;
         let hit = hit_region(&viewport);
         presenter.set_hit_region(&hit);
         let frame = Pixmap::new(size.0, size.1).ok_or("no pixels for the cat")?;
@@ -280,7 +393,7 @@ impl Cat {
             );
             reader.is_err().then_some(KeyboardAccess::Denied)
         };
-        let route = KeyRoute::new(desktop.stats(), PhysicalLayout::PcAnsi);
+        let route = KeyRoute::new(stats, PhysicalLayout::PcAnsi);
         // The password watcher: its own thread, as long as the loop takes its messages. If the
         // thread can't start, `spawn_source` says so on stderr and sends "not detectable".
         let _ = {
@@ -289,6 +402,18 @@ impl Cat {
                 proxy.send_event(UserEvent::Password(message)).is_ok()
             })
         };
+        // The lock watcher (Linux; Windows' lock comes with the session's notifications).
+        #[cfg(target_os = "linux")]
+        {
+            let proxy = proxy.clone();
+            let watcher = crate::secure::lock::LogindLock::new();
+            let spawned = crate::secure::lock::spawn_lock(watcher, move |message| {
+                proxy.send_event(UserEvent::Lock(message)).is_ok()
+            });
+            if let Err(e) = spawned {
+                eprintln!("catav-desktop: no thread for the lock screen's watcher: {e}");
+            }
+        }
         let keys = Keys {
             keyboard: Keyboard::new(OsTranslator::new(), PhysicalLayout::PcAnsi),
             #[cfg(windows)]
@@ -297,6 +422,7 @@ impl Cat {
             access,
             read: 0,
             password_changes: 0,
+            lock_changes: 0,
         };
 
         let start = Instant::now();
@@ -322,6 +448,10 @@ impl Cat {
             Probe::new(args, start)
         });
         let mut cat = Cat {
+            desktop,
+            modules,
+            prefs,
+            store,
             driver,
             pacer: FramePacer::new(Policy::Desktop),
             presenter,
@@ -331,19 +461,54 @@ impl Cat {
             scale,
             viewport,
             hit,
+            displays,
             start,
             next_frame: start,
             tracks_pointer: probe.is_none(),
             grabbable: false,
             dragging: false,
+            moved_at: None,
+            senses: Senses::new(start),
+            tray: None,
+            stats_dirty: false,
+            wpm_sampled: None,
+            save_failed: false,
             timing: Timing::default(),
             demo,
             probe,
             keys,
         };
-        // The window's own display, should it differ from the primary's scale.
+        // The tray, on this thread (Windows: its window's messages are winit's loop's).
+        let tray = {
+            let proxy = proxy.clone();
+            Tray::new(&cat.tray_state(), move |command| {
+                let _ = proxy.send_event(UserEvent::Tray(command));
+            })
+        };
+        let said = match tray {
+            Ok(tray) => {
+                cat.tray = Some(tray);
+                "up".to_string()
+            }
+            Err(e) => {
+                eprintln!("catav-desktop: no tray ({e}); launch the app again to show the cat");
+                format!("none ({e})")
+            }
+        };
+        if let Some(probe) = &mut cat.probe {
+            probe.tray = said;
+        }
+        if !visible {
+            // No purr to stop: the desktop has no sound yet.
+            let _ = cat.driver.set_paused(true);
+            cat.pacer.set_paused(true);
+        }
+        // The window's own display, should its scale differ from the one it was sized for: the
+        // window takes its size, then its corner for that size.
         let actual = cat.presenter.scale();
-        cat.relayout(actual, start);
+        if cat.relayout(actual, start) {
+            cat.replace();
+        }
         Ok(cat)
     }
 
@@ -420,8 +585,15 @@ impl Cat {
                 Signal::DragEnded => {
                     self.dragging = false;
                     self.driver.receive(&DragEnded, t);
+                    self.put_down();
                 }
-                Signal::Scale(scale) => self.relayout(scale, now),
+                Signal::Scale(scale) => {
+                    // Mid-drag the presenter rescales the grip; the corner waits for the drop.
+                    if self.relayout(scale, now) && !self.being_moved() {
+                        self.replace();
+                    }
+                }
+                Signal::Moved => self.moved_at = Some(now),
                 Signal::Exposed => {
                     self.driver.invalidate();
                     self.next_frame = now;
@@ -432,12 +604,126 @@ impl Cat {
         true
     }
 
+    /// Whether the cat is being moved: Alt-dragged, or by the window manager lately.
+    fn being_moved(&self) -> bool {
+        self.dragging || self.moved_at.is_some()
+    }
+
+    /// The half-second tick at `now`, if one is due: the senses to the cat (the probe only reads
+    /// them), the timers, the tray.
+    fn tick(&mut self, now: Instant) {
+        let Some(reading) = self.senses.tick(now) else {
+            return;
+        };
+        if let Some(probe) = &mut self.probe {
+            probe.sensed(&reading);
+            return;
+        }
+        let t = self.time(now);
+        if let Some(slept) = reading.slept {
+            self.driver.receive(&slept, t);
+        }
+        self.driver.receive(&reading.activity, t);
+        if let Some(local) = &reading.local_time {
+            self.driver.receive(local, t);
+        }
+        if self
+            .moved_at
+            .is_some_and(|at| now.duration_since(at) >= MOVE_SETTLES)
+            && !self.dragging
+        {
+            self.moved_at = None;
+            self.put_down();
+        }
+        if reading.due.every_2s {
+            self.sample_typing(now, t);
+            self.check_displays();
+        }
+        if reading.due.every_30s {
+            if let Some(local) = &reading.local_time {
+                let minute = (local.seconds_into_day / 60.0).floor() as i64;
+                self.driver
+                    .set_bedtime(SleepModule::is_bedtime(&self.modules, minute));
+            }
+            self.save_stats();
+        }
+        self.update_tray();
+    }
+
+    /// The typing speed's sample for the statistics, at most every 5 s (`sampleTyping`).
+    fn sample_typing(&mut self, now: Instant, t: f64) {
+        if self
+            .wpm_sampled
+            .is_some_and(|at| now.duration_since(at) < WPM_SAMPLE)
+        {
+            return;
+        }
+        if let Some(wpm) = self.keys.route.stats().wpm(t) {
+            self.keys.route.stats_mut().record_wpm(wpm, local_day());
+            self.wpm_sampled = Some(now);
+            self.stats_dirty = true;
+        }
+    }
+
+    /// The displays again: if they changed (one plugged in or out, a resolution, a scale, the
+    /// taskbar), the cat is placed again from its anchor.
+    fn check_displays(&mut self) {
+        let displays = self.presenter.displays();
+        if displays != self.displays {
+            self.displays = displays;
+            if !self.being_moved() {
+                self.replace();
+            }
+        }
+    }
+
+    /// The window to where its anchor (or the default corner) puts it, for the size it has.
+    fn replace(&mut self) {
+        if self.displays.is_empty() {
+            self.displays = self.presenter.displays();
+        }
+        let anchor = self.prefs.anchor;
+        let Some(display) = target_display(&self.displays, anchor.as_ref(), self.prefs.display_id)
+        else {
+            return;
+        };
+        let at = position(
+            display,
+            anchor.as_ref(),
+            (self.viewport.width, self.viewport.height),
+        );
+        if self.presenter.frame().map(|f| (f.x, f.y)) != Some(at) {
+            self.presenter.move_to(at.0, at.1);
+        }
+    }
+
+    /// The cat was put down (an Alt-drag's end, or the window manager's move): kept inside its
+    /// display's work area, and its anchor remembered.
+    fn put_down(&mut self) {
+        if self.probe.is_some() {
+            return;
+        }
+        let Some(frame) = self.presenter.frame() else {
+            return;
+        };
+        self.displays = self.presenter.displays();
+        let Some((kept, anchor)) = settle(&self.displays, frame) else {
+            return;
+        };
+        if kept != frame {
+            self.presenter.move_to(kept.x, kept.y);
+        }
+        self.prefs.anchor = Some(anchor);
+        self.prefs.display_id = Some(anchor.display_id);
+        self.save_prefs();
+    }
+
     /// Windows: the Raw Input records the window procedure queued since the last turn, made
     /// into the cat's keys (records first, then a held-back left Ctrl whose grace has passed, so
     /// a right Alt in this turn still finds it); keys whose key-ups were lost let go
-    /// (`turn_events`), and every key let go at a lock, unlock or session switch. When the loop
-    /// must wake for a held-back left Ctrl (AltGr's rule). Linux's keys come as user events:
-    /// nothing to take.
+    /// (`turn_events`), and every key let go at a lock, unlock or session switch, the lock
+    /// shutting the password gate until the unlock. When the loop must wake for a held-back left
+    /// Ctrl (AltGr's rule). Linux's keys come as user events: nothing to take.
     #[cfg(windows)]
     fn take_keys(&mut self, now: Instant) -> Option<Instant> {
         use crate::keys::windows::{Input, layout_has_altgr, take_input};
@@ -451,6 +737,9 @@ impl Cat {
         let downs = inputs.iter().any(|input| {
             matches!(input, Input::Record(r) if r.flags & crate::keys::windows::RI_KEY_BREAK == 0)
         });
+        if downs {
+            self.senses.key(now);
+        }
         if downs
             && self.probe.is_none()
             && self.keys.route.check_focus(
@@ -467,10 +756,13 @@ impl Cat {
         for input in inputs {
             match input {
                 Input::Record(record) => records.push(record),
-                Input::SessionChanged => {
+                Input::Session { locked } => {
                     events.extend(self.raw_turn(&std::mem::take(&mut records), t));
                     self.keys.raw.reset();
                     events.extend(self.keys.keyboard.release_all(t));
+                    if let Some(on) = locked {
+                        self.lock_message(LockMessage::Locked(on), now);
+                    }
                 }
             }
         }
@@ -501,6 +793,7 @@ impl Cat {
             Message::Key { code, value } => {
                 #[cfg(target_os = "linux")]
                 if let Some(press) = crate::keys::linux::press(value) {
+                    self.senses.key(now);
                     let t = self.time(now);
                     self.keys.route.ready(&mut self.keys.keyboard);
                     if let Some(e) = self.keys.keyboard.key(code, press, t) {
@@ -510,7 +803,10 @@ impl Cat {
                 #[cfg(not(target_os = "linux"))]
                 let _ = (code, value, now);
             }
-            Message::Access(access) => self.keys.access = Some(access),
+            Message::Access(access) => {
+                self.keys.access = Some(access);
+                self.update_tray();
+            }
             Message::Locks { caps, num } => {
                 #[cfg(target_os = "linux")]
                 self.keys.keyboard.translator_mut().set_locks(caps, num);
@@ -524,12 +820,35 @@ impl Cat {
     /// in the cat and covers its eyes (`KeyRoute::focus_message`), and the frame comes now. The
     /// probe's cat isn't told: the change is only counted.
     fn password_message(&mut self, message: FocusMessage, now: Instant) {
-        if self.probe.is_some() && matches!(message, FocusMessage::PasswordFocused(_)) {
-            self.keys.password_changes += 1;
+        if self.probe.is_some() {
+            if matches!(message, FocusMessage::PasswordFocused(_)) {
+                self.keys.password_changes += 1;
+            } else {
+                // The detection is the tray's and the probe's to say.
+                let t = self.time(now);
+                self.keys.route.focus_message(message, t, &mut self.driver);
+            }
             return;
         }
         let t = self.time(now);
         if self.keys.route.focus_message(message, t, &mut self.driver) {
+            self.next_frame = self.next_frame.min(now);
+        }
+        self.update_tray();
+    }
+
+    /// A message from the lock watcher: the session locked shuts the password gate (the held
+    /// keys let go, the eyes covered) until it unlocks. The probe's cat isn't told.
+    fn lock_message(&mut self, message: LockMessage, now: Instant) {
+        let LockMessage::Locked(on) = message else {
+            return;
+        };
+        if self.probe.is_some() {
+            self.keys.lock_changes += 1;
+            return;
+        }
+        let t = self.time(now);
+        if self.keys.route.set_locked(on, t, &mut self.driver) {
             self.next_frame = self.next_frame.min(now);
         }
     }
@@ -551,22 +870,25 @@ impl Cat {
         if routed.relayout {
             self.next_frame = now;
         }
-        if routed.reached && self.pacer.on_key().is_some() {
-            self.next_frame = self.next_frame.min(now);
+        if routed.reached {
+            self.stats_dirty = true;
+            if self.pacer.on_key().is_some() {
+                self.next_frame = self.next_frame.min(now);
+            }
         }
     }
 
     /// The window is on a display of another `scale`: the frame, the hit region and the window
-    /// take its size, and the next frame, drawn whole, comes now.
-    fn relayout(&mut self, scale: f64, now: Instant) {
+    /// take its size, and the next frame, drawn whole, comes now. Whether anything changed.
+    fn relayout(&mut self, scale: f64, now: Instant) -> bool {
         if scale == self.scale || !self.driver.set_width(self.width, scale) {
-            return;
+            return false;
         }
         let Some(viewport) = self.driver.viewport() else {
-            return;
+            return false;
         };
         let Some(frame) = Pixmap::new(viewport.width, viewport.height) else {
-            return;
+            return false;
         };
         self.scale = scale;
         self.viewport = viewport;
@@ -575,41 +897,106 @@ impl Cat {
         self.hit = hit_region(&viewport);
         self.presenter.set_hit_region(&self.hit);
         self.next_frame = now;
+        true
     }
-}
 
-/// Today's date where the person is, for the statistics (Task 10's clock takes over).
-fn local_day() -> LocalDay {
-    let none = LocalDay {
-        year: 0,
-        month: 0,
-        day: 0,
-    };
-    #[cfg(target_os = "linux")]
-    {
-        // SAFETY: `time` and `localtime_r` write only the values they are given.
-        unsafe {
-            let now = libc::time(std::ptr::null_mut());
-            let mut tm: libc::tm = std::mem::zeroed();
-            if libc::localtime_r(&now, &mut tm).is_null() {
-                return none;
+    /// A command from the tray. False to quit (the files saved first).
+    fn tray_command(&mut self, command: TrayCommand, now: Instant) -> bool {
+        match command {
+            TrayCommand::ToggleVisible => self.set_visible(!self.prefs.cat_visible, now),
+            TrayCommand::Show => self.set_visible(true, now),
+            TrayCommand::TogglePause => {
+                self.prefs.mirroring_paused = !self.prefs.mirroring_paused;
+                let config = self.desktop.brain_config(&self.prefs, self.modules.clone());
+                self.driver.set_config(config);
+                self.save_prefs();
+                self.update_tray();
             }
-            LocalDay {
-                year: tm.tm_year + 1900,
-                month: u32::try_from(tm.tm_mon + 1).unwrap_or(0),
-                day: u32::try_from(tm.tm_mday).unwrap_or(0),
+            TrayCommand::Quit => {
+                self.save_all();
+                return false;
             }
         }
+        true
     }
-    #[cfg(windows)]
-    {
-        let _ = none;
-        // SAFETY: a plain query.
-        let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        LocalDay {
-            year: i32::from(st.wYear),
-            month: u32::from(st.wMonth),
-            day: u32::from(st.wDay),
+
+    /// Shows or hides the cat (Show Cat; a second launch shows it). Hidden, it is paused: no
+    /// frames, keys only count as activity (`CatDriver::set_paused`). Shown again, it is placed
+    /// from its anchor and drawn whole at once.
+    fn set_visible(&mut self, on: bool, now: Instant) {
+        if self.prefs.cat_visible != on {
+            self.prefs.cat_visible = on;
+            self.save_prefs();
+        }
+        if self.pacer.is_paused() != on {
+            self.update_tray();
+            return;
+        }
+        // No purr to stop: the desktop has no sound yet.
+        let _ = self.driver.set_paused(!on);
+        self.pacer.set_paused(!on);
+        self.presenter.set_visible(on);
+        if on {
+            self.driver.invalidate();
+            self.next_frame = now;
+            self.replace();
+        }
+        self.update_tray();
+    }
+
+    /// What the tray shows now.
+    fn tray_state(&self) -> TrayState {
+        TrayState {
+            status: self.driver.session().status_text().to_string(),
+            visible: self.prefs.cat_visible,
+            paused: self.prefs.mirroring_paused,
+            keyboard: self.keys.access,
+            detection: self.keys.route.detection(),
+        }
+    }
+
+    fn update_tray(&mut self) {
+        let state = self.tray_state();
+        if let Some(tray) = &mut self.tray {
+            tray.update(&state);
+        }
+    }
+
+    fn save_prefs(&mut self) {
+        if let Some(store) = &self.store
+            && let Err(e) = store.save_prefs(&self.prefs)
+        {
+            self.report_save("prefs.json", &e);
+        }
+    }
+
+    /// The statistics saved if keys reached them since the last save.
+    fn save_stats(&mut self) {
+        if !self.stats_dirty {
+            return;
+        }
+        let Some(store) = &self.store else {
+            return;
+        };
+        if !store.holds_stats() {
+            return;
+        }
+        match store.save_stats(self.keys.route.stats()) {
+            Ok(()) => self.stats_dirty = false,
+            Err(e) => self.report_save("stats.json", &e),
+        }
+    }
+
+    /// Everything kept, before quitting.
+    fn save_all(&mut self) {
+        self.save_stats();
+    }
+
+    /// A save failed: said once on stderr (the file's name and the OS's error, never contents).
+    fn report_save(&mut self, file: &str, e: &std::io::Error) {
+        if !self.save_failed {
+            self.save_failed = true;
+            eprintln!("catav-desktop: {file} couldn't be saved: {e}");
         }
     }
 }
@@ -648,6 +1035,14 @@ struct Probe {
     wakes: u64,
     frames: u64,
     presented: u64,
+    /// The senses' ticks, and where the last idle time came from.
+    ticks: u64,
+    idle_source: &'static str,
+    has_city: bool,
+    /// The tray: "up", or none and why.
+    tray: String,
+    /// The lines are printed (winit on Windows may call the loop again after `exit`).
+    done: bool,
 }
 
 impl Probe {
@@ -659,6 +1054,11 @@ impl Probe {
             wakes: 0,
             frames: 0,
             presented: 0,
+            ticks: 0,
+            idle_source: "none yet",
+            has_city: false,
+            tray: String::new(),
+            done: false,
         }
     }
 
@@ -674,8 +1074,17 @@ impl Probe {
         }
     }
 
+    /// A tick's readings: read (their cost is the app's), counted, not sent.
+    fn sensed(&mut self, reading: &Reading) {
+        self.ticks += 1;
+        self.idle_source = reading.idle_source;
+        self.has_city = reading
+            .local_time
+            .is_some_and(|l| l.zone_latitude.is_some());
+    }
+
     /// Moves the probe on at `now`: when it next needs waking, or `None` when it is done (the
-    /// line printed, the screenshot saved).
+    /// lines printed, the screenshot saved).
     fn tick(
         &mut self,
         now: Instant,
@@ -683,6 +1092,9 @@ impl Probe {
         timing: &mut Timing,
         keys: &Keys,
     ) -> Option<Instant> {
+        if self.done {
+            return None;
+        }
         let Some((from, cpu, cycles_from)) = self.started else {
             if now < self.measure_from {
                 return Some(self.measure_from);
@@ -695,6 +1107,7 @@ impl Probe {
         if now < end {
             return Some(end);
         }
+        self.done = true;
         let wall = now.duration_since(from).as_secs_f64();
         let used = cpu_time().unwrap_or(f64::NAN) - cpu;
         let share = cycles_from
@@ -706,9 +1119,9 @@ impl Probe {
             Some(why) => format!(" (last: {why})"),
             None => String::new(),
         };
+        let name = self.args.preset.name();
         println!(
-            "PROBE {} frames {} ({:.1} fps), presented {}, present failures {}{last}, loop wake-ups {}",
-            self.args.preset.name(),
+            "PROBE {name} frames {} ({:.1} fps), presented {}, present failures {}{last}, loop wake-ups {}",
             self.frames,
             self.frames as f64 / wall,
             self.presented,
@@ -717,27 +1130,34 @@ impl Probe {
         );
         let [pointer, step, draw, present] = timing.per_frame();
         println!(
-            "PROBE {} µs a frame: pointer {pointer:.0}, step {step:.0}, draw {draw:.0}, present {present:.0}",
-            self.args.preset.name(),
+            "PROBE {name} µs a frame: pointer {pointer:.0}, step {step:.0}, draw {draw:.0}, present {present:.0}",
         );
         // How many keys, never which.
         println!(
-            "PROBE {} keys: {}, {} key events read, text from {}",
-            self.args.preset.name(),
+            "PROBE {name} keys: {}, {} key events read, text from {}",
             keys.access
                 .map_or("not known yet", KeyboardAccess::describe),
             keys.read,
             keys.keyboard.translator().source(),
         );
-        // How many times a password field took or lost the focus, never where.
+        // How many times a password field took or lost the focus, or the session locked, never
+        // where.
         println!(
-            "PROBE {} password fields: {}, {} focus changes",
-            self.args.preset.name(),
+            "PROBE {name} password fields: {}, {} focus changes, {} lock changes",
             keys.route
                 .detection()
                 .map_or("not known yet", crate::secure::Detection::describe),
             keys.password_changes,
+            keys.lock_changes,
         );
+        // Where the senses came from, never what they read.
+        println!(
+            "PROBE {name} senses: {} ticks, idle from {}, zone city {}",
+            self.ticks,
+            self.idle_source,
+            if self.has_city { "known" } else { "unknown" },
+        );
+        println!("PROBE {name} tray: {}", self.tray);
         if let Some(path) = &self.args.screenshot {
             match presenter.screenshot() {
                 Some(shot) => match shot.save(path) {

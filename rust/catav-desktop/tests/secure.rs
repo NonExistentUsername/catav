@@ -15,6 +15,7 @@ use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::stats::LocalDay;
 use catav_desktop::keys::table::{self, evdev_codes as ev};
 use catav_desktop::keys::{Keyboard, Press, Translator};
+use catav_desktop::secure::lock::{LockMessage, LockPart, LockReporter, LockSource, spawn_lock};
 use catav_desktop::secure::{
     Detection, ES_PASSWORD, FocusMessage, FocusSource, KeyRoute, Reporter, is_password_edit,
     spawn_source,
@@ -592,4 +593,251 @@ fn atspi_reports_password_text_focus() {
     // The application leaves while its field has focus: the focus left with it.
     drop(app);
     assert_eq!(next(), FocusMessage::PasswordFocused(false));
+}
+
+/// A lock source the test drives: it reports each lock state it is sent as logind's hint, until
+/// the loop is gone.
+struct FakeLock(mpsc::Receiver<bool>);
+
+impl LockSource for FakeLock {
+    fn watch(self, report: LockReporter) {
+        if !report.ready(LockPart::Logind) {
+            return;
+        }
+        for on in self.0 {
+            if !report.hint(on) {
+                return;
+            }
+        }
+    }
+}
+
+/// Task 9's privacy carry: a Linux lock screen (GNOME Shell's, KDE's) runs in the session, so
+/// evdev reads the keys typed there, the unlock password among them. While the session is
+/// locked every key stops at the gate as in a password field: nothing reaches the brain, the
+/// statistics or the pop-ups, the keys held as it locks are let go, and the cat covers its eyes.
+/// A password field focused under the lock keeps the gate shut after the unlock; the unlock
+/// with no field focused opens it.
+#[test]
+fn locked_screen_drops_keys() {
+    let mut app = Loop::new();
+    let (lock, lock_rx) = mpsc::channel::<bool>();
+    let (to_loop, from_watcher) = mpsc::channel::<LockMessage>();
+    spawn_lock(FakeLock(lock_rx), move |m| to_loop.send(m).is_ok()).unwrap();
+    let next = || {
+        from_watcher
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a message from the lock watcher")
+    };
+    assert_eq!(next(), LockMessage::Ready(LockPart::Logind));
+    let apply = |app: &mut Loop, m: LockMessage, t: f64| {
+        app.frames_until(t);
+        match m {
+            LockMessage::Locked(on) => app.route.set_locked(on, t, &mut app.cat),
+            LockMessage::Ready(_) => false,
+        }
+    };
+
+    // J held as the screen locks.
+    assert!(app.key(down(KeyCode::J, "j", 1.0)));
+    assert_eq!(app.keys_today(), 1);
+    app.frames_until(1.2);
+    assert!(app.drawn_down().contains(&KeyCode::J));
+    lock.send(true).unwrap();
+    let m = next();
+    assert_eq!(m, LockMessage::Locked(true));
+    assert!(apply(&mut app, m, 1.5));
+    assert!(app.route.is_locked() && app.route.is_focused());
+    assert!(app.secure_on());
+    app.frames_until(1.6);
+    assert!(app.drawn_down().is_empty(), "{:?}", app.drawn_down());
+
+    // The unlock password, typed at the lock screen.
+    let mut t = 2.0;
+    for (code, c) in [(KeyCode::S, "s"), (KeyCode::E, "e"), (KeyCode::C, "c")] {
+        assert!(!app.key(down(code, c, t)), "{code:?} reached the cat");
+        assert!(!app.key(up(code, t + 0.08)));
+        app.frames_until(t + 0.3);
+        assert!(app.drawn_down().is_empty());
+        t += 0.4;
+    }
+    assert_eq!(app.keys_today(), 1, "no key counted");
+    assert_eq!(app.last_key_at(), 1.0, "no key time");
+    assert!(app.cat.session().popups().iter().all(|p| p.at < 1.5));
+
+    // A password field takes the focus under the lock; the unlock leaves its gate shut.
+    assert!(!app.focus_message(FocusMessage::PasswordFocused(true), t));
+    lock.send(false).unwrap();
+    let m = next();
+    assert_eq!(m, LockMessage::Locked(false));
+    assert!(!apply(&mut app, m, t + 0.1), "still a password field");
+    assert!(!app.route.is_locked() && app.route.is_focused());
+    assert!(!app.key(down(KeyCode::X, "x", t + 0.2)));
+    assert!(!app.key(up(KeyCode::X, t + 0.25)));
+    // The field loses the focus: the gate opens; the next key reaches all three.
+    assert!(app.focus_message(FocusMessage::PasswordFocused(false), t + 0.3));
+    assert!(!app.secure_on());
+    assert!(app.key(down(KeyCode::K, "k", t + 0.5)));
+    app.frames_until(t + 0.7);
+    assert_eq!(app.keys_today(), 2);
+    assert_eq!(app.last_key_at(), t + 0.5);
+    assert!(app.cat.session().popups().iter().any(|p| p.text == "k"));
+
+    // Locked again and unlocked with no field: closed, then open.
+    lock.send(true).unwrap();
+    let m = next();
+    assert!(apply(&mut app, m, t + 1.0));
+    lock.send(false).unwrap();
+    let m = next();
+    assert!(apply(&mut app, m, t + 2.0));
+    assert!(!app.route.is_focused());
+    assert!(app.key(down(KeyCode::L, "l", t + 2.2)));
+}
+
+/// The lock reporter combines its sources (logind's `LockedHint`, a screen saver's
+/// `ActiveChanged`): locked while either says so, a message only when that changes; once the
+/// loop is gone it says so.
+#[test]
+fn the_lock_reporter_combines_its_sources() {
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let open = Arc::new(Mutex::new(true));
+    let report = {
+        let (sent, open) = (sent.clone(), open.clone());
+        LockReporter::new(move |m| {
+            sent.lock().unwrap().push(m);
+            *open.lock().unwrap()
+        })
+    };
+    assert!(report.hint(false), "unlocked to begin with: nothing to say");
+    assert!(report.hint(true));
+    assert!(report.screensaver(true));
+    assert!(report.hint(false), "the screen saver still holds it");
+    assert!(report.screensaver(false));
+    assert!(report.ready(LockPart::ScreenSaver));
+    assert_eq!(
+        *sent.lock().unwrap(),
+        vec![
+            LockMessage::Locked(true),
+            LockMessage::Locked(false),
+            LockMessage::Ready(LockPart::ScreenSaver),
+        ]
+    );
+    *open.lock().unwrap() = false;
+    assert!(!report.hint(true));
+    assert!(!report.is_open());
+    assert!(!report.hint(false), "nothing more is sent");
+    assert_eq!(sent.lock().unwrap().len(), 4);
+}
+
+/// logind and the screen saver live, when the session has a bus (Docker: `dbus-run-session`): a
+/// fake logind on that bus (the watcher is pointed at it as its system bus) has the session
+/// locked at start, then unlocks it (`PropertiesChanged` of `LockedHint`); a fake GNOME screen
+/// saver turns active and inactive (`ActiveChanged`). Without a session bus (CI) the test is
+/// skipped, saying so.
+#[cfg(target_os = "linux")]
+#[test]
+fn logind_and_the_screen_saver_are_followed() {
+    use catav_desktop::secure::lock::{Bus, LogindLock, SessionRef};
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use zbus::zvariant::{OwnedObjectPath, Value};
+
+    let Ok(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
+        eprintln!("skipped: no session bus");
+        return;
+    };
+    let locked = Arc::new(AtomicBool::new(true));
+    struct Manager;
+    #[zbus::interface(name = "org.freedesktop.login1.Manager")]
+    impl Manager {
+        fn get_session(&self, id: &str) -> zbus::fdo::Result<OwnedObjectPath> {
+            if id != "c7" {
+                return Err(zbus::fdo::Error::Failed("no such session".into()));
+            }
+            Ok(OwnedObjectPath::try_from("/org/freedesktop/login1/session/c7").unwrap())
+        }
+    }
+    struct Session(Arc<AtomicBool>);
+    #[zbus::interface(name = "org.freedesktop.login1.Session")]
+    impl Session {
+        #[zbus(property)]
+        fn locked_hint(&self) -> bool {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+    let logind = zbus::blocking::connection::Builder::address(address.as_str())
+        .unwrap()
+        .name("org.freedesktop.login1")
+        .unwrap()
+        .serve_at("/org/freedesktop/login1", Manager)
+        .unwrap()
+        .serve_at(
+            "/org/freedesktop/login1/session/c7",
+            Session(locked.clone()),
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+
+    let (to_loop, from_watcher) = mpsc::channel::<LockMessage>();
+    let watcher = LogindLock {
+        system: Bus::Address(address.clone()),
+        session_bus: Bus::Address(address.clone()),
+        session: SessionRef::Id("c7".to_string()),
+    };
+    spawn_lock(watcher, move |m| to_loop.send(m).is_ok()).unwrap();
+    let mut seen = vec![];
+    while !(seen.contains(&LockMessage::Ready(LockPart::Logind))
+        && seen.contains(&LockMessage::Ready(LockPart::ScreenSaver)))
+    {
+        seen.push(
+            from_watcher
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the watcher's readiness"),
+        );
+    }
+    assert!(
+        seen.contains(&LockMessage::Locked(true)),
+        "locked at start: {seen:?}"
+    );
+    let next = || {
+        from_watcher
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a message from the lock watcher")
+    };
+
+    // Unlocked.
+    locked.store(false, Ordering::SeqCst);
+    let changed: HashMap<&str, Value> = HashMap::from([("LockedHint", Value::Bool(false))]);
+    logind
+        .emit_signal(
+            None::<()>,
+            "/org/freedesktop/login1/session/c7",
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            &(
+                "org.freedesktop.login1.Session",
+                changed,
+                Vec::<String>::new(),
+            ),
+        )
+        .unwrap();
+    assert_eq!(next(), LockMessage::Locked(false));
+
+    // The screen saver turns on, then off.
+    let saver = |on: bool| {
+        logind
+            .emit_signal(
+                None::<()>,
+                "/org/gnome/ScreenSaver",
+                "org.gnome.ScreenSaver",
+                "ActiveChanged",
+                &(on,),
+            )
+            .unwrap();
+    };
+    saver(true);
+    assert_eq!(next(), LockMessage::Locked(true));
+    saver(false);
+    assert_eq!(next(), LockMessage::Locked(false));
 }

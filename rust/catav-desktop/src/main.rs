@@ -1,6 +1,9 @@
 //! `catav-desktop [--probe <preset> [--seconds N] [--screenshot file.png]]`. On Windows a
 //! Windows-subsystem program: no console window; the probe's and the usage's text go to the
 //! console it was started from (`console::attach_parent_console`).
+//!
+//! One cat a person: a launch while another runs asks that one to show its cat and ends with 0
+//! (`instance`). The probe doesn't take part.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -30,7 +33,19 @@ fn main() -> ExitCode {
 
 #[cfg(any(windows, target_os = "linux"))]
 fn run(command: Command) -> ExitCode {
-    match catav_desktop::app::run(command) {
+    use catav_desktop::instance::{Claim, claim, instance_name, user_name};
+    let instance = match command {
+        Command::Run => match claim(&instance_name(&user_name(), cfg!(windows))) {
+            Claim::First(listener) => Some(listener),
+            Claim::Signalled => return ExitCode::SUCCESS,
+            Claim::Unavailable(why) => {
+                eprintln!("catav-desktop: no single instance ({why}); running anyway");
+                None
+            }
+        },
+        Command::Probe(_) | Command::Help => None,
+    };
+    match catav_desktop::app::run(command, instance) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             attach_parent_console();

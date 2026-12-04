@@ -15,12 +15,15 @@
 //! - **Input:** the SHAPE input region is the head and back (x11rb, on a connection of our
 //!   own; X resources are the server's), so clicks elsewhere pass through. The pointer is
 //!   `QueryPointer` once a frame (none over Wayland windows). Alt-press on the cat drags the
-//!   window: the press's implicit grab sends the moves here until the release. Window managers
-//!   that take Alt-drag themselves (Xfce, KDE, Cinnamon) move it as any window.
+//!   window: the press's implicit grab sends the moves here until the release (a scale change on
+//!   the way rescales the grip). Window managers that take Alt-drag themselves (Xfce, KDE,
+//!   Cinnamon) move it as any window: a move that isn't ours is [`Signal::Moved`].
+//! - **Displays:** winit's monitors (RandR outputs: their names, which the ids hash), each less
+//!   the window manager's `_NET_WORKAREA`, read on our connection.
 
 use super::{Failures, PointerState, Presenter, Signal};
 use crate::pixels::{bgra_to_rgba, copy_argb, damage_rects};
-use crate::place::{ScreenRect, work_area};
+use crate::place::{Display, ScreenRect, display_id, rescale_offset, work_area};
 use crate::png::Shot;
 use catav_draw::raster::{Damage, PixelRect};
 use softbuffer::{Context, Surface};
@@ -30,6 +33,7 @@ use tiny_skia::Pixmap;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
+use winit::monitor::MonitorHandle;
 use winit::platform::x11::{WindowAttributesExtX11, WindowType};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowLevel};
@@ -48,12 +52,18 @@ pub struct X11Presenter {
     window: Rc<Window>,
     surface: Surface<Rc<Window>, Rc<Window>>,
     conn: RustConnection,
+    /// The X screen of `conn` the window is on.
+    screen: usize,
     xid: u32,
     size: (u32, u32),
     depth: u8,
     visual: u32,
     /// While Alt-dragging: the pointer's offset from the window's top-left corner.
     drag: Option<(i32, i32)>,
+    /// The scale winit last said (the drag's grip is rescaled from it).
+    scale: f64,
+    /// Where we last put the window (a move elsewhere is the window manager's).
+    placed: (i32, i32),
     signals: Vec<Signal>,
     failures: Failures,
 }
@@ -63,24 +73,26 @@ fn x_err(what: &str) -> impl Fn(&dyn std::fmt::Display) -> String + '_ {
 }
 
 impl X11Presenter {
-    /// The primary display (RandR's, else the first) less the window manager's panels
-    /// (`_NET_WORKAREA` where it meets the display), and its scale (winit's: `Xft.dpi`, or
-    /// `WINIT_X11_SCALE_FACTOR`).
-    pub fn primary_work_area(event_loop: &ActiveEventLoop) -> Result<(ScreenRect, f64), String> {
-        let monitor = event_loop
-            .primary_monitor()
-            .or_else(|| event_loop.available_monitors().next())
-            .ok_or("no display")?;
-        let (at, size) = (monitor.position(), monitor.size());
-        let display = ScreenRect::new(at.x, at.y, size.width, size.height);
-        Ok((work_area(display, net_workarea()), monitor.scale_factor()))
+    /// The displays before there is a window: winit's monitors, each less the window manager's
+    /// work area (on a connection of its own).
+    pub fn start_displays(event_loop: &ActiveEventLoop) -> Vec<Display> {
+        let workarea = x11rb::connect(None)
+            .ok()
+            .and_then(|(conn, screen)| net_workarea(&conn, screen));
+        displays_of(
+            event_loop.available_monitors(),
+            event_loop.primary_monitor(),
+            workarea,
+        )
     }
 
-    /// The window, `size` pixels with its top-left corner at `at`, mapped above the others.
+    /// The window, `size` pixels with its top-left corner at `at`, mapped above the others
+    /// unless it starts hidden (`visible` false).
     pub fn new(
         event_loop: &ActiveEventLoop,
         size: (u32, u32),
         at: (i32, i32),
+        visible: bool,
     ) -> Result<X11Presenter, String> {
         let attributes = Window::default_attributes()
             .with_title("Catav")
@@ -103,7 +115,7 @@ impl X11Presenter {
             Ok(RawWindowHandle::Xcb(h)) => h.window.get(),
             _ => return Err("the window isn't an X11 window".to_string()),
         };
-        let (conn, _) = x11rb::connect(None).map_err(|e| x_err("the X server")(&e))?;
+        let (conn, screen) = x11rb::connect(None).map_err(|e| x_err("the X server")(&e))?;
         let geometry = conn
             .get_geometry(xid)
             .map_err(|e| x_err("GetGeometry")(&e))?
@@ -122,15 +134,19 @@ impl X11Presenter {
         let (w, h) = nonzero(size).ok_or("a window without pixels")?;
         surface.resize(w, h).map_err(|e| x_err("softbuffer")(&e))?;
 
+        let scale = window.scale_factor();
         let mut presenter = X11Presenter {
             window,
             surface,
             conn,
+            screen,
             xid,
             size,
             depth: geometry.depth,
             visual: attributes.visual,
             drag: None,
+            scale,
+            placed: at,
             signals: vec![],
             failures: Failures::default(),
         };
@@ -142,7 +158,7 @@ impl X11Presenter {
             .conn
             .sync()
             .map_err(|e| x_err("the X server")(&e))?;
-        presenter.window.set_visible(true);
+        presenter.window.set_visible(visible);
         Ok(presenter)
     }
 
@@ -178,7 +194,16 @@ impl X11Presenter {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                if let Some(grip) = self.drag {
+                    self.drag = Some(rescale_offset(grip, self.scale, *scale_factor));
+                }
+                self.scale = *scale_factor;
                 self.signals.push(Signal::Scale(*scale_factor));
+            }
+            WindowEvent::Moved(at) => {
+                if self.drag.is_none() && (at.x, at.y) != self.placed {
+                    self.signals.push(Signal::Moved);
+                }
             }
             WindowEvent::RedrawRequested => self.signals.push(Signal::Exposed),
             WindowEvent::CloseRequested | WindowEvent::Destroyed => {
@@ -234,9 +259,9 @@ fn set_wm_states(conn: &RustConnection, xid: u32) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
-/// The window manager's work area on the current desktop (`_NET_WORKAREA`), if it says.
-fn net_workarea() -> Option<ScreenRect> {
-    let (conn, screen) = x11rb::connect(None).ok()?;
+/// The window manager's work area on the current desktop (`_NET_WORKAREA`) of `conn`'s screen
+/// `screen`, if it says.
+fn net_workarea(conn: &RustConnection, screen: usize) -> Option<ScreenRect> {
     let root = conn.setup().roots.get(screen)?.root;
     let atom = |name: &str| {
         Some(
@@ -261,6 +286,29 @@ fn net_workarea() -> Option<ScreenRect> {
     let areas = cardinals("_NET_WORKAREA")?;
     let a = areas.get(desktop * 4..desktop * 4 + 4)?;
     Some(ScreenRect::new(a[0] as i32, a[1] as i32, a[2], a[3]))
+}
+
+/// winit's monitors as displays: each id the hash of its RandR output's name, each less
+/// `workarea` where it meets it.
+fn displays_of(
+    monitors: impl Iterator<Item = MonitorHandle>,
+    primary: Option<MonitorHandle>,
+    workarea: Option<ScreenRect>,
+) -> Vec<Display> {
+    monitors
+        .map(|m| {
+            let (at, size) = (m.position(), m.size());
+            let frame = ScreenRect::new(at.x, at.y, size.width, size.height);
+            let name = m.name().unwrap_or_else(|| format!("{},{}", at.x, at.y));
+            Display {
+                id: display_id(&name),
+                frame,
+                work: work_area(frame, workarea),
+                scale: m.scale_factor(),
+                primary: primary.as_ref() == Some(&m),
+            }
+        })
+        .collect()
 }
 
 fn nonzero(size: (u32, u32)) -> Option<(NonZeroU32, NonZeroU32)> {
@@ -322,7 +370,31 @@ impl Presenter for X11Presenter {
     }
 
     fn move_to(&mut self, x: i32, y: i32) {
+        self.placed = (x, y);
         self.window.set_outer_position(PhysicalPosition::new(x, y));
+    }
+
+    fn frame(&self) -> Option<ScreenRect> {
+        let at = self.window.outer_position().ok()?;
+        Some(ScreenRect::new(at.x, at.y, self.size.0, self.size.1))
+    }
+
+    fn displays(&self) -> Vec<Display> {
+        displays_of(
+            self.window.available_monitors(),
+            self.window.primary_monitor(),
+            net_workarea(&self.conn, self.screen),
+        )
+    }
+
+    /// Unmapped, or mapped again with its states (EWMH: the window manager drops them when the
+    /// window is withdrawn).
+    fn set_visible(&mut self, on: bool) {
+        if on && let Err(e) = set_wm_states(&self.conn, self.xid) {
+            self.failures
+                .add(format!("the window manager's states: {e}"));
+        }
+        self.window.set_visible(on);
     }
 
     fn set_hit_region(&mut self, rects: &[PixelRect]) {

@@ -157,3 +157,41 @@ fn brain_config_takes_the_modules_and_the_mirroring_pause() {
     let mac = AppPrefs::mac().brain_config(modules, Platform::Mac);
     assert_eq!(mac.shortcut_modifier, ModifierSet::COMMAND);
 }
+
+/// A hand-edited `catav.anchor` with an offset that isn't a number the shells take (beyond ±1e9,
+/// `bounds::bounded`) reads as no anchor, so the cat goes to its default corner; an offset
+/// within the bounds is kept as written. (JSON has no NaN or infinity; 1e300 parses.)
+#[test]
+fn anchor_offset_is_bounded() {
+    let read = |offset: Value| {
+        let text = json!({
+            "catav.anchor": {"displayID": 3, "corner": "topLeft", "offset": offset},
+            "catav.displayID": 3,
+        })
+        .to_string();
+        AppPrefs::from_json(&text, AppPrefs::desktop())
+    };
+    let kept = read(json!([40.5, -12.0]));
+    assert_eq!(
+        kept.anchor,
+        Some(CornerAnchor {
+            display_id: 3,
+            corner: ScreenCorner::TopLeft,
+            offset: Vector::new(40.5, -12.0),
+        })
+    );
+    assert_eq!(kept.display_id, Some(3));
+    for offset in [
+        json!([1e300, 5.0]),
+        json!([5.0, -1e300]),
+        json!([1.0e9 + 1.0, 0.0]),
+    ] {
+        let p = read(offset.clone());
+        assert_eq!(p.anchor, None, "{offset}");
+        assert_eq!(p.display_id, Some(3), "the display is its own key");
+    }
+    assert_eq!(
+        read(json!([1.0e9, -1.0e9])).anchor.map(|a| a.offset),
+        Some(Vector::new(1.0e9, -1.0e9))
+    );
+}

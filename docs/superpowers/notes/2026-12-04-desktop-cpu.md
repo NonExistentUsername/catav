@@ -255,3 +255,44 @@ bus and gets one small message per focus change; on Windows UI Automation calls 
 its own threads. Under Xvfb in Docker without a session bus, the idle probe ran at 20.0 fps with
 201 loop wake-ups in 5 s, as before (201), and printed
 `PROBE idle password fields: not detectable, 0 focus changes`.
+
+## Task 10: the tray, placement, single instance, idle and time
+
+Task 10 added the tray (`tray-icon` 0.28 with `muda` 0.22: Windows' own backend; on Linux the
+`ksni` 0.3.8 StatusNotifierItem backend on the same zbus 5, with `png` 0.18 for menu icons and
+`crossbeam-channel`), the idle and lock watchers on D-Bus (Mutter, the screen savers, logind), the X
+screen saver extension (x11rb's `screensaver` feature), the single instance, the config files and
+the CLDR Windows-zone table (15 KB of text). Sizes are the release binaries as cargo writes them
+(`strip = true`), Task 9's method.
+
+| Target | Binary | gzip -9 | Change (vs Task 9) | Headroom |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **6.01 MB** (6,007,312 B) | 2.54 MB | **+1.33 MB** | 2.0 MB |
+| Windows x86-64 (cross-built, mingw) | **3.01 MB** (3,013,234 B) | 1.34 MB | +0.51 MB | 5.0 MB |
+| Linux arm64 (Docker) | 5.63 MB (5,630,784 B) | 2.43 MB | +1.21 MB | 2.4 MB |
+
+Where the Linux bytes go (an unstripped x86-64 build, code symbols by crate, 4.1 MB of code in
+all): zbus 352 KB and zvariant 267 KB (now serving atspi, ksni and the new watchers' calls,
+instantiated at the desktop crate's opt-level 3), ksni 258 KB, catav-desktop's own 347 KB, tray-icon
+19 KB, muda 8 KB, crossbeam-channel 15 KB, png's deflate (miniz_oxide, flate2) 24 KB. The ecosystem
+study (§2) put ksni with its own zbus at 1.57 MB; with zbus already paid for by AT-SPI, the tray
+costs well under that, and the rest is Task 10's own code and its D-Bus calls. `NEEDED` is unchanged
+(libxkbcommon, libxkbcommon-x11, libgcc_s, libm, libc).
+
+**Headroom for phase 4b is about 2 MB on Linux x86-64**, which egui (Settings and the statistics)
+must fit in. If it doesn't, the places to look: the desktop crate's `opt-level = 3` (only the
+pixel conversion needs it; the D-Bus watchers' generic code is compiled at 3 with it), and ksni
+(the ecosystem study's ~300-line StatusNotifierItem over zbus would drop it and its executor
+glue).
+
+The senses add a half-second tick to the loop (the Mac's poll), shared with the frame timer
+when they coincide: under Xvfb in Docker the idle probe still ran at 20.0 fps with 202 loop wake-ups
+in 5 s (201 before), the typing probe at 30.0 fps with 301. On Linux the idle time is read on its own
+thread twice a second (one D-Bus round trip, or one X request); the lock watcher and the tray's
+thread block on their buses between messages.
+
+**Under Wine (Docker, amd64 emulation) the Windows build's loop woke about 8,000 times a second**
+(25,078 wake-ups in a 3 s idle probe, 35 % CPU, 20.0 fps): the same at Task 9's commit, so it isn't
+Task 10's, and it may be Wine's (winit's `WaitUntil` on its message wait). Whether real Windows does
+the same is unknown until the CI smoke (which prints the line) or the user's try: the probe's
+`loop wake-ups` should be about twice its frames.

@@ -11,8 +11,10 @@
 //! - **Alt-drag:** a left press with Alt held captures the mouse and moves the window with it
 //!   until the release (no modal move loop, so the cat keeps drawing).
 //! - **Scale:** the process is per-monitor DPI aware (winit makes it so); `WM_DPICHANGED` moves
-//!   the window to the rect Windows suggests and says the new scale. The frame of the new size
-//!   resizes the window.
+//!   the window to the rect Windows suggests and says the new scale (mid-drag, the grip is
+//!   rescaled). The frame of the new size resizes the window.
+//! - **Displays:** `EnumDisplayMonitors`, each monitor's work area, primary flag and device name
+//!   (`\\.\DISPLAY1`, which the ids hash: `HMONITOR`s change between sessions), and its DPI.
 //!
 //! The window never activates (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), stays above others
 //! (`WS_EX_TOPMOST`) and has no taskbar button (`WS_EX_TOOLWINDOW`). It is also where the
@@ -21,7 +23,7 @@
 use super::{Failures, PointerState, Presenter, Signal};
 use crate::hit::takes_pointer;
 use crate::pixels::{bgra_to_rgba, bounds, copy_bgra, damage_rects};
-use crate::place::ScreenRect;
+use crate::place::{Display, ScreenRect, display_id, rescale_offset};
 use crate::png::Shot;
 use catav_draw::raster::{Damage, PixelRect};
 use std::cell::RefCell;
@@ -30,8 +32,9 @@ use tiny_skia::Pixmap;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetMonitorInfoW,
-    HBITMAP, HDC, HGDIOBJ, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, SelectObject,
+    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+    EnumDisplayMonitors, GetMonitorInfoW, HBITMAP, HDC, HGDIOBJ, HMONITOR, MONITORINFO,
+    MONITORINFOEXW, SelectObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
@@ -40,14 +43,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW,
-    GetWindowRect, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WM_CAPTURECHANGED, WM_CLOSE,
-    WM_DPICHANGED, WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GetWindowRect, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MONITORINFOF_PRIMARY, RegisterClassExW,
+    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect,
+    WM_CAPTURECHANGED, WM_CLOSE, WM_DPICHANGED, WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
-use windows::core::w;
+use windows::core::{BOOL, w};
 
 /// What the window procedure saw, for the presenter to pick up at the next frame. Only the
 /// window's thread (winit's) touches it.
@@ -55,6 +58,8 @@ use windows::core::w;
 struct WndState {
     /// While Alt-dragging: the cursor's offset from the window's top-left corner.
     drag: Option<(i32, i32)>,
+    /// The window's DPI, as last said (the drag's grip is rescaled from it).
+    dpi: u32,
     signals: Vec<Signal>,
 }
 
@@ -151,7 +156,15 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                 )
             };
-            with_state(|s| s.signals.push(Signal::Scale(f64::from(dpi) / 96.0)));
+            with_state(|s| {
+                if let Some(grip) = s.drag
+                    && s.dpi != 0
+                {
+                    s.drag = Some(rescale_offset(grip, f64::from(s.dpi), f64::from(dpi)));
+                }
+                s.dpi = dpi;
+                s.signals.push(Signal::Scale(f64::from(dpi) / 96.0));
+            });
             return LRESULT(0);
         }
         WM_CLOSE => {
@@ -166,6 +179,48 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     }
     // SAFETY: the default handling of a message for our own window.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+/// The display `monitor`, if Windows describes it.
+fn display(monitor: HMONITOR) -> Option<Display> {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+    // SAFETY: `info` is a MONITORINFOEXW, sized as such; GetMonitorInfoW fills it.
+    let ok = unsafe {
+        GetMonitorInfoW(
+            monitor,
+            &mut info as *mut MONITORINFOEXW as *mut MONITORINFO,
+        )
+    };
+    if !ok.as_bool() {
+        return None;
+    }
+    let rect = |r: RECT| {
+        ScreenRect::new(
+            r.left,
+            r.top,
+            (r.right - r.left).max(0) as u32,
+            (r.bottom - r.top).max(0) as u32,
+        )
+    };
+    let (mut dx, mut dy) = (96, 96);
+    // SAFETY: a query on a monitor Windows just listed.
+    if unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) }.is_err() {
+        dx = 96;
+    }
+    let end = info
+        .szDevice
+        .iter()
+        .position(|c| *c == 0)
+        .unwrap_or(info.szDevice.len());
+    let name = String::from_utf16_lossy(&info.szDevice[..end]);
+    Some(Display {
+        id: display_id(&name),
+        frame: rect(info.monitorInfo.rcMonitor),
+        work: rect(info.monitorInfo.rcWork),
+        scale: f64::from(dx) / 96.0,
+        primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+    })
 }
 
 /// The cat's layered window and the DIB it is drawn from.
@@ -193,36 +248,44 @@ struct Dib {
 }
 
 impl Win32Presenter {
-    /// The primary display's work area (less the taskbar) and its scale.
-    pub fn primary_work_area() -> Result<(ScreenRect, f64), String> {
-        // SAFETY: plain queries; MONITORINFO is sized before the call.
-        unsafe {
-            let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-            let mut info = MONITORINFO {
-                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                ..Default::default()
-            };
-            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return Err("no primary display".to_string());
-            }
-            let r = info.rcWork;
-            let (mut dx, mut dy) = (96, 96);
-            if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_err() {
-                dx = 96;
-            }
-            let work = ScreenRect::new(
-                r.left,
-                r.top,
-                (r.right - r.left).max(0) as u32,
-                (r.bottom - r.top).max(0) as u32,
-            );
-            Ok((work, f64::from(dx) / 96.0))
+    /// The displays: each monitor's frame and work area (less the taskbar), its id (from its
+    /// device name), its effective DPI's scale, and whether it is the primary.
+    pub fn displays() -> Vec<Display> {
+        unsafe extern "system" fn each(
+            monitor: HMONITOR,
+            _: HDC,
+            _: *mut RECT,
+            found: LPARAM,
+        ) -> BOOL {
+            // SAFETY: `found` is the Vec `displays` passes, alive for the enumeration.
+            let found = unsafe { &mut *(found.0 as *mut Vec<HMONITOR>) };
+            found.push(monitor);
+            BOOL(1)
         }
+        let mut monitors: Vec<HMONITOR> = vec![];
+        // SAFETY: the callback only pushes onto `monitors`, which outlives the call.
+        unsafe {
+            let _ = EnumDisplayMonitors(
+                None,
+                None,
+                Some(each),
+                LPARAM(&mut monitors as *mut Vec<HMONITOR> as isize),
+            );
+        }
+        monitors.into_iter().filter_map(display).collect()
     }
 
     /// The window, `size` pixels with its top-left corner at `at`, hidden until the first
     /// frame is shown, and letting clicks through until the cursor is over the cat.
     pub fn new(size: (u32, u32), at: (i32, i32)) -> Result<Win32Presenter, String> {
+        let presenter = Win32Presenter::create(size, at)?;
+        // SAFETY: a query on our own window.
+        let dpi = unsafe { GetDpiForWindow(presenter.hwnd) };
+        with_state(|s| s.dpi = dpi);
+        Ok(presenter)
+    }
+
+    fn create(size: (u32, u32), at: (i32, i32)) -> Result<Win32Presenter, String> {
         let err = |what: &str, e: windows::core::Error| format!("{what}: {e}");
         // SAFETY: the class and window are ours; every handle is checked before use and
         // released in `Drop`.
@@ -434,6 +497,31 @@ impl Presenter for Win32Presenter {
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             )
         };
+    }
+
+    fn frame(&self) -> Option<ScreenRect> {
+        let r = window_rect(self.hwnd)?;
+        Some(ScreenRect::new(
+            r.left,
+            r.top,
+            (r.right - r.left).max(0) as u32,
+            (r.bottom - r.top).max(0) as u32,
+        ))
+    }
+
+    fn displays(&self) -> Vec<Display> {
+        Win32Presenter::displays()
+    }
+
+    /// Hidden at once; shown with the next frame, drawn whole.
+    fn set_visible(&mut self, on: bool) {
+        if !on && self.shown {
+            // SAFETY: hides our own window.
+            let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
+        }
+        if !on {
+            self.shown = false;
+        }
     }
 
     fn set_hit_region(&mut self, rects: &[PixelRect]) {

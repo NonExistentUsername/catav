@@ -8,7 +8,11 @@
 //!   evdev on Linux), and the text each types (`ToUnicodeEx`, xkbcommon).
 //! - [`secure`]: password fields: the watcher of the focus (UI Automation on Windows, AT-SPI on
 //!   Linux) and the keys' route through the password gate to the statistics and the cat.
-//! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner.
+//! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner, by the
+//!   core's `Placement`, remembered per display.
+//! - [`tray`]: the tray's menu and icon; [`instance`]: one cat a person (a second launch shows
+//!   the first); [`store`]: the settings, preferences and statistics files.
+//! - [`senses`]: the half-second tick: the idle time, the local time, a sleep's end.
 //! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot; [`console`]: where
 //!   the Windows app's text goes (it has no console window).
 //!
@@ -21,6 +25,7 @@
 pub mod app;
 pub mod console;
 pub mod hit;
+pub mod instance;
 pub mod keys;
 pub mod pixels;
 pub mod place;
@@ -28,3 +33,6 @@ pub mod png;
 pub mod present;
 pub mod probe;
 pub mod secure;
+pub mod senses;
+pub mod store;
+pub mod tray;

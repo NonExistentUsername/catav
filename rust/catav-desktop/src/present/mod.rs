@@ -11,6 +11,7 @@
 //!
 //! The window's size is the frame's: a frame of a new size (a new scale) resizes it.
 
+use crate::place::{Display, ScreenRect};
 use crate::png::Shot;
 use catav_draw::raster::{Damage, PixelRect};
 use tiny_skia::Pixmap;
@@ -37,9 +38,11 @@ pub enum Signal {
     DragEnded,
     /// The window is on a display of another scale now (moved there, or its setting changed).
     Scale(f64),
+    /// The window manager moved the window (X11 window managers that take Alt-drag themselves).
+    Moved,
     /// The OS lost the window's pixels (X11's Expose): the next frame is drawn whole.
     Exposed,
-    /// The window was asked to close: the app quits (it has no tray yet).
+    /// The window was asked to close: the app quits.
     Closed,
 }
 
@@ -69,6 +72,16 @@ pub trait Presenter {
 
     /// Moves the window's top-left corner to (`x`, `y`), in screen pixels.
     fn move_to(&mut self, x: i32, y: i32);
+
+    /// Where the window is on screen, in pixels.
+    fn frame(&self) -> Option<ScreenRect>;
+
+    /// The displays now, each with its work area and scale.
+    fn displays(&self) -> Vec<Display>;
+
+    /// Shows or hides the window (hidden: nothing is presented until it shows again, drawn
+    /// whole).
+    fn set_visible(&mut self, on: bool);
 
     /// The rects, in window pixels, that take the pointer (the head and back); clicks
     /// anywhere else pass through.

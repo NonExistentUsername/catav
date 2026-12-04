@@ -4,7 +4,7 @@
 use catav_core::layout::CatLayout;
 use catav_desktop::hit::{canvas_point, hit_region, takes_pointer};
 use catav_desktop::pixels::{bgra_to_rgba, bounds, copy_argb, copy_bgra, damage_rects};
-use catav_desktop::place::{ScreenRect, corner_position, margin, work_area};
+use catav_desktop::place::{Display, ScreenRect, margin, position, work_area};
 use catav_desktop::png::{Shot, encode, unpremultiply};
 use catav_draw::raster::{Damage, PixelRect};
 use catav_shell::driver::Viewport;
@@ -108,6 +108,17 @@ fn corner_position_with_margin() {
         let v = Viewport::new(CatSize::Large.width(), scale).unwrap();
         (v.width, v.height)
     };
+    // The default corner (no anchor) of a display whose work area is `work`, at `scale`.
+    let corner_position = |work: ScreenRect, size: (u32, u32), scale: f64| {
+        let display = Display {
+            id: 1,
+            frame: work,
+            work,
+            scale,
+            primary: true,
+        };
+        position(&display, None, size)
+    };
     // A 1920 × 1080 display with a 40 px taskbar at the bottom.
     let work = ScreenRect::new(0, 0, 1920, 1040);
     assert_eq!(corner_position(work, large(1.0), 1.0), (1664, 818));
@@ -121,9 +132,10 @@ fn corner_position_with_margin() {
     // A taskbar on the right or at the top moves the corner with the work area.
     let work = ScreenRect::new(0, 48, 1872, 1032);
     assert_eq!(corner_position(work, large(1.0), 1.0), (1616, 858));
-    // A window too big for the work area keeps to its left and top edges.
+    // A window too big for the work area keeps to its left and bottom edges (the core's
+    // `Placement::clamp`, the Mac's: the keyboard and paws stay on screen).
     let work = ScreenRect::new(10, 20, 200, 100);
-    assert_eq!(corner_position(work, large(1.0), 1.0), (10, 20));
+    assert_eq!(corner_position(work, large(1.0), 1.0), (10, 120 - 206));
 
     // The work area is the window manager's where it meets the display (it may span them
     // all), else the display.

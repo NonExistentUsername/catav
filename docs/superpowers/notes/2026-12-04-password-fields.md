@@ -109,9 +109,19 @@ In Docker, the message reached the watcher about 10 ms after the focus moved (an
   Docker). `IsEnabled` and `ScreenReaderEnabled` were read back false after the runs.
 - **Linux: the lock screen.** The key reader (evdev, Task 8) reads every key of the active session,
   including the ones typed into a lock screen that runs in the same session (GNOME Shell's, KDE's).
-  Whether AT-SPI reports that field is unknown (see the GNOME Shell row). Gating keys on the
-  session's lock (logind's `LockedHint`, or the screensaver's `ActiveChanged`) belongs with Task
-  10's D-Bus senses.
+  Whether AT-SPI reports that field is unknown (see the GNOME Shell row). Since Task 10 the gate
+  doesn't depend on that: while the session is locked (logind's `LockedHint` on the session's
+  object, or any screen saver's `ActiveChanged`: freedesktop, GNOME, Cinnamon, MATE, Xfce) every
+  key stops at the password gate, the held keys are let go and the eyes covered
+  (`rust/catav-desktop/src/secure/lock.rs`, `KeyRoute::set_locked`; tested against a fake logind
+  and screen saver on a live bus). Gaps: the lock's D-Bus signal and the key reader's keys reach
+  the loop on different threads, so a key typed within milliseconds of the lock can pass; without
+  logind (or elogind) and without a screen saver service on the bus the lock isn't seen (one
+  stderr line says so); a locker that switches to another VT (light-locker, the display manager's
+  greeter) takes the devices' ACL instead, which Task 8 already handles.
+- **Windows: the lock screen** is the secure desktop, where Raw Input doesn't reach. The session's
+  `WTS_SESSION_LOCK` also shuts the same gate until `WTS_SESSION_UNLOCK` (Task 10), besides
+  letting go of the held keys (Task 8).
 
 ## What was run (Docker, arm64, Debian bookworm)
 
