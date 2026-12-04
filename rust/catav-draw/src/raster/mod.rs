@@ -37,15 +37,23 @@
 //! the region its content and mask reach (`offscreen`, `composite.rs`), with what is drawn in it
 //! exactly what a whole cleared layer would hold, so these shortcuts leave every pixel as it was.
 //! Static subtrees are the exception: a group drawn apart rounds a little differently.
+//!
+//! **A live window** ([`render_region`]) keeps the last frame in its target and redraws only the
+//! pixels [`damage`] names, by the same rule: the frame is drawn into a layer the target's size
+//! with the damage as the region that is read, and that region is copied over. What is drawn in
+//! it is exactly what a full render would draw there, statics and all (they are composited from
+//! the same bitmaps either way).
 
 pub mod blur;
 mod cache;
 mod composite;
 mod coverage;
+mod damage;
 mod stroke;
 pub mod text;
 
 pub use cache::Cache;
+pub use damage::{Damage, DamageTracker, damage};
 
 use stroke::{fill_fine, outlines};
 
@@ -87,8 +95,68 @@ pub fn render(
         clip: None,
         path: 0,
         alone: false,
+        cull: false,
     };
     r.node(&list.root, &mut target.as_mut(), base, 1.0);
+    r.cache.end_frame();
+}
+
+/// Brings `target`, which shows the frame `damage` was measured from ([`damage`],
+/// [`DamageTracker`]) at the same size, transform and fonts, to `list`: [`Damage::Full`] clears
+/// it and renders it all, [`Damage::Empty`] leaves it, and [`Damage::Rects`] clears and redraws
+/// only those pixels. Either way every pixel ends up as a full [`render`] of `list` over a clear
+/// target would leave it.
+///
+/// Each rect is drawn as the region of an offscreen layer is: the whole list into a layer the
+/// target's size, under the same transforms, with only the rect cleared beforehand and read
+/// after (copied into the target). Shapes, text and shadows wholly outside it are skipped,
+/// static subtrees are composited over it alone, and offscreen layers work on their overlap with
+/// it.
+pub fn render_region(
+    list: &DisplayList,
+    target: &mut Pixmap,
+    base: Transform,
+    fonts: &dyn Fonts,
+    cache: &mut Cache,
+    damage: &Damage,
+) {
+    let rects = match damage {
+        Damage::Empty => return,
+        Damage::Full => {
+            target.fill(Color::TRANSPARENT);
+            render(list, target, base, fonts, cache);
+            return;
+        }
+        Damage::Rects(rects) => rects,
+    };
+    let (w, h) = (target.width() as i32, target.height() as i32);
+    let rects: Vec<PixelRect> = rects.iter().filter_map(|r| r.clip(0, 0, w, h)).collect();
+    if rects.is_empty() {
+        return;
+    }
+    cache.begin_frame(fonts);
+    let Some(mut layer) = cache.take_dirty(target.width(), target.height()) else {
+        return;
+    };
+    let mut r = Raster {
+        cache,
+        fonts,
+        width: target.width(),
+        height: target.height(),
+        clip: None,
+        path: 0,
+        alone: false,
+        cull: true,
+    };
+    for rect in rects {
+        // Each pass meets the static subtrees in the same order: their keys start over.
+        r.cache.begin_pass();
+        clear(&mut layer, rect);
+        r.clip = Some(rect);
+        r.node(&list.root, &mut layer.as_mut(), base, 1.0);
+        copy(&layer, target, rect);
+    }
+    r.cache.give(layer);
     r.cache.end_frame();
 }
 
@@ -105,6 +173,9 @@ struct Raster<'a> {
     /// Drawing a static subtree on its own, for its bitmap: static groups within it are drawn
     /// as part of it.
     alone: bool,
+    /// Drawing a damaged region ([`render_region`]): shapes, text and shadows that reach none of
+    /// what is read are skipped, as they would change nothing that shows.
+    cull: bool,
 }
 
 impl Raster<'_> {
@@ -148,6 +219,11 @@ impl Raster<'_> {
             Node::Shape {
                 path, fill, stroke, ..
             } => {
+                if self.cull
+                    && self.misses(bounds(std::slice::from_ref(node), ts, self.fonts, false))
+                {
+                    return;
+                }
                 if alpha < 1.0 && fill.is_some() && stroke.is_some() {
                     let content = std::slice::from_ref(node);
                     self.offscreen(target, alpha, None, ts, content, |r, layer| {
@@ -159,9 +235,53 @@ impl Raster<'_> {
             }
             Node::Text(run) => {
                 if !run.text.is_empty() {
-                    text::draw(target, run, &self.fonts.glyph_paths(run), ts, alpha);
+                    let glyphs = self.fonts.glyph_paths(run);
+                    if self.cull && self.misses(glyph_bounds(&glyphs, ts)) {
+                        return;
+                    }
+                    text::draw(target, run, &glyphs, ts, alpha);
                 }
             }
+        }
+    }
+
+    /// Whether what lies within `b` (device pixels, as [`bounds`] measures) reaches none of what
+    /// is read of the layer being drawn.
+    fn misses(&self, b: Option<Bounds>) -> bool {
+        b.and_then(|b| self.visible(b.pixels())).is_none()
+    }
+
+    /// `nodes` (and `mask`, a group's) left undrawn in a damaged region: the static subtrees
+    /// among them still take their keys and keep their bitmaps, as if drawn. Mirrors `node`'s
+    /// walk: what it wouldn't visit (a clear group) isn't visited.
+    fn skip(&mut self, nodes: &[Node], mask: Option<&Mask>) {
+        for node in nodes {
+            if let Node::Group {
+                id,
+                opacity,
+                mask,
+                children,
+                is_static,
+                ..
+            } = node
+            {
+                if *is_static && !self.alone {
+                    let key = self.cache.static_key(cache::identity(self.path, *id));
+                    self.cache.statics.touch(key);
+                    continue;
+                }
+                // `node` passes a clear group by (NaN goes on, as there).
+                if unit(*opacity) <= 0.0 {
+                    continue;
+                }
+                let outer = self.path;
+                self.path = cache::identity(outer, *id);
+                self.skip(children, mask.as_ref());
+                self.path = outer;
+            }
+        }
+        if let Some(Mask::Shapes(nodes)) = mask {
+            self.skip(nodes, None);
         }
     }
 
@@ -260,6 +380,11 @@ impl Raster<'_> {
         else {
             return;
         };
+        // The shadow and the content land within the region grown by the blur and the offset.
+        if self.cull && self.visible(region.grown(margin)).is_none() {
+            self.skip(children, mask);
+            return;
+        }
         let (rx, ry, rw, rh) = region.xywh();
         let local = ts.post_translate(-rx as f32, -ry as f32);
         let content = self.sized(rw, rh, |r| {
@@ -353,70 +478,9 @@ impl Raster<'_> {
         }
     }
 
-    /// An outer bound, in device pixels, of what `nodes` draw under `ts`: paths' boxes through
-    /// the transform, grown by half a stroke; glyphs; nested shadows grown by their reach and
-    /// offset. Masks only take away, so they are left out. `None` when nothing draws.
+    /// [`bounds`] as the layers are sized: masks left out.
     fn bounds(&self, nodes: &[Node], ts: Transform) -> Option<Bounds> {
-        let mut out = None;
-        for node in nodes {
-            let b = match node {
-                Node::Shape {
-                    path, fill, stroke, ..
-                } => {
-                    let width = stroke.as_ref().map_or(0.0, |s| s.width);
-                    let stroked = width > 0.0;
-                    if fill.is_none() && !stroked {
-                        None
-                    } else {
-                        let half = if stroked {
-                            width / 2.0 * stretch(ts)
-                        } else {
-                            0.0
-                        };
-                        Bounds::of(path, ts).map(|b| b.grown(half))
-                    }
-                }
-                Node::Group {
-                    transform,
-                    opacity,
-                    shadow,
-                    children,
-                    ..
-                } => {
-                    if unit(*opacity).is_nan() || unit(*opacity) <= 0.0 {
-                        None
-                    } else {
-                        let ts = ts.pre_concat(*transform);
-                        let mut b = self.bounds(children, ts);
-                        if let Some(s) = shadow.as_ref().filter(|s| casts(s)) {
-                            if let Some(path) = &s.path {
-                                b = Bounds::union(b, Bounds::of(path, ts));
-                            }
-                            let sigma = blur::sigma_for(s.radius, blur::device_scale(ts));
-                            let (dx, dy) = blur::offset_px(s.offset, ts);
-                            let spread =
-                                blur::reach(sigma) + dx.unsigned_abs().max(dy.unsigned_abs());
-                            b = b.map(|b| b.grown(spread as f32));
-                        }
-                        b
-                    }
-                }
-                Node::Text(run) => {
-                    if run.text.is_empty() {
-                        None
-                    } else {
-                        // A pixel more: `CATextLayer` moves its text by under one.
-                        let glyphs = self.fonts.glyph_paths(run);
-                        let b = glyphs
-                            .iter()
-                            .fold(None, |b, g| Bounds::union(b, Bounds::of(g, ts)));
-                        b.map(|b| b.grown(1.0))
-                    }
-                }
-            };
-            out = Bounds::union(out, b);
-        }
-        out
+        bounds(nodes, ts, self.fonts, false)
     }
 
     /// Draws `content` (`draw` draws it) into a layer, masks it, and composites it at `alpha`.
@@ -441,6 +505,9 @@ impl Raster<'_> {
             drawn = Bounds::intersect(drawn, self.bounds(nodes, ts));
         }
         let Some(region) = drawn.and_then(|b| self.visible(b.pixels())) else {
+            if self.cull {
+                self.skip(content, mask);
+            }
             return;
         };
         let Some(mut layer) = self.cache.take_dirty(self.width, self.height) else {
@@ -547,9 +614,96 @@ impl Raster<'_> {
     }
 }
 
-/// A box in device pixels (floating), for the shadow's working region.
+/// An outer bound, in device pixels, of what `nodes` draw under `ts`: paths' boxes through the
+/// transform, grown by half a stroke (times the transform's largest stretch); glyphs, a pixel
+/// more; nested shadows grown by their blur's reach and offset. A group's opacity of 0 draws
+/// nothing. `None` when nothing draws. Its [`Bounds::pixels`] add the pixel antialiasing reaches.
+///
+/// Masks only take away. The layers' sizing leaves them out (`masks` false); damage takes the
+/// part of a masked group within its mask's own bound (`masks` true), as `offscreen` draws it.
+/// Held as an outer bound of every node of the bench scenes by `damage::tests`.
+pub(crate) fn bounds(
+    nodes: &[Node],
+    ts: Transform,
+    fonts: &dyn Fonts,
+    masks: bool,
+) -> Option<Bounds> {
+    let mut out = None;
+    for node in nodes {
+        let b = match node {
+            Node::Shape {
+                path, fill, stroke, ..
+            } => {
+                let width = stroke.as_ref().map_or(0.0, |s| s.width);
+                let stroked = width > 0.0;
+                if fill.is_none() && !stroked {
+                    None
+                } else {
+                    let half = if stroked {
+                        width / 2.0 * stretch(ts)
+                    } else {
+                        0.0
+                    };
+                    Bounds::of(path, ts).map(|b| b.grown(half))
+                }
+            }
+            Node::Group {
+                transform,
+                opacity,
+                mask,
+                shadow,
+                children,
+                ..
+            } => {
+                if unit(*opacity).is_nan() || unit(*opacity) <= 0.0 {
+                    None
+                } else {
+                    let ts = ts.pre_concat(*transform);
+                    let mut b = bounds(children, ts, fonts, masks);
+                    if let Some(s) = shadow.as_ref().filter(|s| casts(s)) {
+                        if let Some(path) = &s.path {
+                            b = Bounds::union(b, Bounds::of(path, ts));
+                        }
+                        let sigma = blur::sigma_for(s.radius, blur::device_scale(ts));
+                        let (dx, dy) = blur::offset_px(s.offset, ts);
+                        let spread = blur::reach(sigma) + dx.unsigned_abs().max(dy.unsigned_abs());
+                        b = b.map(|b| b.grown(spread as f32));
+                    }
+                    match mask {
+                        // A mask clips the shadow too.
+                        Some(Mask::Shapes(m)) if masks => {
+                            Bounds::intersect(b, bounds(m, ts, fonts, masks))
+                        }
+                        _ => b,
+                    }
+                }
+            }
+            Node::Text(run) => {
+                if run.text.is_empty() {
+                    None
+                } else {
+                    glyph_bounds(&fonts.glyph_paths(run), ts)
+                }
+            }
+        };
+        out = Bounds::union(out, b);
+    }
+    out
+}
+
+/// A run's glyphs under `ts`, a pixel more: `CATextLayer` moves its text by under one
+/// ([`text::backing_shift`]).
+fn glyph_bounds(glyphs: &[Path], ts: Transform) -> Option<Bounds> {
+    let b = glyphs
+        .iter()
+        .fold(None, |b, g| Bounds::union(b, Bounds::of(g, ts)));
+    b.map(|b| b.grown(1.0))
+}
+
+/// A box in device pixels (floating): what a subtree reaches ([`bounds`]), for the working
+/// regions of layers and shadows and for damage.
 #[derive(Clone, Copy, Debug)]
-struct Bounds {
+pub(crate) struct Bounds {
     x0: f32,
     y0: f32,
     x1: f32,
@@ -620,7 +774,7 @@ impl Bounds {
     }
 
     /// The pixels it touches, and one more on every side for anti-aliasing. Saturates far out.
-    fn pixels(self) -> PixelRect {
+    pub(crate) fn pixels(self) -> PixelRect {
         PixelRect::new(
             (self.x0.floor() as i32).saturating_sub(1),
             (self.y0.floor() as i32).saturating_sub(1),
@@ -631,21 +785,21 @@ impl Bounds {
 }
 
 /// A rect of whole pixels, from (x0, y0) up to (x1, y1) exclusive.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct PixelRect {
-    x0: i32,
-    y0: i32,
-    x1: i32,
-    y1: i32,
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct PixelRect {
+    pub x0: i32,
+    pub y0: i32,
+    pub x1: i32,
+    pub y1: i32,
 }
 
 impl PixelRect {
-    fn new(x0: i32, y0: i32, x1: i32, y1: i32) -> PixelRect {
+    pub fn new(x0: i32, y0: i32, x1: i32, y1: i32) -> PixelRect {
         PixelRect { x0, y0, x1, y1 }
     }
 
     /// Within (x0, y0)–(x1, y1); `None` if nothing is left.
-    fn clip(self, x0: i32, y0: i32, x1: i32, y1: i32) -> Option<PixelRect> {
+    pub fn clip(self, x0: i32, y0: i32, x1: i32, y1: i32) -> Option<PixelRect> {
         let r = PixelRect::new(
             self.x0.max(x0),
             self.y0.max(y0),
@@ -655,7 +809,8 @@ impl PixelRect {
         (r.x0 < r.x1 && r.y0 < r.y1).then_some(r)
     }
 
-    fn union(self, o: PixelRect) -> PixelRect {
+    /// The smallest rect holding both.
+    pub fn union(self, o: PixelRect) -> PixelRect {
         PixelRect::new(
             self.x0.min(o.x0),
             self.y0.min(o.y0),
@@ -664,8 +819,25 @@ impl PixelRect {
         )
     }
 
+    /// `d` pixels more on every side. Saturates far out.
+    pub fn grown(self, d: i32) -> PixelRect {
+        PixelRect::new(
+            self.x0.saturating_sub(d),
+            self.y0.saturating_sub(d),
+            self.x1.saturating_add(d),
+            self.y1.saturating_add(d),
+        )
+    }
+
+    /// Its pixels; 0 when empty.
+    pub fn area(self) -> i64 {
+        let w = (self.x1 as i64 - self.x0 as i64).max(0);
+        let h = (self.y1 as i64 - self.y0 as i64).max(0);
+        w * h
+    }
+
     /// (x, y, width, height).
-    fn xywh(self) -> (i32, i32, u32, u32) {
+    pub fn xywh(self) -> (i32, i32, u32, u32) {
         (
             self.x0,
             self.y0,
@@ -693,6 +865,20 @@ fn clear(layer: &mut Pixmap, region: PixelRect) {
     let data = layer.data_mut();
     for y in r.y0..r.y1 {
         data[((y * w + r.x0) * 4) as usize..((y * w + r.x1) * 4) as usize].fill(0);
+    }
+}
+
+/// Copies `region` of `from` into `to`, the same size.
+fn copy(from: &Pixmap, to: &mut Pixmap, region: PixelRect) {
+    let w = to.width() as i32;
+    debug_assert!(from.width() == to.width() && from.height() == to.height());
+    let Some(r) = region.clip(0, 0, w, to.height() as i32) else {
+        return;
+    };
+    let (src, dst) = (from.data(), to.data_mut());
+    for y in r.y0..r.y1 {
+        let row = ((y * w + r.x0) * 4) as usize..((y * w + r.x1) * 4) as usize;
+        dst[row.clone()].copy_from_slice(&src[row]);
     }
 }
 

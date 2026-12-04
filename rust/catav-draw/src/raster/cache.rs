@@ -21,7 +21,8 @@
 //! - **Fonts:** a frame drawn with other `Fonts` drops every bitmap (they hold drawn text).
 //!
 //! A bitmap not used in a frame is dropped at its end: a theme or geometry change, a resize or a
-//! prop that left frees what no longer shows.
+//! prop that left frees what no longer shows. A frame drawn over damaged regions alone
+//! (`render_region`) keeps the bitmaps of the static subtrees it passes by without drawing.
 
 use super::Fonts;
 use super::stroke::FineScratch;
@@ -95,6 +96,12 @@ impl Cache {
             self.fonts = fonts;
         }
         self.statics.frame += 1;
+        self.seen.clear();
+    }
+
+    /// The frame is drawn again from its root, over another region (`render_region`): the
+    /// static subtrees come up in the same order, so their occurrences count from 0 again.
+    pub(super) fn begin_pass(&mut self) {
         self.seen.clear();
     }
 
@@ -268,6 +275,14 @@ impl Statics {
         self.entries.insert(key, s);
     }
 
+    /// Keeps the bitmap for `key`, if there is one, through this frame without drawing it (a
+    /// damaged region that doesn't reach it). It is still compared before it is next used.
+    pub(super) fn touch(&mut self, key: StaticKey) {
+        if let Some(s) = self.entries.get_mut(&key) {
+            s.used = self.frame;
+        }
+    }
+
     /// The bitmap kept for `key` and where it goes.
     pub(super) fn bitmap(&self, key: StaticKey) -> Option<(&Pixmap, (i32, i32))> {
         let (p, at) = self.entries.get(&key)?.bitmap.as_ref()?;
@@ -385,6 +400,25 @@ mod tests {
         let list = idle.renderer.display_list();
         render(list, &mut afresh, base, &NoText, &mut Cache::new());
         assert!(silver.data() == afresh.data());
+    }
+
+    /// A frame drawn over damaged regions alone keeps the bitmaps of the static subtrees its
+    /// regions don't reach (the rim's fill, under the rim's mask, skipped with it), so they
+    /// aren't drawn again when the damage comes back to them.
+    #[test]
+    fn damaged_regions_keep_the_bitmaps_they_pass_by() {
+        use crate::raster::{Damage, PixelRect, render_region};
+        let mut idle = Idle::new();
+        let mut cache = Cache::new();
+        let mut target = idle.frame(&mut cache);
+        let base = Transform::from_row(2.4, 0.0, 0.0, 2.4, 0.0, -0.8);
+        let list = idle.renderer.display_list();
+        let corner = Damage::Rects(vec![PixelRect::new(0, 0, 8, 8)]);
+        render_region(list, &mut target, base, &NoText, &mut cache, &corner);
+        let all = Damage::Rects(vec![PixelRect::new(0, 0, 480, 412)]);
+        render_region(list, &mut target, base, &NoText, &mut cache, &all);
+        assert_eq!(cache.static_draws(NodeId::new("rimFill")), 1);
+        assert_eq!(cache.static_draws(NodeId::new("keyboardBody")), 1);
     }
 
     #[test]

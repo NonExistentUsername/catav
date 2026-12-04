@@ -31,3 +31,12 @@ opt-level = 3
 
 [profile.release.package.tiny-skia-path]
 opt-level = 3
+
+# `cargo test` only (dev and release builds are as above): the dirty-rect tests rasterize every
+# bench scene's frames twice (catav-draw/tests/damage.rs), about 3x faster with tiny-skia built
+# for speed. Rust doesn't reorder float arithmetic at any opt-level: the same pixels.
+[profile.test.package.tiny-skia]
+opt-level = 3
+
+[profile.test.package.tiny-skia-path]
+opt-level = 3

@@ -182,7 +182,7 @@ pub unsafe extern "C" fn catav_step(
         2 => Pointer::At(Point::new(x, y)),
         _ => Pointer::Untracked,
     };
-    cat.driver.step(now, pointer).into()
+    cat.driver.step(now, pointer).info.into()
 }
 
 // MARK: - The layer tree

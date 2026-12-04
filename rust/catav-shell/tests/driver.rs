@@ -11,11 +11,12 @@ use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::session::CatSession;
-use catav_draw::display_list::Node;
+use catav_draw::display_list::{Node, Transform};
+use catav_draw::raster::Damage;
 use catav_draw::renderer::RenderOptions;
 use catav_draw::theme::CatTheme;
 use catav_shell::bounds::MAX_POINTER;
-use catav_shell::driver::{CatDriver, Pointer, PurrEnded, Source};
+use catav_shell::driver::{CatDriver, FrameOut, Pointer, PurrEnded, Source, Viewport};
 
 const APP: RenderOptions = RenderOptions {
     on_screen: true,
@@ -59,16 +60,18 @@ fn steps_draw_and_report_the_frame() {
     let mut d = live(42);
     assert_eq!(d.last_info().now, 0.0);
     assert!(!texts(&d.display_list().root).is_empty(), "the key labels");
-    let info = d.step(0.5, Pointer::Untracked);
+    let info = d.step(0.5, Pointer::Untracked).info;
     assert_eq!(info.now, 0.5);
     assert_eq!(d.session().now(), 0.5);
     assert_eq!(info.frame_rate, d.session().frame_rate());
     assert!(!info.purring);
-    assert_eq!(d.step(f64::NAN, Pointer::Away), info);
-    assert_eq!(d.step(2e9, Pointer::Away), info);
+    assert_eq!(d.step(f64::NAN, Pointer::Away).info, info);
+    assert_eq!(d.step(2e9, Pointer::Away).info, info);
     assert_eq!(d.session().now(), 0.5);
     // A pointer beyond the bounds is sent as none; a fine one reaches the cat.
-    let far = d.step(0.6, Pointer::At(Point::new(MAX_POINTER * 2.0, 0.0)));
+    let far = d
+        .step(0.6, Pointer::At(Point::new(MAX_POINTER * 2.0, 0.0)))
+        .info;
     assert_eq!(far.now, 0.6);
     d.step(0.7, Pointer::At(Point::new(100.0, 50.0)));
     assert_eq!(d.last_info().now, 0.7);
@@ -88,7 +91,7 @@ fn pausing_ends_the_purr_once_and_drops_popups() {
         for _ in 0..4 {
             clock += 1.0 / 30.0;
             let p = point.take().map_or(Pointer::Untracked, Pointer::At);
-            purring = d.step(clock, p).purring;
+            purring = d.step(clock, p).info.purring;
         }
         i += 1;
     }
@@ -190,7 +193,107 @@ fn advance_steps_and_draws() {
 #[test]
 fn the_resting_cat_is_calm() {
     let mut d = live(42);
-    let info = d.step(0.1, Pointer::Untracked);
+    let info = d.step(0.1, Pointer::Untracked).info;
     assert_eq!(info.frame_rate, FrameRatePreference::CALM);
     assert_eq!(d.mode_name(), "idle");
+}
+
+/// A rasterizing shell's frames (Review Focus 4): the first is drawn whole, then only what
+/// changed, within the window; a frame that draws as the last did is neither drawn nor
+/// presented; a window moved to a display of another scale, or resized, is drawn whole at its
+/// new size. (`catav-draw`'s `tests/damage.rs` holds the pixels drawn through the damage to a
+/// full render's.)
+#[test]
+fn a_rasterizing_shell_gets_damage_skips_still_frames_and_redraws_a_new_scale_whole() {
+    let catalog = BehaviorCatalog::standard();
+    let geometry = KeyboardGeometry::make(PhysicalLayout::Ansi);
+    let session = CatSession::new(geometry, BrainConfig::new(), Some(42), catalog);
+    let mut d = CatDriver::new(Source::Live(session), CatTheme::INK, APP, None);
+    // Before a width, there are no pixels to tell damage in: everything.
+    assert_eq!(d.viewport(), None);
+    assert_eq!(
+        d.step(0.05, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Full)
+    );
+
+    assert!(d.set_width(240.0, 1.0));
+    let v = d.viewport().unwrap();
+    assert_eq!((v.width, v.height), (240, 206));
+    assert_eq!(
+        d.step(0.10, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Full)
+    );
+    let within = |out: FrameOut, v: Viewport| match out {
+        FrameOut::Damage(Damage::Rects(rects)) => rects
+            .iter()
+            .all(|r| r.x0 >= 0 && r.y0 >= 0 && r.x1 <= v.width as i32 && r.y1 <= v.height as i32),
+        other => panic!("{other:?}"),
+    };
+    // The cat breathes: a part of the window.
+    assert!(within(d.step(0.15, Pointer::Untracked).out, v));
+    // The same time again: nothing moved.
+    assert_eq!(d.step(0.15, Pointer::Untracked).out, FrameOut::Unchanged);
+    assert_eq!(d.frame_out(), FrameOut::Unchanged);
+    // A refused step draws nothing.
+    assert_eq!(
+        d.step(f64::NAN, Pointer::Untracked).out,
+        FrameOut::Unchanged
+    );
+
+    // Moved to a 150 % display.
+    assert!(d.set_width(240.0, 1.5));
+    let v = d.viewport().unwrap();
+    assert_eq!((v.width, v.height), (360, 309));
+    assert_eq!(
+        d.step(0.20, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Full)
+    );
+    assert!(within(d.step(0.25, Pointer::Untracked).out, v));
+    // Made smaller.
+    assert!(d.set_width(140.0, 1.5));
+    assert_eq!(
+        d.step(0.30, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Full)
+    );
+    // A refused width changes nothing.
+    assert!(!d.set_width(f64::NAN, 1.5));
+    assert!(matches!(
+        d.step(0.35, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Rects(_))
+    ));
+}
+
+/// The Mac's driver (Core Animation diffs the list into layer ops itself) tells no damage.
+#[test]
+fn a_core_animation_driver_tracks_no_damage() {
+    let catalog = BehaviorCatalog::standard();
+    let geometry = KeyboardGeometry::make(PhysicalLayout::Ansi);
+    let session = CatSession::new(geometry, BrainConfig::new(), Some(42), catalog);
+    let mac = RenderOptions {
+        core_animation: true,
+        ..APP
+    };
+    let mut d = CatDriver::new(Source::Live(session), CatTheme::INK, mac, None);
+    assert!(d.set_width(240.0, 2.0));
+    for t in [0.05, 0.1, 0.1] {
+        assert_eq!(
+            d.step(t, Pointer::Untracked).out,
+            FrameOut::Damage(Damage::Full)
+        );
+    }
+}
+
+/// The window's pixels at a width and scale: the canvas scaled to the width, bottom-aligned.
+#[test]
+fn viewports_size_the_window_and_place_the_canvas() {
+    let v = Viewport::new(240.0, 1.25).unwrap();
+    assert_eq!((v.width, v.height), (300, 258));
+    assert_eq!(v.base, Transform::from_row(1.5, 0.0, 0.0, 1.5, 0.0, 0.0));
+    // 206.4 rows: the 0.4 cut at the top.
+    let v = Viewport::new(240.0, 1.0).unwrap();
+    assert_eq!((v.width, v.height), (240, 206));
+    assert_eq!(v.base.ty, -(206.4f64 - 206.0) as f32);
+    assert_eq!(Viewport::new(0.5, 1.0), None);
+    assert_eq!(Viewport::new(f64::NAN, 1.0), None);
+    assert_eq!(Viewport::new(240.0, f64::INFINITY), None);
 }

@@ -10,7 +10,11 @@
 //! the pointer, bedtime, the grab) and a config are ignored or refused on it.
 //!
 //! What draws the display list is the shell's: the Mac diffs it into layer ops (`catav-ffi`,
-//! `core_animation: true`), the desktop rasterizes it (`core_animation: false`).
+//! `core_animation: true`), the desktop rasterizes it (`core_animation: false`). For a
+//! rasterizing shell each step also says what changed ([`FrameOut`]): the window keeps the last
+//! frame in its buffer, redraws only the damage (`raster::render_region`, at the driver's
+//! [`Viewport`], with the driver's [`fonts`](CatDriver::fonts)) and presents only that, and a
+//! frame that draws as the last did is neither drawn nor presented.
 
 use crate::bounds::{MAX_ADVANCE_STEPS, MAX_POINTER, scale_ok, time_ok, width_ok};
 use crate::preview::PreviewDriver;
@@ -25,8 +29,9 @@ use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::layout::CatLayout;
 use catav_core::math::min;
 use catav_core::session::CatSession;
-use catav_draw::display_list::DisplayList;
-use catav_draw::raster::Fonts;
+use catav_draw::display_list::{DisplayList, Transform};
+use catav_draw::fonts::NoText;
+use catav_draw::raster::{Damage, DamageTracker, Fonts};
 use catav_draw::renderer::{RenderOptions, Renderer};
 use catav_draw::theme::CatTheme;
 use std::collections::BTreeMap;
@@ -50,6 +55,52 @@ pub struct FrameInfo {
     pub frame_rate: FrameRatePreference,
     pub purring: bool,
     pub now: f64,
+}
+
+/// What a rasterizing shell does with a frame.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum FrameOut {
+    /// It draws as the last frame did: nothing to rasterize or present.
+    Unchanged,
+    /// Redraw this of the window's buffer, which holds the last frame
+    /// (`raster::render_region`), then present it.
+    Damage(Damage),
+}
+
+/// After a step: its info, and what to draw of it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Step {
+    pub info: FrameInfo,
+    pub out: FrameOut,
+}
+
+/// The pixels a rasterizing shell draws the cat into, and the canvas transform: a view `pt`
+/// points wide at `scale` pixels per point is ⌊width · scale⌋ × ⌊height · scale⌋ pixels, the
+/// canvas scaled to its width and bottom-aligned (the rows of a fractional height are cut at the
+/// top, as catsnap and the Mac's view cut them).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Viewport {
+    pub width: u32,
+    pub height: u32,
+    pub base: Transform,
+}
+
+impl Viewport {
+    /// `None` when the view would have no pixels or the numbers aren't ones.
+    pub fn new(pt: f64, scale: f64) -> Option<Viewport> {
+        let canvas = CatLayout::standard().canvas;
+        let (w, h) = (pt * scale, pt * canvas.height / canvas.width * scale);
+        let fits = |v: f64| v.is_finite() && (1.0..u32::MAX as f64).contains(&v);
+        if !fits(w) || !fits(h) {
+            return None;
+        }
+        let s = (scale * pt / canvas.width) as f32;
+        Some(Viewport {
+            width: w.floor() as u32,
+            height: h.floor() as u32,
+            base: Transform::from_row(s, 0.0, 0.0, s, 0.0, -(h - h.floor()) as f32),
+        })
+    }
 }
 
 /// Whether pausing ended a purr the last step reported: the shell stops its sound, since no
@@ -93,6 +144,12 @@ pub struct CatDriver {
     paused: bool,
     /// The purr as the shell last heard it: the last step's, false once a pause ended it.
     purring: bool,
+    /// What measures and draws text: the renderer's, or none.
+    fonts: Arc<dyn Fonts + Send + Sync>,
+    /// The pixels at the last width and scale.
+    viewport: Option<Viewport>,
+    /// The last frame handed out ([`CatDriver::frame_out`]), to tell the next one's damage.
+    shown: DamageTracker,
 }
 
 impl CatDriver {
@@ -112,8 +169,8 @@ impl CatDriver {
             session.cat().geometry().clone(),
             session.cat().brain.catalog(),
         );
-        if let Some(fonts) = fonts {
-            renderer.set_fonts(fonts);
+        if let Some(fonts) = &fonts {
+            renderer.set_fonts(fonts.clone());
         }
         CatDriver {
             last: info(session, false),
@@ -122,20 +179,27 @@ impl CatDriver {
             options,
             paused: false,
             purring: false,
+            fonts: fonts.unwrap_or_else(|| Arc::new(NoText)),
+            viewport: None,
+            shown: DamageTracker::new(),
         }
     }
 
     // MARK: - Clock
 
     /// One displayed frame at `now`: the clock moves there, the pointer is sent, the session
-    /// steps once and the renderer draws the step. A time that isn't finite or is beyond ±1e9 s
-    /// steps nothing and returns the last info.
+    /// steps once and the renderer draws the step; then what changed ([`CatDriver::frame_out`]).
+    /// A time that isn't finite or is beyond ±1e9 s steps nothing and returns the last info,
+    /// unchanged.
     ///
     /// A preview's scene moves on by `clamp(now − last, 0, 0.1)` instead
     /// ([`PreviewDriver::step`]); its pointer isn't sent.
-    pub fn step(&mut self, now: f64, pointer: Pointer) -> FrameInfo {
+    pub fn step(&mut self, now: f64, pointer: Pointer) -> Step {
         if !time_ok(now) {
-            return self.last;
+            return Step {
+                info: self.last,
+                out: FrameOut::Unchanged,
+            };
         }
         let frame = match &mut self.source {
             Source::Live(session) => {
@@ -152,7 +216,37 @@ impl CatDriver {
             Source::Preview(preview) => preview.step(now),
         };
         self.apply(&frame);
-        self.last
+        Step {
+            info: self.last,
+            out: self.frame_out(),
+        }
+    }
+
+    /// What a rasterizing shell must redraw of its window, which shows the last frame handed
+    /// out (by a step or by this), to show the display list as it is now:
+    /// - `Damage(Full)` for the first frame, and after the width, scale or fonts changed;
+    /// - `Unchanged` when it draws as that frame did;
+    /// - else `Damage(Rects)` within the [`Viewport`].
+    ///
+    /// The list is then taken as shown. Steps call it; call it to draw what changed outside a
+    /// step (a pause drops the pop-ups). With Core Animation (the Mac, which diffs the list into
+    /// layer ops itself) nothing is tracked and it is always `Damage(Full)`.
+    pub fn frame_out(&mut self) -> FrameOut {
+        if self.options.core_animation {
+            return FrameOut::Damage(Damage::Full);
+        }
+        let Some(v) = self.viewport else {
+            self.shown.reset();
+            return FrameOut::Damage(Damage::Full);
+        };
+        let list = self.renderer.display_list();
+        match self
+            .shown
+            .next(list, (v.width, v.height), v.base, &*self.fonts)
+        {
+            Damage::Empty => FrameOut::Unchanged,
+            d => FrameOut::Damage(d),
+        }
     }
 
     /// Runs a preview's skip (`PreviewPlayer.start()`): its first seconds at once, unshown, the
@@ -266,7 +360,20 @@ impl CatDriver {
         let canvas = CatLayout::standard().canvas;
         let bounds = Rect::new(0.0, 0.0, pt, pt * canvas.height / canvas.width);
         self.renderer.layout(bounds, scale);
+        self.viewport = Viewport::new(pt, scale);
         true
+    }
+
+    /// The pixels a rasterizing shell draws into at the last width and scale, and the canvas
+    /// transform; `None` before [`CatDriver::set_width`].
+    pub fn viewport(&self) -> Option<Viewport> {
+        self.viewport
+    }
+
+    /// The fonts the frames' text is measured with, and their damage told with: rasterize with
+    /// these. The ones the driver was made with, or none.
+    pub fn fonts(&self) -> &dyn Fonts {
+        &*self.fonts
     }
 
     // MARK: - Switches
@@ -376,7 +483,8 @@ impl CatDriver {
         &self.renderer
     }
 
-    /// The renderer, for what the driver doesn't wrap (fonts, a full redraw).
+    /// The renderer, for what the driver doesn't wrap. A rasterizing shell keeps to the
+    /// driver's [`fonts`](CatDriver::fonts): a frame's damage is told with them.
     pub fn renderer_mut(&mut self) -> &mut Renderer {
         &mut self.renderer
     }

@@ -1,0 +1,138 @@
+# What the desktop cat costs: dirty rects and skipped frames
+
+Written 2026-12-04 for phase 4a's Task 5, on the Apple M4 Pro (a P-core). The user's target for
+Windows and Linux (plan, Global Constraints) is app CPU at the Large size on a typical laptop:
+**≤ 3 % idle, ≤ 1.5 % asleep, ≤ 10 % typing**, each of one core, at the desktop's frame rates
+(idle 20, typing 30, asleep 10 fps).
+
+**Headline.** The exact raster with dirty rects and skipped frames costs, on the M4, 1.5–1.9 % of
+a core idle, 0.8–1.0 % asleep and 3.0–3.8 % typing at 100–125 %. A mid-range x86 laptop core is
+taken as 2–4× slower (ecosystem study §7), which gives **idle 3.0–7.6 %, asleep 1.5–3.9 %,
+typing 6.1–15 %**. Idle and asleep miss the target even at the fast end (they meet it only on a
+core at most 1.6–2× slower than the M4); typing meets it on a core up to 2.6–3.3× slower.
+The holiday scenes miss widely. Dirty rects save only 1–5 % per frame, and no frame is skipped:
+the cat breathes every frame.
+
+Per the plan, the inexact bitmap reuse (ecosystem study §7, "d-CPU") is the next lever, and it
+needs the user's OK. Task 7's probes on the user's Windows PC will replace the 2–4× guess with a
+measurement.
+
+## How it's measured
+
+Run `CATAV_BENCH_DESKTOP=1 make draw-bench`: the `desktop` lines of
+`rust/catav-draw/benches/render.rs` (release; 600 frames per scene, the best of 3 runs). Or run
+plain `make draw-bench` for every line. `CATAV_BENCH_SCALES=1.5,2` sets other scales.
+
+Each line runs what the Windows and Linux app does per frame:
+
+- **Setup:** the Large cat (240 pt) at 100 % (240 × 206 px) or 125 % (300 × 258 px), with the
+  desktop's options (`on_screen`, `text`, no Core Animation) and the bundled Noto Sans subset.
+- **Rate:** frames are stepped at the desktop policy's rate for the mode at each step
+  (`catav_shell::pacer`, `Policy::Desktop`).
+- **Per frame:** the session's step, then `Renderer::apply` (the build). Then the frame's damage
+  against the last (`DamageTracker::next`). Then `render_region` into the window's buffer, which
+  redraws only the damage, or nothing for a frame that didn't change.
+- **Included:** the CPU share is all of that over the cat's seconds the frames covered: the share
+  of one core at the rates the frames ran at.
+- **Not included:** presenting the buffer (`UpdateLayeredWindowIndirect` or the X11 put, Task 6;
+  the ecosystem study estimates 0.3–0.9 % for a whole 310 KB buffer, the 125 % one, at
+  30 fps), the event loop and the OS.
+- **Comparison:** the same frames drawn whole into a cleared buffer every frame (`full`). The two
+  runs hash every frame's pixels, and the hashes must be equal.
+
+Typing has the pop-ups off, the desktop's default. The other scenes are the bench's own: asleep
+after 150 s, Christmas always on, and New Year's Eve from 23:59:58 with the garland in waves.
+
+## The numbers (M4 Pro, P-core)
+
+| Scene | Scale | fps | Damage + raster, µs/presented | Skipped | Damaged share | Full raster, µs/frame | CPU, damage | CPU, full |
+|---|---|---|---|---|---|---|---|---|
+| idle | 100 % | 20 | 3.0 + 739 = 742 | 0 % | 40 % | 756 | **1.50 %** | 1.53 % |
+| idle | 125 % | 20 | 3.0 + 943 = 946 | 0 % | 39 % | 969 | **1.91 %** | 1.95 % |
+| typing | 100 % | 29.8 | 5.7 + 1002 = 1008 | 0 % | 43 % | 1016 | **3.03 %** | 3.06 % |
+| typing | 125 % | 29.8 | 5.9 + 1266 = 1272 | 0 % | 42 % | 1288 | **3.82 %** | 3.87 % |
+| asleep | 100 % | 10 | 5.8 + 750 = 756 | 0 % | 46 % | 765 | **0.76 %** | 0.77 % |
+| asleep | 125 % | 10 | 5.8 + 962 = 967 | 0 % | 45 % | 981 | **0.97 %** | 0.99 % |
+| christmas | 100 % | 20 | 4.5 + 1543 = 1548 | 0 % | 78 % | 1556 | **3.12 %** | 3.14 % |
+| christmas | 125 % | 20 | 4.6 + 1835 = 1840 | 0 % | 77 % | 1847 | **3.70 %** | 3.72 % |
+| newYear-waves | 100 % | 20 | 19.1 + 2405 = 2424 | 0 % | 88 % | 2397 | **4.95 %** | 4.90 % |
+| newYear-waves | 125 % | 20 | 19.3 + 2734 = 2753 | 0 % | 87 % | 2731 | **5.61 %** | 5.57 % |
+
+The step and build add 1.3–3.2 µs and 5.6–10 µs a frame (New Year's build: 47 µs). A second run
+(plain `make draw-bench`) gave figures 1–3 % lower.
+
+At HiDPI scales (`CATAV_BENCH_SCALES=1.5,2`), where dirty rects save the most:
+
+| Scene | Scale | Damage + raster, µs/presented | Full raster, µs/frame | Saved | CPU, damage |
+|---|---|---|---|---|---|
+| idle | 150 % | 1159 | 1200 | 3.5 % | 2.33 % |
+| idle | 200 % | 1352 | 1418 | 4.6 % | 2.72 % |
+| typing | 150 % | 1522 | 1550 | 1.8 % | 4.56 % |
+| typing | 200 % | 1755 | 1801 | 2.5 % | 5.26 % |
+| asleep | 150 % | 1186 | 1208 | 1.9 % | 1.19 % |
+| asleep | 200 % | 1398 | 1450 | 3.6 % | 1.41 % |
+
+## Against the target on a mid-range x86 laptop
+
+Here the M4's figures are taken ×2–4, the ecosystem study's assumption (Geekbench-class gaps of
+1.7–3.3× plus SSE2 against NEON). The break-even column gives how much slower than the M4 a core
+may be and still meet the target.
+
+| Scene | Scale | M4 | x86 laptop (×2–4) | Target | Break-even | Verdict |
+|---|---|---|---|---|---|---|
+| idle | 100 % | 1.50 % | 3.0–6.0 % | ≤ 3 % | 2.0× | misses (meets only at ×2) |
+| idle | 125 % | 1.91 % | 3.8–7.6 % | ≤ 3 % | 1.6× | misses |
+| asleep | 100 % | 0.76 % | 1.5–3.0 % | ≤ 1.5 % | 2.0× | misses (meets only at ×2) |
+| asleep | 125 % | 0.97 % | 1.9–3.9 % | ≤ 1.5 % | 1.5× | misses |
+| typing | 100 % | 3.03 % | 6.1–12 % | ≤ 10 % | 3.3× | meets up to ×3.3 |
+| typing | 125 % | 3.82 % | 7.6–15 % | ≤ 10 % | 2.6× | meets up to ×2.6 |
+| christmas | 100 % | 3.12 % | 6.2–12 % | ≤ 3 % (idle) | 1.0× | misses |
+| christmas | 125 % | 3.70 % | 7.4–15 % | ≤ 3 % (idle) | 0.8× | misses |
+| newYear-waves | 100 % | 4.95 % | 9.9–20 % | ≤ 3 % (idle) | 0.6× | misses |
+| newYear-waves | 125 % | 5.61 % | 11–22 % | ≤ 3 % (idle) | 0.5× | misses |
+
+Presenting adds to all of these: the study's 0.3–0.9 % at 30 fps for a whole 125 % buffer,
+less for the damage alone.
+
+## Why dirty rects save so little, and no frame is skipped
+
+- **The cat is the cost, and it's always in the damage.** A frame is about 0.54 ms of fixed
+  work plus about 4.4 µs per 1000 px (ecosystem study §7, E: idle 756 µs at 49 K px and
+  1418 µs at 198 K px fit it). The fixed part is per shape: stroking the wide strokes into
+  outlines (the rim light), setting up gradients and masks, and the cat's own fills. All of it
+  is the cat's, and the cat moves every frame, so the damage is its bounding box (39–46 % of
+  the window). Outside it lie the keyboard's and the ground shadows' kept bitmaps and the clear,
+  which are cheap at desktop pixel counts. Idle saves 14 µs a frame at 100 %, 23 µs at 125 %
+  and 66 µs at 200 %, less than the desktop map's 0.25 ms estimate, which came from an older 2×
+  profile.
+- **Holiday scenes damage most of the window.** Falling snow, the garland and the fireworks
+  change all over it (77–88 %). Drawn that way, a frame costs what a full one does. New Year at
+  87–88 % costs about 1 % more than a full frame, because the region pass clears and copies
+  the rect besides.
+- **No frame is skipped.** The cat breathes in every mode, asleep included, so every frame's
+  display list differs from the last (`unchanged_frames_are_empty_damage` shows a still cat
+  costs nothing beyond the step, the build and a pointer-equal walk). Skipping frames would need
+  breathing quantized to whole pixels, which isn't exact.
+
+## What the dirty rects are worth anyway
+
+- **Exactness:** every frame drawn through its damage is, pixel for pixel, a fresh full render of
+  it (`catav-draw/tests/damage.rs`: every bench scene, 300 frames at the desktop's rates, 100 %
+  and 125 %, plus 150 % and 200 %). So they cost nothing in fidelity.
+- **Presenting less:** the damage is what Task 6 presents (`prcDirty` on Windows, the put's
+  rect on X11). For the cat that's 40 % of the window's bytes rather than all of them.
+- **The inexact levers rely on them:** reusing the body's and head's bitmaps under sub-pixel
+  motion (d-CPU) re-rasterizes only the leaves that change. That only pays off once the
+  untouched rest isn't redrawn, which is what the damage does.
+
+## What's left (for the user to decide)
+
+1. **d-CPU, the inexact bitmap reuse** (ecosystem study §7). Composite the breathing body and
+   head from kept bitmaps, resampled, rather than re-rasterizing them. The study estimates idle
+   at 0.8–3.6 % at 20 fps on the x86 range. This needs the user's OK (Global Constraints): the
+   on-screen pixels soften at sub-pixel offsets. The parity path stays exact.
+2. **Measure before deciding.** Task 7 runs the probes on the user's Windows PC. If its core is
+   about half as fast as the M4's, idle and asleep at 100 % sit right at the target and 125 %
+   misses by about a quarter.
+3. **Presenting** (Task 6) is still to be measured on top: ULW from a DIB with `prcDirty`, X11
+   SHM.
