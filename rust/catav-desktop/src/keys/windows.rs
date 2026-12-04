@@ -78,6 +78,17 @@ pub mod vk {
     pub const RMENU: u16 = 0xA5;
 }
 
+/// What the window procedure queued for the event loop, in order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Input {
+    /// A keyboard record.
+    Record(RawKeyboard),
+    /// The session was locked, unlocked or switched (`WM_WTSSESSION_CHANGE`): keys held then are
+    /// let go, since their key-ups happen where Raw Input doesn't reach. `locked`: a lock
+    /// (`Some(true)`) or an unlock, which shut and open the password gate.
+    Session { locked: Option<bool> },
+}
+
 /// What the cat reads of a Raw Input keyboard record (`RAWKEYBOARD`), and the message's time
 /// (`GetMessageTime`, ms).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -418,7 +429,7 @@ pub use os::*;
 
 #[cfg(windows)]
 mod os {
-    use super::{CapsTracker, RawKeyboard, WinKey, async_vk, key_state};
+    use super::{CapsTracker, Input, RawKeyboard, WinKey, async_vk, key_state};
     use crate::keys::table::{self, ISO_SCANCODE};
     use crate::keys::{Press, Translator};
     use catav_core::keyboard::key_code::KeyCode;
@@ -446,17 +457,6 @@ mod os {
     /// The records between the window procedure and the event loop's turn: at most this many
     /// (the loop takes them every turn; a stalled loop drops the newest, never blocks).
     const QUEUE_MAX: usize = 256;
-
-    /// What the window procedure queued for the event loop, in order.
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub enum Input {
-        /// A keyboard record.
-        Record(RawKeyboard),
-        /// The session was locked, unlocked or switched (`WM_WTSSESSION_CHANGE`): keys held
-        /// then are let go, since their key-ups happen where Raw Input doesn't reach. `locked`:
-        /// a lock (`Some(true)`) or an unlock, which shut and open the password gate.
-        Session { locked: Option<bool> },
-    }
 
     thread_local! {
         static QUEUE: RefCell<Vec<Input>> = const { RefCell::new(Vec::new()) };
@@ -601,6 +601,27 @@ mod os {
         })
     }
 
+    /// The Win32 calls a loop turn's keys make ([`crate::flow::RawQueue`]).
+    pub struct Win32Input;
+
+    impl crate::flow::WinOs for Win32Input {
+        fn take_input(&mut self) -> Vec<Input> {
+            take_input()
+        }
+
+        fn layout_has_altgr(&mut self) -> bool {
+            layout_has_altgr()
+        }
+
+        fn focused_password_edit(&mut self) -> bool {
+            crate::secure::windows::focused_password_edit()
+        }
+
+        fn physically_down(&mut self, code: KeyCode, key: WinKey) -> Option<bool> {
+            physically_down(code, key)
+        }
+    }
+
     fn caps_read() -> bool {
         // SAFETY: reads a key's state; no pointers.
         unsafe { GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0 }
@@ -641,12 +662,12 @@ mod os {
             key.scancode == ISO_SCANCODE && !key.extended
         }
 
-        fn translate(&mut self, key: WinKey, press: Press, held: &[KeyCode]) -> String {
+        fn translate(&mut self, key: WinKey, press: Press, held: &[KeyCode], text: bool) -> String {
             let code = table::from_scancode(key.scancode, key.extended, PhysicalLayout::PcAnsi);
             if code == Some(KeyCode::CAPS_LOCK) && press == Press::Down {
                 self.caps.pressed(caps_read());
             }
-            if press == Press::Up || code.is_some_and(crate::keys::is_modifier) {
+            if !text || press == Press::Up || code.is_some_and(crate::keys::is_modifier) {
                 return String::new();
             }
             let layout = foreground_layout();

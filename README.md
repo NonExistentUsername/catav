@@ -38,7 +38,7 @@ To build it yourself, run `cd rust && cargo build --release -p catav-desktop` on
 
 ```sh
 sudo cp catav-desktop/70-catav-input.rules /etc/udev/rules.d/
-sudo udevadm control --reload && sudo udevadm trigger
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input
 ```
 
 Then log out and back in. The rule tags each keyboard `uaccess`. systemd-logind then gives the user of the active session read and write access to the keyboards, and takes it back while another user's session is active. **Be aware what that grants:** every program you run, not only Catav, can then read every key you type in every app, and inject keystrokes as if you typed them. Catav opens the keyboards read-only and keeps nothing typed. To take the access back, delete `/etc/udev/rules.d/70-catav-input.rules` and run the two commands again.

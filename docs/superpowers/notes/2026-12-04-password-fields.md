@@ -37,6 +37,10 @@ Windows row is expected.
   keys stop at the gate: the statistics, the brain and the pop-ups never see them. The brain hears
   only that the keyboard is in use (an `ActivityReport`, at most every 0.5 s). That is what the
   Mac's idle poll tells it under Secure Input, and it keeps the eyes covered while the person types.
+  While the gate is shut (a field, the lock screen) the keys' text isn't made at all:
+  `ToUnicodeEx` and xkbcommon's UTF-8 aren't asked. xkbcommon still sees every key, so Shift or
+  Caps Lock pressed in a field still applies after it. The key flow (`rust/catav-desktop/src/flow.rs`)
+  takes the keys and the watchers' messages in their order; the tests drive it without a window.
 - **Privacy:** only booleans leave the watchers. No application, window or element name, and no
   value or text, is read into the app, logged or kept. When detection fails, stderr gets one line
   with a fixed reason of the app's own.
@@ -90,6 +94,20 @@ In Docker, the message reached the watcher about 10 ms after the focus moved (an
   - **The Windows mitigation:** the synchronous `ES_PASSWORD` check (How it works). It runs before
     each turn's key-downs, so for classic Win32, WinForms and rich edits no key slips through.
     XAML/WPF `PasswordBox`, browsers and every Linux field still depend on the event.
+- **Windows: the last keys as the focus leaves (fixed in the final review's fix wave).** The
+  watcher's "focus left" reaches the loop as a posted message, and Windows hands a thread posted
+  messages before the input still pending. So the field's last keys could be judged after the gate
+  had opened: Raw Input records already queued for the loop's turn, and `WM_INPUT` messages still
+  in Windows' queue behind the message. An auto-typed password and its Tab (KeePass
+  `{PASSWORD}{TAB}`), or a loop stalled for a few ms, would have counted those characters, moved
+  the paws and shown them as pop-ups. Now the records waiting when a watcher's message comes are
+  taken with the gate shut whenever it is shut before or after the message, and the gate opens only
+  150 ms after a field loses the focus (`EXIT_HOLD`). The records behind the message come at once
+  after it, however long the loop stalled. The cost: a key typed within 150 ms of leaving a field
+  is dropped like the field's (its key-up too), and the eyes uncover 150 ms later. Linux has no such
+  gap: its keys and the watcher's messages come through one channel, in the order they were sent.
+  Tested in `rust/catav-desktop/tests/flow.rs`
+  (`keys_queued_before_a_focus_left_message_are_dropped`).
 - **The focus at start-up:** Windows reads the focused element when the watcher starts. Linux has
   no cheap AT-SPI call for the current focus, so a field focused before the app starts counts only
   from the next focus change.

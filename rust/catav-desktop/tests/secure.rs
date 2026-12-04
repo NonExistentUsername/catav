@@ -376,7 +376,7 @@ impl Translator for Evdev {
         key == ev::KEY_102ND
     }
 
-    fn translate(&mut self, _key: u16, _press: Press, _held: &[KeyCode]) -> String {
+    fn translate(&mut self, _key: u16, _press: Press, _held: &[KeyCode], _text: bool) -> String {
         String::new()
     }
 

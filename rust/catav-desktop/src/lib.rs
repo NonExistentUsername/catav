@@ -8,6 +8,8 @@
 //!   evdev on Linux), and the text each types (`ToUnicodeEx`, xkbcommon).
 //! - [`secure`]: password fields: the watcher of the focus (UI Automation on Windows, AT-SPI on
 //!   Linux) and the keys' route through the password gate to the statistics and the cat.
+//! - [`flow`]: the keys and the watchers' messages in their order, through the keyboard and the
+//!   gate (the loop's, tested without a window).
 //! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner, by the
 //!   core's `Placement`, remembered per display.
 //! - [`tray`]: the tray's menu and icon; [`instance`]: one cat a person (a second launch shows
@@ -24,6 +26,7 @@
 #[cfg(any(windows, target_os = "linux"))]
 pub mod app;
 pub mod console;
+pub mod flow;
 pub mod hit;
 pub mod instance;
 pub mod keys;

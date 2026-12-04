@@ -114,7 +114,7 @@ impl Translator for FakeEvdev {
         key == ev::KEY_102ND
     }
 
-    fn translate(&mut self, key: u16, press: Press, held: &[KeyCode]) -> String {
+    fn translate(&mut self, key: u16, press: Press, held: &[KeyCode], _text: bool) -> String {
         self.calls.push((key, press, held.to_vec()));
         if key == ev::KEY_CAPSLOCK && press == Press::Down {
             self.caps = !self.caps;
@@ -151,7 +151,7 @@ impl Translator for FakeWin {
         key.scancode == ISO_SCANCODE && !key.extended
     }
 
-    fn translate(&mut self, key: WinKey, press: Press, held: &[KeyCode]) -> String {
+    fn translate(&mut self, key: WinKey, press: Press, held: &[KeyCode], _text: bool) -> String {
         if press == Press::Up {
             return String::new();
         }
@@ -1239,6 +1239,32 @@ fn xkbcommon_types_each_layouts_text() {
         (e.characters.as_str(), e.modifiers),
         ("A", ModifierSet::CAPS_LOCK)
     );
+}
+
+/// While the password gate is shut xkbcommon isn't asked for text, but its state is still fed:
+/// Shift pressed in a field, or Caps Lock, still apply to the first key after it.
+#[cfg(target_os = "linux")]
+#[test]
+fn xkbcommon_keeps_its_state_while_gated() {
+    use catav_desktop::keys::linux::XkbTranslator;
+    let t = XkbTranslator::from_names("us", "").expect("xkb-data installed");
+    let mut kb = Keyboard::new(t, PhysicalLayout::PcAnsi);
+    kb.set_gated(true);
+    kb.key(ev::KEY_LEFTSHIFT, Press::Down, 0.0);
+    let e = kb.key(ev::KEY_A, Press::Down, 0.1).unwrap();
+    assert_eq!(e.characters, "", "no text in a field");
+    kb.key(ev::KEY_A, Press::Up, 0.2);
+    kb.set_gated(false);
+    let e = kb.key(ev::KEY_B, Press::Down, 0.3).unwrap();
+    assert_eq!(e.characters, "B", "Shift from the field still held");
+    kb.key(ev::KEY_B, Press::Up, 0.4);
+    kb.key(ev::KEY_LEFTSHIFT, Press::Up, 0.5);
+    kb.set_gated(true);
+    kb.key(ev::KEY_CAPSLOCK, Press::Down, 0.6);
+    kb.key(ev::KEY_CAPSLOCK, Press::Up, 0.7);
+    kb.set_gated(false);
+    let e = kb.key(ev::KEY_C, Press::Down, 0.8).unwrap();
+    assert_eq!(e.characters, "C", "Caps Lock pressed in a field is on");
 }
 
 /// With an X server (Xvfb in Docker and CI), the keymap is the server's.

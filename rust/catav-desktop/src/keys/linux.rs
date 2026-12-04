@@ -568,7 +568,7 @@ mod os {
             key == evdev_codes::KEY_102ND
         }
 
-        fn translate(&mut self, key: u16, press: Press, _held: &[KeyCode]) -> String {
+        fn translate(&mut self, key: u16, press: Press, _held: &[KeyCode], text: bool) -> String {
             let Some((state, _)) = &mut self.xkb else {
                 if key == evdev_codes::KEY_CAPSLOCK && press == Press::Down {
                     self.caps = !self.caps;
@@ -577,9 +577,11 @@ mod os {
             };
             let keycode = xkb::Keycode::new(u32::from(key) + 8);
             // The text before the key changes the state (xkbcommon's convention). Alt+key is a
-            // shortcut, not text (AltGr is a level of its own, not Alt).
+            // shortcut, not text (AltGr is a level of its own, not Alt). Without `text` (the
+            // password gate shut) the state is fed and no text is made.
             let text = match press {
                 Press::Up => String::new(),
+                _ if !text => String::new(),
                 _ if state.mod_name_is_active(xkb::MOD_NAME_ALT, xkb::STATE_MODS_EFFECTIVE) => {
                     String::new()
                 }

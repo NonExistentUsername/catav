@@ -13,8 +13,10 @@
 //!   repeats, the ISO keyboard found at its 102nd key, and each key down's text.
 //!
 //! **Privacy:** a key's text (its `characters`) is asked of the OS while its event is made and
-//! goes with that event to the cat and the statistics, which read it and drop it. Nothing here
-//! keeps it, logs it, prints it or sends it anywhere; nor any key code.
+//! goes with that event to the cat and the statistics, which read it and drop it. While the
+//! password gate is shut (a password field, the lock screen) it isn't asked at all
+//! ([`Keyboard::set_gated`]). Nothing here keeps it, logs it, prints it or sends it anywhere; nor
+//! any key code.
 
 pub mod linux;
 pub mod table;
@@ -74,9 +76,11 @@ pub trait Translator {
     /// `key` went down, repeated or came up (`press`; a down of a key already down comes as a
     /// repeat), with the cat's modifier keys in `held` down before it, in the order they went
     /// down. Returns the text the key types now with every modifier applied, for a down or a
-    /// repeat; nothing for an up. Called for every key event in order, those the cat's keyboard
-    /// hasn't got too, so a translator that keeps a state sees them all.
-    fn translate(&mut self, key: Self::Key, press: Press, held: &[KeyCode]) -> String;
+    /// repeat when `text` asks for it; nothing for an up, or when it doesn't (the password gate
+    /// is shut: no text is made at all, `Keyboard::set_gated`). Called for every key event in
+    /// order, those the cat's keyboard hasn't got too, so a translator that keeps a state sees
+    /// them all, with or without text.
+    fn translate(&mut self, key: Self::Key, press: Press, held: &[KeyCode], text: bool) -> String;
 
     /// Whether Caps Lock is on, after the keys so far.
     fn caps_lock(&self) -> bool;
@@ -131,8 +135,9 @@ pub fn typed_text(text: String) -> String {
 ///
 /// The keyboard is taken for ANSI until its first 102nd key (the key left of Z, which only ISO
 /// keyboards have) says it is ISO; that key is then mapped on ISO. A key typed in a password
-/// field mustn't teach it ([`Keyboard::set_learns_layout`]): the cat's keyboard changing shape
-/// would show that the password has that key.
+/// field mustn't teach it ([`Keyboard::set_gated`]): the cat's keyboard changing shape would
+/// show that the password has that key. Nor is its text made: the translator still sees it (its
+/// modifiers and locks stay right) but isn't asked for text.
 ///
 /// The keys it has down are its own record: when their key-ups never come (Windows: released on
 /// the secure desktop, the lock screen or in an elevated window, which Raw Input doesn't see),
@@ -144,8 +149,8 @@ pub struct Keyboard<T: Translator> {
     /// The cat's keys down and the OS's keys they are, in the order they went down (Caps Lock
     /// while its key is down).
     held: Vec<(KeyCode, T::Key)>,
-    /// Whether a 102nd key may turn the keyboard ISO now.
-    learns_layout: bool,
+    /// The password gate is shut: keys neither teach the shape nor make text.
+    gated: bool,
 }
 
 impl<T: Translator> Keyboard<T> {
@@ -154,14 +159,15 @@ impl<T: Translator> Keyboard<T> {
             translator,
             layout,
             held: vec![],
-            learns_layout: true,
+            gated: false,
         }
     }
 
-    /// Whether the keys from now on may tell the keyboard's shape (not while a password field
-    /// has the focus: `KeyRoute::ready`).
-    pub fn set_learns_layout(&mut self, on: bool) {
-        self.learns_layout = on;
+    /// Whether the password gate is shut for the keys from now on (a password field has the
+    /// focus, or the session is locked: `KeyRoute::ready`): they then neither tell the keyboard's
+    /// shape nor make text (the translator sees them without being asked for it).
+    pub fn set_gated(&mut self, on: bool) {
+        self.gated = on;
     }
 
     /// The keyboard's shape as far as its keys have told.
@@ -197,11 +203,7 @@ impl<T: Translator> Keyboard<T> {
     /// `key` went down, repeated or came up at `time` (the cat's clock): the cat's event, if
     /// the key is on its keyboard and the event is one the cat gets.
     pub fn key(&mut self, key: T::Key, press: Press, time: f64) -> Option<KeyEvent> {
-        if press != Press::Up
-            && self.learns_layout
-            && !self.is_iso()
-            && self.translator.is_iso_key(key)
-        {
+        if press != Press::Up && !self.gated && !self.is_iso() && self.translator.is_iso_key(key) {
             self.layout = match self.layout {
                 PhysicalLayout::Ansi => PhysicalLayout::Iso,
                 _ => PhysicalLayout::PcIso,
@@ -214,7 +216,10 @@ impl<T: Translator> Keyboard<T> {
             p => p,
         };
         let modifiers = self.held_modifiers();
-        let text = self.translator.translate(key, press, &modifiers);
+        let wants_text = press != Press::Up && !self.gated;
+        let text = self
+            .translator
+            .translate(key, press, &modifiers, wants_text);
         let code = code?;
         let event = |kind, is_repeat, characters, modifiers| KeyEvent {
             kind,
@@ -321,7 +326,7 @@ impl<T: Translator> Keyboard<T> {
     fn release(&mut self, i: usize, time: f64) -> Option<KeyEvent> {
         let modifiers = self.held_modifiers();
         let (code, key) = self.held.remove(i);
-        let _ = self.translator.translate(key, Press::Up, &modifiers);
+        let _ = self.translator.translate(key, Press::Up, &modifiers, false);
         let kind = if code == KeyCode::CAPS_LOCK {
             return None;
         } else if is_modifier(code) {

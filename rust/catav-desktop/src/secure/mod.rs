@@ -11,7 +11,11 @@
 //!   as the keyboard's use (`ActivityReport`, at most every [`USE_REPORT_INTERVAL`], as the Mac's
 //!   idle poll tells it), so its eyes stay covered while the person types. Nor do they teach the
 //!   keyboard its shape ([`KeyRoute::ready`]), or change the cat's ([`KeyRoute::key`]): an ISO
-//!   keyboard found in a field would show that the password has the key left of Z.
+//!   keyboard found in a field would show that the password has the key left of Z. Nor is their
+//!   text made at all (`ToUnicodeEx`, xkbcommon's UTF-8 aren't asked; [`KeyRoute::ready`]).
+//! - Windows: the field's last keys can still be waiting in the loop's queue as the watcher says
+//!   it lost the focus, so the gate opens [`EXIT_HOLD`] late ([`KeyRoute::with_exit_hold`],
+//!   [`crate::flow`]).
 //! - On Windows the loop also asks, before each turn's key-downs, whether the focused window is
 //!   a Win32 password edit ([`KeyRoute::check_focus`], [`is_password_edit`]): a synchronous check
 //!   that closes most of the gap before UI Automation's event comes.
@@ -185,6 +189,14 @@ pub fn is_password_edit(class: &str, style: u32) -> bool {
     edit && style & ES_PASSWORD != 0
 }
 
+/// Windows: how long, in seconds, the password gate stays shut after a password field loses the
+/// focus ([`KeyRoute::with_exit_hold`]). The watcher's word is a posted message, which Windows
+/// hands the loop before the input still pending: the field's last keys (an auto-typed password
+/// and its Tab) may come in the loop's turns just after it. They come at once after the message
+/// however long the loop had stalled, so 150 ms is ample; a key the person types within it is
+/// dropped like a field's (and its key-up with it).
+pub const EXIT_HOLD: f64 = 0.15;
+
 /// At most this often, in seconds, the keys typed in a password field tell the cat the keyboard
 /// is in use (the Mac's idle poll runs every half second; the brain covers the eyes for 3 s
 /// after the keyboard's last use).
@@ -215,6 +227,13 @@ pub struct KeyRoute {
     layout: PhysicalLayout,
     /// When the keyboard's use in a password field was last reported to the cat.
     used_at: f64,
+    /// How long the gate stays shut after a field loses the focus.
+    exit_hold: f64,
+    /// A field had the focus at the last change (the watcher's or the check's word).
+    field: bool,
+    /// The gate is held shut until then (the cat's time), a field having lost the focus; `None`
+    /// when it isn't held.
+    held_until: Option<f64>,
 }
 
 impl KeyRoute {
@@ -230,13 +249,25 @@ impl KeyRoute {
             locked: false,
             layout,
             used_at: f64::NEG_INFINITY,
+            exit_hold: 0.0,
+            field: false,
+            held_until: None,
         }
     }
 
-    /// Readies `keyboard` for the OS's next keys: they may tell its shape only while no password
-    /// field has the focus. Call before handing it keys.
+    /// The gate stays shut `seconds` after a password field loses the focus (Windows:
+    /// [`EXIT_HOLD`]), and opens at [`KeyRoute::settle`] after that. None by default: the gate
+    /// opens as the field loses the focus.
+    pub fn with_exit_hold(mut self, seconds: f64) -> KeyRoute {
+        self.exit_hold = seconds;
+        self
+    }
+
+    /// Readies `keyboard` for the OS's next keys: while the gate is shut (a password field, the
+    /// lock) they neither tell its shape nor make text (`Keyboard::set_gated`). Call before
+    /// handing it keys.
     pub fn ready<T: Translator>(&self, keyboard: &mut Keyboard<T>) {
-        keyboard.set_learns_layout(!self.is_focused());
+        keyboard.set_gated(self.is_focused());
     }
 
     /// A key event at its time, made by a keyboard of shape `layout`: through the gate, then the
@@ -338,10 +369,30 @@ impl KeyRoute {
     }
 
     /// The gate shut while a password field has the focus (the watcher's or the check's word) or
-    /// the session is locked.
+    /// the session is locked, and for the exit hold after a field loses the focus.
     fn apply(&mut self, t: f64, cat: &mut CatDriver) -> bool {
-        let on = self.watched || self.checked || self.locked;
-        self.focus(on, t, cat)
+        let field = self.watched || self.checked;
+        if self.field && !field && self.exit_hold > 0.0 {
+            self.held_until = Some(t + self.exit_hold);
+        }
+        self.field = field;
+        if self.held_until.is_some_and(|until| t >= until) {
+            self.held_until = None;
+        }
+        let held = self.held_until.is_some();
+        self.focus(field || self.locked || held, t, cat)
+    }
+
+    /// At the cat's time `t`: the exit hold ends if its time has come, opening the gate unless a
+    /// field has the focus again or the session is locked. Whether the cat was told something
+    /// (draw a frame now).
+    pub fn settle(&mut self, t: f64, cat: &mut CatDriver) -> bool {
+        self.held_until.is_some_and(|until| t >= until) && self.apply(t, cat)
+    }
+
+    /// When the exit hold ends ([`KeyRoute::settle`]), if the gate is held: the loop wakes then.
+    pub fn hold_deadline(&self) -> Option<f64> {
+        self.held_until
     }
 
     /// The gate's focus change, applied in its order: the held keys' releases to the cat, then

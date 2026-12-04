@@ -29,6 +29,7 @@ Apple-silicon Mac, under Xvfb or Wine.
 | `11b756b`, `9eb0128` | Task 9: password fields (UI Automation, AT-SPI); review fixes |
 | `f24a568`, `8f5bbb7` | Task 10: tray, corner memory, single instance, idle and local time, the lock gate; review fixes |
 | Task 11 | CI artifacts and the wake-up gate, third-party notices, the README's preview section, this note |
+| Final review fixes | the key flow (`flow.rs`): a password field's last keys on Windows, no key text while the gate is shut; the README's `udevadm` line; this note completed |
 
 Task 7 (the user's early probes on their Windows PC) was skipped.
 
@@ -54,8 +55,8 @@ through XWayland.
 
 | Check | How | Result |
 |---|---|---|
-| The portable suite (core, draw, snap, shell, desktop) | Docker (`rust:1.92-slim-bookworm`, arm64), `--privileged`, `dbus-run-session -- xvfb-run`; sources streamed in and checksummed (Docker Desktop once served stale files) | 115 binaries, 880 passed, 0 failed, 1 ignored (a child process) |
-| The Mac | `make test`; `make ca-parity SIZES="140 240"` | 75 Swift tests, 911 Rust passed; parity 1061 frames at each size, 0 failed (8 known deviations at 140 pt) |
+| The portable suite (core, draw, snap, shell, desktop) | Docker (`rust:1.92-slim-bookworm`, arm64), `--privileged`, `dbus-run-session -- xvfb-run`; sources streamed in and checksummed (Docker Desktop once served stale files) | 116 binaries, 886 passed, 0 failed, 1 ignored (a child process); 880 before the final fix wave |
+| The Mac | `make test`; `make ca-parity SIZES="140 240"` | 75 Swift tests, 916 Rust passed (911 before the final fix wave); parity 1061 frames at each size, 0 failed (8 known deviations at 140 pt) |
 | Licenses, advisories, bans, sources | `cargo deny check` | ok (four documented advisory ignores) |
 | The window | Xvfb smoke (`scripts/desktop-smoke.sh`): 32-bit TrueColor visual, `WM_HINTS` input false, every frame presented, a screenshot read back from the X server | OK, 20.0 fps, 200 wake-ups in 5 s |
 | Window-manager moves | openbox in Docker: its Alt-drag stored as the corner; `xdotool windowmove` put back | OK |
@@ -115,9 +116,9 @@ x86 range), a lower idle rate, then the holiday scenes' own costs.
 
 | Target | Binary (release, `strip = true`) | Budget 8 MB |
 |---|---|---|
-| Linux x86-64 (cross gcc) | **6.01 MB** (6,011,880 B) | 2.0 MB left |
-| Windows x86-64 (mingw; CI builds MSVC, ±10 %) | 3.02 MB (3,016,164 B) | 5.0 MB left |
-| Linux arm64 | 5.63 MB (5,631,760 B) | 2.4 MB left |
+| Linux x86-64 (cross gcc) | **6.01 MB** (6,012,056 B) | 2.0 MB left |
+| Windows x86-64 (mingw; CI builds MSVC, ±10 %) | 3.02 MB (3,017,248 B) | 5.0 MB left |
+| Linux arm64 | 5.63 MB (5,631,880 B) | 2.4 MB left |
 
 On Linux x86-64, zbus and zvariant (AT-SPI, the tray, logind, the screen savers) take about 0.6 MB
 of code, ksni 0.26 MB and the app's own code 0.35 MB. **Phase 4b's Settings and statistics on
@@ -163,8 +164,8 @@ preview").
   Explorer, releasing Alt shouldn't open that app's menu bar (if it does: the vkE8 "menu mask"
   key-up fix).
 - [ ] Two monitors at 100 % and 150 %: drag across, the cat stays under the pointer and is crisp
-  on arrival, with no stale pixels. Change the scale in Settings: the cat moves to its corner at
-  the new size.
+  on arrival, with no stale pixels. Change the scale in Windows' display settings (Settings ›
+  System › Display): the cat moves to its corner at the new size.
 - [ ] The keycap labels sit at the right height in Segoe UI (Noto Sans and Segoe sit 0.3–0.7
   canvas units lower than SF on the Mac; compensate in `DesktopFaces` if it looks off).
 
@@ -185,6 +186,11 @@ preview").
   or count. Leaving the field uncovers them.
 - [ ] A classic Win32 password box (KeePass, a `runas` dialog): the same, with no first key
   slipping through (the synchronous `ES_PASSWORD` check).
+- [ ] A password manager's auto-type into a field followed by Tab (KeePass `{PASSWORD}{TAB}`):
+  nothing counted in `%APPDATA%\Catav\stats.json`, no pop-up, no paw moving (the field's last keys
+  as the focus leaves: `2026-12-04-password-fields.md`).
+- [ ] Type a password with Chromium's autofill dropdown open (Chrome or Edge): the eyes stay
+  covered (the dropdown might take UI Automation's focus while the keys still go to the field).
 - [ ] Edge's memory and CPU in Task Manager, with and without the cat running (UI Automation turns
   Chromium's accessibility on). If it's visible, it needs a ruling.
 - [ ] Win+L, type the password, unlock: today's keys in `%APPDATA%\Catav\stats.json` didn't grow,
@@ -217,6 +223,32 @@ preview").
 - [ ] `keys: keyboards read`, `password fields: watched`, `senses: … idle from GetLastInputInfo`,
   `tray: up`, and the first line says `fonts system` (Segoe UI found), not `bundled`.
 
+## The final review and its fix wave
+
+The final whole-branch review (`.superpowers/sdd/2026-12-04-desktop-cat/final-review.md`, not in
+the repo) found the branch **ready to merge with fixes**: the Mac unaffected, the privacy design
+careful, no critical issue. One fix wave closed its findings 1–3:
+
+1. **Windows: a password field's last keys could pass the gate as the focus left** (Important).
+   The watcher's message is a posted message, which Windows hands the loop before pending input,
+   and the loop took the turn's Raw Input records after applying it. Now the records waiting when
+   a watcher's message comes are taken with the gate shut whenever it is shut on either side of
+   the message, and the gate opens 150 ms after a field loses the focus (`EXIT_HOLD`). Windows'
+   lock notification comes in the same queue, in order: the keys before it reach the gate first
+   (the review's M4). The password-fields note has the details.
+2. **The app's key routes were untested** (Important). The key flow (taking queued records,
+   applying the password and lock messages, the hold, the route through `KeyRoute`) moved from
+   `app.rs` into `KeyFlow` (`rust/catav-desktop/src/flow.rs`), which the app and the probe both
+   use. `tests/flow.rs` drives it with faked OS input.
+3. **Key text was made inside password fields and at the lock screen** before the gate dropped it
+   (the review's M2, re-graded Important). Now `ToUnicodeEx` and xkbcommon's UTF-8 aren't asked
+   while the gate is shut; xkbcommon still sees every key.
+
+The README's `udevadm trigger` now has `--subsystem-match=input`, as the rule file does. The
+review's other minors are deferred (below). Its recommendation stands: **push the branch (not
+main) once before merging**, so CI runs at least once; every CI claim above is unverified until
+then.
+
 ## Carries into phase 4b
 
 - **The plan's list:** Settings and the statistics in egui (with "not available on this system" for
@@ -228,7 +260,9 @@ preview").
 - **A pop-ups switch** in Settings (the preview has none; `catav.showKeyPopups` in `prefs.json`).
 - **The keyboard layout group** isn't followed when a Linux desktop switches layouts itself: the
   labels and pop-ups need a sync (Task 8).
-- **ISO** is learned at the first press of the key left of Z, each launch: remember it in the prefs.
+- **ISO** is learned at the first press of the key left of Z, each launch: remember it in the prefs
+  (learned only outside password fields, so saving it is privacy-safe). The plan's Windows route
+  through the layout's KBD type was dropped for the 0x56 key alone, which the plan's "or" allows.
 - **GNOME without a tray:** the spec's "a second launch opens Settings" is the way in there.
 - **CI:** drop `continue-on-error` from the Windows smoke step after its first green run; a Linux
   arm64 artifact if wanted (`ubuntu-24.04-arm`); the deferred CI minors below.
@@ -270,6 +304,10 @@ and what it costs if wrong.
 - Task 10: Ruling: fix round 1 includes (a) save on WM_QUERYENDSESSION / SIGTERM-SIGHUP-SIGINT / before run_app error, (b) CreateMutexW ACCESS_DENIED = exists, (c) clear a saver's active flag on NameOwnerChanged, (d) instance listener before Cat::new + pending show, (e) deny.toml stale reason, (f) aligned TOKEN_USER buffer — each cheap; (a) data loss, (b) duplicate cat, (c) a permanently blind cat — cost: a larger round.
 - Ruling: do NOT ship the Wine-only workaround — Wine isn't a target and KISS/small package; real Windows clears the internal paint per Microsoft docs — cost if wrong: Wine-run CPU numbers stay junk; if real Windows also spins, the CI gate catches it.
 - Ruling (carry to Task 11): the Windows CI smoke gates on loop wake-ups (idle 3 s: fail above a few hundred; expected ~60–75) as its own step that fails; copy the investigation (trimmed) to docs/superpowers/notes/2026-12-04-wine-wakeups.md and say in desktop-cpu.md that Wine CPU/wake numbers are not valid without the workaround (patch kept in the note). [cost: none stated; done in Task 11: the gate, the Wine note and the CPU note's warning]
+- Task 11: Ruling: third-party notices for the Mac DMG (now carrying Rust crates via catav-ffi) carried to phase 4b/5 rather than done here — keeps the Mac untouched in phase 4a — cost: the published Mac DMG lacks Rust crates' notices until then (no new Mac release is planned before it).
+- Task 11: Ruling: accept notices with both texts of dual-licensed crates (176/310 KB) — simplest correct — cost: a larger text file.
+- Final: Ruling: declined-to-judge lines accepted as set aside — CPU above target (user's "build as is"; recorded risk), real-hardware behaviours (try checklist), Linux best-effort gaps (spec), Raw Input / 30 fps / CI-in-4 (rulings/user), packages (phase 5), 4b scope (ruling), Mac DMG notices (ruling), Wine (ruling + gate), font loaders in catav-draw (plan Task 4; std + memmap2 only), Presenter shape (inconsequential), Windows Instant/sleep (clamped; WakeGap uses wall clock), single anchor (ruling) — cost if wrong: each resurfaces in 4b/5 or on the user's try run.
+- Final: Ruling: AppPrefs::to_json dropping unknown keys (an older build can erase a newer build's prefs) → carried to 4b, which adds prefs — cost: a downgrade loses newer prefs until then.
 
 The user's decisions the rulings rest on (ledger, verbatim):
 
@@ -285,8 +323,8 @@ the Windows notices only (the Linux binaries don't keep the table); no Linux arm
 
 ## Deferred minor findings
 
-Every task review's minor findings that were not fixed, verbatim from the ledger ("minor
-(deferred)" lines, and the re-reviews' "Minor:" notes).
+Every task review's minor findings that were not fixed, and the final review's, verbatim from the
+ledger ("minor (deferred)" lines, and the re-reviews' "Minor:" notes).
 
 - Task 1: minor (deferred): a branch with an open PR runs twice (push + PR merge ref); rust-cache/install-action pinned by tag; cargo-deny tool/advisory DB unpinned (new advisories can turn it red); checkout block copy-pasted three times (composite action).
 - Task 2: minor (deferred): FileStorage set_number accepts NaN/∞/huge → saved as null / dropped on open (callers bound first today); write_atomic fixed temp name, no parent fsync; SenseLoop closures not Send.
@@ -301,3 +339,5 @@ Every task review's minor findings that were not fixed, verbatim from the ledger
 - Task 8 (re-review): Minor: sysfs-unknown non-keyboard may read Denied; lost-key check only before a key-down; AltGr flag set at processing time; rare dead-key false positive.
 - Task 9 (re-review): Minor: retry stays ~2 s if connect succeeds but follow breaks immediately (not busy); one key-down turn can drop after leaving a field when UIA is unavailable (pinned by test).
 - Task 10 (re-review): Minor: Id→GetSession failure falls back to the alias silently (untested); a WM rescue within 0.5 s of a grip release could be stored; signal handler doesn't save errno; fast Windows shutdown can still lose ≤30 s stats; Keeper may re-place from stale displays for ≤2 s.
+- Task 11: minor (deferred): wake gate's failure message doesn't mention the smoke step failing first; handoff checklist says "Settings" for scale (should be Windows display settings); README's udevadm trigger is broader than the rule file's --subsystem-match=input. [the last two fixed in the final review's fix wave]
+- Final: minor (deferred): M1 ISO learned per launch, not saved (Windows uses the 0x56 rule only, which the plan's "or" allows) → 4b saves it; M3 showing the cat doesn't re-check the scale (low confidence); M4 Windows pre-lock events delivered after the gate change (harmless; make order explicit); M5 unused/staged code (SenseLoop, labels_for, Senses::has_city, KeyRoute::is_locked); M7 CI: upload-artifact@v7 `archive: false` acceptance and the "non-gating" Windows smoke effectively gating — confirm on first run; smoke script should print $LOG on FAIL; signal handler doesn't save errno. [M4 fixed in the final review's fix wave]

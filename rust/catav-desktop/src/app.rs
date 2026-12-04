@@ -11,14 +11,14 @@
 //! statistics' save and bedtime. The tray's menu follows the cat at each tick.
 //!
 //! Keys ([`crate::keys`]) come as they are pressed: on Windows as Raw Input at the cat's window,
-//! taken each loop turn; on Linux from the evdev reader thread, as the loop's user events. Each
-//! is made into the cat's key event, goes through the password gate to the statistics and the
-//! cat ([`KeyRoute`]), and wakes the pacer; the keyboard's shape turns ISO at its first 102nd
-//! key. The password watcher ([`crate::secure`]) and the lock watcher (Linux:
-//! [`crate::secure::lock`]; Windows: the session's lock notification) send their messages as
-//! user events too: a password field taking the focus, or the session locking, lets go of the
-//! keys held in the cat and covers its eyes, and their keys go no further. So do the tray's
-//! commands and a second launch's request to show the cat ([`crate::instance`]).
+//! taken each loop turn; on Linux from the evdev reader thread, as the loop's user events. The
+//! password watcher ([`crate::secure`]) and the lock watcher (Linux: [`crate::secure::lock`];
+//! Windows: the session's lock notification) send their messages as user events too: a password
+//! field taking the focus, or the session locking, lets go of the keys held in the cat and covers
+//! its eyes, and their keys go no further. The key flow ([`KeyFlow`]) takes the keys and those
+//! messages in their order, through the keyboard and the password gate to the statistics and the
+//! cat; the loop wakes the pacer and saves what it says. So do the tray's commands and a second
+//! launch's request to show the cat ([`crate::instance`]).
 //!
 //! The cat is the desktop's ([`Desktop`]): Ctrl shortcuts, its availability, pop-ups off,
 //! Large, a random seed, fonts from the system over the bundled ones; its settings, preferences
@@ -29,6 +29,7 @@
 //! written, there is no single instance, and the person's keys, the password and lock watchers'
 //! word and the senses' readings are read and counted but go no further than the count.
 
+use crate::flow::{Flowed, KeyFlow};
 use crate::hit::{canvas_point, hit_region, takes_pointer};
 use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
@@ -48,7 +49,6 @@ use crate::tray::{Tray, TrayCommand, TrayState};
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded};
 use catav_core::behavior::settings_storage::MemoryStorage;
-use catav_core::input::key_event::KeyEvent;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::modules::sleep::sleep_module::SleepModule;
 use catav_draw::fonts::BundledFonts;
@@ -80,6 +80,11 @@ type OsTranslator = crate::keys::linux::XkbTranslator;
 type OsFocus = crate::secure::windows::UiaFocus;
 #[cfg(target_os = "linux")]
 type OsFocus = crate::secure::linux::AtspiFocus;
+/// Where keys wait for the loop's turn: Windows' Raw Input queue; none on Linux.
+#[cfg(windows)]
+type OsQueue = crate::flow::RawQueue<crate::keys::windows::Win32Input>;
+#[cfg(target_os = "linux")]
+type OsQueue = ();
 
 /// The shortest gap between two typing-speed samples (the Mac's `sampleTyping`).
 const WPM_SAMPLE: Duration = Duration::from_secs(5);
@@ -370,20 +375,13 @@ struct Cat {
 /// The keyboard: the OS's keys made into the cat's, the password gate before the statistics
 /// and the cat, and what the tray shows.
 struct Keys {
-    keyboard: Keyboard<OsTranslator>,
-    /// Windows: Raw Input's records made into keys.
-    #[cfg(windows)]
-    raw: crate::keys::windows::RawKeys,
-    /// The password and lock gate, the statistics, the keyboard's shape the cat has, and
-    /// whether password fields can be told.
-    route: KeyRoute,
+    /// The keyboard and the password and lock gate (the statistics, the keyboard's shape the cat
+    /// has, whether password fields can be told), fed in order; the probe's only counts.
+    flow: KeyFlow<OsTranslator>,
+    /// Windows: Raw Input's records, waiting for the loop's turn.
+    queue: OsQueue,
     /// `None` until the reader has looked (Linux).
     access: Option<KeyboardAccess>,
-    /// Key events read while the probe runs (its cat doesn't get them).
-    read: u64,
-    /// Password focus and lock changes while the probe runs (its cat isn't told).
-    password_changes: u64,
-    lock_changes: u64,
 }
 
 impl Cat {
@@ -480,6 +478,10 @@ impl Cat {
             reader.is_err().then_some(KeyboardAccess::Denied)
         };
         let route = KeyRoute::new(stats, PhysicalLayout::PcAnsi);
+        // Windows: the watcher's word overtakes the input still pending (`crate::flow`), so the
+        // gate opens late after a field.
+        #[cfg(windows)]
+        let route = route.with_exit_hold(crate::secure::EXIT_HOLD);
         // The password watcher: its own thread, as long as the loop takes its messages. If the
         // thread can't start, `spawn_source` says so on stderr and sends "not detectable".
         let _ = {
@@ -500,15 +502,17 @@ impl Cat {
                 eprintln!("catav-desktop: no thread for the lock screen's watcher: {e}");
             }
         }
+        let keyboard = Keyboard::new(OsTranslator::new(), PhysicalLayout::PcAnsi);
         let keys = Keys {
-            keyboard: Keyboard::new(OsTranslator::new(), PhysicalLayout::PcAnsi),
+            flow: match probe {
+                None => KeyFlow::new(keyboard, route),
+                Some(_) => KeyFlow::counting(keyboard, route),
+            },
             #[cfg(windows)]
-            raw: crate::keys::windows::RawKeys::new(),
-            route,
+            queue: crate::flow::RawQueue::new(crate::keys::windows::Win32Input),
+            #[cfg(target_os = "linux")]
+            queue: (),
             access,
-            read: 0,
-            password_changes: 0,
-            lock_changes: 0,
         };
 
         let start = Instant::now();
@@ -747,8 +751,9 @@ impl Cat {
         {
             return;
         }
-        if let Some(wpm) = self.keys.route.stats().wpm(t) {
-            self.keys.route.stats_mut().record_wpm(wpm, local_day());
+        if let Some(wpm) = self.keys.flow.route().stats().wpm(t) {
+            let route = self.keys.flow.route_mut();
+            route.stats_mut().record_wpm(wpm, local_day());
             self.wpm_sampled = Some(now);
             self.stats_dirty = true;
         }
@@ -802,73 +807,15 @@ impl Cat {
         self.save_prefs();
     }
 
-    /// Windows: the Raw Input records the window procedure queued since the last turn, made
-    /// into the cat's keys (records first, then a held-back left Ctrl whose grace has passed, so
-    /// a right Alt in this turn still finds it); keys whose key-ups were lost let go
-    /// (`turn_events`), and every key let go at a lock, unlock or session switch, the lock
-    /// shutting the password gate until the unlock. When the loop must wake for a held-back left
-    /// Ctrl (AltGr's rule). Linux's keys come as user events: nothing to take.
-    #[cfg(windows)]
+    /// The keys waiting for the loop's turn (Windows' Raw Input; none on Linux), through the
+    /// key flow. When the loop must wake for them.
     fn take_keys(&mut self, now: Instant) -> Option<Instant> {
-        use crate::keys::windows::{Input, layout_has_altgr, take_input};
         let t = self.time(now);
-        let inputs = take_input();
-        if !inputs.is_empty() {
-            self.keys.raw.set_altgr(layout_has_altgr());
-        }
-        // Before the turn's key-downs: a Win32 password edit with the focus counts at once, before
-        // UI Automation's event says so. Then the keyboard learns its shape only outside a field.
-        let downs = inputs.iter().any(|input| {
-            matches!(input, Input::Record(r) if r.flags & crate::keys::windows::RI_KEY_BREAK == 0)
-        });
-        if downs {
-            self.senses.key(now);
-        }
-        if downs
-            && self.probe.is_none()
-            && self.keys.route.check_focus(
-                crate::secure::windows::focused_password_edit,
-                t,
-                &mut self.driver,
-            )
-        {
-            self.next_frame = self.next_frame.min(now);
-        }
-        self.keys.route.ready(&mut self.keys.keyboard);
-        let mut events = vec![];
-        let mut records = vec![];
-        for input in inputs {
-            match input {
-                Input::Record(record) => records.push(record),
-                Input::Session { locked } => {
-                    events.extend(self.raw_turn(&std::mem::take(&mut records), t));
-                    self.keys.raw.reset();
-                    events.extend(self.keys.keyboard.release_all(t));
-                    if let Some(on) = locked {
-                        self.lock_message(LockMessage::Locked(on), now);
-                    }
-                }
-            }
-        }
-        events.extend(self.raw_turn(&records, t));
-        for e in events {
-            self.deliver(e, now);
-        }
-        let due = self.keys.raw.deadline()?;
-        Some(self.start + Duration::from_secs_f64(due))
-    }
-
-    /// Windows: `records` made into keys, then into the cat's events at `t`.
-    #[cfg(windows)]
-    fn raw_turn(&mut self, records: &[crate::keys::windows::RawKeyboard], t: f64) -> Vec<KeyEvent> {
-        use crate::keys::windows::{physically_down, turn_events};
-        let keys = self.keys.raw.turn(records, t);
-        turn_events(&mut self.keys.keyboard, &keys, physically_down, t)
-    }
-
-    #[cfg(target_os = "linux")]
-    fn take_keys(&mut self, _now: Instant) -> Option<Instant> {
-        None
+        let flowed = self
+            .keys
+            .flow
+            .turn(&mut self.keys.queue, t, &mut self.driver, local_day);
+        self.flowed(flowed, now)
     }
 
     /// A message from the Linux key reader.
@@ -877,12 +824,12 @@ impl Cat {
             Message::Key { code, value } => {
                 #[cfg(target_os = "linux")]
                 if let Some(press) = crate::keys::linux::press(value) {
-                    self.senses.key(now);
                     let t = self.time(now);
-                    self.keys.route.ready(&mut self.keys.keyboard);
-                    if let Some(e) = self.keys.keyboard.key(code, press, t) {
-                        self.deliver(e, now);
-                    }
+                    let flowed = self
+                        .keys
+                        .flow
+                        .key(code, press, t, &mut self.driver, local_day);
+                    self.flowed(flowed, now);
                 }
                 #[cfg(not(target_os = "linux"))]
                 let _ = (code, value, now);
@@ -893,73 +840,69 @@ impl Cat {
             }
             Message::Locks { caps, num } => {
                 #[cfg(target_os = "linux")]
-                self.keys.keyboard.translator_mut().set_locks(caps, num);
+                self.keys
+                    .flow
+                    .keyboard_mut()
+                    .translator_mut()
+                    .set_locks(caps, num);
                 #[cfg(not(target_os = "linux"))]
                 let _ = (caps, num);
             }
         }
     }
 
-    /// A message from the password watcher: a field taking the focus lets go of the keys held
-    /// in the cat and covers its eyes (`KeyRoute::focus_message`), and the frame comes now. The
-    /// probe's cat isn't told: the change is only counted.
+    /// A message from the password watcher, through the key flow: a field taking the focus lets
+    /// go of the keys held in the cat and covers its eyes, and the frame comes now. The probe's
+    /// cat isn't told: the change is only counted.
     fn password_message(&mut self, message: FocusMessage, now: Instant) {
-        if self.probe.is_some() {
-            if matches!(message, FocusMessage::PasswordFocused(_)) {
-                self.keys.password_changes += 1;
-            } else {
-                // The detection is the tray's and the probe's to say.
-                let t = self.time(now);
-                self.keys.route.focus_message(message, t, &mut self.driver);
-            }
-            return;
-        }
         let t = self.time(now);
-        if self.keys.route.focus_message(message, t, &mut self.driver) {
-            self.next_frame = self.next_frame.min(now);
+        let flowed = self.keys.flow.focus_message(
+            message,
+            &mut self.keys.queue,
+            t,
+            &mut self.driver,
+            local_day,
+        );
+        self.flowed(flowed, now);
+        if self.probe.is_none() {
+            self.update_tray();
         }
-        self.update_tray();
     }
 
-    /// A message from the lock watcher: the session locked shuts the password gate (the held
-    /// keys let go, the eyes covered) until it unlocks. The probe's cat isn't told.
+    /// A message from the Linux lock watcher, through the key flow: the session locked shuts the
+    /// password gate (the held keys let go, the eyes covered) until it unlocks. The probe's cat
+    /// isn't told.
     fn lock_message(&mut self, message: LockMessage, now: Instant) {
         let LockMessage::Locked(on) = message else {
             return;
         };
-        if self.probe.is_some() {
-            self.keys.lock_changes += 1;
-            return;
-        }
         let t = self.time(now);
-        if self.keys.route.set_locked(on, t, &mut self.driver) {
-            self.next_frame = self.next_frame.min(now);
-        }
+        let flowed =
+            self.keys
+                .flow
+                .lock_message(on, &mut self.keys.queue, t, &mut self.driver, local_day);
+        self.flowed(flowed, now);
     }
 
-    /// A key event of the person's: through the password gate, then the cat's keyboard takes
-    /// the keyboard's shape if it just turned ISO, then the statistics and the cat
-    /// ([`KeyRoute::key`]), and the pacer woken so the paw doesn't wait for a slow frame. Its text
-    /// goes with it and is dropped there; in a password field it goes no further than the gate.
-    fn deliver(&mut self, e: KeyEvent, now: Instant) {
-        if self.probe.is_some() {
-            self.keys.read += 1;
-            return;
+    /// What the key flow did: the keyboard's use to the senses; keys that reached the cat wake
+    /// the pacer (so the paw doesn't wait for a slow frame) and leave the statistics to save; a
+    /// change to the cat draws the next frame now. When the loop must wake for the keys.
+    fn flowed(&mut self, flowed: Flowed, now: Instant) -> Option<Instant> {
+        if flowed.pressed {
+            self.senses.key(now);
         }
-        let layout = self.keys.keyboard.layout();
-        let routed = self
-            .keys
-            .route
-            .key(e, layout, local_day(), &mut self.driver);
-        if routed.relayout {
-            self.next_frame = now;
-        }
-        if routed.reached {
+        if flowed.reached > 0 {
             self.stats_dirty = true;
             if self.pacer.on_key().is_some() {
                 self.next_frame = self.next_frame.min(now);
             }
         }
+        if flowed.redraw {
+            self.next_frame = self.next_frame.min(now);
+        }
+        flowed
+            .wake
+            .map(|due| self.start + Duration::from_secs_f64(due))
     }
 
     /// The window is on a display of another `scale`: the frame, the hit region and the window
@@ -1036,7 +979,7 @@ impl Cat {
             visible: self.prefs.cat_visible,
             paused: self.prefs.mirroring_paused,
             keyboard: self.keys.access,
-            detection: self.keys.route.detection(),
+            detection: self.keys.flow.route().detection(),
         }
     }
 
@@ -1066,7 +1009,7 @@ impl Cat {
         if !store.holds_stats() {
             return;
         }
-        match store.save_stats(self.keys.route.stats()) {
+        match store.save_stats(self.keys.flow.route().stats()) {
             Ok(()) => self.stats_dirty = false,
             Err(e) => self.report_save("stats.json", &e),
         }
@@ -1218,22 +1161,24 @@ impl Probe {
             "PROBE {name} µs a frame: pointer {pointer:.0}, step {step:.0}, draw {draw:.0}, present {present:.0}",
         );
         // How many keys, never which.
+        let counts = keys.flow.counts().unwrap_or_default();
         println!(
             "PROBE {name} keys: {}, {} key events read, text from {}",
             keys.access
                 .map_or("not known yet", KeyboardAccess::describe),
-            keys.read,
-            keys.keyboard.translator().source(),
+            counts.keys,
+            keys.flow.keyboard().translator().source(),
         );
         // How many times a password field took or lost the focus, or the session locked, never
         // where.
         println!(
             "PROBE {name} password fields: {}, {} focus changes, {} lock changes",
-            keys.route
+            keys.flow
+                .route()
                 .detection()
                 .map_or("not known yet", crate::secure::Detection::describe),
-            keys.password_changes,
-            keys.lock_changes,
+            counts.password_changes,
+            counts.lock_changes,
         );
         // Where the senses came from, never what they read.
         println!(
