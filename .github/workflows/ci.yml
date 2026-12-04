@@ -1,6 +1,8 @@
 # On every push and pull request: the Rust workspace's tests on macOS, Linux and Windows (the portable
 # core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves), clippy and the
-# whole workspace on macOS, cargo-deny on Linux, and a non-gating render-cost bench on Linux and Windows.
+# whole workspace on macOS, the desktop app built on Linux and Windows (its binaries uploaded, and a
+# smoke run under Xvfb on Linux), cargo-deny on Linux, and a non-gating render-cost bench on Linux and
+# Windows.
 name: CI
 
 on:
@@ -76,12 +78,101 @@ jobs:
         working-directory: rust
         run: cargo test --locked
 
-      # Linux and Windows: the portable crates (golden traces to 1e-9, no SF-metric tests) and the
-      # shells' shared logic.
+      # Linux and Windows: the portable crates (golden traces to 1e-9, no SF-metric tests), the
+      # shells' shared logic and the desktop app's.
       - name: Test (Linux and Windows)
         if: runner.os != 'macOS'
         working-directory: rust
-        run: cargo test --locked -p catav-core -p catav-draw -p catav-snap -p catav-shell
+        run: cargo test --locked -p catav-core -p catav-draw -p catav-snap -p catav-shell -p catav-desktop
+
+  # The Windows and Linux app: clippy on its OS code, a release build uploaded as an artifact
+  # (catav-desktop-windows-x86_64.zip, catav-desktop-linux-x86_64.tar.gz: the binary, the app's
+  # license and the bundled font's), and on Linux a smoke run under Xvfb: the CPU probe for 5 s, a
+  # 32-bit ARGB window, and a screenshot read back from the X server that shows the cat.
+  desktop:
+    name: desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      # winit, softbuffer and x11rb load the X libraries at run time (nothing links them); Xvfb and
+      # xwininfo are for the smoke run.
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev xvfb xauth x11-utils \
+            libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
+
+      - name: Rust
+        run: |
+          CHANNEL=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          [ -n "$CHANNEL" ] || { echo "no channel in rust/rust-toolchain.toml"; exit 1; }
+          rustup toolchain install "$CHANNEL" --profile minimal -c clippy
+          (cd rust && rustc --version && cargo clippy --version)
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Clippy (the app's OS code)
+        working-directory: rust
+        run: cargo clippy --locked -p catav-desktop --all-targets -- -D warnings
+
+      - name: Build (release)
+        working-directory: rust
+        run: cargo build --release --locked -p catav-desktop
+
+      - name: Smoke run under Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh rust/target/release/catav-desktop desktop-smoke.png
+
+      - name: Package
+        run: |
+          mkdir -p pkg/catav-desktop
+          cp LICENSE pkg/catav-desktop/LICENSE.txt
+          cp rust/catav-draw/assets/fonts/OFL.txt pkg/catav-desktop/OFL-NotoSans.txt
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp rust/target/release/catav-desktop.exe pkg/catav-desktop/
+            (cd pkg && 7z a -tzip ../catav-desktop-windows-x86_64.zip catav-desktop)
+          else
+            cp rust/target/release/catav-desktop pkg/catav-desktop/
+            tar -C pkg -czf catav-desktop-linux-x86_64.tar.gz catav-desktop
+          fi
+          ls -l pkg/catav-desktop catav-desktop-*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ runner.os == 'Windows' && 'catav-desktop-windows-x86_64.zip' || 'catav-desktop-linux-x86_64.tar.gz' }}
+          path: ${{ runner.os == 'Windows' && 'catav-desktop-windows-x86_64.zip' || 'catav-desktop-linux-x86_64.tar.gz' }}
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: desktop-smoke.png
+          path: desktop-smoke.png
+          archive: false
+          if-no-files-found: error
 
   # Licenses, duplicates, advisories and sources (rust/deny.toml). One OS is enough: the lock file is shared.
   deny:

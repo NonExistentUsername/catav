@@ -1,0 +1,51 @@
+#!/bin/bash
+# The desktop cat's smoke run on Linux, under an X server (CI and Docker: xvfb-run): the CPU
+# probe for a few seconds, then checks that the cat's window had a 32-bit ARGB visual (xwininfo)
+# and that the screenshot it read back from the server shows the cat.
+#
+#   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
+set -euo pipefail
+
+BIN=${1:?usage: desktop-smoke.sh <catav-desktop> [out.png] [preset]}
+OUT=${2:-out.png}
+PRESET=${3:-idle}
+LOG=$(mktemp)
+trap 'rm -f "$LOG"' EXIT
+
+"$BIN" --probe "$PRESET" --seconds 5 --screenshot "$OUT" >"$LOG" 2>&1 &
+PID=$!
+
+# The probe names its window as soon as it is up ("PROBE idle window 0x…, depth 32, …").
+ID=""
+for _ in $(seq 1 100); do
+  ID=$(sed -n 's/^PROBE [a-z-]* window \(0x[0-9a-f]*\),.*/\1/p' "$LOG" | head -n 1)
+  [ -n "$ID" ] && break
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 0.1
+done
+if [ -z "$ID" ]; then
+  cat "$LOG"
+  echo "FAIL: the cat's window didn't come up"
+  exit 1
+fi
+
+INFO=$(xwininfo -id "$ID")
+echo "$INFO" | grep -E "Depth|Visual Class|Width|Height|Absolute"
+if ! echo "$INFO" | grep -q "Depth: 32" || ! echo "$INFO" | grep -q "Visual Class: TrueColor"; then
+  echo "FAIL: the cat's window isn't on a 32-bit ARGB (TrueColor) visual"
+  exit 1
+fi
+
+wait "$PID"
+cat "$LOG"
+grep -q "^ENERGY $PRESET catav [0-9.]*%$" "$LOG" || { echo "FAIL: no ENERGY line"; exit 1; }
+VISIBLE=$(sed -n 's/^SCREENSHOT .* \([0-9]*\) visible px$/\1/p' "$LOG")
+if [ "${VISIBLE:-0}" -lt 1000 ]; then
+  echo "FAIL: the screenshot shows no cat (${VISIBLE:-no} visible pixels)"
+  exit 1
+fi
+if [ "$(head -c 8 "$OUT" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+  echo "FAIL: $OUT isn't a PNG"
+  exit 1
+fi
+echo "OK: 32-bit ARGB window, $VISIBLE visible pixels in $OUT"

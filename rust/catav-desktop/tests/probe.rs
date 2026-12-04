@@ -1,0 +1,117 @@
+//! The CPU probe's command line and presets (`make energy`'s, `Catav/Debug/EnergyProbe.swift`).
+
+use catav_core::behavior::cat_brain::BrainConfig;
+use catav_core::behavior::module::ModuleID;
+use catav_core::keyboard::demo_keys::DemoKeys;
+use catav_core::modules::christmas::christmas_module::ChristmasModule;
+use catav_core::modules::new_year::new_year_module::NewYearModule;
+use catav_desktop::probe::{
+    Command, MEASURE, Preset, ProbeArgs, TYPING_INTERVAL, WARM_UP, energy_line, parse_args,
+    probe_day,
+};
+use std::path::PathBuf;
+
+fn parse(args: &[&str]) -> Result<Command, String> {
+    parse_args(args.iter().map(|s| s.to_string()))
+}
+
+#[test]
+fn the_command_line() {
+    assert_eq!(parse(&[]), Ok(Command::Run));
+    assert_eq!(parse(&["--help"]), Ok(Command::Help));
+    assert_eq!(
+        parse(&["--probe", "idle"]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::Idle,
+            seconds: MEASURE,
+            screenshot: None
+        }))
+    );
+    assert_eq!(
+        parse(&[
+            "--probe",
+            "typing",
+            "--seconds",
+            "5",
+            "--screenshot",
+            "out.png"
+        ]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::Typing,
+            seconds: 5.0,
+            screenshot: Some(PathBuf::from("out.png"))
+        }))
+    );
+    assert_eq!(
+        parse(&["--screenshot", "a.png", "--probe", "idle-christmas"]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::IdleChristmas,
+            seconds: MEASURE,
+            screenshot: Some(PathBuf::from("a.png"))
+        }))
+    );
+    for bad in [
+        &["--probe"][..],
+        &["--probe", "nap"],
+        &["--probe", "idle", "--seconds", "0"],
+        &["--probe", "idle", "--seconds", "nan"],
+        &["--probe", "idle", "--seconds", "1e9"],
+        &["--screenshot", "a.png"],
+        &["--seconds", "5"],
+        &["--frobnicate"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+}
+
+/// The presets set what `EnergyProbe.run` sets; the measurement is the Mac's 10 s + 30 s.
+#[test]
+fn presets_are_make_energys() {
+    assert_eq!((WARM_UP, MEASURE), (10.0, 30.0));
+    for p in Preset::ALL {
+        assert_eq!(Preset::parse(p.name()), Some(p));
+        let mut c = BrainConfig::new();
+        p.configure(&mut c);
+        assert_eq!(c.modules.get(ChristmasModule::WHEN), 2.0);
+        assert_eq!(
+            c.modules.is_on_id(ModuleID::CHRISTMAS, false),
+            p == Preset::IdleChristmas
+        );
+        assert!(!c.modules.is_on_id(ModuleID::NEW_YEAR, true));
+        assert_eq!(c.modules.get(NewYearModule::LIGHT_MODE), 5.0);
+        let default_delay = BrainConfig::new().sleep_delay();
+        assert_eq!(
+            c.sleep_delay(),
+            if p == Preset::Asleep {
+                3.0
+            } else {
+                default_delay
+            }
+        );
+        assert_eq!(p.typing_text().is_some(), p == Preset::Typing);
+    }
+    // Typing: every character a key press, and one pass outlasts warm-up and measurement at
+    // 8 keys a second.
+    let text = Preset::Typing.typing_text().unwrap();
+    assert!(text.chars().all(|c| DemoKeys::code(c).is_some()));
+    assert!(text.chars().count() as f64 * TYPING_INTERVAL > WARM_UP + MEASURE);
+    assert_eq!(TYPING_INTERVAL, 0.125);
+    // December 28, noon.
+    let day = probe_day();
+    assert_eq!(
+        (day.month, day.day, day.seconds_into_day),
+        (12, 28, 43200.0)
+    );
+}
+
+#[test]
+fn the_energy_line() {
+    assert_eq!(
+        energy_line(Preset::Idle, 0.6, 30.0),
+        "ENERGY idle catav 2.00%"
+    );
+    assert_eq!(
+        energy_line(Preset::IdleChristmas, 1.2345, 30.0),
+        "ENERGY idle-christmas catav 4.12%"
+    );
+}

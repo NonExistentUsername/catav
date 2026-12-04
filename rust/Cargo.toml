@@ -1,5 +1,5 @@
 [workspace]
-members = ["catav-core", "catav-draw", "catav-ffi", "catav-shell", "catav-snap"]
+members = ["catav-core", "catav-desktop", "catav-draw", "catav-ffi", "catav-shell", "catav-snap"]
 resolver = "3"
 
 [workspace.package]
@@ -24,6 +24,10 @@ opt-level = 3
 
 # The shells' shared driver (step, apply) runs every frame too.
 [profile.release.package.catav-shell]
+opt-level = 3
+
+# The desktop app: its frame loop (pixel conversion for the presenters) runs every frame.
+[profile.release.package.catav-desktop]
 opt-level = 3
 
 [profile.release.package.tiny-skia]

@@ -1,6 +1,7 @@
 //! The app's own preferences, beside the module settings (`Catav/App/AppSettings.swift`): its
 //! `catav.*` keys and defaults, as JSON. Key pop-ups are off by default on Windows and Linux
-//! (the spec's password-field ruling: detection there is best effort) and on on the Mac.
+//! (the spec's password-field ruling: detection there is best effort) and on on the Mac; the
+//! desktop's cat is Large by default (the size its CPU target is set at), the Mac's Medium.
 
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module_settings::ModuleSettings;
@@ -86,10 +87,10 @@ pub struct AppPrefs {
 }
 
 impl AppPrefs {
-    /// The desktop's defaults: AppSettings' with key pop-ups off.
+    /// The desktop's defaults: AppSettings' with key pop-ups off, at the Large size.
     pub const fn desktop() -> AppPrefs {
         AppPrefs {
-            size: CatSize::Medium,
+            size: CatSize::Large,
             display_id: None,
             anchor: None,
             hide_in_full_screen: false,
@@ -102,9 +103,10 @@ impl AppPrefs {
         }
     }
 
-    /// The Mac's defaults (AppSettings'): key pop-ups on.
+    /// The Mac's defaults (AppSettings'): Medium, key pop-ups on.
     pub const fn mac() -> AppPrefs {
         AppPrefs {
+            size: CatSize::Medium,
             show_key_popups: true,
             ..AppPrefs::desktop()
         }

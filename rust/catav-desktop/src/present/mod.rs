@@ -1,0 +1,75 @@
+//! The cat's window and what draws it, one per OS. winit keeps the event loop; the window is the
+//! presenter's (ecosystem study §1):
+//! - **Windows** ([`windows`]): our own `CreateWindowExW` layered window (winit drops
+//!   `WS_EX_LAYERED` from its own windows), drawn with `UpdateLayeredWindowIndirect` from a
+//!   premultiplied BGRA DIB and the damage as `prcDirty`; click-through but over the head and
+//!   back, by toggling `WS_EX_TRANSPARENT` from a cursor poll at each frame.
+//! - **Linux** ([`x11`]): a winit window with a 32-bit ARGB visual (an X11 client, XWayland on
+//!   Wayland desktops), drawn through softbuffer's X11 backend, whose alpha survives (Task 6's
+//!   spike); its SHAPE input region is the head and back; `_NET_WM_STATE_ABOVE`,
+//!   `SKIP_TASKBAR`, `SKIP_PAGER` and `STICKY`.
+//!
+//! The window's size is the frame's: a frame of a new size (a new scale) resizes it.
+
+use crate::png::Shot;
+use catav_draw::raster::{Damage, PixelRect};
+use tiny_skia::Pixmap;
+
+#[cfg(windows)]
+pub mod windows;
+#[cfg(target_os = "linux")]
+pub mod x11;
+
+/// The pointer, in pixels from the cat window's top-left corner, and whether Alt is held.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct PointerState {
+    pub x: f64,
+    pub y: f64,
+    pub alt: bool,
+}
+
+/// What happened to the window between frames.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Signal {
+    /// The person began to Alt-drag the cat.
+    DragBegan,
+    /// And put it down.
+    DragEnded,
+    /// The window is on a display of another scale now (moved there, or its setting changed).
+    Scale(f64),
+    /// The OS lost the window's pixels (X11's Expose): the next frame is drawn whole.
+    Exposed,
+    /// The window was asked to close: the app quits (it has no tray yet).
+    Closed,
+}
+
+/// The cat's window, on one OS.
+pub trait Presenter {
+    /// Shows `frame` (premultiplied RGBA, the window's size): where `damage` says it changed
+    /// since the last frame shown, all of it at a new size (the window takes the frame's size)
+    /// or when the OS's buffer is new.
+    fn present(&mut self, frame: &Pixmap, damage: &Damage);
+
+    /// Moves the window's top-left corner to (`x`, `y`), in screen pixels.
+    fn move_to(&mut self, x: i32, y: i32);
+
+    /// The rects, in window pixels, that take the pointer (the head and back); clicks
+    /// anywhere else pass through.
+    fn set_hit_region(&mut self, rects: &[PixelRect]);
+
+    /// The scale of the display the window is on (1 = 96 dpi).
+    fn scale(&self) -> f64;
+
+    /// Where the pointer is, if the OS shows it to the app (not over Wayland windows). Called
+    /// once a frame: Windows takes it as its cursor poll.
+    fn pointer(&mut self) -> Option<PointerState>;
+
+    /// What happened to the window since the last call, oldest first.
+    fn signals(&mut self) -> Vec<Signal>;
+
+    /// The window's pixels as the OS holds them.
+    fn screenshot(&mut self) -> Option<Shot>;
+
+    /// The window, for the probe's log: its id and pixel format.
+    fn describe(&self) -> String;
+}

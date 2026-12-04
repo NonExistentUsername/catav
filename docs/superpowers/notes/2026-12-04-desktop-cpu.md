@@ -135,4 +135,65 @@ less for the damage alone.
    about half as fast as the M4's, idle and asleep at 100 % sit right at the target and 125 %
    misses by about a quarter.
 3. **Presenting** (Task 6) is still to be measured on top: ULW from a DIB with `prcDirty`, X11
-   SHM.
+   SHM. (X11 SHM: 6–10 µs a frame, below; Windows' ULW needs the user's PC.)
+
+## Task 6: the app on screen, its size and its probe
+
+Task 6 built `catav-desktop`: the cat in its window, presented, with the probe
+(`catav-desktop --probe <idle|asleep|idle-christmas|typing> [--seconds N]`, `make energy`'s
+presets, 10 s warm-up, 30 s measured, the process's own CPU time). Nothing here ran on Windows
+or on a real Linux desktop: Linux ran under Xvfb in Docker on the M4 (arm64, 4 vCPUs), Windows was
+cross-built only. **These figures aren't the user's laptop and don't replace Task 7's
+measurement.**
+
+### Binary sizes (release profile, stripped; budget 8 MB)
+
+| Target | Binary | gzip -9 | Headroom |
+|---|---|---|---|
+| Linux x86-64 (cross-built `x86_64-unknown-linux-gnu`, gcc) | **3.38 MB** (3,383,560 B) | 1.46 MB | 4.6 MB |
+| Windows x86-64 (cross-built `x86_64-pc-windows-gnu`, mingw) | **2.39 MB** (2,386,268 B) | 1.06 MB | 5.6 MB |
+| Linux arm64 (Docker) | 3.15 MB (3,151,808 B) | 1.38 MB | 4.8 MB |
+
+This is the cat, winit, softbuffer and x11rb (Linux) or the windows crate (Windows), and the
+bundled fonts; the tray, Settings (egui) and the key readers come later (ecosystem study §9 measured
+the whole stack at 7.58 MB on Linux x86-64). The Linux binary links only libc, libm and libgcc_s;
+the X libraries are loaded at run time. MSVC builds (CI) can differ by about ±10 % from mingw's.
+
+### Presenting on Linux: the spike
+
+softbuffer 0.4.8's X11 backend on winit's transparent window (a depth-32 TrueColor visual) under
+Xvfb: a premultiplied ARGB pattern read back with `GetImage` came back exact, alpha and colour,
+3072 of 3072 pixels. The buffer keeps the last frame (age 1), so the app copies in and puts
+(MIT-SHM) only the damage. Presenting costs 6–10 µs a frame on a busy core (below).
+
+### The probe under Xvfb in Docker (not representative)
+
+Large at 100 % (240 × 206 px) unless marked, bundled fonts, pointer polled but not sent (as the
+Mac's probe). The `PROBE` lines give the frames and where each frame's time goes. Two conditions:
+
+- **Quiet VM:** the probe alone in the container. Docker's Linux VM then sits mostly idle, and
+  macOS runs its vCPU threads slowly (an efficiency core or a low clock is the likely reason):
+  the same frame costs 4–5× what it costs on a busy core.
+- **Busy VM:** three busy loops on the other vCPUs keep the VM on performance cores at full clock.
+  These figures sit close to the render bench's (the "M4" column above).
+
+| Preset | fps | Quiet VM: CPU | µs a frame (pointer / step / draw / present) | Busy VM: CPU | µs a frame | Bench (M4, raster only) |
+|---|---|---|---|---|---|---|
+| idle | 20.0 | 7.95 % | 166 / 167 / 3606 / 43 | **1.68 %** | 16 / 21 / 795 / 6 | 1.50 % |
+| asleep | 10.0 | 4.30 % | 185 / 272 / 3787 / 34 | **0.90 %** | 70 / 35 / 856 / 7 | 0.76 % |
+| idle-christmas | 20.0 | 11.39 % | 154 / 231 / 5272 / 31 | **3.54 %** | 23 / 33 / 1717 / 10 | 3.12 % |
+| typing (8 keys/s) | 30.0 | 13.10 % | 148 / 227 / 3941 / 34 | **3.40 %** | 25 / 33 / 1087 / 6 | 3.03 % |
+| idle, 125 % (300 × 258 px) | 20.0 | — | — | **2.17 %** | 23 / 23 / 1086 / 9 | 1.91 % |
+
+Every frame was presented (the cat breathes), at exactly the policy's rates.
+
+What this says:
+- **The app adds 10–15 % to the raster's cost** on a busy core: the pointer poll (an X round
+  trip), the step and the present together cost 40–110 µs a frame. The raster is still the cost.
+- **A light, bursty load can cost 4–5× more on a core that idles between frames.** Run back to
+  back (a test build stepping as fast as it could), a frame drew in 662 µs in the quiet VM; at
+  20 fps it drew in about 3600 µs. A laptop doing little else can behave the same way: Windows 11
+  may put a background app's threads on efficiency cores (EcoQoS, Thread Director on hybrid
+  CPUs), and the clock drops between frames. Task 5's estimate (the bench's busy-core figures ×
+  2–4) assumes a busy core, so it may be optimistic on such machines. Only a run on the user's
+  PC (`catav-desktop.exe --probe idle`, Task 7's instructions) can tell.

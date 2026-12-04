@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 fn defaults_are_appsettings_with_popups_off_on_the_desktop() {
     let d = AppPrefs::desktop();
     assert_eq!(d, AppPrefs::default());
-    assert_eq!(d.size, CatSize::Medium);
+    assert_eq!(d.size, CatSize::Large, "the desktop's cat is Large");
     assert_eq!(d.display_id, None);
     assert_eq!(d.anchor, None);
     assert!(!d.hide_in_full_screen);
@@ -25,8 +25,10 @@ fn defaults_are_appsettings_with_popups_off_on_the_desktop() {
 
     let mac = AppPrefs::mac();
     assert!(mac.show_key_popups);
+    assert_eq!(mac.size, CatSize::Medium);
     assert_eq!(
         AppPrefs {
+            size: CatSize::Large,
             show_key_popups: false,
             ..mac
         },

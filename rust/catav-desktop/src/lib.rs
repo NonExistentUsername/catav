@@ -1,0 +1,22 @@
+//! Catav on Windows and Linux: the cat in a corner of the screen, above other windows, clicks
+//! passing through but over its head and back (Alt-drag moves it), drawn by the core's raster.
+//!
+//! - [`app`]: the event loop and the frame loop (`FramePacer` with the desktop's rates,
+//!   `CatDriver::step`, `render_region` of the damage, the presenter).
+//! - [`present`]: the cat's window on each OS; [`pixels`]: the frame in each OS's format.
+//! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner.
+//! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot.
+//!
+//! The OS code is here only: `catav-shell` and the core are OS-free. Off Windows and Linux the
+//! app doesn't run (the portable modules build and test everywhere).
+//!
+//! Privacy: no key, character or typed text is logged, printed or stored here.
+
+#[cfg(any(windows, target_os = "linux"))]
+pub mod app;
+pub mod hit;
+pub mod pixels;
+pub mod place;
+pub mod png;
+pub mod present;
+pub mod probe;

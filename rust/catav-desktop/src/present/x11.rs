@@ -1,0 +1,380 @@
+//! The cat's window on Linux: an X11 client everywhere (XWayland on GNOME and Plasma Wayland,
+//! which keep X11 clients on top and let them place themselves).
+//!
+//! - **Window:** winit's, transparent, so it has a 32-bit TrueColor (ARGB) visual; undecorated,
+//!   a utility window, with `_NET_WM_STATE` `ABOVE`, `STICKY`, `SKIP_TASKBAR` and `SKIP_PAGER`
+//!   and `_NET_WM_DESKTOP` all desktops, set on the property before it is mapped (EWMH: the
+//!   window manager reads them at map time).
+//! - **Drawing:** softbuffer's X11 backend (MIT-SHM `PutImage` of the damaged rects). Its
+//!   buffer's top byte reaches the server as alpha on a depth-32 window: Task 6's spike under
+//!   Xvfb read back every pixel, alpha and colour, exactly. The buffer keeps the last frame
+//!   (age 1), so only the damage is copied in.
+//! - **Input:** the SHAPE input region is the head and back (x11rb, on a connection of our
+//!   own; X resources are the server's), so clicks elsewhere pass through. The pointer is
+//!   `QueryPointer` once a frame (none over Wayland windows). Alt-press on the cat drags the
+//!   window: the press's implicit grab sends the moves here until the release. Window managers
+//!   that take Alt-drag themselves (Xfce, KDE, Cinnamon) move it as any window.
+
+use super::{PointerState, Presenter, Signal};
+use crate::pixels::{bgra_to_rgba, copy_argb, damage_rects};
+use crate::place::{ScreenRect, work_area};
+use crate::png::Shot;
+use catav_draw::raster::{Damage, PixelRect};
+use softbuffer::{Context, Surface};
+use std::num::NonZeroU32;
+use std::rc::Rc;
+use tiny_skia::Pixmap;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event_loop::ActiveEventLoop;
+use winit::platform::x11::{WindowAttributesExtX11, WindowType};
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::{Window, WindowLevel};
+use x11rb::connection::Connection;
+use x11rb::protocol::shape::{self, ConnectionExt as _};
+use x11rb::protocol::xproto::{
+    AtomEnum, ClipOrdering, ConnectionExt as _, ImageFormat, ImageOrder, KeyButMask, PropMode,
+    Rectangle,
+};
+use x11rb::rust_connection::RustConnection;
+use x11rb::wrapper::ConnectionExt as _;
+
+/// The cat's X11 window, its softbuffer surface and our own connection to the server.
+pub struct X11Presenter {
+    window: Rc<Window>,
+    surface: Surface<Rc<Window>, Rc<Window>>,
+    conn: RustConnection,
+    xid: u32,
+    size: (u32, u32),
+    depth: u8,
+    visual: u32,
+    /// While Alt-dragging: the pointer's offset from the window's top-left corner.
+    drag: Option<(i32, i32)>,
+    signals: Vec<Signal>,
+}
+
+fn x_err(what: &str) -> impl Fn(&dyn std::fmt::Display) -> String + '_ {
+    move |e| format!("{what}: {e}")
+}
+
+impl X11Presenter {
+    /// The primary display (RandR's, else the first) less the window manager's panels
+    /// (`_NET_WORKAREA` where it meets the display), and its scale (winit's: `Xft.dpi`, or
+    /// `WINIT_X11_SCALE_FACTOR`).
+    pub fn primary_work_area(event_loop: &ActiveEventLoop) -> Result<(ScreenRect, f64), String> {
+        let monitor = event_loop
+            .primary_monitor()
+            .or_else(|| event_loop.available_monitors().next())
+            .ok_or("no display")?;
+        let (at, size) = (monitor.position(), monitor.size());
+        let display = ScreenRect::new(at.x, at.y, size.width, size.height);
+        Ok((work_area(display, net_workarea()), monitor.scale_factor()))
+    }
+
+    /// The window, `size` pixels with its top-left corner at `at`, mapped above the others.
+    pub fn new(
+        event_loop: &ActiveEventLoop,
+        size: (u32, u32),
+        at: (i32, i32),
+    ) -> Result<X11Presenter, String> {
+        let attributes = Window::default_attributes()
+            .with_title("Catav")
+            .with_name("catav", "Catav")
+            .with_transparent(true)
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_visible(false)
+            .with_window_level(WindowLevel::AlwaysOnTop)
+            .with_x11_window_type(vec![WindowType::Utility])
+            .with_inner_size(PhysicalSize::new(size.0, size.1))
+            .with_position(PhysicalPosition::new(at.0, at.1));
+        let window = Rc::new(
+            event_loop
+                .create_window(attributes)
+                .map_err(|e| x_err("the window")(&e))?,
+        );
+        let xid = match window.window_handle().map(|h| h.as_raw()) {
+            Ok(RawWindowHandle::Xlib(h)) => h.window as u32,
+            Ok(RawWindowHandle::Xcb(h)) => h.window.get(),
+            _ => return Err("the window isn't an X11 window".to_string()),
+        };
+        let (conn, _) = x11rb::connect(None).map_err(|e| x_err("the X server")(&e))?;
+        let geometry = conn
+            .get_geometry(xid)
+            .map_err(|e| x_err("GetGeometry")(&e))?
+            .reply()
+            .map_err(|e| x_err("GetGeometry")(&e))?;
+        let attributes = conn
+            .get_window_attributes(xid)
+            .map_err(|e| x_err("GetWindowAttributes")(&e))?
+            .reply()
+            .map_err(|e| x_err("GetWindowAttributes")(&e))?;
+        set_wm_states(&conn, xid).map_err(|e| x_err("the window manager's states")(&e))?;
+
+        let context = Context::new(window.clone()).map_err(|e| x_err("softbuffer")(&e))?;
+        let mut surface =
+            Surface::new(&context, window.clone()).map_err(|e| x_err("softbuffer")(&e))?;
+        let (w, h) = nonzero(size).ok_or("a window without pixels")?;
+        surface.resize(w, h).map_err(|e| x_err("softbuffer")(&e))?;
+
+        let mut presenter = X11Presenter {
+            window,
+            surface,
+            conn,
+            xid,
+            size,
+            depth: geometry.depth,
+            visual: attributes.visual,
+            drag: None,
+            signals: vec![],
+        };
+        // No input anywhere until the hit region is set.
+        presenter.set_hit_region(&[]);
+        presenter.window.set_visible(true);
+        Ok(presenter)
+    }
+
+    /// The winit events of the cat's window: Alt-drag, a new scale, Expose, a close request.
+    pub fn window_event(&mut self, event: &WindowEvent) {
+        match event {
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => {
+                let Some(p) = self.query_pointer() else {
+                    return;
+                };
+                if p.mask.contains(KeyButMask::MOD1) {
+                    self.drag = Some((i32::from(p.win_x), i32::from(p.win_y)));
+                    self.signals.push(Signal::DragBegan);
+                }
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if self.drag.take().is_some() {
+                    self.signals.push(Signal::DragEnded);
+                }
+            }
+            WindowEvent::CursorMoved { .. } => {
+                if let (Some((dx, dy)), Some(p)) = (self.drag, self.query_pointer()) {
+                    let at = (i32::from(p.root_x) - dx, i32::from(p.root_y) - dy);
+                    self.move_to(at.0, at.1);
+                }
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.signals.push(Signal::Scale(*scale_factor));
+            }
+            WindowEvent::RedrawRequested => self.signals.push(Signal::Exposed),
+            WindowEvent::CloseRequested | WindowEvent::Destroyed => {
+                self.signals.push(Signal::Closed)
+            }
+            _ => {}
+        }
+    }
+
+    fn query_pointer(&self) -> Option<x11rb::protocol::xproto::QueryPointerReply> {
+        let reply = self.conn.query_pointer(self.xid).ok()?.reply().ok()?;
+        reply.same_screen.then_some(reply)
+    }
+}
+
+/// `_NET_WM_STATE` above, sticky, off the taskbar and pager, and `_NET_WM_DESKTOP` all
+/// desktops, on the still unmapped window.
+fn set_wm_states(conn: &RustConnection, xid: u32) -> Result<(), Box<dyn std::error::Error>> {
+    let atom = |name: &str| -> Result<u32, Box<dyn std::error::Error>> {
+        Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
+    };
+    let states = [
+        atom("_NET_WM_STATE_ABOVE")?,
+        atom("_NET_WM_STATE_STICKY")?,
+        atom("_NET_WM_STATE_SKIP_TASKBAR")?,
+        atom("_NET_WM_STATE_SKIP_PAGER")?,
+    ];
+    conn.change_property32(
+        PropMode::REPLACE,
+        xid,
+        atom("_NET_WM_STATE")?,
+        AtomEnum::ATOM,
+        &states,
+    )?;
+    conn.change_property32(
+        PropMode::REPLACE,
+        xid,
+        atom("_NET_WM_DESKTOP")?,
+        AtomEnum::CARDINAL,
+        &[u32::MAX],
+    )?;
+    conn.flush()?;
+    Ok(())
+}
+
+/// The window manager's work area on the current desktop (`_NET_WORKAREA`), if it says.
+fn net_workarea() -> Option<ScreenRect> {
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let atom = |name: &str| {
+        Some(
+            conn.intern_atom(true, name.as_bytes())
+                .ok()?
+                .reply()
+                .ok()?
+                .atom,
+        )
+    };
+    let cardinals = |name: &str| -> Option<Vec<u32>> {
+        let reply = conn
+            .get_property(false, root, atom(name)?, AtomEnum::CARDINAL, 0, 1024)
+            .ok()?
+            .reply()
+            .ok()?;
+        Some(reply.value32()?.collect())
+    };
+    let desktop = cardinals("_NET_CURRENT_DESKTOP")
+        .and_then(|d| d.first().copied())
+        .unwrap_or(0) as usize;
+    let areas = cardinals("_NET_WORKAREA")?;
+    let a = areas.get(desktop * 4..desktop * 4 + 4)?;
+    Some(ScreenRect::new(a[0] as i32, a[1] as i32, a[2], a[3]))
+}
+
+fn nonzero(size: (u32, u32)) -> Option<(NonZeroU32, NonZeroU32)> {
+    Some((NonZeroU32::new(size.0)?, NonZeroU32::new(size.1)?))
+}
+
+impl Presenter for X11Presenter {
+    fn present(&mut self, frame: &Pixmap, damage: &Damage) {
+        let size = (frame.width(), frame.height());
+        let resized = size != self.size;
+        if resized {
+            let Some((w, h)) = nonzero(size) else {
+                return;
+            };
+            if self.surface.resize(w, h).is_err() {
+                return;
+            }
+            let _ = self
+                .window
+                .request_inner_size(PhysicalSize::new(size.0, size.1));
+            self.size = size;
+        }
+        let Ok(mut buffer) = self.surface.buffer_mut() else {
+            return;
+        };
+        // The buffer holds the last frame only at age 1 (softbuffer's X11 backend keeps one).
+        let whole = resized || buffer.age() != 1;
+        let rects = damage_rects(if whole { &Damage::Full } else { damage }, size.0, size.1);
+        if rects.is_empty() {
+            return;
+        }
+        for r in &rects {
+            copy_argb(frame.data(), &mut buffer, size.0, *r);
+        }
+        let damage: Vec<softbuffer::Rect> = rects
+            .iter()
+            .filter_map(|r| {
+                let (x, y, w, h) = r.xywh();
+                Some(softbuffer::Rect {
+                    x: x as u32,
+                    y: y as u32,
+                    width: NonZeroU32::new(w)?,
+                    height: NonZeroU32::new(h)?,
+                })
+            })
+            .collect();
+        let _ = buffer.present_with_damage(&damage);
+    }
+
+    fn move_to(&mut self, x: i32, y: i32) {
+        self.window.set_outer_position(PhysicalPosition::new(x, y));
+    }
+
+    fn set_hit_region(&mut self, rects: &[PixelRect]) {
+        let clamp16 = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        let rects: Vec<Rectangle> = rects
+            .iter()
+            .map(|r| {
+                let (x, y, w, h) = r.xywh();
+                Rectangle {
+                    x: clamp16(x),
+                    y: clamp16(y),
+                    width: w.min(u32::from(u16::MAX)) as u16,
+                    height: h.min(u32::from(u16::MAX)) as u16,
+                }
+            })
+            .collect();
+        let _ = self.conn.shape_rectangles(
+            shape::SO::SET,
+            shape::SK::INPUT,
+            ClipOrdering::UNSORTED,
+            self.xid,
+            0,
+            0,
+            &rects,
+        );
+        let _ = self.conn.flush();
+    }
+
+    fn scale(&self) -> f64 {
+        self.window.scale_factor()
+    }
+
+    fn pointer(&mut self) -> Option<PointerState> {
+        let p = self.query_pointer()?;
+        Some(PointerState {
+            x: f64::from(p.win_x),
+            y: f64::from(p.win_y),
+            alt: p.mask.contains(KeyButMask::MOD1),
+        })
+    }
+
+    fn signals(&mut self) -> Vec<Signal> {
+        std::mem::take(&mut self.signals)
+    }
+
+    /// The window's pixels from the server (`GetImage` on the depth-32 window).
+    fn screenshot(&mut self) -> Option<Shot> {
+        let (w, h) = self.size;
+        let image = self
+            .conn
+            .get_image(
+                ImageFormat::Z_PIXMAP,
+                self.xid,
+                0,
+                0,
+                w as u16,
+                h as u16,
+                !0,
+            )
+            .ok()?
+            .reply()
+            .ok()?;
+        if image.depth != 32 || image.data.len() < w as usize * h as usize * 4 {
+            return None;
+        }
+        let data = &image.data[..w as usize * h as usize * 4];
+        let rgba = if self.conn.setup().image_byte_order == ImageOrder::LSB_FIRST {
+            bgra_to_rgba(data)
+        } else {
+            // Most significant byte first: A, R, G, B.
+            data.chunks_exact(4)
+                .flat_map(|p| [p[1], p[2], p[3], p[0]])
+                .collect()
+        };
+        Some(Shot {
+            width: w,
+            height: h,
+            rgba,
+        })
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "window {:#x}, depth {}, visual {:#x}",
+            self.xid, self.depth, self.visual
+        )
+    }
+}
