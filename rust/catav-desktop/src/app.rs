@@ -33,7 +33,7 @@ use crate::hit::{canvas_point, hit_region, takes_pointer};
 use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
 use crate::keys::{Keyboard, KeyboardAccess};
-use crate::place::{Display, position, settle, target_display};
+use crate::place::{Keeper, Placing, gripped, position, target_display};
 use crate::present::{Presenter, Signal};
 use crate::probe::{
     Command, CycleReading, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, cycles, energy_line,
@@ -83,8 +83,6 @@ type OsFocus = crate::secure::linux::AtspiFocus;
 
 /// The shortest gap between two typing-speed samples (the Mac's `sampleTyping`).
 const WPM_SAMPLE: Duration = Duration::from_secs(5);
-/// A window manager's move is taken as the cat put down once it has rested this long.
-const MOVE_SETTLES: Duration = Duration::from_secs(1);
 
 /// The loop's user events, from the threads that watch for it.
 enum UserEvent {
@@ -100,6 +98,9 @@ enum UserEvent {
     Tray(TrayCommand),
     /// A second launch's.
     Instance(Request),
+    /// Quit, the files saved (Linux: SIGTERM, SIGHUP, SIGINT).
+    #[cfg_attr(windows, allow(dead_code))]
+    Quit,
 }
 
 /// Runs the app until it quits (the tray, the window closed) or the probe is done. `instance`:
@@ -122,28 +123,113 @@ pub fn run(command: Command, instance: Option<Listener>) -> Result<(), String> {
     // winit would register the keyboard for Raw Input, which is per process (the last
     // registration wins) and is the key reader's (Task 8).
     event_loop.listen_device_events(DeviceEvents::Never);
+    let proxy = event_loop.create_proxy();
+    // A second launch's requests from now on, before the cat's slow start: they wait in the loop
+    // (or as `pending_show`) until there is a cat.
+    if let Some(listener) = instance {
+        let proxy = proxy.clone();
+        let spawned =
+            listener.spawn(move |request| proxy.send_event(UserEvent::Instance(request)).is_ok());
+        if let Err(e) = spawned {
+            eprintln!("catav-desktop: no thread for a second launch's requests: {e}");
+        }
+    }
+    // Asked to end (log-out, `kill`, Ctrl+C): quit through the loop, the files saved.
+    #[cfg(target_os = "linux")]
+    {
+        let proxy = proxy.clone();
+        if let Err(e) = quit_signals::install(move || {
+            let _ = proxy.send_event(UserEvent::Quit);
+        }) {
+            eprintln!("catav-desktop: no quit on signals ({e}); a kill loses the last 30 s");
+        }
+    }
     let mut app = App {
         probe,
-        instance,
-        proxy: event_loop.create_proxy(),
+        proxy,
         cat: None,
+        pending_show: false,
         error: None,
     };
-    event_loop
-        .run_app(&mut app)
-        .map_err(|e| format!("the event loop: {e}"))?;
+    let ran = event_loop.run_app(&mut app);
+    // Saved even if the loop failed.
     if let Some(cat) = &mut app.cat {
         cat.save_all();
     }
+    ran.map_err(|e| format!("the event loop: {e}"))?;
     app.error.map_or(Ok(()), Err)
+}
+
+/// Linux: SIGTERM, SIGHUP and SIGINT quit through the loop (the files saved) rather than end the
+/// process at once. Their handler only writes a byte to a pipe (async-signal-safe); a thread
+/// reading it calls `quit`. Each signal's handler is reset after its first delivery, so a second
+/// one ends the app as before.
+#[cfg(target_os = "linux")]
+mod quit_signals {
+    use std::io;
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    /// The pipe's write end, for the handler.
+    static WRITE: AtomicI32 = AtomicI32::new(-1);
+
+    extern "C" fn on_signal(_: libc::c_int) {
+        let fd = WRITE.load(Ordering::Relaxed);
+        if fd >= 0 {
+            let byte = 1u8;
+            // SAFETY: write(2) is async-signal-safe; one byte from our stack.
+            let _ = unsafe { libc::write(fd, (&raw const byte).cast(), 1) };
+        }
+    }
+
+    pub fn install(quit: impl Fn() + Send + 'static) -> io::Result<()> {
+        let mut fds = [0; 2];
+        // SAFETY: two descriptors written into our array.
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let read = fds[0];
+        std::thread::Builder::new()
+            .name("catav-signals".into())
+            .spawn(move || {
+                let mut byte = 0u8;
+                loop {
+                    // SAFETY: reads one byte into ours.
+                    let n = unsafe { libc::read(read, (&raw mut byte).cast(), 1) };
+                    if n == 1 {
+                        quit();
+                    } else if n < 0
+                        && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
+                    {
+                        continue;
+                    } else {
+                        return;
+                    }
+                }
+            })?;
+        WRITE.store(fds[1], Ordering::Relaxed);
+        for signal in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+            // SAFETY: a zeroed sigaction with our handler, an empty mask and plain flags.
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = on_signal as usize;
+                action.sa_flags = libc::SA_RESETHAND | libc::SA_RESTART;
+                libc::sigemptyset(&mut action.sa_mask);
+                if libc::sigaction(signal, &action, std::ptr::null_mut()) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 struct App {
     probe: Option<ProbeArgs>,
-    instance: Option<Listener>,
     /// For the watchers' threads to reach the loop.
     proxy: EventLoopProxy<UserEvent>,
     cat: Option<Cat>,
+    /// A second launch asked to show the cat before there was one.
+    pending_show: bool,
     error: Option<String>,
 }
 
@@ -153,16 +239,9 @@ impl ApplicationHandler<UserEvent> for App {
             return;
         }
         match Cat::new(event_loop, self.probe.clone(), &self.proxy) {
-            Ok(cat) => {
-                // A second launch's requests, from now on.
-                if let Some(listener) = self.instance.take() {
-                    let proxy = self.proxy.clone();
-                    let spawned = listener.spawn(move |request| {
-                        proxy.send_event(UserEvent::Instance(request)).is_ok()
-                    });
-                    if let Err(e) = spawned {
-                        eprintln!("catav-desktop: no thread for a second launch's requests: {e}");
-                    }
+            Ok(mut cat) => {
+                if std::mem::take(&mut self.pending_show) {
+                    cat.set_visible(true, Instant::now());
                 }
                 self.cat = Some(cat);
             }
@@ -185,6 +264,11 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         let Some(cat) = &mut self.cat else {
+            match event {
+                UserEvent::Instance(Request::Show) => self.pending_show = true,
+                UserEvent::Quit => event_loop.exit(),
+                _ => {}
+            }
             return;
         };
         let now = Instant::now();
@@ -198,6 +282,10 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Instance(Request::Show) => cat.set_visible(true, now),
+            UserEvent::Quit => {
+                cat.save_all();
+                event_loop.exit();
+            }
         }
     }
 
@@ -254,18 +342,16 @@ struct Cat {
     scale: f64,
     viewport: Viewport,
     hit: [PixelRect; 2],
-    /// The displays as last looked at.
-    displays: Vec<Display>,
+    /// The anchor, the displays as last looked at, and the window's moves.
+    keeper: Keeper,
     /// The cat's clock starts with the window.
     start: Instant,
     next_frame: Instant,
     /// The pointer goes to the cat (not in the probe, as on the Mac).
     tracks_pointer: bool,
     grabbable: bool,
-    /// Between `Signal::DragBegan` and `DragEnded`.
-    dragging: bool,
-    /// When the window manager last moved the window, until it is taken as put down.
-    moved_at: Option<Instant>,
+    /// When the frames' pointer poll last saw the person grip the cat (Alt and a button over it).
+    gripped_at: Option<f64>,
     senses: Senses,
     tray: Option<Tray>,
     /// Keys reached the statistics since they were saved (every 30 s, and on quit).
@@ -461,13 +547,12 @@ impl Cat {
             scale,
             viewport,
             hit,
-            displays,
+            keeper: Keeper::new(prefs.anchor, prefs.display_id, displays),
             start,
             next_frame: start,
             tracks_pointer: probe.is_none(),
             grabbable: false,
-            dragging: false,
-            moved_at: None,
+            gripped_at: None,
             senses: Senses::new(start),
             tray: None,
             stats_dirty: false,
@@ -526,7 +611,7 @@ impl Cat {
             self.pacer.on_key();
         }
         let t0 = Instant::now();
-        let pointer = self.pointer();
+        let pointer = self.pointer(t);
         let t1 = Instant::now();
         let step = self.driver.step(t, pointer);
         self.pacer.on_frame(step.info.frame_rate);
@@ -558,10 +643,14 @@ impl Cat {
 
     /// The pointer for the cat, in canvas units; the cat anticipates a grab while Alt is held
     /// over its head or back, or while it is dragged.
-    fn pointer(&mut self) -> Pointer {
+    fn pointer(&mut self, t: f64) -> Pointer {
         let state = self.presenter.pointer();
         let over = state.is_some_and(|p| p.alt && takes_pointer(&self.hit, p.x, p.y));
-        let grabbable = over || self.dragging;
+        // The person grips the cat (a window manager taking Alt-drag moves it then).
+        if over && state.is_some_and(|p| p.button) {
+            self.gripped_at = Some(t);
+        }
+        let grabbable = over || self.keeper.being_moved();
         if grabbable != self.grabbable {
             self.grabbable = grabbable;
             self.driver.set_grabbable(grabbable);
@@ -579,34 +668,32 @@ impl Cat {
         for signal in self.presenter.signals() {
             match signal {
                 Signal::DragBegan => {
-                    self.dragging = true;
+                    self.keeper.drag_began();
                     self.driver.receive(&DragBegan, t);
                 }
                 Signal::DragEnded => {
-                    self.dragging = false;
                     self.driver.receive(&DragEnded, t);
-                    self.put_down();
+                    self.put_down(t);
                 }
                 Signal::Scale(scale) => {
                     // Mid-drag the presenter rescales the grip; the corner waits for the drop.
-                    if self.relayout(scale, now) && !self.being_moved() {
+                    if self.relayout(scale, now) && !self.keeper.being_moved() {
                         self.replace();
                     }
                 }
-                Signal::Moved => self.moved_at = Some(now),
+                Signal::Moved { button, alt } => {
+                    let gripped = gripped(button, alt, self.gripped_at, t);
+                    self.keeper.moved(t, gripped);
+                }
                 Signal::Exposed => {
                     self.driver.invalidate();
                     self.next_frame = now;
                 }
+                Signal::EndSession => self.save_all(),
                 Signal::Closed => return false,
             }
         }
         true
-    }
-
-    /// Whether the cat is being moved: Alt-dragged, or by the window manager lately.
-    fn being_moved(&self) -> bool {
-        self.dragging || self.moved_at.is_some()
     }
 
     /// The half-second tick at `now`, if one is due: the senses to the cat (the probe only reads
@@ -627,17 +714,19 @@ impl Cat {
         if let Some(local) = &reading.local_time {
             self.driver.receive(local, t);
         }
-        if self
-            .moved_at
-            .is_some_and(|at| now.duration_since(at) >= MOVE_SETTLES)
-            && !self.dragging
-        {
-            self.moved_at = None;
-            self.put_down();
-        }
         if reading.due.every_2s {
             self.sample_typing(now, t);
-            self.check_displays();
+            self.check_displays(t);
+        }
+        // The person's move through the window manager put down once it rests; the window
+        // manager's own moves undone.
+        match self
+            .keeper
+            .tick(t, (self.viewport.width, self.viewport.height))
+        {
+            Placing::Stay => {}
+            Placing::MoveTo(x, y) => self.move_window(x, y),
+            Placing::PutDown => self.put_down(t),
         }
         if reading.due.every_30s {
             if let Some(local) = &reading.local_time {
@@ -665,56 +754,51 @@ impl Cat {
         }
     }
 
-    /// The displays again: if they changed (one plugged in or out, a resolution, a scale, the
-    /// taskbar), the cat is placed again from its anchor.
-    fn check_displays(&mut self) {
+    /// The displays again at the cat's time `t`: if they changed (one plugged in or out, a
+    /// resolution, a scale, the taskbar), the cat is placed again from its anchor.
+    fn check_displays(&mut self, t: f64) {
         let displays = self.presenter.displays();
-        if displays != self.displays {
-            self.displays = displays;
-            if !self.being_moved() {
-                self.replace();
-            }
+        if self.keeper.set_displays(displays, t) && !self.keeper.being_moved() {
+            self.replace();
         }
     }
 
     /// The window to where its anchor (or the default corner) puts it, for the size it has.
     fn replace(&mut self) {
-        if self.displays.is_empty() {
-            self.displays = self.presenter.displays();
-        }
-        let anchor = self.prefs.anchor;
-        let Some(display) = target_display(&self.displays, anchor.as_ref(), self.prefs.display_id)
-        else {
-            return;
-        };
-        let at = position(
-            display,
-            anchor.as_ref(),
-            (self.viewport.width, self.viewport.height),
-        );
-        if self.presenter.frame().map(|f| (f.x, f.y)) != Some(at) {
-            self.presenter.move_to(at.0, at.1);
+        if let Some((x, y)) = self
+            .keeper
+            .position((self.viewport.width, self.viewport.height))
+        {
+            self.move_window(x, y);
         }
     }
 
-    /// The cat was put down (an Alt-drag's end, or the window manager's move): kept inside its
-    /// display's work area, and its anchor remembered.
-    fn put_down(&mut self) {
-        if self.probe.is_some() {
-            return;
+    /// The window's top-left to (`x`, `y`), unless it is there.
+    fn move_window(&mut self, x: i32, y: i32) {
+        if self.presenter.frame().map(|f| (f.x, f.y)) != Some((x, y)) {
+            self.presenter.move_to(x, y);
         }
+    }
+
+    /// The person put the cat down at the cat's time `t` (an Alt-drag's end, or their move
+    /// through the window manager): kept inside its display's work area, and its anchor
+    /// remembered.
+    fn put_down(&mut self, t: f64) {
         let Some(frame) = self.presenter.frame() else {
             return;
         };
-        self.displays = self.presenter.displays();
-        let Some((kept, anchor)) = settle(&self.displays, frame) else {
+        self.keeper.set_displays(self.presenter.displays(), t);
+        let Some(kept) = self.keeper.put_down(frame) else {
             return;
         };
         if kept != frame {
             self.presenter.move_to(kept.x, kept.y);
         }
-        self.prefs.anchor = Some(anchor);
-        self.prefs.display_id = Some(anchor.display_id);
+        if self.probe.is_some() {
+            return;
+        }
+        self.prefs.anchor = self.keeper.anchor();
+        self.prefs.display_id = self.keeper.preferred();
         self.save_prefs();
     }
 
@@ -937,6 +1021,7 @@ impl Cat {
         self.pacer.set_paused(!on);
         self.presenter.set_visible(on);
         if on {
+            self.keeper.shown(self.time(now));
             self.driver.invalidate();
             self.next_frame = now;
             self.replace();

@@ -10,7 +10,9 @@
 //! - **Windows:** a named mutex, `Local\Catav-<user SID>` (the session's namespace), says
 //!   whether a first is running; the first has a message-only window on a thread of its own,
 //!   class `CatavInstance`, titled with the name, and the second sends it `WM_COPYDATA`
-//!   ([`to_copydata`]). The window lets `WM_COPYDATA` through from a lower integrity level.
+//!   ([`to_copydata`]). The window lets `WM_COPYDATA` through from a lower integrity level, and
+//!   a mutex that can't be opened (access denied: an elevated first launch made it) counts as a
+//!   first running too, so an elevated cat and a normal one don't both run.
 //!
 //! The request is a word, "show"; nothing else is read or sent.
 
@@ -230,8 +232,8 @@ mod windows {
     use std::cell::RefCell;
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{
-        ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HLOCAL, HWND, LPARAM, LRESULT, LocalFree,
-        WPARAM,
+        ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HLOCAL, HWND, LPARAM,
+        LRESULT, LocalFree, WPARAM,
     };
     use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
     use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
@@ -260,7 +262,8 @@ mod windows {
             OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
             let mut len = 0u32;
             let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
-            let mut buffer = vec![0u8; len as usize];
+            // u64s: TOKEN_USER (pointers inside) is read in place, so the buffer is aligned.
+            let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
             let got = GetTokenInformation(
                 token,
                 TokenUser,
@@ -301,18 +304,23 @@ mod windows {
         let wide = HSTRING::from(name);
         // SAFETY: a named mutex of ours; the handle is kept for the process's life (Windows
         // closes it at exit).
-        let mutex = match unsafe { CreateMutexW(None, false, &wide) } {
-            Ok(mutex) => mutex,
+        match unsafe { CreateMutexW(None, false, &wide) } {
+            // SAFETY: read right after the call that set it.
+            Ok(mutex) if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS => {
+                return Claim::First(Listener {
+                    mutex,
+                    name: name.to_string(),
+                });
+            }
+            Ok(mutex) => {
+                // SAFETY: our handle to the first launch's mutex, no longer needed.
+                let _ = unsafe { windows::Win32::Foundation::CloseHandle(mutex) };
+            }
+            // A first launch at a higher integrity level (elevated) made it: it exists, and its
+            // window takes our message (its filter lets WM_COPYDATA in).
+            Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => {}
             Err(e) => return Claim::Unavailable(format!("CreateMutexW: {e}")),
-        };
-        // SAFETY: read right after the call that set it.
-        if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
-            return Claim::First(Listener {
-                mutex,
-                name: name.to_string(),
-            });
         }
-        let _ = unsafe { windows::Win32::Foundation::CloseHandle(mutex) };
         // The first launch may still be making its window.
         let until = Instant::now() + REACH_FOR;
         loop {

@@ -16,6 +16,9 @@
 //! - **Displays:** `EnumDisplayMonitors`, each monitor's work area, primary flag and device name
 //!   (`\\.\DISPLAY1`, which the ids hash: `HMONITOR`s change between sessions), and its DPI.
 //!
+//! A log-off or shut-down (`WM_QUERYENDSESSION`, `WM_ENDSESSION`) has the app save its files
+//! and quit.
+//!
 //! The window never activates (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), stays above others
 //! (`WS_EX_TOPMOST`) and has no taskbar button (`WS_EX_TOOLWINDOW`). It is also where the
 //! keyboard's Raw Input arrives (`WM_INPUT`, [`crate::keys::windows`]).
@@ -39,16 +42,17 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, ReleaseCapture, SetCapture, VK_MENU,
+    GetAsyncKeyState, ReleaseCapture, SetCapture, VK_LBUTTON, VK_MENU,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW,
-    GetWindowRect, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MONITORINFOF_PRIMARY, RegisterClassExW,
-    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect,
-    WM_CAPTURECHANGED, WM_CLOSE, WM_DPICHANGED, WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GetWindowRect, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MONITORINFOF_PRIMARY, PostMessageW,
+    RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
+    UpdateLayeredWindowIndirect, WM_CAPTURECHANGED, WM_CLOSE, WM_DPICHANGED, WM_ENDSESSION,
+    WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NULL,
+    WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{BOOL, w};
 
@@ -169,6 +173,20 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         }
         WM_CLOSE => {
             with_state(|s| s.signals.push(Signal::Closed));
+            return LRESULT(0);
+        }
+        // A log-off or shut-down asks first: the files are saved at the loop's next turn (a
+        // posted message wakes it at once), and the session may end. When it does, the app quits.
+        WM_QUERYENDSESSION => {
+            with_state(|s| s.signals.push(Signal::EndSession));
+            // SAFETY: posts a no-op to our own window.
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0)) };
+            return LRESULT(1);
+        }
+        WM_ENDSESSION => {
+            if wparam.0 != 0 {
+                with_state(|s| s.signals.push(Signal::Closed));
+            }
             return LRESULT(0);
         }
         // The keyboard's Raw Input (`keys::windows`); DefWindowProcW then cleans up after it.
@@ -549,6 +567,8 @@ impl Presenter for Win32Presenter {
             x,
             y,
             alt: alt_held(),
+            // SAFETY: reads the button's state; no pointers.
+            button: unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } < 0,
         })
     }
 

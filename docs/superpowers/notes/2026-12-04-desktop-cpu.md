@@ -271,6 +271,10 @@ the CLDR Windows-zone table (15 KB of text). Sizes are the release binaries as c
 | Windows x86-64 (cross-built, mingw) | **3.01 MB** (3,013,234 B) | 1.34 MB | +0.51 MB | 5.0 MB |
 | Linux arm64 (Docker) | 5.63 MB (5,630,784 B) | 2.43 MB | +1.21 MB | 2.4 MB |
 
+After the review's fixes (the window manager's moves, logind's session alias, the screen savers'
+names, quitting on signals and at the end of a Windows session): Linux x86-64 6,011,880 B
+(+4.6 KB), Windows 3,013,604 B (+0.4 KB), Linux arm64 5,631,760 B (+1.0 KB).
+
 Where the Linux bytes go (an unstripped x86-64 build, code symbols by crate, 4.1 MB of code in
 all): zbus 352 KB and zvariant 267 KB (now serving atspi, ksni and the new watchers' calls,
 instantiated at the desktop crate's opt-level 3), ksni 258 KB, catav-desktop's own 347 KB, tray-icon

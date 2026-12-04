@@ -112,7 +112,11 @@ In Docker, the message reached the watcher about 10 ms after the focus moved (an
   Whether AT-SPI reports that field is unknown (see the GNOME Shell row). Since Task 10 the gate
   doesn't depend on that: while the session is locked (logind's `LockedHint` on the session's
   object, or any screen saver's `ActiveChanged`: freedesktop, GNOME, Cinnamon, MATE, Xfce) every
-  key stops at the password gate, the held keys are let go and the eyes covered
+  key stops at the password gate, the held keys are let go and the eyes covered. The session's
+  object is the real one, `…/session/_3<id>`, even when the app knows neither its session id nor
+  logind its process (an app in a `systemd --user` scope): logind's `auto` alias is asked its
+  `Id`, since `PropertiesChanged` comes only from the real object. A screen saver whose bus name
+  goes away counts as inactive
   (`rust/catav-desktop/src/secure/lock.rs`, `KeyRoute::set_locked`; tested against a fake logind
   and screen saver on a live bus). Gaps: the lock's D-Bus signal and the key reader's keys reach
   the loop on different threads, so a key typed within milliseconds of the lock can pass; without

@@ -729,24 +729,23 @@ fn the_lock_reporter_combines_its_sources() {
     assert_eq!(sent.lock().unwrap().len(), 4);
 }
 
-/// logind and the screen saver live, when the session has a bus (Docker: `dbus-run-session`): a
-/// fake logind on that bus (the watcher is pointed at it as its system bus) has the session
-/// locked at start, then unlocks it (`PropertiesChanged` of `LockedHint`); a fake GNOME screen
-/// saver turns active and inactive (`ActiveChanged`). Without a session bus (CI) the test is
-/// skipped, saying so.
+/// A fake logind on the session bus, for the live lock tests (one at a time: they share its
+/// name). Its manager knows the session `c7` by id and none by process (`GetSessionByPID` fails, as
+/// for an app in a `systemd --user` scope); the session's object is served at its real path and at
+/// logind's `auto` alias, whose `PropertiesChanged` logind never sends.
 #[cfg(target_os = "linux")]
-#[test]
-fn logind_and_the_screen_saver_are_followed() {
-    use catav_desktop::secure::lock::{Bus, LogindLock, SessionRef};
+mod fake_logind {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use zbus::zvariant::{OwnedObjectPath, Value};
 
-    let Ok(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
-        eprintln!("skipped: no session bus");
-        return;
-    };
-    let locked = Arc::new(AtomicBool::new(true));
+    /// Held by each live lock test while it runs.
+    pub static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    pub const REAL: &str = "/org/freedesktop/login1/session/c7";
+    pub const AUTO: &str = "/org/freedesktop/login1/session/auto";
+
     struct Manager;
     #[zbus::interface(name = "org.freedesktop.login1.Manager")]
     impl Manager {
@@ -754,37 +753,74 @@ fn logind_and_the_screen_saver_are_followed() {
             if id != "c7" {
                 return Err(zbus::fdo::Error::Failed("no such session".into()));
             }
-            Ok(OwnedObjectPath::try_from("/org/freedesktop/login1/session/c7").unwrap())
+            Ok(OwnedObjectPath::try_from(REAL).unwrap())
+        }
+
+        #[zbus(name = "GetSessionByPID")]
+        fn get_session_by_pid(&self, _pid: u32) -> zbus::fdo::Result<OwnedObjectPath> {
+            Err(zbus::fdo::Error::Failed(
+                "the process isn't in a session".into(),
+            ))
         }
     }
+
     struct Session(Arc<AtomicBool>);
     #[zbus::interface(name = "org.freedesktop.login1.Session")]
     impl Session {
+        #[zbus(property)]
+        fn id(&self) -> String {
+            "c7".to_string()
+        }
+
         #[zbus(property)]
         fn locked_hint(&self) -> bool {
             self.0.load(Ordering::SeqCst)
         }
     }
-    let logind = zbus::blocking::connection::Builder::address(address.as_str())
-        .unwrap()
-        .name("org.freedesktop.login1")
-        .unwrap()
-        .serve_at("/org/freedesktop/login1", Manager)
-        .unwrap()
-        .serve_at(
-            "/org/freedesktop/login1/session/c7",
-            Session(locked.clone()),
-        )
-        .unwrap()
-        .build()
-        .unwrap();
 
+    /// logind on the bus at `address`, the session locked as `locked` says.
+    pub fn serve(address: &str, locked: &Arc<AtomicBool>) -> zbus::blocking::Connection {
+        zbus::blocking::connection::Builder::address(address)
+            .unwrap()
+            .name("org.freedesktop.login1")
+            .unwrap()
+            .serve_at("/org/freedesktop/login1", Manager)
+            .unwrap()
+            .serve_at(REAL, Session(locked.clone()))
+            .unwrap()
+            .serve_at(AUTO, Session(locked.clone()))
+            .unwrap()
+            .build()
+            .unwrap()
+    }
+
+    /// The session's `LockedHint` is now `on`: stored, and `PropertiesChanged` sent from the real
+    /// path, as logind does.
+    pub fn set_locked(logind: &zbus::blocking::Connection, locked: &AtomicBool, on: bool) {
+        locked.store(on, Ordering::SeqCst);
+        let changed: HashMap<&str, Value> = HashMap::from([("LockedHint", Value::Bool(on))]);
+        logind
+            .emit_signal(
+                None::<()>,
+                REAL,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+                &(
+                    "org.freedesktop.login1.Session",
+                    changed,
+                    Vec::<String>::new(),
+                ),
+            )
+            .unwrap();
+    }
+}
+
+/// Starts `watcher` and waits until both its parts are ready; the messages seen meanwhile.
+#[cfg(target_os = "linux")]
+fn start_lock_watcher(
+    watcher: catav_desktop::secure::lock::LogindLock,
+) -> (mpsc::Receiver<LockMessage>, Vec<LockMessage>) {
     let (to_loop, from_watcher) = mpsc::channel::<LockMessage>();
-    let watcher = LogindLock {
-        system: Bus::Address(address.clone()),
-        session_bus: Bus::Address(address.clone()),
-        session: SessionRef::Id("c7".to_string()),
-    };
     spawn_lock(watcher, move |m| to_loop.send(m).is_ok()).unwrap();
     let mut seen = vec![];
     while !(seen.contains(&LockMessage::Ready(LockPart::Logind))
@@ -796,6 +832,32 @@ fn logind_and_the_screen_saver_are_followed() {
                 .expect("the watcher's readiness"),
         );
     }
+    (from_watcher, seen)
+}
+
+/// logind and the screen saver live, when the session has a bus (Docker: `dbus-run-session`): a
+/// fake logind on that bus (the watcher is pointed at it as its system bus) has the session
+/// locked at start, then unlocks it (`PropertiesChanged` of `LockedHint`); a fake GNOME screen
+/// saver turns active and inactive (`ActiveChanged`), and then its bus name goes away while
+/// active, which lets the gate open. Without a session bus (CI) the test is skipped, saying so.
+#[cfg(target_os = "linux")]
+#[test]
+fn logind_and_the_screen_saver_are_followed() {
+    use catav_desktop::secure::lock::{Bus, LogindLock, SessionRef};
+    use std::sync::atomic::AtomicBool;
+
+    let Ok(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
+        eprintln!("skipped: no session bus");
+        return;
+    };
+    let _one = fake_logind::ONE_AT_A_TIME.lock();
+    let locked = Arc::new(AtomicBool::new(true));
+    let logind = fake_logind::serve(&address, &locked);
+    let (from_watcher, seen) = start_lock_watcher(LogindLock {
+        system: Bus::Address(address.clone()),
+        session_bus: Bus::Address(address.clone()),
+        session: SessionRef::Id("c7".to_string()),
+    });
     assert!(
         seen.contains(&LockMessage::Locked(true)),
         "locked at start: {seen:?}"
@@ -807,26 +869,18 @@ fn logind_and_the_screen_saver_are_followed() {
     };
 
     // Unlocked.
-    locked.store(false, Ordering::SeqCst);
-    let changed: HashMap<&str, Value> = HashMap::from([("LockedHint", Value::Bool(false))]);
-    logind
-        .emit_signal(
-            None::<()>,
-            "/org/freedesktop/login1/session/c7",
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            &(
-                "org.freedesktop.login1.Session",
-                changed,
-                Vec::<String>::new(),
-            ),
-        )
-        .unwrap();
+    fake_logind::set_locked(&logind, &locked, false);
     assert_eq!(next(), LockMessage::Locked(false));
 
-    // The screen saver turns on, then off.
-    let saver = |on: bool| {
-        logind
+    // The screen saver turns on, then off; then on, and its process goes away.
+    let saver = zbus::blocking::connection::Builder::address(address.as_str())
+        .unwrap()
+        .name("org.gnome.ScreenSaver")
+        .unwrap()
+        .build()
+        .unwrap();
+    let active = |on: bool| {
+        saver
             .emit_signal(
                 None::<()>,
                 "/org/gnome/ScreenSaver",
@@ -836,8 +890,49 @@ fn logind_and_the_screen_saver_are_followed() {
             )
             .unwrap();
     };
-    saver(true);
+    active(true);
     assert_eq!(next(), LockMessage::Locked(true));
-    saver(false);
+    active(false);
+    assert_eq!(next(), LockMessage::Locked(false));
+    active(true);
+    assert_eq!(next(), LockMessage::Locked(true));
+    drop(saver);
+    assert_eq!(
+        next(),
+        LockMessage::Locked(false),
+        "a saver that's gone holds nothing"
+    );
+}
+
+/// logind's session when the app knows neither its id (no `XDG_SESSION_ID`) nor logind its
+/// process: the watcher falls back to logind's `auto` alias, which answers calls but never sends
+/// `PropertiesChanged`. It takes the real object from the alias's `Id`, so a later lock is seen.
+#[cfg(target_os = "linux")]
+#[test]
+fn logind_auto_session_follows_the_real_object() {
+    use catav_desktop::secure::lock::{Bus, LogindLock, SessionRef};
+    use std::sync::atomic::AtomicBool;
+
+    let Ok(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
+        eprintln!("skipped: no session bus");
+        return;
+    };
+    let _one = fake_logind::ONE_AT_A_TIME.lock();
+    let locked = Arc::new(AtomicBool::new(false));
+    let logind = fake_logind::serve(&address, &locked);
+    let (from_watcher, seen) = start_lock_watcher(LogindLock {
+        system: Bus::Address(address.clone()),
+        session_bus: Bus::Address(address.clone()),
+        session: SessionRef::Pid(4242),
+    });
+    assert!(!seen.contains(&LockMessage::Locked(true)), "{seen:?}");
+    let next = || {
+        from_watcher
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a message from the lock watcher")
+    };
+    fake_logind::set_locked(&logind, &locked, true);
+    assert_eq!(next(), LockMessage::Locked(true));
+    fake_logind::set_locked(&logind, &locked, false);
     assert_eq!(next(), LockMessage::Locked(false));
 }

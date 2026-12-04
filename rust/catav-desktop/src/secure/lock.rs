@@ -5,12 +5,14 @@
 //! keys are let go and the cat covers its eyes.
 //!
 //! - **Linux** ([`LogindLock`]): logind's `LockedHint` on the session's object (the system bus;
-//!   the session of `XDG_SESSION_ID`, else of this process, else logind's `auto`), which GNOME
-//!   and KDE set while locked, followed through `PropertiesChanged`; and any screen saver's
-//!   `ActiveChanged` on the session bus (freedesktop, GNOME, Cinnamon, MATE, Xfce), for lockers
-//!   that don't set the hint. Locked while either says so ([`LockReporter`]). Each bus on a
-//!   thread of its own, blocked on it between messages; one that closes is looked for again,
-//!   soon at first, then less often.
+//!   the session of `XDG_SESSION_ID`, else of this process, else logind's `auto` alias, which is
+//!   resolved to the real object through its `Id`, since logind sends `PropertiesChanged` only
+//!   from that), which GNOME and KDE set while locked, followed through `PropertiesChanged`; and
+//!   any screen saver's `ActiveChanged` on the session bus (freedesktop, GNOME, Cinnamon, MATE,
+//!   Xfce), for lockers that don't set the hint, a saver whose bus name goes away counting as
+//!   inactive. Locked while either says so ([`LockReporter`]). Each bus on a thread of its own,
+//!   blocked on it between messages; one that closes is looked for again, soon at first, then
+//!   less often.
 //! - **Windows:** the lock screen is the secure desktop, where Raw Input doesn't reach; the
 //!   session's lock notification (`WTS_SESSION_LOCK`) still lets go of the held keys and shuts
 //!   the gate until the unlock (`keys::windows`).
@@ -275,9 +277,8 @@ mod linux {
         }
     }
 
-    /// The session's object path in logind: `session`'s, else logind's `auto` (the caller's
-    /// session, else the user's graphical one).
-    fn session_path(bus: &Connection, session: &SessionRef) -> Option<OwnedObjectPath> {
+    /// The object path logind gives for `session` (`GetSession`, `GetSessionByPID`).
+    fn ask_session(bus: &Connection, session: &SessionRef) -> Option<OwnedObjectPath> {
         let (manager, interface) = ("/org/freedesktop/login1", "org.freedesktop.login1.Manager");
         let reply = match session {
             SessionRef::Id(id) => bus.call_method(
@@ -298,7 +299,32 @@ mod linux {
         reply
             .ok()
             .and_then(|m| m.body().deserialize::<OwnedObjectPath>().ok())
+    }
+
+    /// The session's object path in logind: [`ask_session`]'s, else logind's `auto` alias (the
+    /// caller's session, else the user's graphical one).
+    fn session_path(bus: &Connection, session: &SessionRef) -> Option<OwnedObjectPath> {
+        ask_session(bus, session)
             .or_else(|| OwnedObjectPath::try_from("/org/freedesktop/login1/session/auto").ok())
+    }
+
+    /// The session object's own path for `path`: logind's `auto` (and `self`) are aliases that
+    /// answer calls but never send `PropertiesChanged`, which comes from the real object
+    /// (`…/session/_3<id>`), so the alias's `Id` is asked and `GetSession(Id)` gives the path the
+    /// rule must name. `path` itself if logind doesn't say.
+    fn real_session_path(bus: &Connection, path: OwnedObjectPath) -> OwnedObjectPath {
+        let id = PropertiesProxy::builder(bus)
+            .destination(LOGIND)
+            .and_then(|b| b.path(path.clone()))
+            .map(|b| b.cache_properties(CacheProperties::No))
+            .and_then(|b| b.build())
+            .ok()
+            .and_then(|p| {
+                let interface = InterfaceName::try_from(SESSION_INTERFACE).ok()?;
+                String::try_from(p.get(interface, "Id").ok()?).ok()
+            });
+        id.and_then(|id| ask_session(bus, &SessionRef::Id(id)))
+            .unwrap_or(path)
     }
 
     /// Follows logind's `LockedHint` until the bus closes (`Ok`) or can't be followed.
@@ -309,6 +335,7 @@ mod linux {
     ) -> Result<(), &'static str> {
         let bus = connect(system, true).ok_or("no system bus")?;
         let path = session_path(&bus, session).ok_or("no logind session")?;
+        let path = real_session_path(&bus, path);
         // The stream first, so nothing sent after the rule is missed.
         let messages = MessageIterator::from(&bus);
         let rule = MatchRule::builder()
@@ -387,6 +414,17 @@ mod linux {
                 .map_err(|_| "a bad match rule")?;
             dbus.add_match_rule(rule)
                 .map_err(|_| "the session bus refused the rules")?;
+            // Its bus name going away (the process died while active): no longer active.
+            let gone = MatchRule::builder()
+                .msg_type(Type::Signal)
+                .sender("org.freedesktop.DBus")
+                .and_then(|b| b.interface("org.freedesktop.DBus"))
+                .and_then(|b| b.member("NameOwnerChanged"))
+                .and_then(|b| b.arg(0, interface))
+                .map(|b| b.build())
+                .map_err(|_| "a bad match rule")?;
+            dbus.add_match_rule(gone)
+                .map_err(|_| "the session bus refused the rules")?;
         }
         // Each running saver's own state (one not running isn't asked: the call would start it);
         // one active at start counts.
@@ -412,7 +450,7 @@ mod linux {
             let Ok(message) = message else {
                 break;
             };
-            let Some((i, on)) = active_change(&message) else {
+            let Some((i, on)) = active_change(&message).or_else(|| saver_gone(&message)) else {
                 continue;
             };
             active[i] = on;
@@ -422,6 +460,18 @@ mod linux {
         }
         report.screensaver(false);
         Ok(())
+    }
+
+    /// The saver whose bus name a `NameOwnerChanged` says has no owner any more, as inactive.
+    fn saver_gone(message: &Message) -> Option<(usize, bool)> {
+        let header = message.header();
+        if message.message_type() != Type::Signal || header.member()?.as_str() != "NameOwnerChanged"
+        {
+            return None;
+        }
+        let (name, _, owner): (String, String, String) = message.body().deserialize().ok()?;
+        let i = SAVERS.iter().position(|(saver, _)| *saver == name)?;
+        owner.is_empty().then_some((i, false))
     }
 
     /// Which saver an `ActiveChanged` is from, and what it says.

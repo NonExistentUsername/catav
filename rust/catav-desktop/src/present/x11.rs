@@ -17,7 +17,8 @@
 //!   `QueryPointer` once a frame (none over Wayland windows). Alt-press on the cat drags the
 //!   window: the press's implicit grab sends the moves here until the release (a scale change on
 //!   the way rescales the grip). Window managers that take Alt-drag themselves (Xfce, KDE,
-//!   Cinnamon) move it as any window: a move that isn't ours is [`Signal::Moved`].
+//!   Cinnamon) move it as any window: a move that isn't ours is [`Signal::Moved`], with whether a
+//!   button and Alt were held as it came (only then is it the person's).
 //! - **Displays:** winit's monitors (RandR outputs: their names, which the ids hash), each less
 //!   the window manager's `_NET_WORKAREA`, read on our connection.
 
@@ -202,7 +203,14 @@ impl X11Presenter {
             }
             WindowEvent::Moved(at) => {
                 if self.drag.is_none() && (at.x, at.y) != self.placed {
-                    self.signals.push(Signal::Moved);
+                    let mask = self.query_pointer().map(|p| p.mask);
+                    let held = |m: KeyButMask| mask.is_some_and(|mask| mask.intersects(m));
+                    self.signals.push(Signal::Moved {
+                        button: held(
+                            KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3,
+                        ),
+                        alt: held(KeyButMask::MOD1),
+                    });
                 }
             }
             WindowEvent::RedrawRequested => self.signals.push(Signal::Exposed),
@@ -433,6 +441,9 @@ impl Presenter for X11Presenter {
             x: f64::from(p.win_x),
             y: f64::from(p.win_y),
             alt: p.mask.contains(KeyButMask::MOD1),
+            button: p
+                .mask
+                .intersects(KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3),
         })
     }
 

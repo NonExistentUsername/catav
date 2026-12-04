@@ -5,8 +5,8 @@
 use catav_core::geom::Vector;
 use catav_core::placement::ScreenCorner;
 use catav_desktop::place::{
-    Display, ScreenRect, display_id, display_of, flip, position, rescale_offset, settle,
-    target_display, unflip,
+    Display, GRIP_LINGERS, Keeper, Placing, ScreenRect, display_id, display_of, flip, gripped,
+    position, rescale_offset, settle, target_display, unflip,
 };
 use catav_shell::driver::Viewport;
 use catav_shell::prefs::{AppPrefs, CatSize};
@@ -236,4 +236,113 @@ fn scale_changes_keep_the_corner_and_the_grip() {
     let (w, h) = large(1.5);
     assert_ne!(before, after);
     assert_eq!(after, (1920 - 24 - w as i32, 1040 - 24 - h as i32));
+}
+
+/// The window manager moves the window by itself (X11: the window rescued off an unplugged
+/// display, placed when it is mapped again, held to its rules): that isn't the person putting the
+/// cat down. Only a move made while the person grips the cat (a button and Alt held over it: the
+/// window manager's own Alt-drag) is, once it rests for a second; a move by itself has the cat's corner put back (at most every
+/// 2 s, three times in a row), and the anchor stays. So a display unplugged and plugged in again
+/// has the cat back in its corner of that display.
+#[test]
+fn window_manager_moves_keep_the_anchor() {
+    let displays = two_displays();
+    let (a, b) = (displays[0], displays[1]);
+    let (size_a, size_b) = (large(a.scale), large(b.scale));
+    // Put down near the second display's top-left.
+    let mut keeper = Keeper::new(None, None, displays.clone());
+    let at = ScreenRect::new(b.work.x + 60, b.work.y + 90, size_b.0, size_b.1);
+    assert_eq!(keeper.put_down(at), Some(at));
+    let anchor = keeper.anchor().unwrap();
+    assert_eq!((anchor.display_id, keeper.preferred()), (b.id, Some(b.id)));
+    let home = keeper.position(size_b).unwrap();
+    assert_eq!(home, (at.x, at.y));
+
+    // Moved by the window manager alone: the corner put back at the next tick; no anchor.
+    keeper.moved(1.0, false);
+    assert!(!keeper.being_moved());
+    assert_eq!(keeper.tick(1.5, size_b), Placing::MoveTo(home.0, home.1));
+    assert_eq!(keeper.anchor(), Some(anchor));
+    // A button held without Alt (the person busy elsewhere): not a grip, not theirs either.
+    keeper.moved(5.0, gripped(true, false, None, 5.0));
+    assert!(!keeper.being_moved());
+
+    // The second display unplugged; the window manager rescues the window (no grip), and within
+    // the quiet second after the change even a grip doesn't count.
+    assert!(keeper.set_displays(vec![a], 10.0));
+    keeper.moved(10.2, false);
+    keeper.moved(10.3, true);
+    assert!(!keeper.being_moved());
+    // The anchor's corner on the primary (60 and 90 px at 150 % are 40 and 60 points).
+    let on_a = keeper.position(size_a).unwrap();
+    assert_eq!(on_a, (a.work.x + 40, a.work.y + 60));
+    assert_eq!(keeper.tick(10.5, size_a), Placing::MoveTo(on_a.0, on_a.1));
+    for t in [11.0, 11.5, 12.5, 15.0, 20.0] {
+        assert_ne!(keeper.tick(t, size_a), Placing::PutDown);
+    }
+    assert_eq!(
+        keeper.anchor(),
+        Some(anchor),
+        "the unplugged display's anchor is kept"
+    );
+    // Plugged in again: back in its corner of that display.
+    assert!(keeper.set_displays(displays.clone(), 30.0));
+    assert!(!keeper.set_displays(displays.clone(), 31.0), "no change");
+    assert_eq!(keeper.target().unwrap().id, b.id);
+    assert_eq!(keeper.position(size_b), Some(home));
+
+    // The person drags it with the window manager's Alt-drag: once it has rested a second it is
+    // put down where it is, and remembered there (a move without the grip during it is part of
+    // it).
+    keeper.moved(40.0, true);
+    assert!(keeper.being_moved());
+    keeper.moved(40.4, false);
+    assert_eq!(keeper.tick(40.9, size_b), Placing::Stay);
+    assert_eq!(keeper.tick(41.5, size_b), Placing::PutDown);
+    let dropped = ScreenRect::new(a.work.x + 100, a.work.y + 200, size_a.0, size_a.1);
+    assert_eq!(keeper.put_down(dropped), Some(dropped));
+    assert_eq!(keeper.anchor().unwrap().display_id, a.id);
+    assert!(!keeper.being_moved());
+
+    // Shown again: the window manager placing the mapped window isn't the person's move.
+    keeper.shown(50.0);
+    keeper.moved(50.3, true);
+    assert!(!keeper.being_moved());
+
+    // A window manager that keeps moving it: the corner put back every 2 s at most, three times,
+    // then it is left where the window manager wants it.
+    let mut puts = 0;
+    for i in 0..20 {
+        let t = 60.0 + f64::from(i) * 0.5;
+        keeper.moved(t, false);
+        if let Placing::MoveTo(..) = keeper.tick(t + 0.1, size_a) {
+            puts += 1;
+        }
+    }
+    assert_eq!(puts, 3);
+    assert_eq!(keeper.anchor().unwrap().display_id, a.id);
+
+    // Our own Alt-drag: its moves are the drag's, and its end puts the cat down.
+    keeper.drag_began();
+    assert!(keeper.being_moved());
+    keeper.moved(80.0, false);
+    assert_eq!(keeper.tick(80.5, size_a), Placing::Stay);
+    assert_eq!(keeper.put_down(at), Some(at));
+    assert_eq!(keeper.anchor(), Some(anchor));
+    assert!(!keeper.being_moved());
+}
+
+/// The grip: a button and Alt held as the window manager's move comes, or seen held over the cat
+/// by the frames' pointer poll just before (window managers such as openbox tell the window where
+/// it went only once the button is up).
+#[test]
+fn the_grip_is_held_or_just_seen() {
+    assert!(gripped(true, true, None, 3.0));
+    assert!(!gripped(true, false, None, 3.0));
+    assert!(!gripped(false, true, None, 3.0));
+    assert!(gripped(false, false, Some(2.9), 3.0));
+    assert!(gripped(false, true, Some(3.0 - GRIP_LINGERS + 0.01), 3.0));
+    assert!(!gripped(false, true, Some(3.0 - GRIP_LINGERS - 0.01), 3.0));
+    // A grip seen "later" (a clock that went back) doesn't count.
+    assert!(!gripped(false, false, Some(4.0), 3.0));
 }

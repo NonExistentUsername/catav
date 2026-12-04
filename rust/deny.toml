@@ -41,7 +41,7 @@ skip = [
     # Windows bindings. The -sys crates are declarations only, so the copies cost little in the binary.
     { crate = "windows-sys@0.52.0", reason = "winit 0.30's Windows bindings" },
     { crate = "windows-sys@0.59.0", reason = "rustix 0.38 (calloop, under winit's X11 loop) on Windows; not built there" },
-    { crate = "windows-sys@0.61.2", reason = "softbuffer 0.4 and rustix 1 (errno); softbuffer is Linux-only here" },
+    { crate = "windows-sys@0.61.2", reason = "tray-icon 0.28 and muda 0.22 on Windows (built there: the tray); softbuffer 0.4 and rustix 1 (errno) list it too, Linux-only here" },
     { crate = "windows-link@0.2.1", reason = "windows-sys 0.61's linker shim; windows 0.101 brings its own" },
     { crate = "rustix@0.38.44", reason = "calloop 0.13, winit 0.30's X11 loop; softbuffer uses rustix 1" },
     { crate = "linux-raw-sys@0.4.15", reason = "rustix 0.38's (above)" },

@@ -21,12 +21,14 @@ pub mod windows;
 #[cfg(target_os = "linux")]
 pub mod x11;
 
-/// The pointer, in pixels from the cat window's top-left corner, and whether Alt is held.
+/// The pointer, in pixels from the cat window's top-left corner, and whether Alt and a button
+/// (left, middle or right) are held.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct PointerState {
     pub x: f64,
     pub y: f64,
     pub alt: bool,
+    pub button: bool,
 }
 
 /// What happened to the window between frames.
@@ -38,11 +40,17 @@ pub enum Signal {
     DragEnded,
     /// The window is on a display of another scale now (moved there, or its setting changed).
     Scale(f64),
-    /// The window manager moved the window (X11 window managers that take Alt-drag themselves).
-    Moved,
+    /// The window manager moved the window (X11): with a pointer `button` and `alt` held as it
+    /// came, the person's move (window managers that take Alt-drag themselves: Xfce, KDE,
+    /// Cinnamon); else the window manager's own (a display unplugged, the window mapped again,
+    /// its rules).
+    Moved { button: bool, alt: bool },
     /// The OS lost the window's pixels (X11's Expose): the next frame is drawn whole.
     Exposed,
-    /// The window was asked to close: the app quits.
+    /// The session is ending (Windows asks before a log-off or shut-down): save now, it may not
+    /// come back.
+    EndSession,
+    /// The window was asked to close, or the session ended: the app quits.
     Closed,
 }
 
