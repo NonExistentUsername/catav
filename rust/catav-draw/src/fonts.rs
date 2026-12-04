@@ -1,7 +1,11 @@
-//! Text from the platform's own font files, laid out as CoreText lays out a `CATextLayer`'s
-//! line. On the Mac: SF (`SFNS.ttf`) for `NSFont.systemFont` and SF Rounded (`SFNSRounded.ttf`)
-//! for `CatRenderer.roundedFont`, with Lucida Grande for the glyphs SF lacks (⇥), as CoreText
-//! falls back. The Windows and Linux loaders and a bundled fallback font are phase 4.
+//! Text from font files, laid out as CoreText lays out a `CATextLayer`'s line: a shaper
+//! ([`FaceFonts`]) over a source of faces ([`FaceSource`]).
+//!
+//! On the Mac ([`MacFonts`]): SF (`SFNS.ttf`) for `NSFont.systemFont` and SF Rounded
+//! (`SFNSRounded.ttf`) for `CatRenderer.roundedFont`, with Lucida Grande for the glyphs SF lacks
+//! (⇥), as CoreText falls back. On Windows and Linux ([`DesktopFonts`]): the system's UI font
+//! ([`WindowsFonts`], [`LinuxFonts`]) over the bundled Noto Sans subset ([`BundledFonts`]),
+//! which draws alone when no system font loads.
 //!
 //! Checked against CoreText in `tests/text.rs` (`tests/data/cg/text_metrics.txt`):
 //! - **Variations:** `wght` from the `NSFont.Weight` through CoreText's own table per font
@@ -12,7 +16,16 @@
 //!   feature) with the next glyph. One glyph per character: no ligatures or other substitutions.
 //! - **Line:** the width is the sum of the advances; ascent and descent are the font's.
 
+mod bundled;
+mod desktop;
+mod linux;
+mod windows;
+
 pub use crate::raster::Fonts;
+pub use bundled::BundledFonts;
+pub use desktop::{DesktopFaces, DesktopFonts};
+pub use linux::LinuxFonts;
+pub use windows::WindowsFonts;
 
 use crate::display_list::{FontKind, TextRun};
 use crate::raster::text;
@@ -62,6 +75,12 @@ pub fn wght_for(font: FontKind, weight: f32) -> f32 {
         FontKind::System => &SYSTEM_WGHT,
         FontKind::Rounded => &ROUNDED_WGHT,
     };
+    interpolate(table, weight)
+}
+
+/// `table`'s value at `weight`: linear between its rows, held at the ends (and at the first row
+/// for NaN).
+fn interpolate(table: &[(f32, f32)], weight: f32) -> f32 {
     let (first, last) = (table[0], table[table.len() - 1]);
     if weight.is_nan() || weight <= first.0 {
         return first.1;
@@ -87,7 +106,7 @@ pub fn opsz_for(size: f32) -> f32 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Glyph {
     pub id: u16,
-    /// From the fallback font rather than the run's own.
+    /// From a fallback face rather than the run's own.
     pub fallback: bool,
     /// The pen's position on the line, in canvas units.
     pub x: f32,
@@ -104,58 +123,29 @@ pub struct Line {
     pub descent: f32,
 }
 
-/// SF, SF Rounded and Lucida Grande from `/System/Library/Fonts`, mapped read-only: their pages
-/// are the files' own, clean and read in on demand, so they stay out of the app's physical
-/// footprint (read onto the heap they cost 12.8 MB).
-pub struct MacFonts {
-    system: Mmap,
-    rounded: Mmap,
-    fallback: Option<Mmap>,
+/// Where a [`FaceFonts`] finds its faces: the run's own, and the ones that fill in the
+/// characters it lacks.
+pub trait FaceSource {
+    /// The face that draws `run`: its font at its weight and size, the variations set. `None`
+    /// draws nothing.
+    fn face(&self, run: &TextRun) -> Option<Face<'_>>;
+
+    /// The faces to try, in order, for a character the run's own face lacks, set up for `run`.
+    /// Asked only when one is missing.
+    fn fallbacks(&self, run: &TextRun) -> Vec<Face<'_>>;
 }
 
-/// The file at `path` mapped read-only, or `None` if it can't be opened or mapped.
-fn map(path: &str) -> Option<Mmap> {
-    let file = File::open(path).ok()?;
-    // SAFETY: a mapping is undefined behavior if its file changes while mapped. These are macOS's
-    // own fonts on the sealed, read-only system volume, which nothing writes while it is mounted.
-    unsafe { Mmap::map(&file) }.ok()
+/// Lays text out on one line from a [`FaceSource`]'s faces: one glyph per character from the
+/// run's face or else the first fallback that has it (`.notdef` from the run's face when none
+/// does); the run's face's `trak` tracking and GPOS kerning between two of its own glyphs; the
+/// line's ascent and descent from the run's face.
+pub struct FaceFonts<S> {
+    source: S,
 }
 
-impl MacFonts {
-    /// The fonts, or `None` if SF or SF Rounded can't be read or parsed.
-    pub fn load() -> Option<MacFonts> {
-        let fonts = MacFonts {
-            system: map(SYSTEM)?,
-            rounded: map(ROUNDED)?,
-            fallback: map(FALLBACK),
-        };
-        Face::parse(&fonts.system, 0).ok()?;
-        Face::parse(&fonts.rounded, 0).ok()?;
-        Some(fonts)
-    }
-
-    /// The run's own face at its weight and size.
-    fn face(&self, run: &TextRun) -> Option<Face<'_>> {
-        let data = match run.font {
-            FontKind::System => &self.system,
-            FontKind::Rounded => &self.rounded,
-        };
-        let mut face = Face::parse(data, 0).ok()?;
-        face.set_variation(Tag::from_bytes(b"wght"), wght_for(run.font, run.weight));
-        if run.font == FontKind::System {
-            face.set_variation(Tag::from_bytes(b"opsz"), opsz_for(run.size));
-        }
-        Some(face)
-    }
-
-    /// Lucida Grande, bold from medium up (as CoreText picks it).
-    fn fallback(&self, run: &TextRun) -> Option<Face<'_>> {
-        let index = if run.weight >= 0.23 {
-            FALLBACK_BOLD
-        } else {
-            FALLBACK_REGULAR
-        };
-        Face::parse(self.fallback.as_ref()?, index).ok()
+impl<S: FaceSource> FaceFonts<S> {
+    pub fn new(source: S) -> FaceFonts<S> {
+        FaceFonts { source }
     }
 
     /// Lays `run` out on one line.
@@ -172,39 +162,41 @@ impl MacFonts {
             ascent: 0.0,
             descent: 0.0,
         };
-        let Some(face) = self.face(run) else {
+        let Some(face) = self.source.face(run) else {
             return (empty, Vec::new());
         };
-        let fallback = self.fallback(run);
         let size = run.size;
         let scale = |f: &Face| size / f.units_per_em() as f32;
         let tracking = tracking(&face, size);
         let kerning = Kerning::new(&face);
-        // (glyph, from the fallback)
-        let ids: Vec<(GlyphId, bool)> = run
+        let mut fallbacks: Option<Vec<Face>> = None;
+        // (glyph, the fallback it's from: None for the run's own face)
+        let ids: Vec<(GlyphId, Option<usize>)> = run
             .text
             .chars()
             .map(|c| match face.glyph_index(c) {
-                Some(g) => (g, false),
-                None => match fallback.as_ref().and_then(|f| f.glyph_index(c)) {
-                    Some(g) => (g, true),
-                    None => (GlyphId(0), false),
-                },
+                Some(g) => (g, None),
+                None => fallbacks
+                    .get_or_insert_with(|| self.source.fallbacks(run))
+                    .iter()
+                    .enumerate()
+                    .find_map(|(i, f)| f.glyph_index(c).map(|g| (g, Some(i))))
+                    .unwrap_or((GlyphId(0), None)),
             })
             .collect();
+        let fallbacks = fallbacks.unwrap_or_default();
         let mut glyphs = Vec::with_capacity(ids.len());
         let mut paths = Vec::new();
         let mut x = 0.0;
-        for (i, &(id, from_fallback)) in ids.iter().enumerate() {
-            let f = if from_fallback {
-                fallback.as_ref().unwrap_or(&face)
-            } else {
-                &face
+        for (i, &(id, from)) in ids.iter().enumerate() {
+            let f = match from {
+                Some(k) => &fallbacks[k],
+                None => &face,
             };
             let mut units = f.glyph_hor_advance(id).unwrap_or(0) as f32;
-            if !from_fallback {
+            if from.is_none() {
                 units += tracking;
-                if let Some(&(next, false)) = ids.get(i + 1) {
+                if let Some(&(next, None)) = ids.get(i + 1) {
                     units += kerning.pair(&face, id, next);
                 }
             }
@@ -217,7 +209,7 @@ impl MacFonts {
             }
             glyphs.push(Glyph {
                 id: id.0,
-                fallback: from_fallback,
+                fallback: from.is_some(),
                 x,
                 advance,
             });
@@ -233,7 +225,7 @@ impl MacFonts {
     }
 }
 
-impl Fonts for MacFonts {
+impl<S: FaceSource> Fonts for FaceFonts<S> {
     fn glyph_paths(&self, run: &TextRun) -> Vec<Path> {
         let (line, paths) = self.shape(run, true);
         let ts = text::line_transform(run, line.width, line.ascent);
@@ -245,7 +237,71 @@ impl Fonts for MacFonts {
     }
 }
 
-/// Draws no text: the fallback when the platform's fonts can't be read ([`MacFonts::load`] is
+/// The Mac's text: SF and SF Rounded, Lucida Grande for what SF lacks.
+pub type MacFonts = FaceFonts<MacFaces>;
+
+/// SF, SF Rounded and Lucida Grande from `/System/Library/Fonts`, mapped read-only: their pages
+/// are the files' own, clean and read in on demand, so they stay out of the app's physical
+/// footprint (read onto the heap they cost 12.8 MB).
+pub struct MacFaces {
+    system: Mmap,
+    rounded: Mmap,
+    fallback: Option<Mmap>,
+}
+
+/// The file at `path` mapped read-only, or `None` if it can't be opened or mapped.
+fn map(path: &str) -> Option<Mmap> {
+    let file = File::open(path).ok()?;
+    // SAFETY: a mapping is undefined behavior if its file changes while mapped. These are macOS's
+    // own fonts on the sealed, read-only system volume, which nothing writes while it is mounted.
+    unsafe { Mmap::map(&file) }.ok()
+}
+
+impl MacFonts {
+    /// The fonts, or `None` if SF or SF Rounded can't be read or parsed.
+    pub fn load() -> Option<MacFonts> {
+        let faces = MacFaces {
+            system: map(SYSTEM)?,
+            rounded: map(ROUNDED)?,
+            fallback: map(FALLBACK),
+        };
+        Face::parse(&faces.system, 0).ok()?;
+        Face::parse(&faces.rounded, 0).ok()?;
+        Some(FaceFonts::new(faces))
+    }
+}
+
+impl FaceSource for MacFaces {
+    /// The run's own face at its weight and size.
+    fn face(&self, run: &TextRun) -> Option<Face<'_>> {
+        let data = match run.font {
+            FontKind::System => &self.system,
+            FontKind::Rounded => &self.rounded,
+        };
+        let mut face = Face::parse(data, 0).ok()?;
+        face.set_variation(Tag::from_bytes(b"wght"), wght_for(run.font, run.weight));
+        if run.font == FontKind::System {
+            face.set_variation(Tag::from_bytes(b"opsz"), opsz_for(run.size));
+        }
+        Some(face)
+    }
+
+    /// Lucida Grande, bold from medium up (as CoreText picks it).
+    fn fallbacks(&self, run: &TextRun) -> Vec<Face<'_>> {
+        let index = if run.weight >= 0.23 {
+            FALLBACK_BOLD
+        } else {
+            FALLBACK_REGULAR
+        };
+        self.fallback
+            .as_ref()
+            .and_then(|data| Face::parse(data, index).ok())
+            .into_iter()
+            .collect()
+    }
+}
+
+/// Draws no text: the fallback when the Mac's fonts can't be read ([`MacFonts::load`] is
 /// `None`), and for drawings without any.
 pub struct NoText;
 

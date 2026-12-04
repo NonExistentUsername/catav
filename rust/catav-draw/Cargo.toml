@@ -9,8 +9,8 @@ autobenches = false
 
 [dependencies]
 catav-core = { path = "../catav-core" }
-# The system fonts mapped read-only (`fonts::MacFonts`): clean, file-backed pages, out of the
-# app's footprint. Windows and Linux reuse it (phase 4).
+# The system fonts mapped read-only (`fonts::MacFonts`, and Segoe UI or fontconfig's UI font in
+# `fonts::DesktopFonts`): clean, file-backed pages, out of the app's footprint.
 memmap2 = "0.9"
 # `CatTheme`'s JSON (Swift's `Codable` form).
 serde = { version = "1", features = ["derive"] }

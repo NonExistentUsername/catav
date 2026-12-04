@@ -1,21 +1,17 @@
 //! The PC keyboards' keycaps (phase 4a): every cap drawn with its label, the words (Ctrl, Win,
 //! Alt, AltGr, Shift, Tab, Caps, Enter, Bksp) one size, and each fitting its key with room on
-//! both sides. Measured in SF (the Mac's metrics, the widest of the faces the desktop may draw
-//! with at these sizes: Segoe UI, Noto Sans and Verdana all run narrower), so macOS-only; the
-//! sizes themselves are checked everywhere.
-
-#![cfg_attr(
-    not(target_os = "macos"),
-    allow(dead_code, unused_imports) // the SF-metric test is macOS-only
-)]
+//! both sides. The fit is measured in the bundled Noto Sans, the face the desktop ships and
+//! draws with when it finds no system font, on every OS; and on the Mac in SF too (the widest
+//! of the faces the desktop may draw with at these sizes: Segoe UI, Noto Sans and Verdana all
+//! run narrower).
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::keyboard::key_code::KeyRole;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_draw::display_list::{Node, TextRun};
+use catav_draw::fonts::BundledFonts;
 #[cfg(target_os = "macos")]
 use catav_draw::fonts::MacFonts;
-#[cfg(target_os = "macos")]
 use catav_draw::raster::Fonts;
 use catav_draw::renderer::Renderer;
 use catav_draw::theme::CatTheme;
@@ -87,10 +83,9 @@ fn pc_words_are_one_size() {
     }
 }
 
-#[test]
-#[cfg(target_os = "macos")]
-fn pc_words_fit_their_keys() {
-    let fonts = MacFonts::load().expect("SF in /System/Library/Fonts");
+/// Each word's room on both sides of its key in `fonts`, asserted to be at least [`MARGIN`]; the
+/// tightest, and where.
+fn tightest_fit(fonts: &dyn Fonts) -> (f32, String) {
     let mut tightest = (f32::INFINITY, String::new());
     for layout in PC {
         for run in labels(layout) {
@@ -108,6 +103,19 @@ fn pc_words_fit_their_keys() {
             }
         }
     }
+    tightest
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn pc_words_fit_their_keys() {
+    let fonts = MacFonts::load().expect("SF in /System/Library/Fonts");
     // ISO's Enter, on its one-unit-wide key, is the tightest.
-    assert_eq!(tightest.1, "PcIso Enter");
+    assert_eq!(tightest_fit(&fonts).1, "PcIso Enter");
+}
+
+#[test]
+fn pc_words_fit_their_keys_in_the_bundled_font() {
+    let (room, at) = tightest_fit(&BundledFonts::load());
+    assert_eq!(at, "PcIso Enter", "{room:.2} units each side");
 }

@@ -57,8 +57,9 @@ use tiny_skia::{
     Shader, SpreadMode, Transform,
 };
 
-/// Glyph outlines for text runs: the platform's fonts (`fonts::MacFonts` on the Mac), laying a
-/// run out as `CATextLayer` does ([`text::line_transform`]).
+/// Glyph outlines for text runs: the platform's fonts (`fonts::MacFonts` on the Mac,
+/// `fonts::DesktopFonts` on Windows and Linux), laying a run out as `CATextLayer` does
+/// ([`text::line_transform`]).
 pub trait Fonts {
     /// The run's glyphs as filled paths, in the run's canvas coordinates.
     fn glyph_paths(&self, run: &TextRun) -> Vec<Path>;
