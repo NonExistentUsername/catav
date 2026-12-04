@@ -224,7 +224,8 @@ impl CatDriver {
 
     /// What a rasterizing shell must redraw of its window, which shows the last frame handed
     /// out (by a step or by this), to show the display list as it is now:
-    /// - `Damage(Full)` for the first frame, and after the width, scale or fonts changed;
+    /// - `Damage(Full)` for the first frame, after the width, scale or fonts changed, and after
+    ///   [`invalidate`](CatDriver::invalidate);
     /// - `Unchanged` when it draws as that frame did;
     /// - else `Damage(Rects)` within the [`Viewport`].
     ///
@@ -247,6 +248,12 @@ impl CatDriver {
             Damage::Empty => FrameOut::Unchanged,
             d => FrameOut::Damage(d),
         }
+    }
+
+    /// The window's pixels were lost (its buffer made anew, the window shown again): the next
+    /// frame is drawn whole (`FrameOut::Damage(Full)`).
+    pub fn invalidate(&mut self) {
+        self.shown.reset();
     }
 
     /// Runs a preview's skip (`PreviewPlayer.start()`): its first seconds at once, unshown, the
@@ -381,7 +388,8 @@ impl CatDriver {
     /// Pauses or resumes the cat (hidden, covered, screen asleep). While paused, keys only count
     /// as activity, and pausing drops the pop-ups (session and renderer: draw or flush the
     /// display list right after, as no frame comes while paused). Returns whether the pause
-    /// ended a purr the last step reported (`CatView.isPaused`): once, on the change to paused.
+    /// ended a purr the last step reported (`CatView.isPaused`): once, on the change to paused;
+    /// from then [`last_info`](CatDriver::last_info) says it doesn't purr.
     pub fn set_paused(&mut self, on: bool) -> PurrEnded {
         let ended = on && !self.paused && self.purring;
         self.paused = on;
@@ -389,6 +397,7 @@ impl CatDriver {
         if on {
             self.renderer.clear_popups();
             self.purring = false;
+            self.last.purring = false;
         }
         PurrEnded(ended)
     }
@@ -479,14 +488,10 @@ impl CatDriver {
         }
     }
 
+    /// The renderer, to read. What changes it goes through the driver, so a frame's damage is
+    /// told with what the frame was drawn with.
     pub fn renderer(&self) -> &Renderer {
         &self.renderer
-    }
-
-    /// The renderer, for what the driver doesn't wrap. A rasterizing shell keeps to the
-    /// driver's [`fonts`](CatDriver::fonts): a frame's damage is told with them.
-    pub fn renderer_mut(&mut self) -> &mut Renderer {
-        &mut self.renderer
     }
 }
 

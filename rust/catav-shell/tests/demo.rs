@@ -148,11 +148,18 @@ fn demo_keys_make_the_cat_type() {
     demo.set_text(Some("j k€\n"), 0.0);
     let mut t = 0.0;
     let mut typed = false;
+    let mut pressed = 0;
     while t < 3.0 {
         t += 1.0 / 60.0;
-        demo.press_due(t, &mut driver);
+        pressed += demo.press_due(t, &mut driver);
         driver.step(t, Pointer::Untracked);
         typed = typed || driver.mode_name() == "typing";
     }
     assert!(typed, "the cat didn't type");
+    // "j k€\n": a down and an up for each of its four keys with a demo key, in the first pass.
+    assert_eq!(
+        pressed, 8,
+        "press_due counts the keys it pressed, for the pacer"
+    );
+    assert_eq!(demo.press_due(t, &mut driver), 0);
 }

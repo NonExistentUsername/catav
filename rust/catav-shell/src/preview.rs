@@ -32,8 +32,9 @@ impl PreviewDriver {
 
     /// The scene `preview_id` of the feature `module_id` (the catalog's ids), its cat seeded
     /// `PreviewPlayer::SEED` at scene time 0 on `geometry`; `None` for an unknown module or
-    /// preview. `options` are the person's, for the sandbox (every other feature off, this one
-    /// on, the scene's setup on top).
+    /// preview, and for a feature the catalog's computer can't serve (it would read as off in
+    /// its own scene). `options` are the person's, for the sandbox (every other feature off,
+    /// this one on, the scene's setup on top).
     pub fn new(
         module_id: &str,
         preview_id: &str,
@@ -45,6 +46,9 @@ impl PreviewDriver {
             .modules()
             .iter()
             .find(|m| m.id().name() == module_id)?;
+        if !catalog.availability().is_available(module.id()) {
+            return None;
+        }
         let preview = module
             .previews_on(catalog.platform())
             .into_iter()
@@ -82,7 +86,8 @@ impl PreviewDriver {
         &self.player
     }
 
-    pub fn player_mut(&mut self) -> &mut PreviewPlayer {
+    /// The scene's player, for the driver (its session).
+    pub(crate) fn player_mut(&mut self) -> &mut PreviewPlayer {
         &mut self.player
     }
 }

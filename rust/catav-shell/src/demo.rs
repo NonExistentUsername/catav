@@ -116,11 +116,15 @@ impl DemoTyper {
     }
 
     /// Presses the keys due by `t` on `driver`, each at `t` with an `ActivityReport(0, 0)`
-    /// (what each demo key tells the brain: activity just now). Call before the step at `t`; a
-    /// shell with a [`FramePacer`](crate::pacer::FramePacer) tells it of each key, as `CatView`
-    /// does (or calls [`DemoTyper::due`] and presses them itself).
-    pub fn press_due(&mut self, t: f64, driver: &mut CatDriver) {
-        for key in self.due(t) {
+    /// (what each demo key tells the brain: activity just now), and returns how many it
+    /// pressed (downs and ups). Call before the step at `t`; a shell with a
+    /// [`FramePacer`](crate::pacer::FramePacer) tells it of the keys
+    /// ([`FramePacer::on_key`](crate::pacer::FramePacer::on_key)) when this is not 0, as
+    /// `CatView` does.
+    pub fn press_due(&mut self, t: f64, driver: &mut CatDriver) -> usize {
+        let keys = self.due(t);
+        let pressed = keys.len();
+        for key in keys {
             driver.handle_key(key, t);
             driver.receive(
                 &ActivityReport {
@@ -130,5 +134,6 @@ impl DemoTyper {
                 t,
             );
         }
+        pressed
     }
 }

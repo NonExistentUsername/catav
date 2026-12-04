@@ -96,8 +96,10 @@ fn pausing_ends_the_purr_once_and_drops_popups() {
         i += 1;
     }
     assert!(purring, "no purr");
+    assert!(d.last_info().purring);
     assert_eq!(d.set_paused(true), PurrEnded(true));
     assert!(d.is_paused());
+    assert!(!d.last_info().purring, "the pause ended the purr");
     assert_eq!(d.set_paused(true), PurrEnded(false), "once");
     assert_eq!(d.set_paused(false), PurrEnded(false));
     assert_eq!(
@@ -259,6 +261,16 @@ fn a_rasterizing_shell_gets_damage_skips_still_frames_and_redraws_a_new_scale_wh
     assert!(!d.set_width(f64::NAN, 1.5));
     assert!(matches!(
         d.step(0.35, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Rects(_))
+    ));
+    // The window's buffer was made anew (or the window shown again): whole, then damage again.
+    d.invalidate();
+    assert_eq!(
+        d.step(0.40, Pointer::Untracked).out,
+        FrameOut::Damage(Damage::Full)
+    );
+    assert!(matches!(
+        d.step(0.45, Pointer::Untracked).out,
         FrameOut::Damage(Damage::Rects(_))
     ));
 }

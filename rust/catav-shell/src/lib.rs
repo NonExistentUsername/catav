@@ -3,6 +3,8 @@
 //! directly. No OS crate, no threads, no OS folders: a shell hands in its clock, its readings,
 //! its paths and its key events, and gets back what to draw, send and store.
 //!
+//! - [`app`]: the desktop's one entry point, everything from its catalog (the brain's config,
+//!   the settings with their availability, the statistics, the driver).
 //! - [`driver`]: a live cat or a preview stepped on the shell's clock and drawn each step, the
 //!   pause rule, both geometry owners; [`preview`]: a feature's Settings scene; [`bounds`]: the
 //!   numbers both take.
@@ -15,6 +17,7 @@
 //! Privacy: typed characters only pass through (a key event to the driver, the gate and the
 //! stats); nothing here keeps, logs or prints them.
 
+pub mod app;
 pub mod bounds;
 pub mod demo;
 pub mod driver;
