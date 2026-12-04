@@ -238,9 +238,12 @@ its commit with the same toolchain.
 
 | Target | Binary | gzip -9 | Change | Headroom |
 |---|---|---|---|---|
-| Linux x86-64 (cross-built, gcc) | **4.69 MB** (4,686,504 B) | 1.98 MB | +1.19 MB | 3.3 MB |
-| Windows x86-64 (cross-built, mingw) | **2.50 MB** (2,503,212 B) | 1.11 MB | +55 KB | 5.5 MB |
-| Linux arm64 (Docker) | 4.42 MB (4,418,752 B) | 1.89 MB | +1.18 MB | 3.6 MB |
+| Linux x86-64 (cross-built, gcc) | **4.68 MB** (4,678,432 B) | 1.97 MB | +1.18 MB | 3.3 MB |
+| Windows x86-64 (cross-built, mingw) | **2.51 MB** (2,507,016 B) | 1.11 MB | +59 KB | 5.5 MB |
+| Linux arm64 (Docker) | 4.42 MB (4,418,848 B) | 1.89 MB | +1.18 MB | 3.6 MB |
+
+(After the review's fixes: the ISO latch kept out of password fields, Windows' synchronous
+`ES_PASSWORD` check, the AT-SPI registry's restart and the retry backoff.)
 
 The Linux increase is zbus and atspi, as the ecosystem study measured (§4: evdev, xkbcommon,
 atspi and zbus together at 1.32 MB). The tray's `ksni` (Task 10) uses the same zbus 5, so that cost

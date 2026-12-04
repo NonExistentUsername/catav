@@ -12,8 +12,10 @@
 //! It never switches accessibility on for the session (`org.a11y.Status.IsEnabled`): GTK
 //! applications report their fields anyway; Qt, Chromium and Firefox only while a screen reader
 //! or the session's accessibility is on (`docs/superpowers/notes/2026-12-04-password-fields.md`).
-//! Without a session or accessibility bus it says it can't tell, and tries again every
-//! [`RETRY`]. The thread blocks on the bus between events: no polling, no wake-ups.
+//! When the registry restarts (a new owner of its name) the event is registered with it again.
+//! Without a session or accessibility bus, or once the bus closes, it says it can't tell and
+//! tries again, soon at first, then less often ([`retry_after`]). The thread blocks on the bus
+//! between events: no polling, no wake-ups.
 
 use super::{Detection, FocusSource, Reporter};
 use atspi::events::object::StateChangedEvent;
@@ -30,8 +32,20 @@ use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedObjectPath;
 use zbus::{MatchRule, Message};
 
-/// How long the watcher waits before it looks for the accessibility bus again.
-pub const RETRY: Duration = Duration::from_secs(60);
+/// How long the watcher waits before it first looks for the accessibility bus again, after
+/// the bus closed or wasn't there.
+pub const RETRY_FIRST: Duration = Duration::from_secs(2);
+
+/// The longest it waits between looks.
+pub const RETRY_MAX: Duration = Duration::from_secs(60);
+
+/// The wait before the next look for the bus after `failures` looks in a row found none:
+/// [`RETRY_FIRST`], doubled each time, at most [`RETRY_MAX`].
+pub fn retry_after(failures: u32) -> Duration {
+    RETRY_FIRST
+        .saturating_mul(1u32 << failures.min(16))
+        .min(RETRY_MAX)
+}
 
 /// The longest an application may take to say its object's role (a hung one mustn't stall the
 /// watcher).
@@ -43,6 +57,9 @@ const QUEUE: usize = 256;
 /// The registry's name for the event the watcher listens to.
 const FOCUS_EVENT: &str = "object:state-changed:focused";
 
+/// The registry's well-known name on the accessibility bus.
+const REGISTRY: &str = "org.a11y.atspi.Registry";
+
 /// The bus's rules for what the watcher receives: objects' focus changes, and applications
 /// leaving the bus.
 const FOCUS_RULE: &str =
@@ -50,13 +67,11 @@ const FOCUS_RULE: &str =
 const NAMES_RULE: &str = "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'";
 
 /// The AT-SPI focus watcher.
-pub struct AtspiFocus {
-    retry: Duration,
-}
+pub struct AtspiFocus;
 
 impl AtspiFocus {
     pub fn new() -> AtspiFocus {
-        AtspiFocus { retry: RETRY }
+        AtspiFocus
     }
 }
 
@@ -68,13 +83,16 @@ impl Default for AtspiFocus {
 
 impl FocusSource for AtspiFocus {
     fn watch(self, mut report: Reporter) {
+        // Looks in a row that found no bus.
+        let mut failures = 0;
         loop {
             let why = match connect() {
-                Ok((bus, events)) => {
+                Ok(watch) => {
                     if !report.detection(Detection::Watching) {
                         return;
                     }
-                    match follow(&bus, events, &mut report) {
+                    failures = 0;
+                    match follow(watch, &mut report) {
                         Some(why) => why,
                         None => return,
                     }
@@ -84,7 +102,8 @@ impl FocusSource for AtspiFocus {
             if !report.unavailable(why) {
                 return;
             }
-            std::thread::sleep(self.retry);
+            std::thread::sleep(retry_after(failures));
+            failures = failures.saturating_add(1);
         }
     }
 }
@@ -100,9 +119,17 @@ pub fn a11y_address() -> Option<String> {
     bus.get_address().ok()
 }
 
-/// Connected to the accessibility bus, the rules in place and the event registered: the bus and
-/// what it sends the watcher. Else what's missing.
-fn connect() -> Result<(Connection, MessageIterator), &'static str> {
+/// A connection to the accessibility bus, the rules in place and the event registered.
+struct Watch {
+    bus: Connection,
+    /// What the bus sends the watcher.
+    events: MessageIterator,
+    registry: RegistryProxyBlocking<'static>,
+}
+
+/// Connected to the accessibility bus, the rules in place and the event registered; else what's
+/// missing.
+fn connect() -> Result<Watch, &'static str> {
     let address = a11y_address().ok_or("no accessibility bus in this session")?;
     // The stream below takes every message the bus sends the watcher, replies too; room for a
     // burst of applications starting while it asks a role (a full queue holds up the replies
@@ -125,19 +152,24 @@ fn connect() -> Result<(Connection, MessageIterator), &'static str> {
     registry
         .register_event(FOCUS_EVENT)
         .map_err(|_| "the accessibility registry didn't answer")?;
-    Ok((bus, events))
+    Ok(Watch {
+        bus,
+        events,
+        registry,
+    })
 }
 
 /// The object that has the focus, while it is a password field: its application's bus name and
 /// its path.
 type Field = (OwnedUniqueName, OwnedObjectPath);
 
-/// Follows the focus until the loop is gone (`None`) or the bus is (what happened).
-fn follow(
-    bus: &Connection,
-    events: MessageIterator,
-    report: &mut Reporter,
-) -> Option<&'static str> {
+/// Follows the focus until the loop is gone (`None`) or the bus or registry is (what happened).
+fn follow(watch: Watch, report: &mut Reporter) -> Option<&'static str> {
+    let Watch {
+        bus,
+        events,
+        registry,
+    } = watch;
     let mut field: Option<Field> = None;
     for message in events {
         let Ok(message) = message else {
@@ -147,8 +179,15 @@ fn follow(
             continue;
         }
         let focused = match seen(&message) {
+            Seen::RegistryBack => {
+                // A restarted registry knows no listener: register again, or start over.
+                if registry.register_event(FOCUS_EVENT).is_err() {
+                    break;
+                }
+                continue;
+            }
             Seen::Focus { object, on: true } => {
-                let password = is_password(bus, &object);
+                let password = is_password(&bus, &object);
                 field = password.then_some(object);
                 password
             }
@@ -178,6 +217,8 @@ enum Seen {
     },
     /// An application left the bus.
     Left(OwnedUniqueName),
+    /// The registry has a new owner (it restarted).
+    RegistryBack,
     Other,
 }
 
@@ -207,6 +248,9 @@ fn seen(message: &Message) -> Seen {
         }
         (Some("org.freedesktop.DBus"), Some("NameOwnerChanged")) => {
             match message.body().deserialize::<(String, String, String)>() {
+                Ok((name, _, new_owner)) if name == REGISTRY && !new_owner.is_empty() => {
+                    Seen::RegistryBack
+                }
                 Ok((name, _, new_owner)) if new_owner.is_empty() => {
                     match OwnedUniqueName::try_from(name) {
                         Ok(name) => Seen::Left(name),
@@ -230,4 +274,87 @@ fn is_password(bus: &Connection, (app, path): &Field) -> bool {
         .and_then(|b| b.build())
         .and_then(|object| object.get_role());
     matches!(role, Ok(Role::PasswordText))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use zbus::zvariant::Value;
+
+    fn name_owner_changed(name: &str, old: &str, new: &str) -> Message {
+        Message::signal(
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameOwnerChanged",
+        )
+        .unwrap()
+        .sender("org.freedesktop.DBus")
+        .unwrap()
+        .build(&(name, old, new))
+        .unwrap()
+    }
+
+    fn state_changed(state: &str, on: bool) -> Message {
+        let props: HashMap<&str, Value> = HashMap::new();
+        Message::signal(
+            "/org/a11y/atspi/accessible/7",
+            "org.a11y.atspi.Event.Object",
+            "StateChanged",
+        )
+        .unwrap()
+        .sender(":1.7")
+        .unwrap()
+        .build(&(state, i32::from(on), 0i32, Value::I32(0), props))
+        .unwrap()
+    }
+
+    /// What the watcher reads in the bus's messages: an object's focus taken or lost (other
+    /// states are nothing), an application leaving, and the registry restarting (its name
+    /// getting a new owner; its leaving alone is nothing).
+    #[test]
+    fn messages_are_read_as_the_watcher_needs() {
+        let field = (
+            OwnedUniqueName::try_from(":1.7").unwrap(),
+            OwnedObjectPath::try_from("/org/a11y/atspi/accessible/7").unwrap(),
+        );
+        assert!(matches!(
+            seen(&state_changed("focused", true)),
+            Seen::Focus { object, on: true } if object == field
+        ));
+        assert!(matches!(
+            seen(&state_changed("focused", false)),
+            Seen::Focus { object, on: false } if object == field
+        ));
+        assert!(matches!(seen(&state_changed("showing", true)), Seen::Other));
+        assert!(matches!(
+            seen(&name_owner_changed(":1.7", ":1.7", "")),
+            Seen::Left(name) if name == field.0
+        ));
+        assert!(matches!(
+            seen(&name_owner_changed(REGISTRY, "", ":1.9")),
+            Seen::RegistryBack
+        ));
+        assert!(matches!(
+            seen(&name_owner_changed(REGISTRY, ":1.2", ":1.9")),
+            Seen::RegistryBack
+        ));
+        assert!(matches!(
+            seen(&name_owner_changed(REGISTRY, ":1.2", "")),
+            Seen::Other
+        ));
+        assert!(matches!(
+            seen(&name_owner_changed(":1.8", "", ":1.8")),
+            Seen::Other
+        ));
+    }
+
+    /// After the bus closes, or when it isn't there, the watcher looks again soon, then less
+    /// often: 2 s, doubling, at most a minute.
+    #[test]
+    fn retries_back_off_to_a_minute() {
+        let waits: Vec<u64> = (0..8).map(|n| retry_after(n).as_secs()).collect();
+        assert_eq!(waits, [2, 4, 8, 16, 32, 60, 60, 60]);
+        assert_eq!(retry_after(u32::MAX), RETRY_MAX);
+    }
 }

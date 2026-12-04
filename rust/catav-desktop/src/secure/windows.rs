@@ -11,8 +11,17 @@
 //! application should disable keyboard echoing", Microsoft's property docs). Nothing else of the
 //! element is asked: no name, value or application.
 //!
-//! The handler, on UI Automation's threads, reports through the shared [`Reporter`]; once the
-//! loop is gone it wakes the watcher's thread, which removes the handler and leaves COM.
+//! The handler, on UI Automation's threads, reports through the shared [`Reporter`]. Once the
+//! loop is gone it wakes the watcher's thread, which removes the handler and leaves COM. When the
+//! app quits, the handler is not removed: the watcher's thread is still waiting (the loop's end
+//! is noticed only at the next focus event), and the process's exit ends it. Nothing needs it
+//! removed then: UI Automation drops a client's handlers with its process.
+//!
+//! UI Automation's event comes some milliseconds after the focus moves. A key typed in that gap
+//! would pass, so before each loop turn's key-downs the app also asks the OS at once whether
+//! the window with the focus is a Win32 password edit ([`focused_password_edit`]: the foreground
+//! thread's focus window, `GetGUIThreadInfo`, its class and `ES_PASSWORD` style). That needs no
+//! COM and covers classic edits, WinForms and rich edits; other fields wait for the event.
 //!
 //! If COM or UI Automation fails, the watcher says it can't tell (a line on stderr, once) and
 //! ends: no field is ever focused, keys always pass.
@@ -22,7 +31,7 @@
 //! `docs/superpowers/notes/2026-12-04-password-fields.md`). Fields on the secure desktop (UAC,
 //! the sign-in screen) and in elevated windows aren't seen, and their keys don't reach the app.
 
-use super::{Detection, FocusSource, Reporter};
+use super::{Detection, FocusSource, Reporter, is_password_edit};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use windows::Win32::System::Com::{
@@ -32,7 +41,35 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationFocusChangedEventHandler,
     IUIAutomationFocusChangedEventHandler_Impl, UIA_IsPasswordPropertyId,
 };
+use windows::Win32::UI::WindowsAndMessaging::{
+    GUITHREADINFO, GWL_STYLE, GetClassNameW, GetGUIThreadInfo, GetWindowLongW,
+};
 use windows::core::Ref;
+
+/// Whether the window with the keyboard focus (the foreground thread's) is a Win32 password edit
+/// ([`is_password_edit`]): a synchronous check, no COM. Only its class name and style are read,
+/// and kept no longer than the call.
+pub fn focused_password_edit() -> bool {
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: plain queries: `info` is sized for the call, the class buffer's length is passed.
+    unsafe {
+        // Thread 0: the foreground thread.
+        if GetGUIThreadInfo(0, &mut info).is_err() || info.hwndFocus.is_invalid() {
+            return false;
+        }
+        let mut class = [0u16; 256];
+        let n = GetClassNameW(info.hwndFocus, &mut class);
+        let Ok(n) = usize::try_from(n) else {
+            return false;
+        };
+        let class = String::from_utf16_lossy(&class[..n.min(class.len())]);
+        let style = GetWindowLongW(info.hwndFocus, GWL_STYLE) as u32;
+        is_password_edit(&class, style)
+    }
+}
 
 /// The UI Automation focus watcher.
 pub struct UiaFocus;

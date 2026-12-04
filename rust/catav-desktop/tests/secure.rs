@@ -13,8 +13,11 @@ use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::stats::LocalDay;
+use catav_desktop::keys::table::{self, evdev_codes as ev};
+use catav_desktop::keys::{Keyboard, Press, Translator};
 use catav_desktop::secure::{
-    Detection, FocusMessage, FocusSource, KeyRoute, Reporter, spawn_source,
+    Detection, ES_PASSWORD, FocusMessage, FocusSource, KeyRoute, Reporter, is_password_edit,
+    spawn_source,
 };
 use catav_shell::app::Desktop;
 use catav_shell::driver::{CatDriver, Pointer};
@@ -92,7 +95,7 @@ impl Loop {
         cat.step(0.0, Pointer::Untracked);
         Loop {
             cat,
-            route: KeyRoute::new(desktop.stats()),
+            route: KeyRoute::new(desktop.stats(), PhysicalLayout::PcAnsi),
             t: 0.0,
             modes: vec![],
         }
@@ -111,7 +114,9 @@ impl Loop {
     /// it: whether it reached the cat.
     fn key(&mut self, e: KeyEvent) -> bool {
         self.frames_until(e.time);
-        self.route.key(e, DAY, &mut self.cat)
+        self.route
+            .key(e, PhysicalLayout::PcAnsi, DAY, &mut self.cat)
+            .reached
     }
 
     /// A message from the watcher at `t` (the frames before it first), as the app applies it:
@@ -354,6 +359,157 @@ fn an_unavailable_watcher_holds_no_keys() {
     assert_eq!(app.keys_today(), 1);
     assert_eq!(Detection::Watching.describe(), "watched");
     assert_eq!(Detection::Unavailable.describe(), "not detectable");
+}
+
+/// An evdev-like translator: the table's codes, the 102nd key, no text.
+struct Evdev;
+
+impl Translator for Evdev {
+    type Key = u16;
+
+    fn code(&self, key: u16, layout: PhysicalLayout) -> Option<KeyCode> {
+        table::from_evdev(key, layout)
+    }
+
+    fn is_iso_key(&self, key: u16) -> bool {
+        key == ev::KEY_102ND
+    }
+
+    fn translate(&mut self, _key: u16, _press: Press, _held: &[KeyCode]) -> String {
+        String::new()
+    }
+
+    fn caps_lock(&self) -> bool {
+        false
+    }
+}
+
+/// The cat's keyboard shape: the session's and the renderer's (they always agree).
+fn cats_layout(cat: &CatDriver) -> PhysicalLayout {
+    let session = cat.session().cat().geometry().layout;
+    assert_eq!(session, cat.renderer().geometry().layout);
+    session
+}
+
+/// An ISO keyboard's 102nd key typed in a password field teaches neither the keyboard nor the
+/// cat its shape: the cat's keyboard changing then would show that the password has that key
+/// ("<", ">", "|" on German keyboards). Nor does it after the field: the next key outside keeps
+/// the cat on ANSI. The same key typed outside a field turns both ISO.
+#[test]
+fn an_iso_key_in_a_password_field_keeps_the_keyboard() {
+    let mut app = Loop::new();
+    let mut keyboard = Keyboard::new(Evdev, PhysicalLayout::PcAnsi);
+    // A key as the app's reader hands it on: the keyboard readied, the key made, then routed.
+    let mut type_key = |app: &mut Loop, key: u16, press: Press, t: f64| {
+        app.frames_until(t);
+        app.route.ready(&mut keyboard);
+        let e = keyboard.key(key, press, t).expect("a key the cat has");
+        let routed = app.route.key(e, keyboard.layout(), DAY, &mut app.cat);
+        (routed, keyboard.layout())
+    };
+
+    assert!(app.focus_message(FocusMessage::PasswordFocused(true), 0.5));
+    for (key, t) in [(ev::KEY_A, 0.6), (ev::KEY_102ND, 0.8)] {
+        let (routed, layout) = type_key(&mut app, key, Press::Down, t);
+        assert!(!routed.reached && !routed.relayout);
+        assert_eq!(layout, PhysicalLayout::PcAnsi, "the keyboard didn't learn");
+        let (routed, _) = type_key(&mut app, key, Press::Up, t + 0.1);
+        assert!(!routed.reached);
+    }
+    assert_eq!(cats_layout(&app.cat), PhysicalLayout::PcAnsi);
+
+    // After the field, a plain key: still ANSI.
+    assert!(app.focus_message(FocusMessage::PasswordFocused(false), 1.2));
+    let (routed, layout) = type_key(&mut app, ev::KEY_A, Press::Down, 1.4);
+    assert!(routed.reached && !routed.relayout);
+    assert_eq!(layout, PhysicalLayout::PcAnsi);
+    type_key(&mut app, ev::KEY_A, Press::Up, 1.5);
+    assert_eq!(cats_layout(&app.cat), PhysicalLayout::PcAnsi);
+
+    // The 102nd key outside a field: the keyboard and the cat turn ISO.
+    let (routed, layout) = type_key(&mut app, ev::KEY_102ND, Press::Down, 1.7);
+    assert!(routed.reached && routed.relayout);
+    assert_eq!(layout, PhysicalLayout::PcIso);
+    assert_eq!(cats_layout(&app.cat), PhysicalLayout::PcIso);
+    assert_eq!(app.keys_today(), 2);
+}
+
+/// Windows' synchronous check, with a fake query: a Win32 password edit with the focus counts at
+/// once, before the watcher's event (keys held let go, the eyes covered, keys dropped). The
+/// watcher's word then replaces it. While the watcher says a field has the focus the query isn't
+/// asked; a watcher that can no longer tell leaves the check's word standing.
+#[test]
+fn a_password_edit_counts_before_the_watchers_event() {
+    let mut app = Loop::new();
+    let asked = std::cell::Cell::new(0);
+    let query = |answer: bool| {
+        let asked = &asked;
+        move || {
+            asked.set(asked.get() + 1);
+            answer
+        }
+    };
+    assert!(!app.focus_message(FocusMessage::Detection(Detection::Watching), 0.1));
+    assert!(app.key(down(KeyCode::J, "j", 0.2)));
+
+    // A key-down in an ES_PASSWORD edit, the event not yet come.
+    app.frames_until(0.5);
+    assert!(app.route.check_focus(query(true), 0.5, &mut app.cat));
+    assert!(app.route.is_focused() && app.secure_on());
+    assert!(!app.key(down(KeyCode::H, "h", 0.5)));
+    assert!(!app.key(up(KeyCode::J, 0.55)), "J was let go at the focus");
+    // The event comes: nothing new; the query isn't asked while it stands.
+    assert!(!app.focus_message(FocusMessage::PasswordFocused(true), 0.52));
+    assert!(!app.route.check_focus(query(false), 0.6, &mut app.cat));
+    assert_eq!(asked.get(), 1);
+    assert!(app.route.is_focused());
+    // The focus leaves: the watcher says so; the check, asked again, agrees.
+    assert!(app.focus_message(FocusMessage::PasswordFocused(false), 0.8));
+    assert!(!app.route.is_focused());
+    assert!(!app.focus_message(FocusMessage::Detection(Detection::Unavailable), 0.85));
+    assert!(
+        !app.route.is_focused(),
+        "the watcher's word replaced the check's"
+    );
+    assert!(!app.route.check_focus(query(false), 0.9, &mut app.cat));
+    assert_eq!(asked.get(), 2);
+    assert!(app.key(down(KeyCode::K, "k", 0.9)));
+
+    // Without the watcher's word, the check alone: on, then off at the next key-down elsewhere.
+    assert!(app.route.check_focus(query(true), 1.0, &mut app.cat));
+    assert!(!app.focus_message(FocusMessage::Detection(Detection::Unavailable), 1.05));
+    assert!(app.route.is_focused(), "the check still says so");
+    assert!(!app.key(down(KeyCode::L, "l", 1.1)));
+    assert!(app.route.check_focus(query(false), 1.2, &mut app.cat));
+    assert!(!app.route.is_focused() && !app.secure_on());
+    assert!(app.key(down(KeyCode::M, "m", 1.3)));
+    assert_eq!(app.keys_today(), 3, "J, K and M");
+}
+
+/// The synchronous check's test of a window: an edit control (the system's, WinForms', a rich
+/// edit; any case) with `ES_PASSWORD`. Other classes use that bit for other things.
+#[test]
+fn a_password_edit_is_an_edit_with_es_password() {
+    const WS_CHILD: u32 = 0x4000_0000;
+    for class in [
+        "Edit",
+        "EDIT",
+        "WindowsForms10.EDIT.app.0.141b42a_r6_ad1",
+        "RichEdit20W",
+        "RICHEDIT50W",
+    ] {
+        assert!(is_password_edit(class, WS_CHILD | ES_PASSWORD), "{class}");
+        assert!(!is_password_edit(class, WS_CHILD), "{class}");
+    }
+    for class in [
+        "Button",
+        "Static",
+        "ComboBox",
+        "Chrome_RenderWidgetHostHWND",
+        "",
+    ] {
+        assert!(!is_password_edit(class, WS_CHILD | ES_PASSWORD), "{class}");
+    }
 }
 
 /// The AT-SPI watcher against the session's accessibility bus, if it has one: a fake application

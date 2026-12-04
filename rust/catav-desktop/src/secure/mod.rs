@@ -9,7 +9,12 @@
 //!   held are let go in the cat, which is told (`SecureInputChanged`: it covers its eyes while
 //!   the keyboard is in use). The keys typed in the field are dropped; the cat hears of them only
 //!   as the keyboard's use (`ActivityReport`, at most every [`USE_REPORT_INTERVAL`], as the Mac's
-//!   idle poll tells it), so its eyes stay covered while the person types.
+//!   idle poll tells it), so its eyes stay covered while the person types. Nor do they teach the
+//!   keyboard its shape ([`KeyRoute::ready`]), or change the cat's ([`KeyRoute::key`]): an ISO
+//!   keyboard found in a field would show that the password has the key left of Z.
+//! - On Windows the loop also asks, before each turn's key-downs, whether the focused window is
+//!   a Win32 password edit ([`KeyRoute::check_focus`], [`is_password_edit`]): a synchronous check
+//!   that closes most of the gap before UI Automation's event comes.
 //!
 //! Best effort: which apps report a password field is in
 //! `docs/superpowers/notes/2026-12-04-password-fields.md`. A watcher that can't tell says so
@@ -23,12 +28,15 @@ pub mod linux;
 #[cfg(windows)]
 pub mod windows;
 
+use crate::keys::{Keyboard, Translator};
 use catav_core::behavior::senses::stimulus::ActivityReport;
 use catav_core::input::key_event::KeyEvent;
+use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::stats::LocalDay;
 use catav_shell::driver::CatDriver;
 use catav_shell::gate::{Admit, KeyGate};
 use catav_shell::stats::StatsTracker;
+use std::sync::{Arc, Mutex};
 
 /// Whether the watcher can tell password fields at all (for the tray, later).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,16 +142,44 @@ pub trait FocusSource: Send + 'static {
 }
 
 /// Starts `source` on the thread "catav-password", its messages sent through `send` (to the
-/// loop), which says whether the loop took them.
+/// loop), which says whether the loop took them. If the thread can't start, the watcher can't
+/// tell: that is printed and sent as from any watcher ([`Reporter::unavailable`]), and the error
+/// returned.
 pub fn spawn_source<S: FocusSource>(
     source: S,
     send: impl FnMut(FocusMessage) -> bool + Send + 'static,
 ) -> std::io::Result<()> {
-    let report = Reporter::new(send);
-    std::thread::Builder::new()
+    // The reporter comes back if the thread doesn't start.
+    let slot = Arc::new(Mutex::new(Some(Reporter::new(send))));
+    let taken = slot.clone();
+    let started = std::thread::Builder::new()
         .name("catav-password".into())
-        .spawn(move || source.watch(report))
-        .map(drop)
+        .spawn(move || {
+            let report = taken.lock().ok().and_then(|mut r| r.take());
+            if let Some(report) = report {
+                source.watch(report);
+            }
+        });
+    if started.is_err()
+        && let Some(mut report) = slot.lock().ok().and_then(|mut r| r.take())
+    {
+        report.unavailable("no thread for the watcher");
+    }
+    started.map(drop)
+}
+
+/// The style that makes a Win32 edit control hide its text (`ES_PASSWORD`).
+pub const ES_PASSWORD: u32 = 0x20;
+
+/// Whether a window of class `class` with style `style` is a Win32 password edit: an edit
+/// control (the system's "Edit", WinForms' "WindowsForms10.EDIT.…", the rich edits; class names
+/// are compared without case) with [`ES_PASSWORD`]. Other classes use that bit for other things.
+pub fn is_password_edit(class: &str, style: u32) -> bool {
+    let class = class.to_ascii_lowercase();
+    let edit = class == "edit"
+        || class.starts_with("richedit")
+        || (class.starts_with("windowsforms") && class.contains(".edit."));
+    edit && style & ES_PASSWORD != 0
 }
 
 /// At most this often, in seconds, the keys typed in a password field tell the cat the keyboard
@@ -151,31 +187,63 @@ pub fn spawn_source<S: FocusSource>(
 /// after the keyboard's last use).
 pub const USE_REPORT_INTERVAL: f64 = 0.5;
 
+/// What became of a key event ([`KeyRoute::key`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Routed {
+    /// It reached the statistics and the cat (wake the pacer).
+    pub reached: bool,
+    /// The cat's keyboard changed shape with it (draw the next frame now, whole).
+    pub relayout: bool,
+}
+
 /// The person's keys from the keyboard on: through the password gate to the statistics and the
 /// cat; and the password watcher's messages.
 pub struct KeyRoute {
     gate: KeyGate,
     stats: StatsTracker,
     detection: Option<Detection>,
+    /// The watcher's last word: a password field has the focus.
+    watched: bool,
+    /// The synchronous check's last word ([`KeyRoute::check_focus`]), until the watcher's next.
+    checked: bool,
+    /// The keyboard's shape the cat has.
+    layout: PhysicalLayout,
     /// When the keyboard's use in a password field was last reported to the cat.
     used_at: f64,
 }
 
 impl KeyRoute {
-    /// Keys counted in `stats` (in memory until Task 10's statistics file).
-    pub fn new(stats: StatsTracker) -> KeyRoute {
+    /// Keys counted in `stats` (in memory until Task 10's statistics file), for a cat whose
+    /// keyboard is `layout`.
+    pub fn new(stats: StatsTracker, layout: PhysicalLayout) -> KeyRoute {
         KeyRoute {
             gate: KeyGate::new(),
             stats,
             detection: None,
+            watched: false,
+            checked: false,
+            layout,
             used_at: f64::NEG_INFINITY,
         }
     }
 
-    /// A key event at its time: through the gate to the statistics (on `day`) and the cat (its
-    /// text goes with it, and is dropped there). Whether it reached them: in a password field it
-    /// doesn't, and the cat hears only that the keyboard is in use.
-    pub fn key(&mut self, e: KeyEvent, day: LocalDay, cat: &mut CatDriver) -> bool {
+    /// Readies `keyboard` for the OS's next keys: they may tell its shape only while no password
+    /// field has the focus. Call before handing it keys.
+    pub fn ready<T: Translator>(&self, keyboard: &mut Keyboard<T>) {
+        keyboard.set_learns_layout(!self.is_focused());
+    }
+
+    /// A key event at its time, made by a keyboard of shape `layout`: through the gate, then the
+    /// cat's keyboard takes that shape if it changed, then the statistics (on `day`) and the cat
+    /// (its text goes with it, and is dropped there). In a password field it goes no further than
+    /// the gate (no shape either), and the cat hears only that the keyboard is in use.
+    pub fn key(
+        &mut self,
+        e: KeyEvent,
+        layout: PhysicalLayout,
+        day: LocalDay,
+        cat: &mut CatDriver,
+    ) -> Routed {
         let t = e.time;
         if self.gate.admit(&e) == Admit::Drop {
             if self.gate.is_focused()
@@ -190,24 +258,63 @@ impl KeyRoute {
                     t,
                 );
             }
-            return false;
+            return Routed {
+                reached: false,
+                relayout: false,
+            };
+        }
+        let relayout = layout != self.layout;
+        if relayout {
+            self.layout = layout;
+            cat.set_physical_layout(layout);
+            cat.invalidate();
         }
         self.stats.record_key(&e, day, t);
         cat.handle_key(e, t);
-        true
+        Routed {
+            reached: true,
+            relayout,
+        }
     }
 
     /// A message from the password watcher at the cat's time `t`. Whether the cat was told
     /// something (draw a frame now): a field took or lost the focus, or a watcher that can no
-    /// longer tell let it go.
+    /// longer tell let it go. The watcher's word replaces the synchronous check's.
     pub fn focus_message(&mut self, message: FocusMessage, t: f64, cat: &mut CatDriver) -> bool {
         match message {
             FocusMessage::Detection(detection) => {
                 self.detection = Some(detection);
-                detection == Detection::Unavailable && self.focus(false, t, cat)
+                if detection != Detection::Unavailable {
+                    return false;
+                }
+                self.watched = false;
+                self.focus(self.checked, t, cat)
             }
-            FocusMessage::PasswordFocused(on) => self.focus(on, t, cat),
+            FocusMessage::PasswordFocused(on) => {
+                self.watched = on;
+                self.checked = false;
+                self.focus(on, t, cat)
+            }
         }
+    }
+
+    /// Before a loop turn's key-downs (Windows): `query` says at once whether the focused window
+    /// is a password field the OS can tell synchronously (a Win32 `ES_PASSWORD` edit,
+    /// [`is_password_edit`]), which the watcher's event may not have said yet (it comes some
+    /// milliseconds after the focus). It is asked only while the watcher hasn't said a field
+    /// has the focus. A field counts as focused while either says so, until the watcher's next
+    /// message. Whether the cat was told something (draw a frame now).
+    pub fn check_focus(
+        &mut self,
+        query: impl FnOnce() -> bool,
+        t: f64,
+        cat: &mut CatDriver,
+    ) -> bool {
+        if self.watched {
+            return false;
+        }
+        self.checked = query();
+        self.focus(self.checked, t, cat)
     }
 
     /// The gate's focus change, applied in its order: the held keys' releases to the cat, then

@@ -130,7 +130,9 @@ pub fn typed_text(text: String) -> String {
 /// - Every event's flags: the modifier keys held, and Caps Lock if it is on.
 ///
 /// The keyboard is taken for ANSI until its first 102nd key (the key left of Z, which only ISO
-/// keyboards have) says it is ISO; that key is then mapped on ISO.
+/// keyboards have) says it is ISO; that key is then mapped on ISO. A key typed in a password
+/// field mustn't teach it ([`Keyboard::set_learns_layout`]): the cat's keyboard changing shape
+/// would show that the password has that key.
 ///
 /// The keys it has down are its own record: when their key-ups never come (Windows: released on
 /// the secure desktop, the lock screen or in an elevated window, which Raw Input doesn't see),
@@ -142,6 +144,8 @@ pub struct Keyboard<T: Translator> {
     /// The cat's keys down and the OS's keys they are, in the order they went down (Caps Lock
     /// while its key is down).
     held: Vec<(KeyCode, T::Key)>,
+    /// Whether a 102nd key may turn the keyboard ISO now.
+    learns_layout: bool,
 }
 
 impl<T: Translator> Keyboard<T> {
@@ -150,7 +154,14 @@ impl<T: Translator> Keyboard<T> {
             translator,
             layout,
             held: vec![],
+            learns_layout: true,
         }
+    }
+
+    /// Whether the keys from now on may tell the keyboard's shape (not while a password field
+    /// has the focus: `KeyRoute::ready`).
+    pub fn set_learns_layout(&mut self, on: bool) {
+        self.learns_layout = on;
     }
 
     /// The keyboard's shape as far as its keys have told.
@@ -186,7 +197,11 @@ impl<T: Translator> Keyboard<T> {
     /// `key` went down, repeated or came up at `time` (the cat's clock): the cat's event, if
     /// the key is on its keyboard and the event is one the cat gets.
     pub fn key(&mut self, key: T::Key, press: Press, time: f64) -> Option<KeyEvent> {
-        if press != Press::Up && !self.is_iso() && self.translator.is_iso_key(key) {
+        if press != Press::Up
+            && self.learns_layout
+            && !self.is_iso()
+            && self.translator.is_iso_key(key)
+        {
             self.layout = match self.layout {
                 PhysicalLayout::Ansi => PhysicalLayout::Iso,
                 _ => PhysicalLayout::PcIso,

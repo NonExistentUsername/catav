@@ -210,10 +210,8 @@ struct Keys {
     /// Windows: Raw Input's records made into keys.
     #[cfg(windows)]
     raw: crate::keys::windows::RawKeys,
-    /// The keyboard's shape the cat has.
-    layout: PhysicalLayout,
-    /// The password gate, the statistics (in memory until Task 10's file) and whether password
-    /// fields can be told.
+    /// The password gate, the statistics (in memory until Task 10's file), the keyboard's shape
+    /// the cat has, and whether password fields can be told.
     route: KeyRoute,
     /// `None` until the reader has looked (Linux).
     access: Option<KeyboardAccess>,
@@ -282,23 +280,19 @@ impl Cat {
             );
             reader.is_err().then_some(KeyboardAccess::Denied)
         };
-        let mut route = KeyRoute::new(desktop.stats());
-        // The password watcher: its own thread, as long as the loop takes its messages.
-        let watcher = {
+        let route = KeyRoute::new(desktop.stats(), PhysicalLayout::PcAnsi);
+        // The password watcher: its own thread, as long as the loop takes its messages. If the
+        // thread can't start, `spawn_source` says so on stderr and sends "not detectable".
+        let _ = {
             let proxy = proxy.clone();
             spawn_source(OsFocus::new(), move |message| {
                 proxy.send_event(UserEvent::Password(message)).is_ok()
             })
         };
-        if watcher.is_err() {
-            let unavailable = FocusMessage::Detection(crate::secure::Detection::Unavailable);
-            route.focus_message(unavailable, 0.0, &mut driver);
-        }
         let keys = Keys {
             keyboard: Keyboard::new(OsTranslator::new(), PhysicalLayout::PcAnsi),
             #[cfg(windows)]
             raw: crate::keys::windows::RawKeys::new(),
-            layout: PhysicalLayout::PcAnsi,
             route,
             access,
             read: 0,
@@ -452,6 +446,22 @@ impl Cat {
         if !inputs.is_empty() {
             self.keys.raw.set_altgr(layout_has_altgr());
         }
+        // Before the turn's key-downs: a Win32 password edit with the focus counts at once, before
+        // UI Automation's event says so. Then the keyboard learns its shape only outside a field.
+        let downs = inputs.iter().any(|input| {
+            matches!(input, Input::Record(r) if r.flags & crate::keys::windows::RI_KEY_BREAK == 0)
+        });
+        if downs
+            && self.probe.is_none()
+            && self.keys.route.check_focus(
+                crate::secure::windows::focused_password_edit,
+                t,
+                &mut self.driver,
+            )
+        {
+            self.next_frame = self.next_frame.min(now);
+        }
+        self.keys.route.ready(&mut self.keys.keyboard);
         let mut events = vec![];
         let mut records = vec![];
         for input in inputs {
@@ -492,6 +502,7 @@ impl Cat {
                 #[cfg(target_os = "linux")]
                 if let Some(press) = crate::keys::linux::press(value) {
                     let t = self.time(now);
+                    self.keys.route.ready(&mut self.keys.keyboard);
                     if let Some(e) = self.keys.keyboard.key(code, press, t) {
                         self.deliver(e, now);
                     }
@@ -523,26 +534,24 @@ impl Cat {
         }
     }
 
-    /// A key event of the person's: the keyboard's shape if it just turned ISO, then through
-    /// the password gate to the statistics and the cat ([`KeyRoute::key`]), and the pacer woken
-    /// so the paw doesn't wait for a slow frame. Its text goes with it and is dropped there; in
-    /// a password field it goes no further than the gate.
+    /// A key event of the person's: through the password gate, then the cat's keyboard takes
+    /// the keyboard's shape if it just turned ISO, then the statistics and the cat
+    /// ([`KeyRoute::key`]), and the pacer woken so the paw doesn't wait for a slow frame. Its text
+    /// goes with it and is dropped there; in a password field it goes no further than the gate.
     fn deliver(&mut self, e: KeyEvent, now: Instant) {
         if self.probe.is_some() {
             self.keys.read += 1;
             return;
         }
         let layout = self.keys.keyboard.layout();
-        if layout != self.keys.layout {
-            self.keys.layout = layout;
-            self.driver.set_physical_layout(layout);
-            self.driver.invalidate();
+        let routed = self
+            .keys
+            .route
+            .key(e, layout, local_day(), &mut self.driver);
+        if routed.relayout {
             self.next_frame = now;
         }
-        if !self.keys.route.key(e, local_day(), &mut self.driver) {
-            return;
-        }
-        if self.pacer.on_key().is_some() {
+        if routed.reached && self.pacer.on_key().is_some() {
             self.next_frame = self.next_frame.min(now);
         }
     }

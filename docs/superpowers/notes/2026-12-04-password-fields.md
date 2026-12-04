@@ -18,13 +18,20 @@ Windows row is expected.
   focus handler (`IUIAutomation::AddFocusChangedEventHandler`) with a cache request for
   `UIA_IsPasswordPropertyId` (30019), and reads the focused element once at the start. An element
   whose `IsPassword` is true is a password field. If COM or UI Automation fails, the app can't tell
-  ("not detectable"): keys then always pass.
+  ("not detectable"): keys then always pass. Before each loop turn's key-downs, the app also asks
+  the OS synchronously whether the window with the focus is a Win32 password edit. It takes the
+  foreground thread's focus window (`GetGUIThreadInfo`), and checks that its class is an edit
+  (`Edit`, WinForms' `WindowsForms10.EDIT.…`, `RichEdit…`) with the `ES_PASSWORD` style. A hit
+  counts as a focused field at once, before UI Automation's event, until the watcher's next word.
+  No COM is needed. The class name is read only for the check and isn't kept.
 - **Linux:** AT-SPI. A thread of its own asks the session bus for the accessibility bus
   (`org.a11y.Bus.GetAddress`), registers one event with the registry
   (`object:state-changed:focused`), and asks each newly focused object for its role. Role
   `PASSWORD_TEXT` is a password field. The field loses the focus when it says so, when another
   object takes it, or when its application leaves the bus. It never sets `org.a11y.Status.IsEnabled`.
-  Without a session or accessibility bus the app can't tell, and looks again every 60 s.
+  When the registry restarts (its name gets a new owner), the event is registered again. Without a
+  session or accessibility bus, or once the bus closes, the app can't tell. It looks again after
+  2 s, then doubles the wait each time, up to once a minute.
 - **In the app:** `KeyRoute` runs every key through `KeyGate`. When a field takes the focus, the
   keys held are let go in the cat (no paw stays down) and it gets `SecureInputChanged`. The field's
   keys stop at the gate: the statistics, the brain and the pop-ups never see them. The brain hears
@@ -38,7 +45,7 @@ Windows row is expected.
 
 | App or prompt | Reported? | Notes |
 |---|---|---|
-| Win32 edit control with `ES_PASSWORD` (classic dialogs, WinForms `UseSystemPasswordChar`/`PasswordChar`, installers, KeePass) | yes | UI Automation's Win32 edit proxy maps the style to `IsPassword` |
+| Win32 edit control with `ES_PASSWORD` (classic dialogs, WinForms `UseSystemPasswordChar`/`PasswordChar`, installers, KeePass) | yes | UI Automation's Win32 edit proxy maps the style to `IsPassword`. The synchronous `ES_PASSWORD` check sees these fields before the event. |
 | WPF `PasswordBox` | yes | |
 | UWP / WinUI `PasswordBox` (Settings, Store apps, the Windows Security credential dialog on the normal desktop) | yes | The credential dialog's process wasn't checked for integrity level |
 | Chrome, Edge and Electron apps (VS Code, Slack, Teams): `<input type=password>` | yes | **Side effect:** Chromium turns its accessibility tree on when it detects a UI Automation client ([Eric Lawrence](https://textslashplain.com/2021/10/12/accessibility-uia-troubleshooting/)). That costs the browser memory and CPU while the cat runs. Not measured. |
@@ -69,10 +76,20 @@ In Docker, the message reached the watcher about 10 ms after the focus moved (an
 
 ## Gaps and side effects
 
-- **The first key can win the race.** Focus events come asynchronously. A key typed within those
-  few milliseconds of the focus moving reaches the cat before the gate closes. A person who Tabs
-  into a field and types at once might lose one key to the cat (counted, and popped up if pop-ups
-  are on).
+- **The first keys can win the race.** The gate closes when the watcher's message reaches the
+  loop.
+  - **The window:** the event's latency (about 10 ms in Docker, from the focus moving to the
+    message). On Linux, add the watcher's own `GetRole` call, which waits up to its 2 s timeout for
+    an application that is slow to answer.
+  - **Who loses:** a person who Tabs into a field and types at once might lose one key. Auto-type
+    tools (KeePass, password managers typing the password a few ms after focusing the field) can
+    slip the first 1–3 characters.
+  - **What leaks** for those keys: they are counted in the statistics; with pop-ups on (off by
+    default) a pop-up shows the character; and the cat's paw moves to the key's position, which
+    anyone watching can see.
+  - **The Windows mitigation:** the synchronous `ES_PASSWORD` check (How it works). It runs before
+    each turn's key-downs, so for classic Win32, WinForms and rich edits no key slips through.
+    XAML/WPF `PasswordBox`, browsers and every Linux field still depend on the event.
 - **The focus at start-up:** Windows reads the focused element when the watcher starts. Linux has
   no cheap AT-SPI call for the current focus, so a field focused before the app starts counts only
   from the next focus change.
