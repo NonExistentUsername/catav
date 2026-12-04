@@ -44,8 +44,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WM_CAPTURECHANGED, WM_CLOSE,
     WM_DPICHANGED, WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::w;
 
@@ -160,6 +160,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         }
         // The keyboard's Raw Input (`keys::windows`); DefWindowProcW then cleans up after it.
         WM_INPUT => crate::keys::windows::on_input(lparam),
+        // A lock, unlock or session switch: the keys held then are let go.
+        WM_WTSSESSION_CHANGE => crate::keys::windows::on_session_change(wparam),
         _ => {}
     }
     // SAFETY: the default handling of a message for our own window.
@@ -489,6 +491,7 @@ impl Presenter for Win32Presenter {
 impl Drop for Win32Presenter {
     fn drop(&mut self) {
         self.free_dib();
+        crate::keys::windows::unregister(self.hwnd);
         // SAFETY: our own DC and window, released once.
         unsafe {
             let _ = DeleteDC(self.dc);

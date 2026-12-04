@@ -411,22 +411,45 @@ impl Cat {
     }
 
     /// Windows: the Raw Input records the window procedure queued since the last turn, made
-    /// into the cat's keys; when the loop must wake for a held-back left Ctrl (AltGr's rule).
-    /// Linux's keys come as user events: nothing to take.
+    /// into the cat's keys (records first, then a held-back left Ctrl whose grace has passed, so
+    /// a right Alt in this turn still finds it); keys whose key-ups were lost let go
+    /// (`turn_events`), and every key let go at a lock, unlock or session switch. When the loop
+    /// must wake for a held-back left Ctrl (AltGr's rule). Linux's keys come as user events:
+    /// nothing to take.
     #[cfg(windows)]
     fn take_keys(&mut self, now: Instant) -> Option<Instant> {
+        use crate::keys::windows::{Input, layout_has_altgr, take_input};
         let t = self.time(now);
-        let mut keys = self.keys.raw.flush(t);
-        for record in crate::keys::windows::take_input() {
-            keys.extend(self.keys.raw.push(record, t));
+        let inputs = take_input();
+        if !inputs.is_empty() {
+            self.keys.raw.set_altgr(layout_has_altgr());
         }
-        for (key, press) in keys {
-            if let Some(e) = self.keys.keyboard.key(key, press, t) {
-                self.deliver(e, now);
+        let mut events = vec![];
+        let mut records = vec![];
+        for input in inputs {
+            match input {
+                Input::Record(record) => records.push(record),
+                Input::SessionChanged => {
+                    events.extend(self.raw_turn(&std::mem::take(&mut records), t));
+                    self.keys.raw.reset();
+                    events.extend(self.keys.keyboard.release_all(t));
+                }
             }
+        }
+        events.extend(self.raw_turn(&records, t));
+        for e in events {
+            self.deliver(e, now);
         }
         let due = self.keys.raw.deadline()?;
         Some(self.start + Duration::from_secs_f64(due))
+    }
+
+    /// Windows: `records` made into keys, then into the cat's events at `t`.
+    #[cfg(windows)]
+    fn raw_turn(&mut self, records: &[crate::keys::windows::RawKeyboard], t: f64) -> Vec<KeyEvent> {
+        use crate::keys::windows::{physically_down, turn_events};
+        let keys = self.keys.raw.turn(records, t);
+        turn_events(&mut self.keys.keyboard, &keys, physically_down, t)
     }
 
     #[cfg(target_os = "linux")]

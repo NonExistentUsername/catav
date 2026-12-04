@@ -20,26 +20,37 @@
 //! shortcut. Should one slip through, Ctrl+Alt with a character is still typing by the core's
 //! desktop rule (`KeyEvent::produces_character_on`).
 //!
-//! **The rule for the synthetic Ctrl:** a left Ctrl down (set-1 0x1D, no E0, no E1) is held back
-//! until the next record; if that is the right Alt going down (E0 38) within [`RawKeys::TICK`]
-//! (the two are made together, so in practice in the same tick of `GetMessageTime`), the Ctrl is
-//! dropped, and so is the next left Ctrl up while the right Alt is down or within a tick of its
-//! release (AltGr's release; later, a left Ctrl up is a real one). The other order (the right
-//! Alt, then a left Ctrl down in the same tick) is dropped too. A held-back Ctrl with nothing
-//! after it goes through after [`RawKeys::GRACE`]. A Ctrl with the simulated-key bit (0x200 on
-//! its scan code, as low-level hooks see it) is dropped as well. Whether Raw Input reports the
-//! synthetic Ctrl at all (low-level hooks and `WM_KEYDOWN` do) is for a real Windows run to show:
-//! if it doesn't, the rule never fires, and AltGr comes as the right Alt alone all the same.
+//! **The rule for the synthetic Ctrl** (only while the foreground layout has AltGr,
+//! [`layout_has_altgr`]: on others Windows sends none): a left Ctrl down (set-1 0x1D, no E0, no
+//! E1) is held back until the next record; if that is the right Alt going down (E0 38) within
+//! [`RawKeys::TICK`] (the two are made together, so in practice in the same tick of
+//! `GetMessageTime`), the Ctrl is dropped, and so is the next left Ctrl up while the right Alt
+//! is down or within a tick of its release (AltGr's release; later, a left Ctrl up is a real
+//! one). The other order (the right Alt, then a left Ctrl down in the same tick) is dropped too.
+//! A held-back Ctrl with nothing after it goes through after [`RawKeys::GRACE`]; the loop pushes
+//! a turn's records before letting it go, so a right Alt in the same turn still finds it. A
+//! Ctrl with the simulated-key bit (0x200 on its scan code, as low-level hooks see it) is
+//! dropped as well. A real left Ctrl pressed and released while AltGr is held keeps its down
+//! and up. Left as they are: a real left Ctrl and right Alt pressed within a tick of each other
+//! on an AltGr layout read as AltGr alone (no Ctrl); whether Raw Input reports the synthetic
+//! Ctrl at all (low-level hooks and `WM_KEYDOWN` do) is for a real Windows run to show: if it
+//! doesn't, the rule never fires, and AltGr comes as the right Alt alone all the same.
+//!
+//! **Lost key-ups:** keys released on the secure desktop (Ctrl+Alt+Del, UAC), at the lock
+//! screen or in an elevated window never reach Raw Input. Before each key down, the keys the
+//! machine holds are checked against `GetAsyncKeyState` ([`turn_events`]) and those up are let
+//! go; at a lock, unlock or session switch (`WM_WTSSESSION_CHANGE`) every key is.
 //!
 //! **Caps Lock:** `GetKeyState(VK_CAPITAL) & 1` is the thread's own key state, which follows
 //! the keyboard messages the thread reads; the cat's window never has the focus, so it may not
 //! follow. [`CapsTracker`] takes the reading at each Caps Lock press: when it changes, it is the
 //! state; when it stands still, the tracker toggles its own, from the reading at start.
 //!
-//! The pure parts (the records, [`RawKeys`], [`key_state`], [`CapsTracker`]) build and are
-//! tested on every OS; the Win32 calls only on Windows.
+//! The pure parts (the records, [`RawKeys`], [`turn_events`], [`key_state`], [`CapsTracker`])
+//! build and are tested on every OS; the Win32 calls only on Windows.
 
-use super::Press;
+use super::{Keyboard, Press, Translator};
+use catav_core::input::key_event::KeyEvent;
 use catav_core::keyboard::key_code::KeyCode;
 
 /// `RAWKEYBOARD.Flags`: the key went up.
@@ -120,17 +131,35 @@ pub struct WinKey {
 /// Windows sends around the navigation keys and Print Screen), records without a real scan code
 /// and Windows' synthetic left Ctrl before AltGr are dropped (the module's rule). Records come
 /// with the app's time (seconds) they were taken at, for the held-back Ctrl's grace.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct RawKeys {
+    /// The foreground layout has AltGr (the synthetic-Ctrl rule applies only then).
+    altgr: bool,
     /// A left Ctrl down held back, and when it was taken.
     pending: Option<(RawKeyboard, f64)>,
     /// A synthetic left Ctrl went down: the next left Ctrl up is its, while the right Alt is
     /// down (`Some(None)`) or within a tick of its release (`Some(Some(time))`).
     synthetic: Option<Option<u32>>,
+    /// A real left Ctrl went down while AltGr was held: the next left Ctrl up, while AltGr is
+    /// still held, is that one's.
+    real_ctrl: bool,
     /// The last record was the right Alt going down, at this message time.
     right_alt: Option<u32>,
     /// The last record was an E1 prefix: the next is the rest of Pause (or Break).
     e1: bool,
+}
+
+impl Default for RawKeys {
+    fn default() -> RawKeys {
+        RawKeys {
+            altgr: true,
+            pending: None,
+            synthetic: None,
+            real_ctrl: false,
+            right_alt: None,
+            e1: false,
+        }
+    }
 }
 
 impl RawKeys {
@@ -140,8 +169,43 @@ impl RawKeys {
     /// How long a held-back left Ctrl with nothing after it waits (seconds).
     pub const GRACE: f64 = 0.02;
 
+    /// For a layout with AltGr (until [`RawKeys::set_altgr`] says otherwise).
     pub fn new() -> RawKeys {
         RawKeys::default()
+    }
+
+    /// Whether the foreground keyboard layout has AltGr: on one without, Windows sends no
+    /// synthetic Ctrl, and a left Ctrl and right Alt pressed together are both kept.
+    pub fn set_altgr(&mut self, on: bool) {
+        self.altgr = on;
+    }
+
+    /// Forgets the keys in flight (a held-back Ctrl, AltGr's): the session changed.
+    pub fn reset(&mut self) {
+        *self = RawKeys {
+            altgr: self.altgr,
+            ..RawKeys::default()
+        };
+    }
+
+    /// One loop turn's records, taken at `now`: each pushed in order, then a held-back left Ctrl
+    /// whose grace has passed let go (after the records, so a right Alt among them still finds
+    /// it).
+    pub fn turn(&mut self, records: &[RawKeyboard], now: f64) -> Vec<(WinKey, Press)> {
+        let mut out = vec![];
+        for r in records {
+            out.extend(self.push(*r, now));
+        }
+        out.extend(self.flush(now));
+        out
+    }
+
+    /// A left Ctrl down let through (not the synthetic one).
+    fn let_through(&mut self, ctrl: RawKeyboard, out: &mut Vec<(WinKey, Press)>) {
+        if self.synthetic == Some(None) {
+            self.real_ctrl = true;
+        }
+        out.push(ctrl.key());
     }
 
     /// The record `raw`, taken at `now`: the keys it lets go, in order (a held-back left Ctrl
@@ -153,7 +217,7 @@ impl RawKeys {
             if raw.right_alt_down() && raw.time.wrapping_sub(ctrl.time) <= Self::TICK {
                 self.synthetic = Some(None);
             } else {
-                out.push(ctrl.key());
+                self.let_through(ctrl, &mut out);
             }
         }
         if self.e1 {
@@ -168,7 +232,9 @@ impl RawKeys {
             return out;
         }
         if raw.left_ctrl() && !raw.up() {
-            if right_alt.is_some_and(|t| raw.time.wrapping_sub(t) <= Self::TICK) {
+            if !self.altgr {
+                self.let_through(raw, &mut out);
+            } else if right_alt.is_some_and(|t| raw.time.wrapping_sub(t) <= Self::TICK) {
                 self.synthetic = Some(None);
             } else {
                 self.pending = Some((raw, now));
@@ -176,10 +242,17 @@ impl RawKeys {
             return out;
         }
         if raw.left_ctrl() && raw.up() {
-            let synthetic = self.synthetic.take();
-            if synthetic.is_some_and(|up| up.is_none_or(|t| raw.time.wrapping_sub(t) <= Self::TICK))
-            {
-                return out;
+            match self.synthetic {
+                // A real left Ctrl went down while AltGr was held: this is its up.
+                Some(None) if self.real_ctrl => self.real_ctrl = false,
+                Some(up) => {
+                    self.synthetic = None;
+                    self.real_ctrl = false;
+                    if up.is_none_or(|t| raw.time.wrapping_sub(t) <= Self::TICK) {
+                        return out;
+                    }
+                }
+                None => {}
             }
         }
         // AltGr's release: its Ctrl's comes with it, or never.
@@ -195,13 +268,14 @@ impl RawKeys {
 
     /// At `now`: the held-back left Ctrl if its grace has passed.
     pub fn flush(&mut self, now: f64) -> Vec<(WinKey, Press)> {
-        match self.pending {
-            Some((ctrl, at)) if now >= at + Self::GRACE => {
-                self.pending = None;
-                vec![ctrl.key()]
-            }
-            _ => vec![],
+        let mut out = vec![];
+        if let Some((ctrl, at)) = self.pending
+            && now >= at + Self::GRACE
+        {
+            self.pending = None;
+            self.let_through(ctrl, &mut out);
         }
+        out
     }
 
     /// When the held-back left Ctrl is due, if there is one: the event loop wakes then.
@@ -223,6 +297,58 @@ impl RawKeys {
         }
         true
     }
+}
+
+/// The cat's events for one loop turn's keys (`RawKeys`' output, in order) on `keyboard`.
+/// Before each key down, the keys held whose key-up was lost are let go
+/// ([`Keyboard::release_lost`]): those `is_down` (Windows: `GetAsyncKeyState`) says are up now,
+/// unless their key-up comes later in the same turn (a quick release, already queued).
+pub fn turn_events<T: Translator<Key = WinKey>>(
+    keyboard: &mut Keyboard<T>,
+    keys: &[(WinKey, Press)],
+    mut is_down: impl FnMut(KeyCode, WinKey) -> Option<bool>,
+    time: f64,
+) -> Vec<KeyEvent> {
+    let mut out = vec![];
+    for (i, (key, press)) in keys.iter().enumerate() {
+        if *press == Press::Down {
+            let queued = |held: WinKey| {
+                keys[i + 1..].iter().any(|(k, p)| {
+                    *p == Press::Up && (k.scancode, k.extended) == (held.scancode, held.extended)
+                })
+            };
+            out.extend(keyboard.release_lost(
+                |code, held| {
+                    if queued(held) {
+                        None
+                    } else {
+                        is_down(code, held)
+                    }
+                },
+                time,
+            ));
+        }
+        out.extend(keyboard.key(*key, *press, time));
+    }
+    out
+}
+
+/// The virtual key `GetAsyncKeyState` is asked about for a held key: the modifiers' sided ones
+/// (Raw Input's own are the generic `VK_SHIFT`, `VK_CONTROL`, `VK_MENU`), else the key's own;
+/// `None` for a key without one.
+pub fn async_vk(code: KeyCode, key: WinKey) -> Option<u16> {
+    Some(match code {
+        KeyCode::LEFT_SHIFT => vk::LSHIFT,
+        KeyCode::RIGHT_SHIFT => vk::RSHIFT,
+        KeyCode::CONTROL => vk::LCONTROL,
+        KeyCode::RIGHT_CONTROL => vk::RCONTROL,
+        KeyCode::OPTION => vk::LMENU,
+        KeyCode::RIGHT_OPTION => vk::RMENU,
+        KeyCode::COMMAND => vk::LWIN,
+        KeyCode::RIGHT_COMMAND => vk::RWIN,
+        _ if (1..=0xFE).contains(&key.vkey) => key.vkey,
+        _ => return None,
+    })
 }
 
 /// The key state `ToUnicodeEx` is asked with for the key `vkey`, with the cat's modifier keys
@@ -292,34 +418,63 @@ pub use os::*;
 
 #[cfg(windows)]
 mod os {
-    use super::{CapsTracker, RawKeyboard, WinKey, key_state};
+    use super::{CapsTracker, RawKeyboard, WinKey, async_vk, key_state};
     use crate::keys::table::{self, ISO_SCANCODE};
     use crate::keys::{Press, Translator};
     use catav_core::keyboard::key_code::KeyCode;
     use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
     use std::cell::RefCell;
-    use windows::Win32::Foundation::{HWND, LPARAM};
+    use std::collections::HashMap;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::System::RemoteDesktop::{
+        NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyState, GetKeyboardLayout, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, ToUnicodeEx,
-        VK_CAPITAL,
+        GetAsyncKeyState, GetKeyState, GetKeyboardLayout, HKL, MAPVK_VSC_TO_VK_EX,
+        MapVirtualKeyExW, ToUnicodeEx, VK_CAPITAL,
     };
     use windows::Win32::UI::Input::{
         GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT,
         RIDEV_INPUTSINK, RIM_TYPEKEYBOARD, RegisterRawInputDevices,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetMessageTime, GetWindowThreadProcessId,
+        GetForegroundWindow, GetMessageTime, GetWindowThreadProcessId, WTS_CONSOLE_CONNECT,
+        WTS_CONSOLE_DISCONNECT, WTS_REMOTE_CONNECT, WTS_REMOTE_DISCONNECT, WTS_SESSION_LOCK,
+        WTS_SESSION_UNLOCK,
     };
 
     /// The records between the window procedure and the event loop's turn: at most this many
     /// (the loop takes them every turn; a stalled loop drops the newest, never blocks).
     const QUEUE_MAX: usize = 256;
 
-    thread_local! {
-        static QUEUE: RefCell<Vec<RawKeyboard>> = const { RefCell::new(Vec::new()) };
+    /// What the window procedure queued for the event loop, in order.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Input {
+        /// A keyboard record.
+        Record(RawKeyboard),
+        /// The session was locked, unlocked or switched (`WM_WTSSESSION_CHANGE`): keys held
+        /// then are let go, since their key-ups happen where Raw Input doesn't reach.
+        SessionChanged,
     }
 
-    /// Asks for the keyboard's Raw Input at `hwnd`, the cat's window, in the background too.
+    thread_local! {
+        static QUEUE: RefCell<Vec<Input>> = const { RefCell::new(Vec::new()) };
+        /// Whether each keyboard layout seen has AltGr.
+        static ALTGR: RefCell<HashMap<usize, bool>> = RefCell::new(HashMap::new());
+    }
+
+    fn queue(input: Input) {
+        QUEUE.with(|q| {
+            if let Ok(mut q) = q.try_borrow_mut()
+                && q.len() < QUEUE_MAX
+            {
+                q.push(input);
+            }
+        });
+    }
+
+    /// Asks for the keyboard's Raw Input at `hwnd`, the cat's window, in the background too, and
+    /// for the session's lock, unlock and switch notifications (best effort).
     pub fn register(hwnd: HWND) -> Result<(), String> {
         let device = RAWINPUTDEVICE {
             usUsagePage: 1,
@@ -329,7 +484,76 @@ mod os {
         };
         // SAFETY: one device, sized as the API wants; `hwnd` is our own live window.
         unsafe { RegisterRawInputDevices(&[device], std::mem::size_of::<RAWINPUTDEVICE>() as u32) }
-            .map_err(|e| format!("RegisterRawInputDevices: {e}"))
+            .map_err(|e| format!("RegisterRawInputDevices: {e}"))?;
+        // SAFETY: our own live window; undone by `unregister` before it is destroyed.
+        let _ = unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) };
+        Ok(())
+    }
+
+    /// Before the cat's window is destroyed: no more session notifications.
+    pub fn unregister(hwnd: HWND) {
+        // SAFETY: our own window, still alive; a window never registered just fails.
+        let _ = unsafe { WTSUnRegisterSessionNotification(hwnd) };
+    }
+
+    /// `WM_WTSSESSION_CHANGE` at the cat's window (its `wParam`): a lock, an unlock, or the
+    /// console or a remote connection switching sessions.
+    pub fn on_session_change(wparam: WPARAM) {
+        let change = wparam.0 as u32;
+        if [
+            WTS_CONSOLE_CONNECT,
+            WTS_CONSOLE_DISCONNECT,
+            WTS_REMOTE_CONNECT,
+            WTS_REMOTE_DISCONNECT,
+            WTS_SESSION_LOCK,
+            WTS_SESSION_UNLOCK,
+        ]
+        .contains(&change)
+        {
+            queue(Input::SessionChanged);
+        }
+    }
+
+    /// Whether the key held (`code`, `key`) is physically down now (`GetAsyncKeyState`), for
+    /// `turn_events`; `None` for a key without a virtual key.
+    pub fn physically_down(code: KeyCode, key: WinKey) -> Option<bool> {
+        let vkey = async_vk(code, key)?;
+        // SAFETY: reads a key's state; no pointers.
+        Some(unsafe { GetAsyncKeyState(i32::from(vkey)) } as u16 & 0x8000 != 0)
+    }
+
+    /// The foreground window's keyboard layout.
+    fn foreground_layout() -> HKL {
+        // SAFETY: plain queries; the foreground window may be none (layout 0 = ours).
+        unsafe {
+            let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            GetKeyboardLayout(thread)
+        }
+    }
+
+    /// Whether the foreground keyboard layout has AltGr: whether Ctrl+Alt types a character on
+    /// any of its letter, digit or punctuation keys (asked once a layout, then remembered).
+    /// Windows sends its synthetic Ctrl for layouts flagged `KLLF_ALTGR`, which are those.
+    pub fn layout_has_altgr() -> bool {
+        let layout = foreground_layout();
+        let id = layout.0 as usize;
+        if let Some(known) = ALTGR.with(|m| m.borrow().get(&id).copied()) {
+            return known;
+        }
+        let keys = (0x30..=0x5Au16).chain(0xBA..=0xC0).chain(0xDB..=0xE2);
+        let has = keys.into_iter().any(|vkey| {
+            let (state, _) = key_state(&[KeyCode::RIGHT_OPTION], false, vkey);
+            let mut buffer = [0u16; 8];
+            // SAFETY: the key state and buffer are ours; flag 4 leaves the layout's dead-key
+            // state alone.
+            let n =
+                unsafe { ToUnicodeEx(u32::from(vkey), 0, &state, &mut buffer, 4, Some(layout)) };
+            n != 0 && buffer[0] >= 0x20
+        });
+        ALTGR.with(|m| {
+            m.borrow_mut().insert(id, has);
+        });
+        has
     }
 
     /// `WM_INPUT` at the cat's window (its `lParam`): queues a keyboard record with the
@@ -355,23 +579,16 @@ mod os {
         let k = unsafe { raw.data.keyboard };
         // SAFETY: the time of the message being handled.
         let time = unsafe { GetMessageTime() } as u32;
-        let record = RawKeyboard {
+        queue(Input::Record(RawKeyboard {
             make_code: k.MakeCode,
             flags: k.Flags,
             vkey: k.VKey,
             time,
-        };
-        QUEUE.with(|q| {
-            if let Ok(mut q) = q.try_borrow_mut()
-                && q.len() < QUEUE_MAX
-            {
-                q.push(record);
-            }
-        });
+        }));
     }
 
-    /// The records queued since the last call, oldest first.
-    pub fn take_input() -> Vec<RawKeyboard> {
+    /// What was queued since the last call, oldest first.
+    pub fn take_input() -> Vec<Input> {
         QUEUE.with(|q| {
             q.try_borrow_mut()
                 .map(|mut q| std::mem::take(&mut *q))
@@ -427,11 +644,7 @@ mod os {
             if press == Press::Up || code.is_some_and(crate::keys::is_modifier) {
                 return String::new();
             }
-            // SAFETY: plain queries; the foreground window may be none (layout 0 = ours).
-            let layout = unsafe {
-                let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
-                GetKeyboardLayout(thread)
-            };
+            let layout = foreground_layout();
             let scancode = u32::from(key.scancode) | if key.extended { 0xE000 } else { 0 };
             let vkey = match key.vkey {
                 1..=0xFE => key.vkey,

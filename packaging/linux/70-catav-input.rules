@@ -3,9 +3,14 @@
 # Catav sees keys the way the kernel delivers them, from /dev/input/event* (evdev): on Wayland
 # desktops an app can't see the keys typed into other apps any other way. Those device nodes are
 # root's (and the "input" group's) by default. This rule tags each keyboard "uaccess"; systemd's
-# 73-seat-late.rules then runs the uaccess builtin on tagged devices, and systemd-logind grants
-# the user whose session is active on the seat read and write access to them (an ACL), taking it
-# back when another session becomes the active one.
+# 73-seat-late.rules then runs the uaccess builtin on tagged devices, and systemd-logind gives
+# the user whose session is the active one on the seat an ACL on them.
+#
+# When another session becomes the active one (fast user switching, the login screen), logind
+# takes the ACL back and gives it to that session's user. Catav asks before each batch of keys
+# whether it may still read the keyboard, and watches /dev/input for the change: a keyboard it
+# may no longer read is closed at once, unread, and the keys it held are let go. It opens the
+# keyboard again when the session is the active one again.
 #
 # Install as /usr/lib/udev/rules.d/70-catav-input.rules (packages) or
 # /etc/udev/rules.d/70-catav-input.rules (by hand), then run
@@ -13,7 +18,9 @@
 # or replug the keyboard. The file name must sort before 73-seat-late.rules, or the tag comes too
 # late for the uaccess builtin.
 #
-# What it grants: every program the active user runs can then read every keyboard, not only
-# Catav. Catav itself only counts keys and mirrors them on the cat; it doesn't store, log or send
-# what is typed. Remove this file to take the access back.
+# What it grants: uaccess gives the active user read AND write access to every keyboard, and to
+# every program that user runs, not only Catav. Read access lets any of them see every key typed,
+# in every app; write access lets any of them inject keystrokes as if typed on the keyboard.
+# Catav only reads (it opens the keyboards read-only), counts keys and mirrors them on the cat;
+# it doesn't store, log or send what is typed. Remove this file to take the access back.
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"

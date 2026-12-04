@@ -2,12 +2,21 @@
 //! xkbcommon for the text.
 //!
 //! - **Reading** ([`spawn_reader`]): every `/dev/input/event*` that is a keyboard (udev's
-//!   `ID_INPUT_KEYBOARD` test: it has every key from Escape to S, [`is_keyboard`]), opened
-//!   read-only; `poll` over them, each key's evdev code and value (up, down, repeat) sent to the
-//!   event loop as a [`Message`]. Keyboards come and go (re-scanned every [`RESCAN`]); one that
-//!   goes away lets go of its keys. The devices need the `uaccess` udev rule
-//!   (`packaging/linux/70-catav-input.rules`) to be readable by the person at the seat; without
-//!   it they are root's, and [`Message::Access`] says so ([`KeyboardAccess::Denied`]).
+//!   `ID_INPUT_KEYBOARD` test: it has every key from Escape to S, [`is_keyboard`], read from
+//!   sysfs before opening, so no other device is ever opened), opened read-only; `poll` over
+//!   them, each key's evdev code and value (up, down, repeat) sent to the event loop as a
+//!   [`Message`]. Keyboards come and go: inotify on `/dev/input` (made, removed, permissions
+//!   changed) has the reader look again at once (without inotify, every [`RESCAN`]); one that
+//!   goes away lets go of its keys.
+//! - **Access** ([`Message::Access`]): the devices need the `uaccess` udev rule
+//!   (`packaging/linux/70-catav-input.rules`), which has logind give the active session's user
+//!   an ACL on them. When another session becomes the active one (fast user switching, the
+//!   greeter) logind takes it back; an open descriptor would read on regardless, so the reader
+//!   asks before each batch whether the device may still be read (`faccessat`), and on the ACL
+//!   change (inotify's `IN_ATTRIB`) looks at every open one: a keyboard no longer readable is
+//!   closed unread, its keys down let go. [`KeyboardAccess::Denied`]: a keyboard exists but
+//!   can't be read; [`KeyboardAccess::NoDevices`]: there is no keyboard. (A user in the `input`
+//!   group can read every keyboard in every session: then nothing is taken back.)
 //! - **Text** ([`XkbTranslator`]): an xkbcommon state fed every key (evdev code + 8), the
 //!   keymap the X server has (xkbcommon-x11: the session's layouts and options, through XWayland
 //!   too), or xkbcommon's defaults (`XKB_DEFAULT_*`, else US) when there is no X server. Its
@@ -42,7 +51,28 @@ pub fn is_keyboard(has: impl Fn(u16) -> bool) -> bool {
     (1..32).all(has)
 }
 
-/// The access state from the keyboards open and the devices that couldn't be opened.
+/// Whether a device is a keyboard ([`is_keyboard`]) by its key bitmap as sysfs shows it
+/// (`/sys/class/input/eventN/device/capabilities/key`, readable by anyone: hexadecimal words of
+/// `long_bits` bits, the highest first); `None` if the text isn't one.
+pub fn sysfs_keyboard(capabilities: &str, long_bits: u32) -> Option<bool> {
+    let words: Vec<u64> = capabilities
+        .split_whitespace()
+        .map(|w| u64::from_str_radix(w, 16).ok())
+        .collect::<Option<_>>()?;
+    if words.is_empty() {
+        return None;
+    }
+    let has = |code: u16| {
+        let (word, bit) = (u32::from(code) / long_bits, u32::from(code) % long_bits);
+        words
+            .len()
+            .checked_sub(1 + word as usize)
+            .is_some_and(|i| words[i] >> bit & 1 == 1)
+    };
+    Some(is_keyboard(has))
+}
+
+/// The access state from the keyboards open and the keyboards that couldn't be read.
 pub fn access(keyboards: usize, denied: usize) -> KeyboardAccess {
     if keyboards > 0 {
         KeyboardAccess::Ok
@@ -68,16 +98,17 @@ pub use os::*;
 
 #[cfg(target_os = "linux")]
 mod os {
-    use super::{Message, access, is_keyboard};
+    use super::{Message, access, is_keyboard, sysfs_keyboard};
     use crate::keys::table::{self, evdev_codes};
     use crate::keys::{KeyboardAccess, Press, Translator};
     use catav_core::keyboard::key_code::KeyCode;
     use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
     use evdev::{Device, EventType, LedCode};
-    use std::collections::HashSet;
+    use std::ffi::CString;
     use std::fs::OpenOptions;
     use std::io;
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::path::{Path, PathBuf};
     use std::thread::JoinHandle;
@@ -86,8 +117,13 @@ mod os {
 
     /// Where the input devices are.
     pub const INPUT_DIR: &str = "/dev/input";
-    /// How often the devices are looked for again (keyboards plugged in, access granted).
+    /// Where sysfs describes them.
+    const SYS_INPUT: &str = "/sys/class/input";
+    /// How often the devices are looked for again without inotify (keyboards plugged in,
+    /// access granted).
     pub const RESCAN: Duration = Duration::from_secs(3);
+    /// With inotify, a look now and then anyway.
+    const SAFETY_RESCAN: Duration = Duration::from_secs(30);
     /// Key codes past this are buttons (a keyboard's touchpad) and media keys: not read.
     const KEYS_END: u16 = 0x100;
 
@@ -97,54 +133,120 @@ mod os {
         dir: PathBuf,
         send: impl FnMut(Message) -> bool + Send + 'static,
     ) -> io::Result<JoinHandle<()>> {
+        spawn_reader_with(dir, readable_now, send)
+    }
+
+    /// [`spawn_reader`], with `readable` saying whether a device may be read now (tests stand
+    /// in for the OS's access check).
+    pub fn spawn_reader_with(
+        dir: PathBuf,
+        readable: impl Fn(&Path) -> bool + Send + 'static,
+        send: impl FnMut(Message) -> bool + Send + 'static,
+    ) -> io::Result<JoinHandle<()>> {
         std::thread::Builder::new()
             .name("catav-keys".to_string())
-            .spawn(move || Reader::new(dir).run(send))
+            .spawn(move || Reader::new(dir, readable).run(send))
+    }
+
+    /// Whether this process may read `path` now: logind's ACL for the active session, which
+    /// it takes back when another session becomes the active one. An open descriptor would go
+    /// on reading regardless, so the reader asks before each batch.
+    fn readable_now(path: &Path) -> bool {
+        let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+            return false;
+        };
+        // SAFETY: a NUL-terminated path; no other pointers.
+        unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), libc::R_OK, libc::AT_EACCESS) == 0 }
+    }
+
+    /// An inotify descriptor on `dir`: devices made, removed, or their permissions (ACLs)
+    /// changed. `None` without inotify or the directory.
+    fn watch(dir: &Path) -> Option<OwnedFd> {
+        // SAFETY: plain calls; the descriptor is owned from here on.
+        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        if fd < 0 {
+            return None;
+        }
+        // SAFETY: `fd` is a fresh descriptor of ours.
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        let path = CString::new(dir.as_os_str().as_bytes()).ok()?;
+        let mask = libc::IN_ATTRIB | libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO;
+        // SAFETY: our descriptor and a NUL-terminated path.
+        let wd = unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), mask) };
+        (wd >= 0).then_some(fd)
+    }
+
+    /// Reads inotify's events away (the reader looks at the devices again, whatever they say).
+    fn drain(fd: &OwnedFd) {
+        let mut buffer = [0u8; 4096];
+        loop {
+            // SAFETY: reads into our buffer, at most its length.
+            let n = unsafe { libc::read(fd.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len()) };
+            if n <= 0 {
+                return;
+            }
+        }
+    }
+
+    /// Whether the device `name` (`event7`) is a keyboard by sysfs; `None` if sysfs can't say.
+    fn sysfs_says(name: &str) -> Option<bool> {
+        let path = Path::new(SYS_INPUT)
+            .join(name)
+            .join("device/capabilities/key");
+        let text = std::fs::read_to_string(path).ok()?;
+        sysfs_keyboard(&text, usize::BITS)
     }
 
     /// An open keyboard and its keys down.
     struct Open {
+        path: PathBuf,
         inode: u64,
         device: Device,
         down: Vec<u16>,
     }
 
-    struct Reader {
+    struct Reader<R> {
         dir: PathBuf,
+        readable: R,
         open: Vec<Open>,
-        /// Devices seen that aren't keyboards (by inode, so a new device at a reused path is
-        /// looked at again).
-        others: HashSet<u64>,
+        /// Keyboards that can't be read.
         denied: usize,
         access: Option<KeyboardAccess>,
     }
 
-    impl Reader {
-        fn new(dir: PathBuf) -> Reader {
+    impl<R: Fn(&Path) -> bool> Reader<R> {
+        fn new(dir: PathBuf, readable: R) -> Reader<R> {
             Reader {
                 dir,
+                readable,
                 open: vec![],
-                others: HashSet::new(),
                 denied: 0,
                 access: None,
             }
         }
 
         fn run(mut self, mut send: impl FnMut(Message) -> bool) {
+            let notify = watch(&self.dir);
+            let every = if notify.is_some() {
+                SAFETY_RESCAN
+            } else {
+                RESCAN
+            };
             let mut next_scan = Instant::now();
             loop {
                 if Instant::now() >= next_scan {
                     if !self.scan(&mut send) {
                         return;
                     }
-                    next_scan = Instant::now() + RESCAN;
+                    next_scan = Instant::now() + every;
                 }
                 let wait = next_scan.saturating_duration_since(Instant::now());
-                let mut fds: Vec<libc::pollfd> = self
-                    .open
+                let mut fds: Vec<libc::pollfd> = notify
                     .iter()
-                    .map(|o| libc::pollfd {
-                        fd: o.device.as_raw_fd(),
+                    .map(|fd| fd.as_raw_fd())
+                    .chain(self.open.iter().map(|o| o.device.as_raw_fd()))
+                    .map(|fd| libc::pollfd {
+                        fd,
                         events: libc::POLLIN,
                         revents: 0,
                     })
@@ -152,15 +254,38 @@ mod os {
                 let ms = i32::try_from(wait.as_millis() + 1).unwrap_or(i32::MAX);
                 // SAFETY: `fds` is a live array of `fds.len()` pollfds.
                 let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
-                if n <= 0 {
+                if n < 0 {
+                    if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                        // Not a signal: wait for the next scan rather than spin.
+                        std::thread::sleep(wait.max(Duration::from_millis(100)));
+                    }
                     continue;
                 }
+                if n == 0 {
+                    continue;
+                }
+                let devices = match &notify {
+                    Some(fd) => {
+                        if fds[0].revents != 0 {
+                            drain(fd);
+                            // A device came, went, or its access changed: look again now.
+                            next_scan = Instant::now();
+                        }
+                        &fds[1..]
+                    }
+                    None => &fds[..],
+                };
                 let mut lost = vec![];
-                for (i, fd) in fds.iter().enumerate() {
+                for (i, fd) in devices.iter().enumerate() {
                     if fd.revents == 0 {
                         continue;
                     }
                     if fd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                        lost.push(i);
+                        continue;
+                    }
+                    // No longer this session's: the batch is dropped unread, and the device.
+                    if !(self.readable)(&self.open[i].path) {
                         lost.push(i);
                         continue;
                     }
@@ -171,18 +296,28 @@ mod os {
                         Err(_) => lost.push(i),
                     }
                 }
-                for i in lost.into_iter().rev() {
-                    let gone = self.open.remove(i);
-                    for code in gone.down {
-                        if !send(Message::Key { code, value: 0 }) {
-                            return;
-                        }
+                if !lost.is_empty() {
+                    if !self.close(lost, &mut send) {
+                        return;
                     }
-                }
-                if !self.report(&mut send) {
-                    return;
+                    // Gone, or no longer readable: the scan says which, and reports.
+                    next_scan = Instant::now();
                 }
             }
+        }
+
+        /// Closes the devices at `indices` (ascending), letting go of their keys down. False
+        /// when the loop is gone.
+        fn close(&mut self, indices: Vec<usize>, send: &mut impl FnMut(Message) -> bool) -> bool {
+            for i in indices.into_iter().rev() {
+                let gone = self.open.remove(i);
+                for code in gone.down {
+                    if !send(Message::Key { code, value: 0 }) {
+                        return false;
+                    }
+                }
+            }
+            true
         }
 
         /// The keys device `i` has ready. False when the loop is gone.
@@ -205,13 +340,16 @@ mod os {
             Ok(true)
         }
 
-        /// Opens the keyboards not open yet. False when the loop is gone.
+        /// Closes the keyboards no longer readable (or gone) and opens the readable ones not
+        /// open yet; devices sysfs says aren't keyboards are never opened. False when the loop
+        /// is gone.
         fn scan(&mut self, send: &mut impl FnMut(Message) -> bool) -> bool {
-            let mut present = HashSet::new();
+            let mut present = vec![];
             let mut denied = 0;
             let entries = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
             for entry in entries {
-                if !entry.file_name().to_string_lossy().starts_with("event") {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if !name.starts_with("event") {
                     continue;
                 }
                 let path = entry.path();
@@ -219,14 +357,23 @@ mod os {
                     continue;
                 };
                 let inode = meta.ino();
-                present.insert(inode);
-                if self.others.contains(&inode) || self.open.iter().any(|o| o.inode == inode) {
+                present.push(inode);
+                if self.open.iter().any(|o| o.inode == inode) {
+                    continue;
+                }
+                let keyboard = sysfs_says(&name);
+                if keyboard == Some(false) {
+                    continue;
+                }
+                if !(self.readable)(&path) {
+                    denied += 1;
                     continue;
                 }
                 match open_keyboard(&path) {
                     Ok(Some(device)) => {
                         let lights = device.get_led_state().ok();
                         self.open.push(Open {
+                            path,
                             inode,
                             device,
                             down: vec![],
@@ -241,16 +388,23 @@ mod os {
                             }
                         }
                     }
-                    Ok(None) => {
-                        self.others.insert(inode);
-                    }
+                    Ok(None) => {}
                     Err(e) if e.kind() == io::ErrorKind::PermissionDenied => denied += 1,
                     Err(_) => {}
                 }
             }
-            self.others.retain(|i| present.contains(i));
+            let stale: Vec<usize> = (0..self.open.len())
+                .filter(|&i| {
+                    let o = &self.open[i];
+                    !present.contains(&o.inode) || !(self.readable)(&o.path)
+                })
+                .collect();
+            denied += stale
+                .iter()
+                .filter(|&&i| present.contains(&self.open[i].inode))
+                .count();
             self.denied = denied;
-            self.report(send)
+            self.close(stale, send) && self.report(send)
         }
 
         /// Sends the access state if it changed. False when the loop is gone.

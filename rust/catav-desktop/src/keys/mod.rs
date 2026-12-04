@@ -32,8 +32,9 @@ pub enum KeyboardAccess {
     Ok,
     /// No keyboard was found (Linux: no evdev device is one).
     NoDevices,
-    /// The keyboards can't be read (Linux: `/dev/input/event*` denied, the udev rule isn't
-    /// installed or the session isn't the active one; Windows: Raw Input refused).
+    /// A keyboard exists but can't be read (Linux: its `/dev/input/event*` isn't readable, the
+    /// udev rule isn't installed or another session is the active one; Windows: Raw Input
+    /// refused).
     Denied,
 }
 
@@ -130,11 +131,17 @@ pub fn typed_text(text: String) -> String {
 ///
 /// The keyboard is taken for ANSI until its first 102nd key (the key left of Z, which only ISO
 /// keyboards have) says it is ISO; that key is then mapped on ISO.
+///
+/// The keys it has down are its own record: when their key-ups never come (Windows: released on
+/// the secure desktop, the lock screen or in an elevated window, which Raw Input doesn't see),
+/// the shell asks the OS which are still down ([`Keyboard::release_lost`]) or lets go of all of
+/// them ([`Keyboard::release_all`]), so no modifier stays held.
 pub struct Keyboard<T: Translator> {
     translator: T,
     layout: PhysicalLayout,
-    /// The cat's keys down, in the order they went down (Caps Lock while its key is down).
-    held: Vec<KeyCode>,
+    /// The cat's keys down and the OS's keys they are, in the order they went down (Caps Lock
+    /// while its key is down).
+    held: Vec<(KeyCode, T::Key)>,
 }
 
 impl<T: Translator> Keyboard<T> {
@@ -159,10 +166,15 @@ impl<T: Translator> Keyboard<T> {
         &mut self.translator
     }
 
+    /// The keys down, by the cat's code and the OS's key, in the order they went down.
+    pub fn held(&self) -> impl Iterator<Item = (KeyCode, T::Key)> + '_ {
+        self.held.iter().copied()
+    }
+
     /// The flags now: the modifier keys held and Caps Lock.
     pub fn modifiers(&self) -> ModifierSet {
         let mut m = ModifierSet::EMPTY;
-        for code in &self.held {
+        for (code, _) in &self.held {
             m.insert(flag(*code));
         }
         if self.translator.caps_lock() {
@@ -181,17 +193,12 @@ impl<T: Translator> Keyboard<T> {
             };
         }
         let code = self.translator.code(key, self.layout);
-        let down = code.is_some_and(|c| self.held.contains(&c));
+        let down = code.is_some_and(|c| self.is_held(c));
         let press = match press {
             Press::Down if down => Press::Repeat,
             p => p,
         };
-        let modifiers: Vec<KeyCode> = self
-            .held
-            .iter()
-            .copied()
-            .filter(|c| is_modifier(*c))
-            .collect();
+        let modifiers = self.held_modifiers();
         let text = self.translator.translate(key, press, &modifiers);
         let code = code?;
         let event = |kind, is_repeat, characters, modifiers| KeyEvent {
@@ -205,7 +212,7 @@ impl<T: Translator> Keyboard<T> {
         if code == KeyCode::CAPS_LOCK {
             return match press {
                 Press::Down => {
-                    self.held.push(code);
+                    self.held.push((code, key));
                     let on = self.translator.caps_lock();
                     Some(event(
                         KeyEventKind::FlagsChanged { is_down: on },
@@ -215,12 +222,12 @@ impl<T: Translator> Keyboard<T> {
                     ))
                 }
                 Press::Repeat if !down => {
-                    self.held.push(code);
+                    self.held.push((code, key));
                     None
                 }
                 Press::Repeat => None,
                 Press::Up => {
-                    self.held.retain(|c| *c != code);
+                    self.held.retain(|(c, _)| *c != code);
                     None
                 }
             };
@@ -232,9 +239,9 @@ impl<T: Translator> Keyboard<T> {
                 _ => return None,
             };
             if is_down {
-                self.held.push(code);
+                self.held.push((code, key));
             } else {
-                self.held.retain(|c| *c != code);
+                self.held.retain(|(c, _)| *c != code);
             }
             return Some(event(
                 KeyEventKind::FlagsChanged { is_down },
@@ -246,7 +253,7 @@ impl<T: Translator> Keyboard<T> {
         match press {
             Press::Down | Press::Repeat => {
                 if !down {
-                    self.held.push(code);
+                    self.held.push((code, key));
                 }
                 Some(event(
                     KeyEventKind::Down,
@@ -256,7 +263,7 @@ impl<T: Translator> Keyboard<T> {
                 ))
             }
             Press::Up if down => {
-                self.held.retain(|c| *c != code);
+                self.held.retain(|(c, _)| *c != code);
                 Some(event(
                     KeyEventKind::Up,
                     false,
@@ -266,6 +273,68 @@ impl<T: Translator> Keyboard<T> {
             }
             Press::Up => None,
         }
+    }
+
+    /// Lets go of the keys held that `is_down` says are up now (`Some(false)`; `None`, it can't
+    /// tell, keeps the key), as their lost key-ups would have: a key-up for a key, a flags
+    /// change for a modifier; Caps Lock's key just leaves the record. The translator sees each
+    /// release. Oldest first.
+    pub fn release_lost(
+        &mut self,
+        mut is_down: impl FnMut(KeyCode, T::Key) -> Option<bool>,
+        time: f64,
+    ) -> Vec<KeyEvent> {
+        let mut out = vec![];
+        let mut i = 0;
+        while i < self.held.len() {
+            let (code, key) = self.held[i];
+            if is_down(code, key) == Some(false) {
+                out.extend(self.release(i, time));
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// Lets go of every key held (the session was locked, unlocked or switched), oldest first.
+    pub fn release_all(&mut self, time: f64) -> Vec<KeyEvent> {
+        self.release_lost(|_, _| Some(false), time)
+    }
+
+    /// Lets go of the key held at `i`.
+    fn release(&mut self, i: usize, time: f64) -> Option<KeyEvent> {
+        let modifiers = self.held_modifiers();
+        let (code, key) = self.held.remove(i);
+        let _ = self.translator.translate(key, Press::Up, &modifiers);
+        let kind = if code == KeyCode::CAPS_LOCK {
+            return None;
+        } else if is_modifier(code) {
+            KeyEventKind::FlagsChanged { is_down: false }
+        } else {
+            KeyEventKind::Up
+        };
+        Some(KeyEvent {
+            kind,
+            code,
+            is_repeat: false,
+            characters: String::new(),
+            modifiers: self.modifiers(),
+            time,
+        })
+    }
+
+    fn is_held(&self, code: KeyCode) -> bool {
+        self.held.iter().any(|(c, _)| *c == code)
+    }
+
+    /// The modifier keys held, in the order they went down.
+    fn held_modifiers(&self) -> Vec<KeyCode> {
+        self.held
+            .iter()
+            .map(|(c, _)| *c)
+            .filter(|c| is_modifier(*c))
+            .collect()
     }
 
     fn is_iso(&self) -> bool {

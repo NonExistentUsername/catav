@@ -15,11 +15,12 @@ use catav_core::keyboard::keyboard_geometry::{KeyCap, KeyboardGeometry, Physical
 use catav_core::platform::Platform;
 use catav_core::session::CatSession;
 use catav_core::stats::LocalDay;
-use catav_desktop::keys::linux::{Message, access, is_keyboard, press};
+use catav_desktop::keys::linux::{Message, access, is_keyboard, press, sysfs_keyboard};
 use catav_desktop::keys::table::evdev_codes as ev;
 use catav_desktop::keys::table::{self, ISO_SCANCODE};
 use catav_desktop::keys::windows::{
-    CapsTracker, RI_KEY_BREAK, RI_KEY_E0, RI_KEY_E1, RawKeyboard, RawKeys, WinKey, key_state, vk,
+    CapsTracker, RI_KEY_BREAK, RI_KEY_E0, RI_KEY_E1, RawKeyboard, RawKeys, WinKey, async_vk,
+    key_state, turn_events, vk,
 };
 use catav_desktop::keys::{Keyboard, KeyboardAccess, Press, Translator, typed_text};
 use catav_shell::app::Desktop;
@@ -412,26 +413,23 @@ fn raw(make_code: u16, flags: u16, vkey: u16, time: u32) -> RawKeyboard {
     }
 }
 
-/// The cat's events for a recorded Raw Input sequence: each record at `time` ms (its app time
-/// too), the held-back Ctrl let go once its grace has passed after the last record.
+/// The cat's events for a recorded Raw Input sequence, as the app makes them: each record a
+/// loop turn of its own at `time` ms (its app time too), then a last turn once the held-back
+/// Ctrl's grace has passed; the OS can't say which keys are down (no key is let go as lost).
 fn windows_events(records: &[RawKeyboard]) -> Vec<KeyEvent> {
     let mut filter = RawKeys::new();
     let mut keyboard = Keyboard::new(FakeWin::default(), PhysicalLayout::PcAnsi);
     let mut out = vec![];
-    let mut feed = |keys: Vec<(WinKey, Press)>, t: f64, out: &mut Vec<KeyEvent>| {
-        for (key, press) in keys {
-            out.extend(keyboard.key(key, press, t));
-        }
-    };
     let mut last = 0.0;
     for r in records {
         let t = f64::from(r.time) / 1000.0;
-        feed(filter.flush(t), t, &mut out);
-        feed(filter.push(*r, t), t, &mut out);
+        let keys = filter.turn(&[*r], t);
+        out.extend(turn_events(&mut keyboard, &keys, |_, _| None, t));
         last = t;
     }
     let end = last + 1.0;
-    feed(filter.flush(end), end, &mut out);
+    let keys = filter.turn(&[], end);
+    out.extend(turn_events(&mut keyboard, &keys, |_, _| None, end));
     assert_eq!(filter.deadline(), None);
     out
 }
@@ -687,8 +685,7 @@ fn the_synthetic_ctrl_never_leaves_the_filter() {
         let mut keys = vec![];
         for r in &no_up {
             let t = f64::from(r.time) / 1000.0;
-            keys.extend(f.flush(t));
-            keys.extend(f.push(*r, t));
+            keys.extend(f.turn(&[*r], t));
         }
         let ctrl: Vec<Press> = keys
             .iter()
@@ -705,8 +702,7 @@ fn the_synthetic_ctrl_never_leaves_the_filter() {
         let mut keys = vec![];
         for r in &records {
             let t = f64::from(r.time) / 1000.0;
-            keys.extend(f.flush(t));
-            keys.extend(f.push(*r, t));
+            keys.extend(f.turn(&[*r], t));
         }
         keys.extend(f.flush(10.0));
         let keys: Vec<(u16, bool, Press)> = keys
@@ -723,6 +719,192 @@ fn the_synthetic_ctrl_never_leaves_the_filter() {
             ]
         );
     }
+}
+
+/// The rule applies only on a layout with AltGr: on one without (US), Windows sends no
+/// synthetic Ctrl, and a left Ctrl and right Alt pressed together are both kept. On an AltGr
+/// layout, a real left Ctrl pressed and released while AltGr is held keeps its down and up; and
+/// a right Alt in the loop turn after the held-back Ctrl's grace still finds it (the turn's
+/// records go before the grace is checked).
+#[test]
+fn the_synthetic_ctrl_rule_needs_an_altgr_layout() {
+    let keys_of = |f: &mut RawKeys, records: &[RawKeyboard]| {
+        let mut keys = vec![];
+        for r in records {
+            keys.extend(f.turn(&[*r], f64::from(r.time) / 1000.0));
+        }
+        keys.extend(f.turn(&[], 100.0));
+        keys.iter()
+            .map(|(k, p)| (k.scancode, k.extended, *p))
+            .collect::<Vec<_>>()
+    };
+    // US: the chord is kept, both keys, in order.
+    let mut us = RawKeys::new();
+    us.set_altgr(false);
+    assert_eq!(
+        keys_of(&mut us, &altgr(0x10, 0x51, 1000)),
+        [
+            (0x1D, false, Press::Down),
+            (0x38, true, Press::Down),
+            (0x10, false, Press::Down),
+            (0x10, false, Press::Up),
+            (0x1D, false, Press::Up),
+            (0x38, true, Press::Up)
+        ]
+    );
+    assert_eq!(us.deadline(), None, "nothing held back");
+
+    // German: a real left Ctrl pressed and released during AltGr, then C (AltGr+C).
+    let mut de = RawKeys::new();
+    let records = [
+        raw(0x1D, 0, vk::CONTROL, 2000),
+        raw(0x38, RI_KEY_E0, vk::MENU, 2000),
+        raw(0x1D, 0, vk::CONTROL, 2200),
+        raw(0x1D, RI_KEY_BREAK, vk::CONTROL, 2300),
+        raw(0x2E, 0, 0x43, 2350),
+        raw(0x2E, RI_KEY_BREAK, 0x43, 2360),
+        raw(0x1D, RI_KEY_BREAK, vk::CONTROL, 2400),
+        raw(0x38, RI_KEY_E0 | RI_KEY_BREAK, vk::MENU, 2400),
+    ];
+    assert_eq!(
+        keys_of(&mut de, &records),
+        [
+            (0x38, true, Press::Down),
+            (0x1D, false, Press::Down),
+            (0x1D, false, Press::Up),
+            (0x2E, false, Press::Down),
+            (0x2E, false, Press::Up),
+            (0x38, true, Press::Up)
+        ],
+        "the real Ctrl's up when it came, before C"
+    );
+
+    // A turn late: the left Ctrl was taken at 0 s, the right Alt (same tick) comes in a turn at
+    // 30 ms, past the grace. Its records go first: the Ctrl is still found, and dropped.
+    let mut late = RawKeys::new();
+    assert!(late.turn(&[raw(0x1D, 0, vk::CONTROL, 500)], 0.0).is_empty());
+    let keys = late.turn(&[raw(0x38, RI_KEY_E0, vk::MENU, 500)], 0.03);
+    assert_eq!(
+        keys.iter()
+            .map(|(k, p)| (k.scancode, *p))
+            .collect::<Vec<_>>(),
+        [(0x38, Press::Down)]
+    );
+    // A session change forgets what was in flight but the layout.
+    late.reset();
+    assert!(late.turn(&[raw(0x1D, 0, vk::CONTROL, 900)], 1.0).is_empty());
+}
+
+/// Lost key-ups (Windows: keys released on the secure desktop, the lock screen or in an
+/// elevated window): before each key down, the keys held that the OS says are up are let go,
+/// a modifier with a flags change and a key with its up, so Ctrl and Win don't stay held and
+/// the next key types its text. A key whose up is queued later in the same turn isn't let go
+/// early (its own up comes); a key the OS can't tell about is kept; at a session change every
+/// key is let go.
+#[test]
+fn lost_key_ups_are_let_go() {
+    let key = |scancode: u16, extended: bool, vkey: u16| WinKey {
+        scancode,
+        extended,
+        vkey,
+    };
+    let ctrl = key(0x1D, false, vk::CONTROL);
+    let win = key(0x5B, true, vk::LWIN);
+    let l = key(0x26, false, 0x4C);
+    let a = key(0x1E, false, 0x41);
+    let shift = key(0x2A, false, vk::SHIFT);
+    let mut kb = Keyboard::new(FakeWin::default(), PhysicalLayout::PcAnsi);
+    let all_down = |_: KeyCode, _: WinKey| Some(true);
+
+    // Ctrl held, then Win+L locks the screen: the ups happen where Raw Input doesn't reach.
+    let down = [(ctrl, Press::Down), (win, Press::Down), (l, Press::Down)];
+    let events = turn_events(&mut kb, &down, all_down, 1.0);
+    assert_eq!(events.len(), 3);
+    assert_eq!(kb.modifiers(), ModifierSet::CONTROL | ModifierSet::COMMAND);
+
+    // Back, the first key: Ctrl, Win and L are up; they are let go before A, which types "a".
+    let events = turn_events(&mut kb, &[(a, Press::Down)], |_, _| Some(false), 9.0);
+    let kinds: Vec<(KeyEventKind, KeyCode)> = events.iter().map(|e| (e.kind, e.code)).collect();
+    assert_eq!(
+        kinds,
+        [
+            (
+                KeyEventKind::FlagsChanged { is_down: false },
+                KeyCode::CONTROL
+            ),
+            (
+                KeyEventKind::FlagsChanged { is_down: false },
+                KeyCode::COMMAND
+            ),
+            (KeyEventKind::Up, KeyCode::L),
+            (KeyEventKind::Down, KeyCode::A),
+        ]
+    );
+    let typed = events.last().unwrap();
+    assert_eq!(
+        (typed.characters.as_str(), typed.modifiers),
+        ("a", ModifierSet::EMPTY)
+    );
+    assert!(typed.produces_character_on(Platform::Desktop));
+    turn_events(&mut kb, &[(a, Press::Up)], |_, _| Some(false), 9.1);
+
+    // A quick Shift+A in one turn: Shift is already up when A is handled, but its up is queued
+    // after A, so A still types "A".
+    let quick = [
+        (shift, Press::Down),
+        (a, Press::Down),
+        (a, Press::Up),
+        (shift, Press::Up),
+    ];
+    let events = turn_events(&mut kb, &quick, |_, _| Some(false), 10.0);
+    let a_down = events
+        .iter()
+        .find(|e| e.kind == KeyEventKind::Down)
+        .unwrap();
+    assert_eq!(
+        (a_down.characters.as_str(), a_down.modifiers),
+        ("A", ModifierSet::SHIFT)
+    );
+    assert_eq!(kb.modifiers(), ModifierSet::EMPTY);
+
+    // A key the OS can't tell about is kept.
+    turn_events(&mut kb, &[(shift, Press::Down)], all_down, 11.0);
+    let events = turn_events(&mut kb, &[(a, Press::Down)], |_, _| None, 11.1);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].modifiers, ModifierSet::SHIFT);
+
+    // A session change: every key let go, oldest first; Caps Lock's key just leaves the record.
+    turn_events(
+        &mut kb,
+        &[(key(0x3A, false, vk::CAPITAL), Press::Down)],
+        all_down,
+        12.0,
+    );
+    let events = kb.release_all(13.0);
+    let kinds: Vec<(KeyEventKind, KeyCode)> = events.iter().map(|e| (e.kind, e.code)).collect();
+    assert_eq!(
+        kinds,
+        [
+            (
+                KeyEventKind::FlagsChanged { is_down: false },
+                KeyCode::LEFT_SHIFT
+            ),
+            (KeyEventKind::Up, KeyCode::A),
+        ]
+    );
+    assert_eq!(kb.held().count(), 0);
+    assert!(events.iter().all(|e| e.time == 13.0));
+
+    // What GetAsyncKeyState is asked: the modifiers' sided keys, else the key's own.
+    assert_eq!(async_vk(KeyCode::CONTROL, ctrl), Some(vk::LCONTROL));
+    assert_eq!(
+        async_vk(KeyCode::RIGHT_OPTION, key(0x38, true, vk::MENU)),
+        Some(vk::RMENU)
+    );
+    assert_eq!(async_vk(KeyCode::COMMAND, win), Some(vk::LWIN));
+    assert_eq!(async_vk(KeyCode::A, a), Some(0x41));
+    assert_eq!(async_vk(KeyCode::A, key(0x1E, false, 0)), None);
+    assert_eq!(async_vk(KeyCode::A, key(0x1E, false, 0xFF)), None);
 }
 
 // MARK: - The key machine and characters
@@ -935,6 +1117,31 @@ fn keyboard_access_states() {
     assert!(matches!(m, Message::Access(KeyboardAccess::Denied)));
 }
 
+/// sysfs's key bitmap (hexadecimal words, the highest first) tells a keyboard before it is
+/// opened: a laptop keyboard's (64-bit words) and a 32-bit kernel's are; a mouse's, a power
+/// button's and an empty one aren't; text that isn't a bitmap says nothing.
+#[test]
+fn the_sysfs_bitmap_tells_a_keyboard() {
+    let keyboard = "402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe";
+    assert_eq!(sysfs_keyboard(keyboard, 64), Some(true));
+    assert_eq!(sysfs_keyboard("fffffffe", 32), Some(true));
+    assert_eq!(sysfs_keyboard("ffff0000 fffffffe", 32), Some(true));
+    assert_eq!(sysfs_keyboard("1f0000 0 0 0 0", 64), Some(false), "a mouse");
+    assert_eq!(
+        sysfs_keyboard("10000000000000 0", 64),
+        Some(false),
+        "a power button"
+    );
+    assert_eq!(sysfs_keyboard("0", 64), Some(false));
+    assert_eq!(
+        sysfs_keyboard("fffffffffffffffc", 64),
+        Some(false),
+        "no Escape"
+    );
+    assert_eq!(sysfs_keyboard("", 64), None);
+    assert_eq!(sysfs_keyboard("not hex", 64), None);
+}
+
 // MARK: - Linux: xkbcommon and the kernel's codes
 
 /// The table's evdev constants are the kernel's (`linux/input-event-codes.h`, through the
@@ -1050,13 +1257,18 @@ fn xkbcommon_reads_the_x_servers_keymap() {
     assert!(!e.characters.is_empty());
 }
 
-/// The reader finds a keyboard plugged in while it runs (at its next scan), sends its lights,
+/// The uinput tests make keyboards every reader sees: one at a time.
+#[cfg(target_os = "linux")]
+static UINPUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The reader finds a keyboard plugged in while it runs (inotify: at once), sends its lights,
 /// then its keys in order (evdev code and value), and when it is unplugged with a key held, that
 /// key's release and that no keyboard is left. Runs where `/dev/uinput` can make a keyboard
 /// (Docker: `--privileged -v /dev:/dev`); elsewhere it says so and passes.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_reader_reads_a_keyboard_plugged_in() {
+    let _one_at_a_time = UINPUT.lock().unwrap_or_else(|e| e.into_inner());
     use catav_desktop::keys::linux::{INPUT_DIR, RESCAN, spawn_reader};
     use evdev::uinput::VirtualDevice;
     use evdev::{AttributeSet, EventType, InputEvent, KeyCode as K};
@@ -1146,4 +1358,135 @@ fn the_reader_reads_a_keyboard_plugged_in() {
     if before != Message::Access(KeyboardAccess::Ok) {
         until(&|m| *m == before);
     }
+}
+
+/// A keyboard the reader may no longer read (another session became the active one: logind
+/// took the ACL back) is closed unread: the batch that comes after is dropped, its keys down are
+/// let go, and the reader says a keyboard exists that it can't read. The access check stands in
+/// for logind's ACL (root reads anything); a permission change on the node (inotify's
+/// `IN_ATTRIB`, as an ACL change makes) has the reader look again: readable, the keyboard is
+/// opened again; not readable, it is closed at once, with no key needed. Runs where
+/// `/dev/uinput` can make a keyboard (Docker: `--privileged -v /dev:/dev`).
+#[cfg(target_os = "linux")]
+#[test]
+fn the_reader_stops_reading_a_keyboard_it_may_no_longer_read() {
+    let _one_at_a_time = UINPUT.lock().unwrap_or_else(|e| e.into_inner());
+    use catav_desktop::keys::linux::{INPUT_DIR, RESCAN, spawn_reader_with};
+    use evdev::uinput::VirtualDevice;
+    use evdev::{AttributeSet, EventType, InputEvent, KeyCode as K};
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/uinput")
+        .is_err()
+    {
+        eprintln!("no writable /dev/uinput: the reader is checked in Docker with uinput");
+        return;
+    }
+    let allowed = Arc::new(AtomicBool::new(true));
+    let (tx, rx) = mpsc::channel();
+    let check = allowed.clone();
+    spawn_reader_with(
+        INPUT_DIR.into(),
+        move |_| check.load(Ordering::SeqCst),
+        move |m| tx.send(m).is_ok(),
+    )
+    .unwrap();
+    let until = |want: &dyn Fn(&Message) -> bool| -> Vec<Message> {
+        let end = Instant::now() + RESCAN + Duration::from_secs(3);
+        let mut seen = vec![];
+        while let Ok(m) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            seen.push(m);
+            if want(&m) {
+                return seen;
+            }
+        }
+        panic!("not in time ({} messages)", seen.len());
+    };
+    let first = until(&|m| matches!(m, Message::Access(_)));
+    if *first.last().unwrap() == Message::Access(KeyboardAccess::Ok) {
+        eprintln!("another keyboard is readable here: the test needs a machine without one");
+        return;
+    }
+
+    let keys: AttributeSet<K> = (1..=88u16).map(K::new).collect();
+    let mut keyboard = VirtualDevice::builder()
+        .unwrap()
+        .name("catav revoke test keyboard")
+        .with_keys(&keys)
+        .unwrap()
+        .build()
+        .unwrap();
+    let node = keyboard
+        .enumerate_dev_nodes_blocking()
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap();
+    let touch = || {
+        // A permission change, as logind's ACL change is: inotify's IN_ATTRIB.
+        let mode = std::fs::metadata(&node).unwrap().permissions().mode();
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(mode ^ 0o004)).unwrap();
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let key = |code: u16, value: i32| InputEvent::new(EventType::KEY.0, code, value);
+    until(&|m| *m == Message::Access(KeyboardAccess::Ok));
+
+    // Shift held; then the access goes, and the next key comes: dropped unread, Shift let go.
+    keyboard.emit(&[key(ev::KEY_LEFTSHIFT, 1)]).unwrap();
+    until(&|m| {
+        *m == Message::Key {
+            code: ev::KEY_LEFTSHIFT,
+            value: 1,
+        }
+    });
+    allowed.store(false, Ordering::SeqCst);
+    keyboard.emit(&[key(ev::KEY_A, 1)]).unwrap();
+    let seen = until(&|m| *m == Message::Access(KeyboardAccess::Denied));
+    assert!(seen.contains(&Message::Key {
+        code: ev::KEY_LEFTSHIFT,
+        value: 0
+    }));
+    assert!(
+        !seen
+            .iter()
+            .any(|m| matches!(m, Message::Key { code, .. } if *code == ev::KEY_A)),
+        "the key after the access went is never read"
+    );
+
+    // The access is back (the session is the active one again): opened again, read again.
+    allowed.store(true, Ordering::SeqCst);
+    touch();
+    until(&|m| *m == Message::Access(KeyboardAccess::Ok));
+    // (The kernel still has A and Shift down: they come up first, as a press of a key down
+    // would be ignored.)
+    for (code, value) in [
+        (ev::KEY_A, 0),
+        (ev::KEY_LEFTSHIFT, 0),
+        (ev::KEY_LEFTSHIFT, 1),
+    ] {
+        keyboard.emit(&[key(code, value)]).unwrap();
+    }
+    until(&|m| {
+        *m == Message::Key {
+            code: ev::KEY_LEFTSHIFT,
+            value: 1,
+        }
+    });
+
+    // The access goes with no key after it: the permission change alone closes the keyboard.
+    allowed.store(false, Ordering::SeqCst);
+    touch();
+    let seen = until(&|m| *m == Message::Access(KeyboardAccess::Denied));
+    assert!(seen.contains(&Message::Key {
+        code: ev::KEY_LEFTSHIFT,
+        value: 0
+    }));
+    drop(keyboard);
+    until(&|m| *m == Message::Access(KeyboardAccess::NoDevices));
 }
