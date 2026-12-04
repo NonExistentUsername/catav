@@ -24,6 +24,12 @@
 //! instance-free queries: `catalog` (the catalog and theme for Settings and the menu), `settings`
 //! (the settings store and bedtime), `keyboard` (the keys and US labels for keycap
 //! labelling), `senses` (what the sensors ask) and `placement` (where the window goes).
+//!
+//! The logic behind them (the live driver and previews, the input bounds, settings checked
+//! against the catalog, the stats tracker, what the senses want) is `catav-shell`'s, which the
+//! Windows and Linux app shares: this crate marshals C and JSON over it, and keeps what only the
+//! Mac needs (the layer diff and op buffer, Core Animation's render options, the C types, the
+//! UserDefaults snapshot diff, the placement JSON).
 
 mod cat;
 mod catalog;

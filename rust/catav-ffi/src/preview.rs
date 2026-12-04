@@ -1,5 +1,6 @@
 //! Previews (the contract's "Previews"): one of a feature's Settings scenes played on a cat of
-//! its own (`PreviewPlayer`, CatKit's `Behavior/PreviewPlayer.swift`), behind a cat handle.
+//! its own (`catav-shell`'s `PreviewDriver` over `PreviewPlayer`, CatKit's
+//! `Behavior/PreviewPlayer.swift`), behind a cat handle.
 //!
 //! A preview handle takes every live call (`cat`): its drawing, layer ops, look, keyboard, width
 //! and switches are a live cat's. Its scene keeps a clock of its own, which starts at 0 and runs
@@ -7,39 +8,17 @@
 //! shell's time since the last step, so the scene goes on from the skipped time as CatKit's live
 //! clock does after `skip(_:)`, and a stage hidden for a while comes back one short step on. Its
 //! cat senses only the scene's steps: the live inputs are ignored, and its config is the
-//! sandbox's, set through the person's options ([`catav_preview_set_options`]).
+//! sandbox's, set through the person's options ([`catav_preview_set_options`]). The clock and
+//! the skip are `PreviewDriver`'s (`PreviewDriver::step`, `PreviewDriver::start`).
 
-use crate::cat::{CatavCat, Driver, handle};
+use crate::cat::{CatavCat, handle};
 use crate::{json, utf8};
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
-use catav_core::behavior::preview_player::PreviewPlayer;
-use catav_core::cat::CatFrame;
 use catav_core::keyboard::keyboard_geometry::KeyboardGeometry;
-use catav_core::math::{max, min};
+use catav_shell::driver::Source;
+use catav_shell::preview::PreviewDriver;
 use std::ffi::c_char;
 use std::ptr;
-
-/// A scene and the shell's clock that drives it.
-pub(crate) struct Preview {
-    pub(crate) player: PreviewPlayer,
-    /// The shell's time at the last step. The shell's clock starts at 0 with its view, as the
-    /// scene's does, so the first step moves the scene on by the time since the view was made.
-    last: f64,
-}
-
-impl Preview {
-    /// The longest step the shell's clock gives the scene: CatKit's frame clamp, the longest frame
-    /// the animator takes whole.
-    const MAX_STEP: f64 = 0.1;
-
-    /// One displayed frame at the shell's `now` (finite): the scene moves on by
-    /// `dt = clamp(now − last, 0, 0.1)` and steps there.
-    pub(crate) fn step(&mut self, now: f64) -> CatFrame {
-        let dt = min(max(now - self.last, 0.0), Self::MAX_STEP);
-        self.last = now;
-        self.player.step(dt)
-    }
-}
 
 /// A preview of the scene `preview_id` of the feature `module_id` (the catalog's ids), its cat
 /// seeded `PreviewPlayer::SEED` at scene time 0, or NULL for an unknown module or preview, or a
@@ -64,29 +43,20 @@ pub unsafe extern "C" fn catav_preview_new(
         return ptr::null_mut();
     };
     let catalog = BehaviorCatalog::standard();
-    let Some(module) = catalog
-        .modules()
-        .iter()
-        .find(|m| m.id().name() == module_id)
-    else {
-        return ptr::null_mut();
-    };
-    let Some(preview) = module.previews().into_iter().find(|p| p.id == preview_id) else {
-        return ptr::null_mut();
-    };
     let Some(setup) = json::setup(setup_json, &catalog) else {
         return ptr::null_mut();
     };
     let geometry = KeyboardGeometry::make(setup.layout);
-    let player = PreviewPlayer::new(
-        preview,
-        module.id(),
+    let Some(preview) = PreviewDriver::new(
+        module_id,
+        preview_id,
         setup.config.modules,
-        geometry.clone(),
-        catalog.clone(),
-    );
-    let driver = Driver::Preview(Preview { player, last: 0.0 });
-    let cat = CatavCat::new(driver, setup.theme, geometry, setup.width, &catalog);
+        geometry,
+        catalog,
+    ) else {
+        return ptr::null_mut();
+    };
+    let cat = CatavCat::new(Source::Preview(preview), setup.theme, setup.width);
     Box::into_raw(Box::new(cat))
 }
 
@@ -102,9 +72,7 @@ pub unsafe extern "C" fn catav_preview_start(cat: *mut CatavCat) {
     let Some(cat) = (unsafe { handle(cat) }) else {
         return;
     };
-    if let Some(frame) = cat.preview_mut().and_then(|p| p.player.skip()) {
-        cat.apply(&frame);
-    }
+    cat.driver_mut().start();
 }
 
 /// The person changed an option (`Settings`, as `catav_set_config` takes it): the scene's cat
@@ -120,16 +88,16 @@ pub unsafe extern "C" fn catav_preview_set_options(
     settings_json: *const c_char,
 ) -> bool {
     // SAFETY: the caller's contract.
-    let Some(preview) = (unsafe { handle(cat) }).and_then(CatavCat::preview_mut) else {
+    let Some(preview) = (unsafe { handle(cat) }).and_then(|c| c.driver_mut().preview_mut()) else {
         return false;
     };
-    let catalog = preview.player.session().cat().brain.catalog().clone();
+    let catalog = preview.player().session().cat().brain.catalog().clone();
     // SAFETY: the caller's contract.
     let Some(options) = unsafe { utf8(settings_json) }.and_then(|j| json::settings(j, &catalog))
     else {
         return false;
     };
-    preview.player.set_options(options);
+    preview.set_options(options);
     true
 }
 
@@ -142,6 +110,6 @@ pub unsafe extern "C" fn catav_preview_set_options(
 pub unsafe extern "C" fn catav_preview_is_done(cat: *const CatavCat) -> bool {
     // SAFETY: the caller's contract.
     unsafe { cat.as_ref() }
-        .and_then(CatavCat::player)
-        .is_some_and(PreviewPlayer::is_done)
+        .and_then(|c| c.driver().preview())
+        .is_some_and(PreviewDriver::is_done)
 }

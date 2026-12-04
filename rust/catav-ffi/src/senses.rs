@@ -4,19 +4,18 @@
 
 use crate::{json, owned_c_string, utf8};
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
-use catav_core::modules::battery::battery_module::BatteryModule;
 use catav_core::modules::keyboard_backlight::keyboard_backlight_module::KeyboardBacklightModule;
 use catav_core::modules::music::music_fact::AudioActivity;
-use catav_core::modules::music::music_module::MusicModule;
-use catav_core::modules::popcorn::video_playing_changed::VideoSense;
+use catav_shell::senses::senses_wanted;
 use serde::Deserialize;
 use serde_json::json;
 use std::ffi::c_char;
 use std::ptr;
 
-/// Which senses `Settings` wants read: `{"backlight","video","battery","music"}`, each a bool
-/// (`KeyboardBacklightModule::wants_readings`, `VideoSense::wanted`, and the Battery and Music
-/// switches). Whether the cat is on screen, which video and music also need, is the shell's.
+/// Which senses `Settings` wants read (`catav_shell::senses::senses_wanted`):
+/// `{"backlight","video","battery","music"}`, each a bool (`KeyboardBacklightModule::wants_readings`,
+/// `VideoSense::wanted`, and the Battery and Music switches). Whether the cat is on screen, which
+/// video and music also need, is the shell's.
 /// NULL on bad `Settings`; the caller frees it.
 ///
 /// # Safety
@@ -29,11 +28,12 @@ pub unsafe extern "C" fn catav_senses_wanted(settings_json: *const c_char) -> *m
     let Some(s) = unsafe { utf8(settings_json) }.and_then(|j| json::settings(j, &catalog)) else {
         return ptr::null_mut();
     };
+    let w = senses_wanted(&s);
     let wanted = json!({
-        "backlight": KeyboardBacklightModule::wants_readings(&s),
-        "video": VideoSense::wanted(&s),
-        "battery": s.is_on(&BatteryModule),
-        "music": s.is_on(&MusicModule),
+        "backlight": w.backlight,
+        "video": w.video,
+        "battery": w.battery,
+        "music": w.music,
     });
     owned_c_string(&wanted.to_string())
 }

@@ -1,16 +1,17 @@
 //! The cold-path JSON the core takes and gives (the contract's "JSON shapes"): a live cat's
 //! setup, `Config`, `Settings`, `Theme` and key labels. Every module, option and key is checked
-//! against the catalog: a name it doesn't know, a value of the wrong type or a number that isn't
-//! one refuses the whole value (`None`), so a refused call changes nothing.
+//! against the catalog (`catav_shell::settings::settings_from_map`): a name it doesn't know, a
+//! value of the wrong type or a number that isn't one refuses the whole value (`None`), so a
+//! refused call changes nothing.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
-use catav_core::behavior::module_settings::{
-    ModuleSettings, SettingKind, SettingSpec, SettingValue,
-};
+use catav_core::behavior::module_settings::{ModuleSettings, SettingValue};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_draw::theme::CatTheme;
+use catav_shell::bounds::{bounded, width_ok};
+use catav_shell::settings::settings_from_map;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -66,7 +67,7 @@ pub(crate) enum SettingJson {
 
 pub(crate) fn setup(json: &str, catalog: &BehaviorCatalog) -> Option<Setup> {
     let s: SetupJson = serde_json::from_str(json).ok()?;
-    if !(s.width_pt.is_finite() && s.width_pt > 0.0 && s.width_pt <= 1e6) {
+    if !width_ok(s.width_pt) {
         return None;
     }
     Some(Setup {
@@ -122,77 +123,22 @@ pub(crate) fn setting_value(value: SettingValue) -> Value {
 /// `Settings` as `ModuleSettings`: a switch for each switchable module named, an option for
 /// each storage key a module declares (a place's coordinates included), each of its type.
 fn module_settings(entries: &SettingsJson, catalog: &BehaviorCatalog) -> Option<ModuleSettings> {
-    let mut settings = ModuleSettings::new();
-    for (key, &value) in entries {
-        set_entry(&mut settings, catalog, key, value)?;
-    }
-    Some(settings)
+    let map = entries.iter().map(|(key, &value)| {
+        let value = match value {
+            SettingJson::Bool(b) => SettingValue::Bool(b),
+            SettingJson::Number(n) => SettingValue::Number(n),
+        };
+        (key.as_str(), value)
+    });
+    settings_from_map(map, catalog).ok()
 }
 
-fn set_entry(
-    settings: &mut ModuleSettings,
-    catalog: &BehaviorCatalog,
-    key: &str,
-    value: SettingJson,
-) -> Option<()> {
-    for module in catalog.modules() {
-        if module.id().name() == key {
-            let SettingJson::Bool(on) = value else {
-                return None;
-            };
-            if !module.switchable() {
-                return None;
-            }
-            settings.set_on(module.id(), on);
-            return Some(());
-        }
-        for spec in module.settings() {
-            if spec.storage_key == key {
-                settings.set_spec(&spec, spec_value(&spec, value)?);
-                return Some(());
-            }
-            if let SettingKind::Location {
-                latitude,
-                longitude,
-            } = spec.kind
-            {
-                for coordinate in [latitude, longitude] {
-                    if coordinate.storage_key() == key {
-                        settings.set(coordinate, number(value)?);
-                        return Some(());
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-/// `value` as `spec`'s type.
-fn spec_value(spec: &SettingSpec, value: SettingJson) -> Option<SettingValue> {
-    match (spec.default_value, value) {
-        (SettingValue::Bool(_), SettingJson::Bool(b)) => Some(SettingValue::Bool(b)),
-        (SettingValue::Number(_), json) => number(json).map(SettingValue::Number),
-        _ => None,
-    }
-}
-
-/// The largest number taken in JSON. No setting comes near it (they are seconds, minutes,
-/// degrees and levels), nor a screen's points or a day's typing counts, and the brain turns some
-/// settings into integers, so a bigger one is refused.
-const MAX_NUMBER: f64 = 1e9;
-
-/// A setting's number: finite, within ±`MAX_NUMBER`.
+/// A setting's number: finite, within ±1e9 (`catav_shell::bounds::MAX_NUMBER`).
 pub(crate) fn number(value: SettingJson) -> Option<f64> {
     match value {
         SettingJson::Number(n) => bounded(n),
         SettingJson::Bool(_) => None,
     }
-}
-
-/// `n` if it is finite and within ±`MAX_NUMBER` (settings, placement's points, stats' counts).
-pub(crate) fn bounded(n: f64) -> Option<f64> {
-    (n.is_finite() && n.abs() <= MAX_NUMBER).then_some(n)
 }
 
 /// `Theme`: Swift's `CatTheme` `Codable` form (`catav_draw::theme`).

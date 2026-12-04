@@ -5,13 +5,13 @@
 //! crosses in CoreGraphics' `Codable` forms, as the shell's `JSONEncoder` writes them: a rect is
 //! `[[x,y],[width,height]]`, a size `[width,height]`, an anchor `CornerAnchor`'s
 //! `{"displayID","corner","offset":[dx,dy]}` (the form stored in `catav.anchor`), and the displays'
-//! visible frames `{"<display id>":rect}`. Every number is within ±1e9 (`json::bounded`), so the
-//! arithmetic stays finite.
+//! visible frames `{"<display id>":rect}`. Every number is within ±1e9
+//! (`catav_shell::bounds::bounded`), so the arithmetic stays finite.
 
-use crate::json;
 use crate::{owned_c_string, utf8};
 use catav_core::geom::{Rect, Size};
 use catav_core::placement::{CornerAnchor, FullScreen, Placement};
+use catav_shell::bounds::bounded;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -76,18 +76,18 @@ enum Request {
 
 fn rect([[x, y], [width, height]]: RectJson) -> Option<Rect> {
     for n in [x, y, width, height] {
-        json::bounded(n)?;
+        bounded(n)?;
     }
     Some(Rect::new(x, y, width, height))
 }
 
 fn size([width, height]: SizeJson) -> Option<Size> {
-    Some(Size::new(json::bounded(width)?, json::bounded(height)?))
+    Some(Size::new(bounded(width)?, bounded(height)?))
 }
 
 fn anchor(a: CornerAnchor) -> Option<CornerAnchor> {
-    json::bounded(a.offset.dx)?;
-    json::bounded(a.offset.dy)?;
+    bounded(a.offset.dx)?;
+    bounded(a.offset.dy)?;
     Some(a)
 }
 

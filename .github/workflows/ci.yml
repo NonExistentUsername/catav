@@ -76,11 +76,12 @@ jobs:
         working-directory: rust
         run: cargo test --locked
 
-      # Linux and Windows: the portable crates (golden traces to 1e-9, no SF-metric tests).
+      # Linux and Windows: the portable crates (golden traces to 1e-9, no SF-metric tests) and the
+      # shells' shared logic.
       - name: Test (Linux and Windows)
         if: runner.os != 'macOS'
         working-directory: rust
-        run: cargo test --locked -p catav-core -p catav-draw -p catav-snap
+        run: cargo test --locked -p catav-core -p catav-draw -p catav-snap -p catav-shell
 
   # Licenses, duplicates, advisories and sources (rust/deny.toml). One OS is enough: the lock file is shared.
   deny:

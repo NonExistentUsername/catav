@@ -1,26 +1,22 @@
-//! The person's typing statistics and speed (the contract's "Stats"): a `StatsBook` and the
-//! `TypingMetrics` behind one handle, fed each key as CatKit's `AppModel.handle` fed its store and
-//! metrics. The shell keeps the file, the lock and the calendar; it hands over local days and
-//! seconds and reads JSON back. Days are Gregorian; the file says so with its version, the
-//! core's (`StatsBook::FILE_VERSION`).
+//! The person's typing statistics and speed (the contract's "Stats"): `catav-shell`'s
+//! `StatsTracker` (a `StatsBook` and the `TypingMetrics`, fed each key as CatKit's
+//! `AppModel.handle` fed its store and metrics) behind one handle. The shell keeps the file, the
+//! lock and the calendar; it hands over local days and seconds and reads JSON back. Days are
+//! Gregorian; the file says so with its version, the core's (`StatsBook::FILE_VERSION`).
 //!
 //! Counts only: a key's characters decide whether it typed a character, inside
 //! [`catav_stats_record_key`], and are dropped there; neither the book nor the metrics hold them.
 
-use crate::json;
 use crate::{CatavKeyEvent, owned_c_string, utf8};
-use catav_core::behavior::senses::stimulus::KeyInput;
-use catav_core::behavior::typing_metrics::TypingMetrics;
 use catav_core::input::key_event::KeyEventKind;
-use catav_core::stats::{DayStats, LocalDay, StatsBook};
+use catav_shell::stats::{StatsTracker, local_day};
 use serde_json::json;
 use std::ffi::c_char;
 use std::ptr;
 
 /// A stats book and the typing speed. Not thread-safe: the shell's lock serializes the calls.
 pub struct CatavStats {
-    book: StatsBook,
-    metrics: TypingMetrics,
+    tracker: StatsTracker,
 }
 
 /// # Safety
@@ -39,35 +35,6 @@ unsafe fn shared<'a>(stats: *const CatavStats) -> Option<&'a CatavStats> {
     unsafe { stats.as_ref() }
 }
 
-/// The local day `year-month-day`, if it is a day of the Gregorian calendar in years 1…9999 (the
-/// file's `"%04d-%02d-%02d"` keys).
-fn local_day(year: i32, month: i32, day: i32) -> Option<LocalDay> {
-    let d = LocalDay {
-        year,
-        month: u32::try_from(month).ok().filter(|m| (1..=12).contains(m))?,
-        day: u32::try_from(day).ok().filter(|d| (1..=31).contains(d))?,
-    };
-    ((1..=9999).contains(&year) && LocalDay::from_epoch_days(d.to_epoch_days()) == d).then_some(d)
-}
-
-/// A stats file's book, if every day's numbers are within the bounds JSON numbers have
-/// (`json::bounded`): a file 1.0.0 wrote never comes near them, and sums of bigger ones overflow.
-fn book(json: &str) -> Option<StatsBook> {
-    let book = StatsBook::from_json(json).ok()?;
-    let fits = |d: &DayStats| {
-        [
-            d.keys as f64,
-            d.active_seconds,
-            d.wpm_sum,
-            d.wpm_count as f64,
-            d.peak_wpm,
-        ]
-        .into_iter()
-        .all(|n| json::bounded(n).is_some())
-    };
-    book.all_days().iter().all(fits).then_some(book)
-}
-
 /// A book from a stats file (`StatsStore`'s JSON, as CatKit's store or [`catav_stats_to_json`]
 /// wrote it), or an empty one for NULL, with no typing yet. NULL if the text isn't a stats file
 /// or a number in it is beyond ±1e9. Free it with [`catav_stats_free`].
@@ -77,19 +44,16 @@ fn book(json: &str) -> Option<StatsBook> {
 /// `json` is NULL or a NUL-terminated string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_stats_new(json: *const c_char) -> *mut CatavStats {
-    let book = if json.is_null() {
-        StatsBook::new()
+    let tracker = if json.is_null() {
+        StatsTracker::new()
     } else {
         // SAFETY: the caller's contract.
-        match unsafe { utf8(json) }.and_then(book) {
-            Some(book) => book,
+        match unsafe { utf8(json) }.and_then(StatsTracker::from_json) {
+            Some(tracker) => tracker,
             None => return ptr::null_mut(),
         }
     };
-    Box::into_raw(Box::new(CatavStats {
-        book,
-        metrics: TypingMetrics::new(),
-    }))
+    Box::into_raw(Box::new(CatavStats { tracker }))
 }
 
 /// Frees a book. NULL is a no-op.
@@ -132,17 +96,15 @@ pub unsafe extern "C" fn catav_stats_record_key(
     let Some(day) = local_day(year, month, day).filter(|_| at.is_finite()) else {
         return;
     };
+    // Only a press is copied with its characters (the tracker ignores the rest too).
     if event.is_repeat || event.event_kind() != Some(KeyEventKind::Down) {
         return;
     }
-    // The characters live only in this event, dropped at the end of the statement.
+    // The characters live only in this event, dropped at the end of the call.
     // SAFETY: the caller's contract.
-    let Some(key) = (unsafe { event.key_event(characters, at) }).map(|e| KeyInput::from_event(&e))
-    else {
-        return;
-    };
-    stats.book.record_key(day, at, key.types_text);
-    stats.metrics.record(&key, at);
+    if let Some(key) = unsafe { event.key_event(characters, at) } {
+        stats.tracker.record_key(&key, day, at);
+    }
 }
 
 /// A typing-speed sample for the day `year-month-day` (`StatsBook::record_wpm`). Ignored unless
@@ -163,8 +125,8 @@ pub unsafe extern "C" fn catav_stats_record_wpm(
     let Some(stats) = (unsafe { handle(stats) }) else {
         return;
     };
-    if let (Some(day), Some(wpm)) = (local_day(year, month, day), json::bounded(wpm)) {
-        stats.book.record_wpm(wpm, day);
+    if let Some(day) = local_day(year, month, day) {
+        stats.tracker.record_wpm(wpm, day);
     }
 }
 
@@ -179,8 +141,8 @@ pub unsafe extern "C" fn catav_stats_record_wpm(
 pub unsafe extern "C" fn catav_stats_wpm(stats: *const CatavStats, now: f64) -> f64 {
     // SAFETY: the caller's contract.
     match unsafe { shared(stats) } {
-        Some(stats) if now.is_finite() => stats.metrics.wpm(now).unwrap_or(f64::NAN),
-        _ => f64::NAN,
+        Some(stats) => stats.tracker.wpm(now).unwrap_or(f64::NAN),
+        None => f64::NAN,
     }
 }
 
@@ -205,8 +167,10 @@ pub unsafe extern "C" fn catav_stats_report(
     let (Some(stats), Some(day)) = (unsafe { shared(stats) }, local_day(year, month, day)) else {
         return ptr::null_mut();
     };
-    let book = &stats.book;
-    let recap = book.recap(day).map(|r| {
+    let Some(report) = stats.tracker.report(day) else {
+        return ptr::null_mut();
+    };
+    let recap = report.recap.map(|r| {
         json!({
             "keys": r.keys,
             "previousWeekKeys": r.previous_week_keys,
@@ -214,13 +178,13 @@ pub unsafe extern "C" fn catav_stats_report(
             "averageWPM": r.average_wpm,
         })
     });
-    let report = json!({
-        "today": book.today(day),
-        "week": book.week(day),
-        "streak": book.streak(day),
+    let reply = json!({
+        "today": report.today,
+        "week": report.week,
+        "streak": report.streak,
         "recap": recap,
     });
-    owned_c_string(&report.to_string())
+    owned_c_string(&reply.to_string())
 }
 
 /// The book as a stats file (`StatsBook::to_json`), `{"days":[Day…],"version":2}` oldest first,
@@ -237,7 +201,7 @@ pub unsafe extern "C" fn catav_stats_report(
 pub unsafe extern "C" fn catav_stats_to_json(stats: *const CatavStats) -> *mut c_char {
     // SAFETY: the caller's contract.
     match unsafe { shared(stats) } {
-        Some(stats) => owned_c_string(&stats.book.to_json()),
+        Some(stats) => owned_c_string(&stats.tracker.to_json()),
         None => ptr::null_mut(),
     }
 }
@@ -252,6 +216,6 @@ pub unsafe extern "C" fn catav_stats_to_json(stats: *const CatavStats) -> *mut c
 pub unsafe extern "C" fn catav_stats_reset(stats: *mut CatavStats) {
     // SAFETY: the caller's contract.
     if let Some(stats) = unsafe { handle(stats) } {
-        stats.book.reset();
+        stats.tracker.reset();
     }
 }

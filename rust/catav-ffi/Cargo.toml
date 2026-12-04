@@ -12,6 +12,9 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 catav-core = { path = "../catav-core" }
 catav-draw = { path = "../catav-draw" }
+# The logic the Mac and the desktop share (the driver, previews, settings, stats, senses): this
+# crate marshals C and JSON over it.
+catav-shell = { path = "../catav-shell" }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: numbers parse to the f64 Swift wrote (the default parser can be 1 ULP off for
 # 17-digit values, as a slider's or a palette's are).

@@ -1,5 +1,6 @@
-//! The live cat (the contract's "Live cat"): a `CatSession` stepped on the shell's clock, the
-//! `Renderer` drawing each step, and the `LayerDiff` turning each drawing into layer ops.
+//! The live cat (the contract's "Live cat"): `catav-shell`'s `CatDriver` (a `CatSession` stepped
+//! on the shell's clock, the `Renderer` drawing each step) behind a C handle, and the
+//! `LayerDiff` turning each drawing into layer ops.
 //!
 //! The stepping contract: each displayed frame is one [`catav_step`] (the clock, the pointer,
 //! one session step, then `Renderer::apply`) and then one [`catav_layer_ops`], with nothing in
@@ -11,21 +12,20 @@
 //! config (its config is the sandbox's) are ignored or refused on it.
 
 use crate::json;
-use crate::preview::Preview;
 use crate::stimulus;
 use crate::{CatavBytes, CatavFrameInfo, CatavKeyEvent, owned_c_string, utf8};
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::preview_player::PreviewPlayer;
-use catav_core::cat::CatFrame;
-use catav_core::geom::{Point, Rect};
+use catav_core::geom::Point;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
-use catav_core::layout::CatLayout;
-use catav_core::math::min;
 use catav_core::session::CatSession;
 use catav_draw::fonts::MacFonts;
 use catav_draw::layer_ops::LayerDiff;
 use catav_draw::renderer::{RenderOptions, Renderer};
 use catav_draw::theme::CatTheme;
+use catav_shell::bounds::time_ok;
+use catav_shell::driver::{CatDriver, FrameInfo, Pointer, Source};
+use catav_shell::preview::PreviewDriver;
 use std::ffi::c_char;
 use std::ptr;
 use std::sync::{Arc, OnceLock};
@@ -42,89 +42,27 @@ const LIVE: RenderOptions = RenderOptions {
 /// sets each layer's `contentsScale` itself.
 const BACKING_SCALE: f64 = 2.0;
 
-/// The most steps one [`catav_advance`] takes: more is refused rather than run (a portrait is
-/// 18).
-const MAX_ADVANCE_STEPS: f64 = 10_000.0;
-/// Times beyond ±this many seconds are refused like non-finite ones: they would overflow the
-/// f32s of the op stream, which Swift refuses whole.
-const MAX_SECONDS: f64 = 1e9;
-/// A pointer beyond ±this many canvas units (the canvas is 200 x 172) is sent as none.
-const MAX_POINTER: f64 = 1e6;
-/// The widest view, in points, `catav_set_width` accepts.
-const MAX_WIDTH: f64 = 1e6;
-
-fn time_ok(now: f64) -> bool {
-    now.is_finite() && now.abs() <= MAX_SECONDS
-}
-
-/// What steps the cat.
-pub(crate) enum Driver {
-    /// The person's cat, on the shell's clock.
-    Live(CatSession),
-    /// A Settings preview: a scene on a clock of its own, moved on by the shell's.
-    Preview(Preview),
-}
-
-impl Driver {
-    fn session(&self) -> &CatSession {
-        match self {
-            Driver::Live(session) => session,
-            Driver::Preview(preview) => preview.player.session(),
-        }
-    }
-
-    fn session_mut(&mut self) -> &mut CatSession {
-        match self {
-            Driver::Live(session) => session,
-            Driver::Preview(preview) => preview.player.session_mut(),
-        }
-    }
-
-    /// The person's cat's session, for the live inputs; `None` for a preview, whose cat senses
-    /// only its scene's steps.
-    fn live_mut(&mut self) -> Option<&mut CatSession> {
-        match self {
-            Driver::Live(session) => Some(session),
-            Driver::Preview(_) => None,
-        }
-    }
-}
-
-/// A live cat or a preview behind a C handle: its session, renderer, layer diff and the last
-/// ops. No `Debug`: the op buffer holds pop-up text.
+/// A live cat or a preview behind a C handle: its driver, layer diff and the last ops. No
+/// `Debug`: the op buffer holds pop-up text.
 pub struct CatavCat {
-    driver: Driver,
-    renderer: Renderer,
+    driver: CatDriver,
     diff: LayerDiff,
     /// The last [`catav_layer_ops`] stream.
     ops: Vec<u8>,
-    /// What the last step returned (a refused step returns it again).
-    last_info: CatavFrameInfo,
 }
 
 impl CatavCat {
-    /// A cat stepped by `driver`, whose session has `geometry`, drawn in `theme`, `width` points
-    /// wide.
-    pub(crate) fn new(
-        driver: Driver,
-        theme: CatTheme,
-        geometry: KeyboardGeometry,
-        width: f64,
-        catalog: &BehaviorCatalog,
-    ) -> CatavCat {
-        let mut renderer = Renderer::new(theme, geometry, catalog);
-        if let Some(fonts) = mac_fonts() {
-            renderer.set_fonts(fonts);
-        }
-        let mut cat = CatavCat {
-            last_info: info(driver.session(), false),
+    /// A cat stepped by `source`, drawn in `theme` with the Mac's options and fonts, `width`
+    /// points wide (positive and at most 1e6: the setup JSON checked it).
+    pub(crate) fn new(source: Source, theme: CatTheme, width: f64) -> CatavCat {
+        let fonts = mac_fonts().map(|f| f as _);
+        let mut driver = CatDriver::new(source, theme, LIVE, fonts);
+        driver.set_width(width, BACKING_SCALE);
+        CatavCat {
             driver,
-            renderer,
             diff: LayerDiff::new(),
             ops: vec![],
-        };
-        cat.set_width(width);
-        cat
+        }
     }
 
     /// The cat's session (for tests and Rust callers): a preview's is its scene's.
@@ -134,46 +72,32 @@ impl CatavCat {
 
     /// The preview player, if this is a preview (for tests and Rust callers).
     pub fn player(&self) -> Option<&PreviewPlayer> {
-        match &self.driver {
-            Driver::Live(_) => None,
-            Driver::Preview(preview) => Some(&preview.player),
-        }
+        self.driver.preview().map(PreviewDriver::player)
     }
 
-    pub(crate) fn preview_mut(&mut self) -> Option<&mut Preview> {
-        match &mut self.driver {
-            Driver::Live(_) => None,
-            Driver::Preview(preview) => Some(preview),
-        }
+    pub(crate) fn driver(&self) -> &CatDriver {
+        &self.driver
+    }
+
+    pub(crate) fn driver_mut(&mut self) -> &mut CatDriver {
+        &mut self.driver
     }
 
     /// The cat's renderer (for tests and Rust callers).
     pub fn renderer(&self) -> &Renderer {
-        &self.renderer
-    }
-
-    /// Draws a frame the session just stepped to.
-    pub(crate) fn apply(&mut self, frame: &CatFrame) {
-        self.renderer.apply(frame, self.driver.session(), LIVE);
-        self.last_info = info(self.driver.session(), frame.output.purring);
-    }
-
-    /// `width` points wide; the height follows the canvas.
-    fn set_width(&mut self, width: f64) {
-        let canvas = CatLayout::standard().canvas;
-        let bounds = Rect::new(0.0, 0.0, width, width * canvas.height / canvas.width);
-        self.renderer.layout(bounds, BACKING_SCALE);
+        self.driver.renderer()
     }
 }
 
-fn info(session: &CatSession, purring: bool) -> CatavFrameInfo {
-    let rate = session.frame_rate();
-    CatavFrameInfo {
-        fps_min: rate.minimum,
-        fps_max: rate.maximum,
-        fps_preferred: rate.preferred,
-        purring,
-        now: session.now(),
+impl From<FrameInfo> for CatavFrameInfo {
+    fn from(info: FrameInfo) -> CatavFrameInfo {
+        CatavFrameInfo {
+            fps_min: info.frame_rate.minimum,
+            fps_max: info.frame_rate.maximum,
+            fps_preferred: info.frame_rate.preferred,
+            purring: info.purring,
+            now: info.now,
+        }
     }
 }
 
@@ -211,14 +135,8 @@ pub unsafe extern "C" fn catav_cat_new(setup_json: *const c_char, seed: u64) -> 
         return ptr::null_mut();
     };
     let geometry = KeyboardGeometry::make(setup.layout);
-    let session = CatSession::new(geometry.clone(), setup.config, Some(seed), catalog.clone());
-    let cat = CatavCat::new(
-        Driver::Live(session),
-        setup.theme,
-        geometry,
-        setup.width,
-        &catalog,
-    );
+    let session = CatSession::new(geometry, setup.config, Some(seed), catalog);
+    let cat = CatavCat::new(Source::Live(session), setup.theme, setup.width);
     Box::into_raw(Box::new(cat))
 }
 
@@ -242,7 +160,7 @@ pub unsafe extern "C" fn catav_cat_free(cat: *mut CatavCat) {
 /// `now` steps nothing and returns the last info; a NULL handle returns zeros.
 ///
 /// A preview's scene moves on by `clamp(now − last, 0, 0.1)` instead, `last` being the shell's
-/// time at its last step (`Preview::step`); its pointer isn't sent.
+/// time at its last step (`PreviewDriver::step`); its pointer isn't sent.
 ///
 /// # Safety
 ///
@@ -259,25 +177,12 @@ pub unsafe extern "C" fn catav_step(
     let Some(cat) = (unsafe { handle(cat) }) else {
         return CatavFrameInfo::default();
     };
-    if !time_ok(now) {
-        return cat.last_info;
-    }
-    let frame = match &mut cat.driver {
-        Driver::Live(session) => {
-            session.set_now(now);
-            match pointer {
-                1 => session.pointer(None),
-                2 if x.abs() <= MAX_POINTER && y.abs() <= MAX_POINTER => {
-                    session.pointer(Some(Point::new(x, y)))
-                }
-                _ => {}
-            }
-            session.step_to(now)
-        }
-        Driver::Preview(preview) => preview.step(now),
+    let pointer = match pointer {
+        1 => Pointer::Away,
+        2 => Pointer::At(Point::new(x, y)),
+        _ => Pointer::Untracked,
     };
-    cat.apply(&frame);
-    cat.last_info
+    cat.driver.step(now, pointer).into()
 }
 
 // MARK: - The layer tree
@@ -294,7 +199,7 @@ pub unsafe extern "C" fn catav_layer_ops(cat: *mut CatavCat) -> CatavBytes {
     let Some(cat) = (unsafe { handle(cat) }) else {
         return CatavBytes::EMPTY;
     };
-    cat.diff.ops(cat.renderer.display_list(), &mut cat.ops);
+    cat.diff.ops(cat.driver.display_list(), &mut cat.ops);
     CatavBytes::of(&cat.ops)
 }
 
@@ -332,18 +237,14 @@ pub unsafe extern "C" fn catav_handle_key(
     let Some(cat) = (unsafe { handle(cat) }) else {
         return;
     };
-    if !time_ok(now) {
+    if !time_ok(now) || cat.driver.live().is_none() {
         return;
     }
-    let Some(session) = cat.driver.live_mut() else {
-        return;
-    };
     // SAFETY: the caller's contract.
     let Some(key) = (unsafe { event.key_event(characters, now) }) else {
         return;
     };
-    session.set_now(now);
-    session.handle(key);
+    cat.driver.handle_key(key, now);
 }
 
 /// A stimulus at `now`: `{"type":"<name>", …fields}` (the contract's names). False, and
@@ -365,7 +266,7 @@ pub unsafe extern "C" fn catav_receive(
     if !time_ok(now) {
         return false;
     }
-    let Some(session) = cat.driver.live_mut() else {
+    let Some(session) = cat.driver.live() else {
         return false;
     };
     let catalog = session.cat().brain.catalog().clone();
@@ -374,9 +275,7 @@ pub unsafe extern "C" fn catav_receive(
     else {
         return false;
     };
-    session.set_now(now);
-    session.receive(stimulus.as_ref());
-    true
+    cat.driver.receive(stimulus.as_ref(), now)
 }
 
 // MARK: - Configuration
@@ -392,7 +291,10 @@ pub unsafe extern "C" fn catav_receive(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_config(cat: *mut CatavCat, config_json: *const c_char) -> bool {
     // SAFETY: the caller's contract.
-    let Some(session) = (unsafe { handle(cat) }).and_then(|cat| cat.driver.live_mut()) else {
+    let Some(cat) = (unsafe { handle(cat) }) else {
+        return false;
+    };
+    let Some(session) = cat.driver.live() else {
         return false;
     };
     let catalog = session.cat().brain.catalog().clone();
@@ -400,8 +302,7 @@ pub unsafe extern "C" fn catav_set_config(cat: *mut CatavCat, config_json: *cons
     let Some(config) = unsafe { utf8(config_json) }.and_then(|j| json::config(j, &catalog)) else {
         return false;
     };
-    session.cat_mut().brain.set_config(config);
-    true
+    cat.driver.set_config(config)
 }
 
 /// The look: Swift's `CatTheme` JSON. False, and nothing changed, on a missing key or an
@@ -420,7 +321,7 @@ pub unsafe extern "C" fn catav_set_theme(cat: *mut CatavCat, theme_json: *const 
     let Some(theme) = unsafe { utf8(theme_json) }.and_then(json::theme) else {
         return false;
     };
-    cat.renderer.set_theme(theme);
+    cat.driver.set_theme(theme);
     true
 }
 
@@ -440,7 +341,7 @@ pub unsafe extern "C" fn catav_set_labels(cat: *mut CatavCat, labels_json: *cons
     let Some(labels) = unsafe { utf8(labels_json) }.and_then(json::labels) else {
         return false;
     };
-    cat.renderer.set_labels(labels);
+    cat.driver.set_labels(labels);
     true
 }
 
@@ -462,12 +363,7 @@ pub unsafe extern "C" fn catav_set_physical_layout(cat: *mut CatavCat, layout: u
         2 => PhysicalLayout::Jis,
         _ => return,
     };
-    let geometry = KeyboardGeometry::make(layout);
-    cat.driver
-        .session_mut()
-        .cat_mut()
-        .set_geometry(geometry.clone());
-    cat.renderer.set_geometry(geometry);
+    cat.driver.set_physical_layout(layout);
 }
 
 /// The view's width in points (`layout(bounds:scale:)`): key labels fade out on small cats.
@@ -479,12 +375,8 @@ pub unsafe extern "C" fn catav_set_physical_layout(cat: *mut CatavCat, layout: u
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_width(cat: *mut CatavCat, pt: f64) {
     // SAFETY: the caller's contract.
-    if let Some(cat) = unsafe { handle(cat) }
-        && pt.is_finite()
-        && pt > 0.0
-        && pt <= MAX_WIDTH
-    {
-        cat.set_width(pt);
+    if let Some(cat) = unsafe { handle(cat) } {
+        cat.driver.set_width(pt, BACKING_SCALE);
     }
 }
 
@@ -501,10 +393,8 @@ pub unsafe extern "C" fn catav_set_width(cat: *mut CatavCat, pt: f64) {
 pub unsafe extern "C" fn catav_set_paused(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
     if let Some(cat) = unsafe { handle(cat) } {
-        cat.driver.session_mut().set_paused(on);
-        if on {
-            cat.renderer.clear_popups();
-        }
+        // The purr's end is the Swift view's to report: it keeps its own last purr.
+        let _ = cat.driver.set_paused(on);
     }
 }
 
@@ -517,7 +407,7 @@ pub unsafe extern "C" fn catav_set_paused(cat: *mut CatavCat, on: bool) {
 pub unsafe extern "C" fn catav_set_show_popups(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
     if let Some(cat) = unsafe { handle(cat) } {
-        cat.driver.session_mut().show_popups = on;
+        cat.driver.set_show_popups(on);
     }
 }
 
@@ -530,7 +420,7 @@ pub unsafe extern "C" fn catav_set_show_popups(cat: *mut CatavCat, on: bool) {
 pub unsafe extern "C" fn catav_set_reduce_motion(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
     if let Some(cat) = unsafe { handle(cat) } {
-        cat.driver.session_mut().cat_mut().set_reduce_motion(on);
+        cat.driver.set_reduce_motion(on);
     }
 }
 
@@ -542,8 +432,8 @@ pub unsafe extern "C" fn catav_set_reduce_motion(cat: *mut CatavCat, on: bool) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_bedtime(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
-    if let Some(session) = unsafe { handle(cat) }.and_then(|cat| cat.driver.live_mut()) {
-        session.set_bedtime(on);
+    if let Some(cat) = unsafe { handle(cat) } {
+        cat.driver.set_bedtime(on);
     }
 }
 
@@ -556,8 +446,8 @@ pub unsafe extern "C" fn catav_set_bedtime(cat: *mut CatavCat, on: bool) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn catav_set_grabbable(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
-    if let Some(session) = unsafe { handle(cat) }.and_then(|cat| cat.driver.live_mut()) {
-        session.cat_mut().set_anticipating_grab(on);
+    if let Some(cat) = unsafe { handle(cat) } {
+        cat.driver.set_grabbable(on);
     }
 }
 
@@ -573,7 +463,7 @@ pub unsafe extern "C" fn catav_set_grabbable(cat: *mut CatavCat, on: bool) {
 pub unsafe extern "C" fn catav_cat_mode(cat: *const CatavCat) -> *mut c_char {
     // SAFETY: the caller's contract.
     match unsafe { cat.as_ref() } {
-        Some(cat) => owned_c_string(cat.session().cat().brain.mode().name()),
+        Some(cat) => owned_c_string(cat.driver.mode_name()),
         None => ptr::null_mut(),
     }
 }
@@ -591,18 +481,5 @@ pub unsafe extern "C" fn catav_advance(cat: *mut CatavCat, seconds: f64, fps: f6
     let Some(cat) = (unsafe { handle(cat) }) else {
         return;
     };
-    let valid = time_ok(seconds) && fps.is_finite() && seconds > 0.0 && fps > 0.0;
-    if !valid || seconds * fps > MAX_ADVANCE_STEPS {
-        return;
-    }
-    let dt = 1.0 / fps;
-    let mut remaining = seconds;
-    // `CatSession::advance`'s steps, each drawn right after it is taken.
-    while remaining > 1e-9 {
-        let d = min(dt, remaining);
-        let session = cat.driver.session_mut();
-        let frame = session.step_to(session.now() + d);
-        cat.apply(&frame);
-        remaining -= d;
-    }
+    cat.driver.advance(seconds, fps);
 }

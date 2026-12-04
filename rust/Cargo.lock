@@ -58,6 +58,17 @@ version = "0.1.0"
 dependencies = [
  "catav-core",
  "catav-draw",
+ "catav-shell",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "catav-shell"
+version = "0.1.0"
+dependencies = [
+ "catav-core",
+ "catav-draw",
  "serde",
  "serde_json",
 ]
