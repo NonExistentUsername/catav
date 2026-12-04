@@ -1,7 +1,8 @@
 #!/bin/bash
 # The desktop cat's smoke run on Linux, under an X server (CI and Docker: xvfb-run): the CPU
-# probe for a few seconds, then checks that the cat's window had a 32-bit ARGB visual (xwininfo)
-# and that the screenshot it read back from the server shows the cat.
+# probe for a few seconds, then checks that the cat's window had a 32-bit ARGB visual (xwininfo),
+# never takes the keyboard focus (WM_HINTS input False, xprop), that every frame was shown, and
+# that the screenshot it read back from the server shows the cat.
 #
 #   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
 set -euo pipefail
@@ -35,10 +36,19 @@ if ! echo "$INFO" | grep -q "Depth: 32" || ! echo "$INFO" | grep -q "Visual Clas
   echo "FAIL: the cat's window isn't on a 32-bit ARGB (TrueColor) visual"
   exit 1
 fi
+HINTS=$(xprop -id "$ID" WM_HINTS)
+echo "$HINTS"
+if ! echo "$HINTS" | grep -q "Client accepts input or input focus: False"; then
+  echo "FAIL: the cat's window would take the keyboard focus (WM_HINTS input isn't False)"
+  exit 1
+fi
 
-wait "$PID"
+rc=0
+wait "$PID" || rc=$?
 cat "$LOG"
-grep -q "^ENERGY $PRESET catav [0-9.]*%$" "$LOG" || { echo "FAIL: no ENERGY line"; exit 1; }
+[ "$rc" = 0 ] || { echo "FAIL: catav-desktop exited with $rc"; exit 1; }
+grep -q "present failures 0," "$LOG" || { echo "FAIL: frames failed to show"; exit 1; }
+grep -Eq "^ENERGY $PRESET catav [0-9.]+%( cycles [0-9.]+%)?$" "$LOG" || { echo "FAIL: no ENERGY line"; exit 1; }
 VISIBLE=$(sed -n 's/^SCREENSHOT .* \([0-9]*\) visible px$/\1/p' "$LOG")
 if [ "${VISIBLE:-0}" -lt 1000 ]; then
   echo "FAIL: the screenshot shows no cat (${VISIBLE:-no} visible pixels)"

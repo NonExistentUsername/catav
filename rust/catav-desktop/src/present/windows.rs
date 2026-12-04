@@ -17,7 +17,7 @@
 //! The window never activates (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), stays above others
 //! (`WS_EX_TOPMOST`) and has no taskbar button (`WS_EX_TOOLWINDOW`).
 
-use super::{PointerState, Presenter, Signal};
+use super::{Failures, PointerState, Presenter, Signal};
 use crate::hit::takes_pointer;
 use crate::pixels::{bgra_to_rgba, bounds, copy_bgra, damage_rects};
 use crate::place::ScreenRect;
@@ -169,6 +169,9 @@ pub struct Win32Presenter {
     dc: HDC,
     dib: Option<Dib>,
     shown: bool,
+    /// The last update failed: the next one sends the whole window.
+    stale: bool,
+    failures: Failures,
     hit: Vec<PixelRect>,
     /// Whether the window lets clicks through (`WS_EX_TRANSPARENT`).
     transparent: bool,
@@ -258,6 +261,8 @@ impl Win32Presenter {
                 dc,
                 dib: None,
                 shown: false,
+                stale: false,
+                failures: Failures::default(),
                 hit: vec![],
                 transparent: true,
             })
@@ -335,13 +340,14 @@ impl Presenter for Win32Presenter {
             .dib
             .as_ref()
             .is_none_or(|d| (d.width, d.height) != (width, height));
-        if resized && self.make_dib(width, height).is_err() {
+        if resized && let Err(e) = self.make_dib(width, height) {
+            self.failures.add(e);
             return;
         }
         let Some(dib) = self.dib.as_ref() else {
             return;
         };
-        let full = resized || !self.shown;
+        let full = resized || !self.shown || self.stale;
         let rects = damage_rects(if full { &Damage::Full } else { damage }, width, height);
         let Some(dirty) = bounds(&rects) else {
             return;
@@ -385,11 +391,23 @@ impl Presenter for Win32Presenter {
         };
         // SAFETY: every pointer in `info` points at a local that outlives the call.
         let ok = unsafe { UpdateLayeredWindowIndirect(self.hwnd, &info) }.as_bool();
-        if ok && !self.shown {
+        if !ok {
+            let error = windows::core::Error::from_thread();
+            self.failures
+                .add(format!("UpdateLayeredWindowIndirect: {error}"));
+            self.stale = true;
+            return;
+        }
+        self.stale = false;
+        if !self.shown {
             // SAFETY: shows our own window without activating it.
             let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
             self.shown = true;
         }
+    }
+
+    fn failures(&self) -> &Failures {
+        &self.failures
     }
 
     fn move_to(&mut self, x: i32, y: i32) {

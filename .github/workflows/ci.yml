@@ -145,6 +145,21 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh rust/target/release/catav-desktop desktop-smoke.png
 
+      # The layered window on the runner's desktop: the probe for 3 s (after its 10 s warm-up) must
+      # print its ENERGY line, run at about 20 fps and show every frame. The app is a
+      # Windows-subsystem program; its stdout is the pipe here, which it writes to as is.
+      # Not gating until it has passed once: whether a hosted runner's session takes a layered
+      # window (an interactive desktop) is unverified. Drop continue-on-error after a green run.
+      - name: Smoke run (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: |
+          rust/target/release/catav-desktop.exe --probe idle --seconds 3 | tee probe.txt
+          grep -Eq '^ENERGY idle catav [0-9.]+%( cycles [0-9.]+%)?$' probe.txt || { echo "FAIL: no ENERGY line"; exit 1; }
+          FPS=$(sed -n 's/^PROBE idle frames [0-9]* (\([0-9.]*\) fps).*/\1/p' probe.txt)
+          awk -v f="${FPS:-0}" 'BEGIN { exit !(f >= 17 && f <= 23) }' || { echo "FAIL: ${FPS:-no} fps, not about 20"; exit 1; }
+          grep -q 'present failures 0,' probe.txt || { echo "FAIL: frames failed to show"; exit 1; }
+
       - name: Package
         run: |
           mkdir -p pkg/catav-desktop
@@ -167,12 +182,12 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux'
         with:
           name: desktop-smoke.png
           path: desktop-smoke.png
           archive: false
-          if-no-files-found: error
+          if-no-files-found: warn
 
   # Licenses, duplicates, advisories and sources (rust/deny.toml). One OS is enough: the lock file is shared.
   deny:

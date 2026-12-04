@@ -5,7 +5,8 @@
 //!   `CatDriver::step`, `render_region` of the damage, the presenter).
 //! - [`present`]: the cat's window on each OS; [`pixels`]: the frame in each OS's format.
 //! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner.
-//! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot.
+//! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot; [`console`]: where
+//!   the Windows app's text goes (it has no console window).
 //!
 //! The OS code is here only: `catav-shell` and the core are OS-free. Off Windows and Linux the
 //! app doesn't run (the portable modules build and test everywhere).
@@ -14,6 +15,7 @@
 
 #[cfg(any(windows, target_os = "linux"))]
 pub mod app;
+pub mod console;
 pub mod hit;
 pub mod pixels;
 pub mod place;

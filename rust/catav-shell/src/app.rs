@@ -101,11 +101,18 @@ impl Desktop {
     }
 
     /// A live cat on `layout`, seeded `seed` (pick a random one: `CatSession`'s default is a
-    /// fixed 42), with `config` ([`Desktop::brain_config`]).
-    pub fn session(&self, layout: PhysicalLayout, config: BrainConfig, seed: u64) -> CatSession {
+    /// fixed 42), with the settings in `modules` and `prefs`' mirroring pause
+    /// ([`Desktop::brain_config`]: always the desktop's shortcut modifier and availability).
+    pub fn session(
+        &self,
+        prefs: &AppPrefs,
+        modules: ModuleSettings,
+        layout: PhysicalLayout,
+        seed: u64,
+    ) -> CatSession {
         CatSession::new(
             KeyboardGeometry::make(layout),
-            config,
+            self.brain_config(prefs, modules),
             Some(seed),
             self.catalog.clone(),
         )
@@ -122,7 +129,7 @@ impl Desktop {
         seed: u64,
         fonts: Option<Arc<dyn Fonts + Send + Sync>>,
     ) -> CatDriver {
-        let session = self.session(layout, self.brain_config(prefs, modules), seed);
+        let session = self.session(prefs, modules, layout, seed);
         let mut driver = CatDriver::new(
             Source::Live(session),
             prefs.theme,

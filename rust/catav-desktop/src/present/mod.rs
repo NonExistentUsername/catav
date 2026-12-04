@@ -43,12 +43,29 @@ pub enum Signal {
     Closed,
 }
 
+/// The frames the presenter failed to show, and why the last one failed.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Failures {
+    pub count: u64,
+    pub last: Option<String>,
+}
+
+impl Failures {
+    pub fn add(&mut self, why: String) {
+        self.count += 1;
+        self.last = Some(why);
+    }
+}
+
 /// The cat's window, on one OS.
 pub trait Presenter {
     /// Shows `frame` (premultiplied RGBA, the window's size): where `damage` says it changed
     /// since the last frame shown, all of it at a new size (the window takes the frame's size)
     /// or when the OS's buffer is new.
     fn present(&mut self, frame: &Pixmap, damage: &Damage);
+
+    /// The frames that couldn't be shown so far (the probe reports them).
+    fn failures(&self) -> &Failures;
 
     /// Moves the window's top-left corner to (`x`, `y`), in screen pixels.
     fn move_to(&mut self, x: i32, y: i32);

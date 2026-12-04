@@ -2,12 +2,13 @@
 
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module::ModuleID;
+use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::keyboard::demo_keys::DemoKeys;
 use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_desktop::probe::{
-    Command, MEASURE, Preset, ProbeArgs, TYPING_INTERVAL, WARM_UP, energy_line, parse_args,
-    probe_day,
+    Command, CycleReading, MEASURE, Preset, ProbeArgs, TYPING_INTERVAL, USAGE, WARM_UP,
+    energy_line, parse_args, probe_day,
 };
 use std::path::PathBuf;
 
@@ -70,8 +71,12 @@ fn presets_are_make_energys() {
     assert_eq!((WARM_UP, MEASURE), (10.0, 30.0));
     for p in Preset::ALL {
         assert_eq!(Preset::parse(p.name()), Some(p));
-        let mut c = BrainConfig::new();
-        p.configure(&mut c);
+        let mut modules = ModuleSettings::new();
+        p.configure(&mut modules);
+        let c = BrainConfig {
+            modules,
+            ..BrainConfig::new()
+        };
         assert_eq!(c.modules.get(ChristmasModule::WHEN), 2.0);
         assert_eq!(
             c.modules.is_on_id(ModuleID::CHRISTMAS, false),
@@ -104,14 +109,33 @@ fn presets_are_make_energys() {
     );
 }
 
+/// `ENERGY <preset> catav X%`, then where the cycles were read (Windows x86-64) `cycles Y%`:
+/// the process's cycles over the time-stamp counter's ticks in the same time.
 #[test]
 fn the_energy_line() {
     assert_eq!(
-        energy_line(Preset::Idle, 0.6, 30.0),
+        energy_line(Preset::Idle, 0.6, 30.0, None),
         "ENERGY idle catav 2.00%"
     );
     assert_eq!(
-        energy_line(Preset::IdleChristmas, 1.2345, 30.0),
+        energy_line(Preset::IdleChristmas, 1.2345, 30.0, None),
         "ENERGY idle-christmas catav 4.12%"
     );
+    assert_eq!(
+        energy_line(Preset::Idle, 0.63, 30.0, Some(0.034)),
+        "ENERGY idle catav 2.10% cycles 3.40%"
+    );
+    let from = CycleReading {
+        cycles: 1_000,
+        ticks: 10_000,
+    };
+    let to = CycleReading {
+        cycles: 35_000,
+        ticks: 1_010_000,
+    };
+    assert_eq!(from.share_until(&to), Some(0.034));
+    assert_eq!(from.share_until(&from), None, "the counter didn't move");
+    // The usage tells Windows users how to wait for the probe's output.
+    assert!(USAGE.contains("start /wait catav-desktop.exe --probe idle"));
+    assert!(USAGE.contains("| Out-Default"));
 }

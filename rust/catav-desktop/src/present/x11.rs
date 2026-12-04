@@ -4,7 +4,10 @@
 //! - **Window:** winit's, transparent, so it has a 32-bit TrueColor (ARGB) visual; undecorated,
 //!   a utility window, with `_NET_WM_STATE` `ABOVE`, `STICKY`, `SKIP_TASKBAR` and `SKIP_PAGER`
 //!   and `_NET_WM_DESKTOP` all desktops, set on the property before it is mapped (EWMH: the
-//!   window manager reads them at map time).
+//!   window manager reads them at map time). It never takes the keyboard focus: `WM_HINTS`
+//!   input is False (winit sets no `WM_HINTS`, which window managers read as True, so a click
+//!   on the head would take the person's typing) and `_NET_WM_USER_TIME` is 0 (don't focus on
+//!   map). Our connection is synced before winit maps the window on its own.
 //! - **Drawing:** softbuffer's X11 backend (MIT-SHM `PutImage` of the damaged rects). Its
 //!   buffer's top byte reaches the server as alpha on a depth-32 window: Task 6's spike under
 //!   Xvfb read back every pixel, alpha and colour, exactly. The buffer keeps the last frame
@@ -15,7 +18,7 @@
 //!   window: the press's implicit grab sends the moves here until the release. Window managers
 //!   that take Alt-drag themselves (Xfce, KDE, Cinnamon) move it as any window.
 
-use super::{PointerState, Presenter, Signal};
+use super::{Failures, PointerState, Presenter, Signal};
 use crate::pixels::{bgra_to_rgba, copy_argb, damage_rects};
 use crate::place::{ScreenRect, work_area};
 use crate::png::Shot;
@@ -31,6 +34,7 @@ use winit::platform::x11::{WindowAttributesExtX11, WindowType};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowLevel};
 use x11rb::connection::Connection;
+use x11rb::properties::WmHints;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
     AtomEnum, ClipOrdering, ConnectionExt as _, ImageFormat, ImageOrder, KeyButMask, PropMode,
@@ -51,6 +55,7 @@ pub struct X11Presenter {
     /// While Alt-dragging: the pointer's offset from the window's top-left corner.
     drag: Option<(i32, i32)>,
     signals: Vec<Signal>,
+    failures: Failures,
 }
 
 fn x_err(what: &str) -> impl Fn(&dyn std::fmt::Display) -> String + '_ {
@@ -79,7 +84,7 @@ impl X11Presenter {
     ) -> Result<X11Presenter, String> {
         let attributes = Window::default_attributes()
             .with_title("Catav")
-            .with_name("catav", "Catav")
+            .with_name("Catav", "catav")
             .with_transparent(true)
             .with_decorations(false)
             .with_resizable(false)
@@ -127,9 +132,16 @@ impl X11Presenter {
             visual: attributes.visual,
             drag: None,
             signals: vec![],
+            failures: Failures::default(),
         };
         // No input anywhere until the hit region is set.
         presenter.set_hit_region(&[]);
+        // The states, hints and input region are the server's before winit maps the window on
+        // its own connection.
+        presenter
+            .conn
+            .sync()
+            .map_err(|e| x_err("the X server")(&e))?;
         presenter.window.set_visible(true);
         Ok(presenter)
     }
@@ -182,8 +194,8 @@ impl X11Presenter {
     }
 }
 
-/// `_NET_WM_STATE` above, sticky, off the taskbar and pager, and `_NET_WM_DESKTOP` all
-/// desktops, on the still unmapped window.
+/// `_NET_WM_STATE` above, sticky, off the taskbar and pager, `_NET_WM_DESKTOP` all desktops,
+/// `WM_HINTS` input False and `_NET_WM_USER_TIME` 0, on the still unmapped window.
 fn set_wm_states(conn: &RustConnection, xid: u32) -> Result<(), Box<dyn std::error::Error>> {
     let atom = |name: &str| -> Result<u32, Box<dyn std::error::Error>> {
         Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
@@ -207,6 +219,16 @@ fn set_wm_states(conn: &RustConnection, xid: u32) -> Result<(), Box<dyn std::err
         atom("_NET_WM_DESKTOP")?,
         AtomEnum::CARDINAL,
         &[u32::MAX],
+    )?;
+    let mut hints = WmHints::new();
+    hints.input = Some(false);
+    hints.set(conn, xid)?;
+    conn.change_property32(
+        PropMode::REPLACE,
+        xid,
+        atom("_NET_WM_USER_TIME")?,
+        AtomEnum::CARDINAL,
+        &[0],
     )?;
     conn.flush()?;
     Ok(())
@@ -253,7 +275,8 @@ impl Presenter for X11Presenter {
             let Some((w, h)) = nonzero(size) else {
                 return;
             };
-            if self.surface.resize(w, h).is_err() {
+            if let Err(e) = self.surface.resize(w, h) {
+                self.failures.add(format!("softbuffer resize: {e}"));
                 return;
             }
             let _ = self
@@ -261,8 +284,12 @@ impl Presenter for X11Presenter {
                 .request_inner_size(PhysicalSize::new(size.0, size.1));
             self.size = size;
         }
-        let Ok(mut buffer) = self.surface.buffer_mut() else {
-            return;
+        let mut buffer = match self.surface.buffer_mut() {
+            Ok(buffer) => buffer,
+            Err(e) => {
+                self.failures.add(format!("softbuffer buffer: {e}"));
+                return;
+            }
         };
         // The buffer holds the last frame only at age 1 (softbuffer's X11 backend keeps one).
         let whole = resized || buffer.age() != 1;
@@ -285,7 +312,13 @@ impl Presenter for X11Presenter {
                 })
             })
             .collect();
-        let _ = buffer.present_with_damage(&damage);
+        if let Err(e) = buffer.present_with_damage(&damage) {
+            self.failures.add(format!("softbuffer present: {e}"));
+        }
+    }
+
+    fn failures(&self) -> &Failures {
+        &self.failures
     }
 
     fn move_to(&mut self, x: i32, y: i32) {

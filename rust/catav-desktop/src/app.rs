@@ -13,7 +13,8 @@ use crate::hit::{canvas_point, hit_region, takes_pointer};
 use crate::place::corner_position;
 use crate::present::{Presenter, Signal};
 use crate::probe::{
-    Command, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, energy_line, probe_day,
+    Command, CycleReading, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, cycles, energy_line,
+    probe_day,
 };
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded};
 use catav_core::behavior::settings_storage::MemoryStorage;
@@ -32,7 +33,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tiny_skia::Pixmap;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, DeviceEvents, EventLoop};
 use winit::window::WindowId;
 
 #[cfg(windows)]
@@ -55,6 +56,10 @@ pub fn run(command: Command) -> Result<(), String> {
     let event_loop = builder
         .build()
         .map_err(|e| format!("the event loop: {e}"))?;
+    // No raw device events: on Linux they would wake the loop at every mouse move; on Windows
+    // winit would register the keyboard for Raw Input, which is per process (the last
+    // registration wins) and is the key reader's (Task 8).
+    event_loop.listen_device_events(DeviceEvents::Never);
     let mut app = App {
         probe,
         cat: None,
@@ -152,21 +157,15 @@ impl Cat {
     fn new(event_loop: &ActiveEventLoop, probe: Option<ProbeArgs>) -> Result<Cat, String> {
         let desktop = Desktop::new();
         let prefs = AppPrefs::desktop();
-        // The settings file comes with Task 10; until then the defaults.
-        let modules = desktop.load_settings(&MemoryStorage::new());
+        // The settings file comes with Task 10; until then the defaults (or the probe's preset).
+        let mut modules = desktop.load_settings(&MemoryStorage::new());
+        if let Some(p) = &probe {
+            p.preset.configure(&mut modules);
+        }
         let seed = random_seed();
         let (fonts, fonts_name) = load_fonts();
-        let mut driver = desktop.driver(
-            &prefs,
-            modules.clone(),
-            PhysicalLayout::PcAnsi,
-            seed,
-            Some(fonts),
-        );
-        if let Some(p) = &probe {
-            let mut config = desktop.brain_config(&prefs, modules);
-            p.preset.configure(&mut config);
-            driver.set_config(config);
+        let mut driver = desktop.driver(&prefs, modules, PhysicalLayout::PcAnsi, seed, Some(fonts));
+        if probe.is_some() {
             driver.receive(&probe_day(), 0.0);
         }
 
@@ -374,8 +373,8 @@ fn random_seed() -> u64 {
 struct Probe {
     args: ProbeArgs,
     measure_from: Instant,
-    /// Once measuring: when it began, and the CPU time then.
-    started: Option<(Instant, f64)>,
+    /// Once measuring: when it began, the CPU time then, and the cycles (Windows x86-64).
+    started: Option<(Instant, f64, Option<CycleReading>)>,
     /// While measuring: the loop's wake-ups, the frames stepped and those presented.
     wakes: u64,
     frames: u64,
@@ -414,12 +413,12 @@ impl Probe {
         presenter: &mut OsPresenter,
         timing: &mut Timing,
     ) -> Option<Instant> {
-        let Some((from, cpu)) = self.started else {
+        let Some((from, cpu, cycles_from)) = self.started else {
             if now < self.measure_from {
                 return Some(self.measure_from);
             }
             *timing = Timing::default();
-            self.started = Some((now, cpu_time().unwrap_or(f64::NAN)));
+            self.started = Some((now, cpu_time().unwrap_or(f64::NAN), cycles()));
             return Some(now + Duration::from_secs_f64(self.args.seconds));
         };
         let end = from + Duration::from_secs_f64(self.args.seconds);
@@ -428,13 +427,22 @@ impl Probe {
         }
         let wall = now.duration_since(from).as_secs_f64();
         let used = cpu_time().unwrap_or(f64::NAN) - cpu;
-        println!("{}", energy_line(self.args.preset, used, wall));
+        let share = cycles_from
+            .zip(cycles())
+            .and_then(|(a, b)| a.share_until(&b));
+        println!("{}", energy_line(self.args.preset, used, wall, share));
+        let failures = presenter.failures();
+        let last = match &failures.last {
+            Some(why) => format!(" (last: {why})"),
+            None => String::new(),
+        };
         println!(
-            "PROBE {} frames {} ({:.1} fps), presented {}, loop wake-ups {}",
+            "PROBE {} frames {} ({:.1} fps), presented {}, present failures {}{last}, loop wake-ups {}",
             self.args.preset.name(),
             self.frames,
             self.frames as f64 / wall,
             self.presented,
+            failures.count,
             self.wakes
         );
         let [pointer, step, draw, present] = timing.per_frame();

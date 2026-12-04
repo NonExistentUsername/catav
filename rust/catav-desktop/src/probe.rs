@@ -4,6 +4,12 @@
 //! warm-up the process's own CPU time is measured over 30 s (or `--seconds`) and printed as
 //! `ENERGY <preset> catav X%` (% of one core), then the app quits.
 //!
+//! **The ENERGY line:** `ENERGY <preset> catav X%`, X from the CPU time the OS charges the
+//! process (`getrusage`; Windows `GetProcessTimes`). On Windows x86-64 it is followed by
+//! `cycles Y%`: the process's CPU cycles (`QueryProcessCycleTime`) over the time-stamp counter's
+//! ticks in the same wall time (`_rdtsc`), since `GetProcessTimes` is sampled at the 15.6 ms
+//! clock tick and can miss part of a 1 ms frame. So `ENERGY idle catav 2.10% cycles 3.40%`.
+//!
 //! - `idle`, `asleep` (falls asleep after 3 s) and `idle-christmas` (Christmas forced on with
 //!   "Always"), each on December 28 at noon, as the Mac's;
 //! - `typing`: demo typing at a steady 8 keys/s for the whole run. Pop-ups stay off, the
@@ -12,11 +18,12 @@
 //! `--screenshot <path>` saves the window's pixels as the OS holds them, read back after the
 //! measurement, as a PNG.
 
-use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module::ModuleID;
+use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::local_time::LocalTime;
 use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
+use catav_core::modules::sleep::sleep_module::SleepModule;
 use std::path::PathBuf;
 
 /// From the cat's start to the measurement's.
@@ -60,19 +67,18 @@ impl Preset {
         Preset::ALL.into_iter().find(|p| p.name() == name)
     }
 
-    /// The preset's settings over `config` (`EnergyProbe.run`): Christmas "Always" and on only
-    /// for `idle-christmas`, New Year off, falling asleep after 3 s for `asleep`.
-    pub fn configure(self, config: &mut BrainConfig) {
-        config.modules.set(ChristmasModule::WHEN, 2.0);
-        config
-            .modules
-            .set_on(ModuleID::CHRISTMAS, self == Preset::IdleChristmas);
+    /// The preset's settings over `modules` (`EnergyProbe.run`): Christmas "Always" and on only
+    /// for `idle-christmas`, New Year off, falling asleep after 3 s for `asleep`. The cat is then
+    /// made from them as the app's is (`Desktop::driver`).
+    pub fn configure(self, modules: &mut ModuleSettings) {
+        modules.set(ChristmasModule::WHEN, 2.0);
+        modules.set_on(ModuleID::CHRISTMAS, self == Preset::IdleChristmas);
         if self == Preset::Asleep {
-            config.set_sleep_delay(3.0);
+            modules.set(SleepModule::FALL_ASLEEP_AFTER, 3.0);
         }
-        config.modules.set_on(ModuleID::NEW_YEAR, false);
-        config.modules.set(NewYearModule::WHEN, 2.0);
-        config.modules.set(NewYearModule::LIGHT_MODE, 5.0);
+        modules.set_on(ModuleID::NEW_YEAR, false);
+        modules.set(NewYearModule::WHEN, 2.0);
+        modules.set(NewYearModule::LIGHT_MODE, 5.0);
     }
 
     /// The text demo typing types, for `typing`.
@@ -105,8 +111,19 @@ pub struct ProbeArgs {
     pub screenshot: Option<PathBuf>,
 }
 
-pub const USAGE: &str = "usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> \
-                         [--seconds N] [--screenshot <file.png>]]";
+pub const USAGE: &str = "\
+usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] [--screenshot <file.png>]]
+
+  (no arguments)   the cat in the bottom-right corner of the screen
+  --probe PRESET   measure the app's CPU: 10 s warm-up, then N seconds (default 30); prints
+                   ENERGY <preset> catav X% [cycles Y%] and quits
+  --seconds N      the measurement's length, 0-3600 s
+  --screenshot F   save the cat's window, as the OS holds it, to the PNG file F
+
+On Windows the app has no console window. Run the probe so its output waits for it:
+  cmd:         start /wait catav-desktop.exe --probe idle
+  PowerShell:  catav-desktop.exe --probe idle | Out-Default
+(Plainly, the prompt comes back at once and the lines arrive after it.)";
 
 /// The command in `args` (without the program's name).
 pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
@@ -148,9 +165,59 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
 }
 
 /// The probe's line: `cpu` seconds of the process's CPU time over `wall` seconds, as % of one
-/// core (`EnergyMeter`'s `ENERGY <preset> catav X%`).
-pub fn energy_line(preset: Preset, cpu: f64, wall: f64) -> String {
-    format!("ENERGY {} catav {:.2}%", preset.name(), cpu / wall * 100.0)
+/// core (`EnergyMeter`'s `ENERGY <preset> catav X%`), then the cycles' share of one core where
+/// it was measured (`cycles Y%`, Windows: see the module's docs).
+pub fn energy_line(preset: Preset, cpu: f64, wall: f64, cycles: Option<f64>) -> String {
+    let line = format!("ENERGY {} catav {:.2}%", preset.name(), cpu / wall * 100.0);
+    match cycles {
+        Some(share) => format!("{line} cycles {:.2}%", share * 100.0),
+        None => line,
+    }
+}
+
+/// The process's CPU cycles so far and the time-stamp counter now, to tell the cycles' share of
+/// one core between two readings: Δcycles ÷ Δticks (`QueryProcessCycleTime` counts at the
+/// counter's rate). Windows on x86-64 only; `None` elsewhere.
+pub fn cycles() -> Option<CycleReading> {
+    os_cycles()
+}
+
+/// A reading of [`cycles`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CycleReading {
+    pub cycles: u64,
+    pub ticks: u64,
+}
+
+impl CycleReading {
+    /// The share of one core the process's cycles took between `self` and `later`; `None` if
+    /// the counter didn't move.
+    pub fn share_until(&self, later: &CycleReading) -> Option<f64> {
+        let ticks = later.ticks.checked_sub(self.ticks).filter(|t| *t > 0)?;
+        let cycles = later.cycles.saturating_sub(self.cycles);
+        Some(cycles as f64 / ticks as f64)
+    }
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn os_cycles() -> Option<CycleReading> {
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
+    let mut cycles = 0u64;
+    // SAFETY: QueryProcessCycleTime writes the u64 it is given; the pseudo-handle needs no
+    // closing; RDTSC reads the time-stamp counter.
+    unsafe {
+        QueryProcessCycleTime(GetCurrentProcess(), &mut cycles).ok()?;
+        Some(CycleReading {
+            cycles,
+            ticks: core::arch::x86_64::_rdtsc(),
+        })
+    }
+}
+
+#[cfg(not(all(windows, target_arch = "x86_64")))]
+fn os_cycles() -> Option<CycleReading> {
+    None
 }
 
 /// The process's CPU time so far (user and system), in seconds; `None` where it can't be read.

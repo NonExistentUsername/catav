@@ -150,9 +150,9 @@ measurement.**
 
 | Target | Binary | gzip -9 | Headroom |
 |---|---|---|---|
-| Linux x86-64 (cross-built `x86_64-unknown-linux-gnu`, gcc) | **3.38 MB** (3,383,560 B) | 1.46 MB | 4.6 MB |
-| Windows x86-64 (cross-built `x86_64-pc-windows-gnu`, mingw) | **2.39 MB** (2,386,268 B) | 1.06 MB | 5.6 MB |
-| Linux arm64 (Docker) | 3.15 MB (3,151,808 B) | 1.38 MB | 4.8 MB |
+| Linux x86-64 (cross-built `x86_64-unknown-linux-gnu`, gcc) | **3.39 MB** (3,387,416 B) | 1.46 MB | 4.6 MB |
+| Windows x86-64 (cross-built `x86_64-pc-windows-gnu`, mingw) | **2.39 MB** (2,389,264 B) | 1.06 MB | 5.6 MB |
+| Linux arm64 (Docker) | 3.15 MB (3,151,960 B) | 1.38 MB | 4.8 MB |
 
 This is the cat, winit, softbuffer and x11rb (Linux) or the windows crate (Windows), and the
 bundled fonts; the tray, Settings (egui) and the key readers come later (ecosystem study §9 measured
@@ -169,7 +169,10 @@ Xvfb: a premultiplied ARGB pattern read back with `GetImage` came back exact, al
 ### The probe under Xvfb in Docker (not representative)
 
 Large at 100 % (240 × 206 px) unless marked, bundled fonts, pointer polled but not sent (as the
-Mac's probe). The `PROBE` lines give the frames and where each frame's time goes. Two conditions:
+Mac's probe). (Measured before the fix round's changes, which don't touch the frame: the window's
+hints, device events off, the Windows console and cycle count.) On Windows the ENERGY line adds
+`cycles Y%` (`QueryProcessCycleTime` over the time-stamp counter), since `GetProcessTimes` is
+sampled at the 15.6 ms tick and can miss part of a 1 ms frame. The `PROBE` lines give the frames and where each frame's time goes. Two conditions:
 
 - **Quiet VM:** the probe alone in the container. Docker's Linux VM then sits mostly idle, and
   macOS runs its vCPU threads slowly (an efficiency core or a low clock is the likely reason):

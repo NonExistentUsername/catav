@@ -76,7 +76,7 @@ fn the_desktop_is_wired_from_its_catalog() {
     // Ctrl+C picks up the chip; Win+C (the core's ⌘) does nothing.
     let config = desktop.brain_config(&prefs, settings.clone());
     assert_eq!(config.shortcut_modifier, ModifierSet::CONTROL);
-    let session = || desktop.session(PhysicalLayout::PcAnsi, config.clone(), 7);
+    let session = || desktop.session(&prefs, settings.clone(), PhysicalLayout::PcAnsi, 7);
     let pick_up = Gesture::pick_up_chip();
     assert_eq!(
         gestures_after(session(), KeyCode::C, ModifierSet::CONTROL, &pick_up),
