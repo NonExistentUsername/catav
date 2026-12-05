@@ -82,7 +82,11 @@ pub trait Host {
     fn id(&self) -> WindowId;
 
     /// An event of this window: what its view asked for, and whether it closed.
-    fn window_event(&mut self, event: &WindowEvent, model: &Model) -> (Vec<Action>, Outcome);
+    fn window_event(
+        &mut self,
+        event: &WindowEvent,
+        model: &dyn Fn() -> Model,
+    ) -> (Vec<Action>, Outcome);
 
     /// When it next paints without the OS asking: input waiting, egui's repaint, the view's.
     fn due(&self) -> Option<Instant>;
@@ -458,14 +462,18 @@ impl Host for UiWindow {
         UiWindow::id(self)
     }
 
-    fn window_event(&mut self, event: &WindowEvent, model: &Model) -> (Vec<Action>, Outcome) {
+    fn window_event(
+        &mut self,
+        event: &WindowEvent,
+        model: &dyn Fn() -> Model,
+    ) -> (Vec<Action>, Outcome) {
         match event {
             WindowEvent::CloseRequested | WindowEvent::Destroyed => {
                 return (vec![], Outcome::Close);
             }
             // The OS lost the pixels (shown, uncovered): at once (on Windows a modal move or
             // size loop holds the loop's turn).
-            WindowEvent::RedrawRequested => return self.paint(model),
+            WindowEvent::RedrawRequested => return self.paint(&model()),
             _ => {}
         }
         if self.blur.as_mut().is_some_and(|b| b.lost(event)) {
@@ -566,7 +574,7 @@ impl<W: Host> Windows<W> {
         &mut self,
         id: WindowId,
         event: &WindowEvent,
-        model: &Model,
+        model: &dyn Fn() -> Model,
     ) -> Option<(Surface, Vec<Action>)> {
         let i = self.open.iter().position(|(_, w)| w.id() == id)?;
         let (surface, window) = &mut self.open[i];
@@ -632,7 +640,7 @@ pub fn route_event<W: Host>(
     cat: Option<&mut dyn CatWindow>,
     id: WindowId,
     event: &WindowEvent,
-    model: &Model,
+    model: &dyn Fn() -> Model,
 ) -> Routed {
     if let Some((surface, actions)) = windows.route(id, event, model) {
         return Routed::Ui(surface, actions);

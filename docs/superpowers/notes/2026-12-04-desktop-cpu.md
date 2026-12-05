@@ -470,3 +470,23 @@ CPU: not re-measured. The statistics window is open only from a tray click. Whil
 every 2 s, makes the model, and compares it with the last one: a pass, raster and present run only
 if a figure changed (`View::changed`). The probe's `--open stats` (smoke) opens and closes it; the
 cat stays at 20.0 fps after it.
+
+### Task 4 fix: the model per event, and CPU with the stats popover open
+
+`route_event` and `Host::window_event` now take a model maker (`&dyn Fn() -> Model`); the model
+(Settings' form and the statistics' figures) is made only for `RedrawRequested`, not for the
+cursor moves over the popover or the cat window's events (`stats_popover_closes_on_focus_loss`
+routes an event with a maker that panics).
+
+Docker `catav-t9`, Xvfb + openbox, arm64 release build, Large cat, one session, two rounds
+alternated, 10 s warm-up then 10 s measured, on the quiet VM (4–5x the busy-VM figures, noisy):
+
+| Run | CPU | Loop wake-ups (10 s) | Frames |
+|---|---|---|---|
+| `--probe idle`, stats closed | 5.32 %, 7.34 % | 411, 420 | 200 (20.0 fps) |
+| stats open, untouched (`--open stats --keep-open`) | 7.33 %, 5.37 % | 423, 425 | 200 (20.0 fps) |
+
+Stats open painted 0 passes and 0 pane frames while measured; CPU is within the run-to-run noise
+of the closed runs (the two pairs overlap). The popover adds about 0.3–1.4 wake-ups a second (the
+2 s look at the figures plus X events), none faster than 1 Hz and no repaint while the figures
+don't change.

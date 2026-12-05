@@ -48,7 +48,11 @@ impl Host for FakeWindow {
         self.id
     }
 
-    fn window_event(&mut self, event: &WindowEvent, _: &Model) -> (Vec<Action>, Outcome) {
+    fn window_event(
+        &mut self,
+        event: &WindowEvent,
+        _: &dyn Fn() -> Model,
+    ) -> (Vec<Action>, Outcome) {
         self.calls.borrow_mut().push(format!("event {event:?}"));
         match event {
             WindowEvent::CloseRequested | WindowEvent::Destroyed => (vec![], Outcome::Close),
@@ -126,20 +130,20 @@ fn closing_a_window_keeps_the_cat() {
         next += 1;
         // Before it closed: only it goes.
         assert_eq!(
-            route_event(&mut windows, Some(&mut cat), id, &close, &model),
+            route_event(&mut windows, Some(&mut cat), id, &close, &|| model.clone()),
             Routed::Ui(Surface::Settings, vec![])
         );
         assert!(!windows.is_open(Surface::Settings), "{close:?}");
         // After: its late events are nobody's.
         for late in [WindowEvent::CloseRequested, WindowEvent::Destroyed] {
             assert_eq!(
-                route_event(&mut windows, Some(&mut cat), id, &late, &model),
+                route_event(&mut windows, Some(&mut cat), id, &late, &|| model.clone()),
                 Routed::Nobody,
                 "{late:?} after {close:?}"
             );
             // Windows' cat window isn't winit's: there too.
             assert_eq!(
-                route_event(&mut windows, None, id, &late, &model),
+                route_event(&mut windows, None, id, &late, &|| model.clone()),
                 Routed::Nobody
             );
         }
@@ -161,7 +165,7 @@ fn closing_a_window_keeps_the_cat() {
             Some(&mut cat),
             elsewhere,
             &WindowEvent::Destroyed,
-            &model
+            &|| model.clone()
         ),
         Routed::Nobody
     );
@@ -176,7 +180,7 @@ fn closing_a_window_keeps_the_cat() {
             Some(&mut cat),
             cat_id,
             &WindowEvent::Destroyed,
-            &model
+            &|| model.clone()
         ),
         Routed::Cat
     );
@@ -382,7 +386,7 @@ mod real {
                 id: WindowId::from(u64::MAX),
                 events: vec![],
             };
-            let routed = route_event(&mut self.windows, Some(&mut cat), id, &event, &model());
+            let routed = route_event(&mut self.windows, Some(&mut cat), id, &event, &model);
             assert!(cat.events.is_empty());
             if matches!(self.step, Step::Closed(_) | Step::Done) {
                 self.late.push(routed);

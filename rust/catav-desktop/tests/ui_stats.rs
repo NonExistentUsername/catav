@@ -608,7 +608,7 @@ mod host {
         fn event(&mut self, event: WindowEvent) -> Outcome {
             let id = self.id();
             let model = model(data());
-            self.windows.route(id, &event, &model);
+            self.windows.route(id, &event, &|| model.clone());
             if self.windows.is_open(Surface::Stats) {
                 Outcome::Keep
             } else {
@@ -665,6 +665,12 @@ mod host {
             self.seen.push(format!("before the focus: {kept:?}"));
             assert_eq!(kept, Outcome::Keep, "closed by an event during opening");
             assert_eq!(contexts_alive(), 1);
+            // The model is made only for a redraw: any other event (a hovered bar's cursor moves)
+            // builds none.
+            let id = self.id();
+            self.windows.route(id, &WindowEvent::Occluded(false), &|| {
+                panic!("a model was made for an event that doesn't paint")
+            });
             // Focused, and an event of another kind: open.
             assert_eq!(self.event(WindowEvent::Focused(true)), Outcome::Keep);
             assert_eq!(self.event(WindowEvent::Occluded(false)), Outcome::Keep);

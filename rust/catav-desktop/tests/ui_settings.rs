@@ -499,7 +499,11 @@ fn closed_settings_stop_repainting() {
         fn id(&self) -> WindowId {
             WindowId::from(7)
         }
-        fn window_event(&mut self, event: &WindowEvent, _: &Model) -> (Vec<Action>, Outcome) {
+        fn window_event(
+            &mut self,
+            event: &WindowEvent,
+            _: &dyn Fn() -> Model,
+        ) -> (Vec<Action>, Outcome) {
             match event {
                 WindowEvent::CloseRequested | WindowEvent::Destroyed => (vec![], Outcome::Close),
                 _ => (vec![], Outcome::Keep),
@@ -546,7 +550,9 @@ fn closed_settings_stop_repainting() {
     windows.paint_if_due(t0 + Duration::from_millis(100), &model);
     windows.paint_if_due(t0 + Duration::from_millis(200), &model);
 
-    let routed = windows.route(WindowId::from(7), &WindowEvent::CloseRequested, &m);
+    let routed = windows.route(WindowId::from(7), &WindowEvent::CloseRequested, &|| {
+        m.clone()
+    });
     assert_eq!(routed, Some((Surface::Settings, vec![])));
     assert!(!windows.is_open(Surface::Settings));
     assert_eq!(windows.due(), None);

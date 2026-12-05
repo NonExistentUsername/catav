@@ -428,30 +428,34 @@ impl ApplicationHandler<UserEvent> for App {
             };
         }
         let stats_open = self.windows.is_open(Surface::Stats);
-        // None open: the event is the cat's, and no model is made.
-        let model = if self.windows.is_empty() {
-            Model::default()
-        } else {
-            self.model()
+        // The model is made only for a window's redraw, never for the other events.
+        let (cat, theme) = (&self.cat, self.theme);
+        let model = || match cat {
+            Some(cat) => cat.model(theme, stats_open),
+            None => Model {
+                theme,
+                ..Model::default()
+            },
         };
-        // Windows' cat window isn't winit's: its messages go to its own window procedure.
-        #[cfg(target_os = "linux")]
-        let cat = self
-            .cat
-            .as_mut()
-            .map(|c| &mut c.presenter as &mut dyn crate::ui::host::CatWindow);
-        #[cfg(not(target_os = "linux"))]
-        let cat = None;
-        if let Routed::Ui(surface, actions) =
-            route_event(&mut self.windows, cat, id, &event, &model)
-        {
-            act(
+        match route_event(&mut self.windows, None, id, &event, &model) {
+            Routed::Ui(surface, actions) => act(
                 &mut self.windows,
                 self.cat.as_mut(),
                 &self.proxy,
                 surface,
                 actions,
-            );
+            ),
+            // Windows' cat window isn't winit's: its messages go to its own window procedure.
+            #[cfg(target_os = "linux")]
+            Routed::Nobody => {
+                use crate::ui::host::CatWindow;
+                if let Some(cat) = self.cat.as_mut()
+                    && cat.presenter.id() == id
+                {
+                    cat.presenter.window_event(&event);
+                }
+            }
+            _ => {}
         }
         if stats_open && !self.windows.is_open(Surface::Stats) {
             self.stats_closed = Some(Instant::now());
