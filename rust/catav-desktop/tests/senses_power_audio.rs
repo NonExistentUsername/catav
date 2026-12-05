@@ -9,7 +9,7 @@ use catav_core::behavior::settings_storage::MemoryStorage;
 use catav_core::modules::headphones::headphones_changed::HeadphonesChanged;
 use catav_desktop::senses::battery::{from_power_status, read_sysfs};
 use catav_desktop::senses::headphones::{
-    OnlyChanges, availability, endpoint_on, find_in_path, pactl_on,
+    OnlyChanges, availability, endpoint_on, find_in_path, is_sink_or_server_event, pactl_on,
 };
 use catav_shell::app::Desktop;
 use catav_shell::senses::BatteryReading;
@@ -294,6 +294,19 @@ fn windows_endpoints_map_to_headphones() {
 }
 
 #[test]
+fn subscribe_events_for_sinks_and_the_server_are_noticed() {
+    assert!(is_sink_or_server_event("Event 'change' on sink #3"));
+    assert!(is_sink_or_server_event("Event 'new' on sink #0"));
+    assert!(is_sink_or_server_event(
+        "Event 'change' on server #4294967295"
+    ));
+    assert!(!is_sink_or_server_event("Event 'new' on sink-input #7"));
+    assert!(!is_sink_or_server_event("Event 'change' on source #1"));
+    assert!(!is_sink_or_server_event("Event 'remove' on card #2"));
+    assert!(!is_sink_or_server_event(""));
+}
+
+#[test]
 fn headphones_send_only_changes() {
     let mut only = OnlyChanges::new();
     // The first reading is sent whatever it is (the cat starts knowing), then only changes.
@@ -410,22 +423,24 @@ fn a_real_pactl_answers_and_is_reaped() {
     );
     assert_eq!(subscribers(), 1);
 
-    // A sink with a worn name becomes the default: a change event, the answer follows.
+    // A sink with a worn name on a USB bus becomes the default: a change event, and the
+    // answer follows (only the event can make it: nothing else reads again).
     let pactl = |args: &[&str]| Command::new("pactl").args(args).output().unwrap();
-    pactl(&[
+    let made = pactl(&[
         "load-module",
         "module-null-sink",
         "sink_name=cat_test",
-        "sink_properties=device.description=USB_Headset",
-        "device.bus=usb",
+        r#"sink_properties="device.description=USB_Headset device.bus=usb""#,
     ]);
-    pactl(&["set-default-sink", "cat_test"]);
+    let module = String::from_utf8_lossy(&made.stdout).into_owned();
+    assert!(!module.trim().is_empty(), "the sink was made: {made:?}");
+    assert!(pactl(&["set-default-sink", "cat_test"]).status.success());
     let start = Instant::now();
     while reader.latest() != Some(true) && start.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(50));
     }
-    // A null sink's bus isn't usb, so it stays off; the point is that the read followed.
-    assert!(reader.latest().is_some());
+    assert_eq!(reader.latest(), Some(true), "the event made it re-read");
+    pactl(&["unload-module", module.trim()]);
     drop(reader);
     assert_eq!(subscribers(), 0, "the child is killed and reaped");
 }

@@ -517,3 +517,25 @@ alternated in one Docker session (Xvfb, openbox), 400 frames (20.0 fps) every ru
 | round 2 | 835 | 805 | 839 (base: 840) |
 
 The same within the run-to-run noise of the VM (the pulse rounds are higher for base too).
+
+### Task 5 fix round: the probe now runs the SenseLoop
+
+The first Task 5 comparison was blind to the new per-tick work: the probe returned before
+`poll_senses`. The probe now also ticks the `SenseLoop` on each half-second tick (the battery's
+read, its result not sent to the cat), as the app does. Earlier rows in this note (before this
+commit) don't include that work; the rows below do. `--probe idle|typing`, 20 s, arm64 release,
+Large cat, d3a9b5c (base) against this head, alternated in one Docker session (Xvfb, openbox, the
+quiet VM, no battery and no `pactl` in the image):
+
+| Run | Base CPU, wake-ups | Head CPU, wake-ups |
+|---|---|---|
+| idle, round 1 | 4.60 %, 815 | 5.16 %, 840 |
+| idle, round 2 | 5.52 %, 809 | 5.19 %, 830 |
+| typing, round 1 | 7.99 %, 1200 | 3.76 %, 1176 |
+| typing, round 2 | 9.78 %, 1228 | 9.47 %, 1229 |
+| idle, three more rounds, head first | | 837, 803, 828 (base 809, 736, 837) |
+
+Frames were 20.0 fps idle and 30.0 fps typing every run. CPU swings 4-10 % run to run on this VM,
+more than any difference between base and head. Idle wake-ups over eight runs average 801 (base)
+and 828 (head): a spread of 736-840 on both sides, so within noise, with no per-tick wake-up added
+(the poll rides the existing tick).

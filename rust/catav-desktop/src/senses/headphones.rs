@@ -5,7 +5,8 @@
 //! - **Windows:** a thread (COM, multithreaded) reads the default render endpoint every 2 s: its
 //!   form factor (`PKEY_AudioEndpoint_FormFactor`: Headphones or Headset), or, for a Bluetooth
 //!   or USB endpoint, the shell's rule on its friendly name ([`endpoint_on`]).
-//! - **Linux:** `pactl subscribe` on a thread: it blocks on the sound server's events, and on
+//! - **Linux:** `pactl subscribe` on a thread (every `pactl` runs with `LC_ALL=C`: it translates
+//!   its event words and its port types): it blocks on the sound server's events, and on
 //!   each sink or server event re-reads the default sink from `pactl --format=json list sinks`
 //!   ([`pactl_on`]): its active port's type Headphones or Headset; Bluetooth with a form factor
 //!   of headphone, headset or hands-free, or with none (the Mac's rule: Bluetooth always), and
@@ -81,6 +82,13 @@ pub fn sound_server_found() -> bool {
     {
         std::env::var_os("PATH").is_some_and(|path| find_in_path(&path))
     }
+}
+
+/// Linux: whether a line of `pactl subscribe` (run with `LC_ALL=C`: pactl translates its words)
+/// is an event on a sink or the server: "Event 'change' on sink #3", "Event 'change' on server
+/// #4294967295", but not on a sink input ("Event 'new' on sink-input #7").
+pub fn is_sink_or_server_event(line: &str) -> bool {
+    line.contains(" on sink #") || line.contains(" on server")
 }
 
 /// Linux: whether the default sink `default` in `pactl --format=json list sinks`' output is
@@ -247,6 +255,7 @@ mod os {
         fn read() -> Option<bool> {
             let run = |args: &[&str]| {
                 let out = Command::new("pactl")
+                    .env("LC_ALL", "C")
                     .args(args)
                     .stdin(Stdio::null())
                     .stderr(Stdio::null())
@@ -271,6 +280,7 @@ mod os {
             }
             let started = Instant::now();
             let child = Command::new("pactl")
+                .env("LC_ALL", "C")
                 .arg("subscribe")
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
@@ -296,8 +306,7 @@ mod os {
                 if let Some(out) = out {
                     for line in BufReader::new(out).lines() {
                         let Ok(line) = line else { break };
-                        // "Event 'change' on sink #3", "... on server #4" (not sink inputs).
-                        if (line.contains(" on sink #") || line.contains(" on server"))
+                        if super::is_sink_or_server_event(&line)
                             && let Some(on) = read()
                         {
                             shared.publish(on);

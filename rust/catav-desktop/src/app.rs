@@ -975,6 +975,8 @@ impl Cat {
         };
         if let Some(probe) = &mut self.probe {
             probe.sensed(&reading);
+            // The polled senses' work as the app does it (the battery's read), unsent.
+            let _ = self.senses.poll(&self.modules, !self.pacer.is_paused());
             return;
         }
         let t = self.time(now);
