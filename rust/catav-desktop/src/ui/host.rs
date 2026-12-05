@@ -8,9 +8,14 @@
 //!   `Destroyed` thus reaches nobody: the cat's presenter would read it as its own close, and
 //!   quit (Review Focus 1).
 //! - **Opening** ([`UiWindow::open`]): the window is made hidden, its first frame painted, then
-//!   shown (a hidden Windows window gets no `WM_PAINT`), centred on the cat's display. It is
-//!   brought to the front through [`Raise`] only (Review Focus 2): on Windows winit's
-//!   `focus_window` injects an Alt press that the key reader would read.
+//!   shown (a hidden Windows window gets no `WM_PAINT`), centred on the cat's display.
+//!   [`Windows::open_or_raise`] then raises it through [`Raise`], the only way the host brings a
+//!   window forward (Review Focus 2: on Windows winit's `focus_window` injects an Alt press that
+//!   the key reader would read). Opened again while open (the tray's Settings…, a second
+//!   launch), the raise restores a minimized window and focuses it. On first open, Windows'
+//!   `SetForegroundWindow` takes effect; on X11 the raise does nothing yet (winit's focus waits
+//!   until the window is mapped): the window manager's policy for a new window gives it the
+//!   focus, helped by a tray click's activation token where the window manager asks for one.
 //! - **Painting:** input marks the window due, and it paints once at the loop's turn
 //!   ([`Windows::paint_if_due`]), as do egui's own repaints (`repaint_delay`), at most 60 a
 //!   second, folded into the loop's `WaitUntil` through [`Windows::due`]; the OS's
@@ -112,11 +117,18 @@ impl Raise<UiWindow> for OsRaise {
 
 #[cfg(target_os = "linux")]
 impl Raise<UiWindow> for OsRaise {
-    /// winit's focus: `_NET_ACTIVE_WINDOW` (it restores a minimized window too). X11 injects no
-    /// key. Window managers with focus-stealing prevention may only mark the window urgent
-    /// unless it was made with a tray click's activation token.
+    /// `_NET_ACTIVE_WINDOW`, which restores and focuses: for a minimized window through winit's
+    /// `set_minimized(false)`, which sends it as is; else through winit's focus, which sends it
+    /// only for a mapped window it doesn't take to be iconic (so not on first open, before the
+    /// map: the window manager's own policy places the focus then). X11 injects no key. Window
+    /// managers with focus-stealing prevention may only mark the window urgent unless it was
+    /// made with a tray click's activation token.
     fn raise(&mut self, window: &UiWindow) {
-        window.window.focus_window();
+        if window.window.is_minimized() == Some(true) {
+            window.window.set_minimized(false);
+        } else {
+            window.window.focus_window();
+        }
     }
 }
 
@@ -239,6 +251,11 @@ impl UiWindow {
 
     pub fn id(&self) -> WindowId {
         self.window.id()
+    }
+
+    /// Its winit window (the tests minimize it).
+    pub fn window(&self) -> &Window {
+        &self.window
     }
 
     /// The window for the probe's log: its OS id.

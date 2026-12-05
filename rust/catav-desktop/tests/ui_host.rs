@@ -256,8 +256,10 @@ fn a_window_opens_centred_on_the_cats_display() {
 /// Settings closed costs nothing: with no window open there is no egui context (no fonts, no
 /// textures) and nothing is due, so the loop wakes only for the cat. Where there is a display
 /// (Xvfb, Wine), a real Settings window is opened, painted and closed: while it is open it
-/// lives and was raised through the seam; closed, nothing is left, and its late events (the X
-/// server's `Destroyed`) reach nobody.
+/// lives and was raised through the seam; minimized, the OS's raise (`OsRaise`: the tray's
+/// Settings… or a second launch while it is open) brings it back (where a window manager takes
+/// the minimize: openbox, Wine); closed, nothing is left, and its late events (the X server's
+/// `Destroyed`) reach nobody.
 #[test]
 fn settings_closed_costs_nothing() {
     let windows = Windows::<UiWindow>::new();
@@ -269,23 +271,58 @@ fn settings_closed_costs_nothing() {
 
 mod real {
     use super::*;
+    use catav_desktop::ui::host::OsRaise;
     use catav_desktop::ui::settings::SettingsView;
     use std::time::Duration;
     use winit::application::ApplicationHandler;
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 
+    /// For the window manager to map, minimize or restore the window.
+    const SETTLE: Duration = Duration::from_millis(300);
+    const PATIENCE: Duration = Duration::from_secs(2);
+    /// For the server's late events after the window closed.
+    const LATE: Duration = Duration::from_millis(500);
+
+    /// Where the round trip is, and since when.
+    #[derive(Clone, Copy, Default, PartialEq, Debug)]
+    enum Step {
+        #[default]
+        Start,
+        Opened(Instant),
+        Minimizing(Instant),
+        Raising(Instant),
+        Closed(Instant),
+        Done,
+    }
+
     #[derive(Default)]
     struct App {
         windows: Windows<UiWindow>,
         raise: Recorder,
-        closed: Option<(WindowId, Instant)>,
+        step: Step,
+        /// Whether `OsRaise` brought the minimized window back; `None`: nothing minimized it (no
+        /// window manager).
+        restored: Option<bool>,
         late: Vec<Routed>,
-        done: bool,
+    }
+
+    impl App {
+        fn window(&self) -> &UiWindow {
+            self.windows.get(Surface::Settings).expect("Settings open")
+        }
+
+        fn close(&mut self, now: Instant) {
+            self.windows.close(Surface::Settings);
+            assert!(!self.windows.is_open(Surface::Settings));
+            assert_eq!(contexts_alive(), 0);
+            assert_eq!(self.windows.due(), None);
+            self.step = Step::Closed(now);
+        }
     }
 
     impl ApplicationHandler for App {
         fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-            if self.done || self.closed.is_some() || self.windows.is_open(Surface::Settings) {
+            if self.step != Step::Start {
                 return;
             }
             let model = Model::default();
@@ -308,14 +345,8 @@ mod real {
                 .expect("a Settings window");
             assert!(self.windows.is_open(Surface::Settings));
             assert_eq!(contexts_alive(), 1);
-            let id = self.raise.raised[0];
-            assert_eq!(self.raise.raised, [id]);
-            // Shown, it asks for its first frames; then it is closed.
-            self.windows.close(Surface::Settings);
-            assert!(!self.windows.is_open(Surface::Settings));
-            assert_eq!(contexts_alive(), 0);
-            assert_eq!(self.windows.due(), None);
-            self.closed = Some((id, Instant::now()));
+            assert_eq!(self.raise.raised, [self.window().id()]);
+            self.step = Step::Opened(Instant::now());
         }
 
         fn window_event(&mut self, _: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -331,25 +362,62 @@ mod real {
                 &Model::default(),
             );
             assert!(cat.events.is_empty());
-            self.late.push(routed);
+            if matches!(self.step, Step::Closed(_) | Step::Done) {
+                self.late.push(routed);
+            }
         }
 
         fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-            let Some((_, at)) = self.closed else {
-                return;
+            let now = Instant::now();
+            let minimized = || self.window().window().is_minimized() == Some(true);
+            let next = match self.step {
+                Step::Start | Step::Done => return,
+                Step::Opened(at) if now >= at + SETTLE => {
+                    self.window().window().set_minimized(true);
+                    self.step = Step::Minimizing(now);
+                    now + Duration::from_millis(50)
+                }
+                Step::Minimizing(_) if minimized() => {
+                    // Settings… again (or a second launch) while it is minimized.
+                    self.windows
+                        .open_or_raise(
+                            Surface::Settings,
+                            || -> Result<UiWindow, UiError> { panic!("Settings made twice") },
+                            &mut OsRaise,
+                        )
+                        .unwrap();
+                    self.step = Step::Raising(now);
+                    now + Duration::from_millis(50)
+                }
+                Step::Minimizing(at) if now >= at + PATIENCE => {
+                    eprintln!("nothing minimized the window (no window manager): raise unchecked");
+                    self.close(now);
+                    now + LATE
+                }
+                Step::Raising(_) if !minimized() => {
+                    self.restored = Some(true);
+                    self.close(now);
+                    now + LATE
+                }
+                Step::Raising(at) if now >= at + PATIENCE => {
+                    self.restored = Some(false);
+                    self.close(now);
+                    now + LATE
+                }
+                Step::Closed(at) if now >= at + LATE => {
+                    self.step = Step::Done;
+                    event_loop.exit();
+                    return;
+                }
+                Step::Opened(at) => at + SETTLE,
+                Step::Minimizing(_) | Step::Raising(_) => now + Duration::from_millis(50),
+                Step::Closed(at) => at + LATE,
             };
-            // Half a second for the server's late events.
-            let end = at + Duration::from_millis(500);
-            if Instant::now() >= end {
-                self.done = true;
-                event_loop.exit();
-            } else {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(end));
-            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(next));
         }
     }
 
-    /// Opens and closes a real Settings window, if a display can be had.
+    /// Opens, minimizes, raises and closes a real Settings window, if a display can be had.
     pub fn round_trip() {
         #[cfg(target_os = "linux")]
         if std::env::var_os("DISPLAY").is_none() {
@@ -376,7 +444,15 @@ mod real {
         };
         let mut app = App::default();
         event_loop.run_app(&mut app).expect("the loop");
-        assert!(app.done, "the window never opened");
+        assert_eq!(app.step, Step::Done, "the round trip didn't finish");
+        assert_ne!(
+            app.restored,
+            Some(false),
+            "the OS's raise left the minimized Settings window minimized"
+        );
+        if app.restored == Some(true) {
+            eprintln!("minimized, then raised back by OsRaise");
+        }
         assert!(
             app.late.iter().all(|r| *r == Routed::Nobody),
             "{:?}",
