@@ -175,18 +175,18 @@ pub fn paint(
 }
 
 /// Copies `pixels` (a cat pane's, premultiplied RGBA8) into `frame` with its top-left corner at
-/// `at`'s, within `at` and the frame: they replace the frame's, so the pane is drawn over its
-/// own background.
-pub fn blit(frame: &mut Frame, at: PixelRect, pixels: &Pixmap) {
+/// `origin`, only within `within` (the pane's damage, the part of it a scroll area shows) and the
+/// frame: they replace the frame's, so the pane is drawn over its own background.
+pub fn blit(frame: &mut Frame, origin: (i32, i32), pixels: &Pixmap, within: PixelRect) {
     let (fw, fh) = (frame.width as i32, frame.height as i32);
-    let pane = PixelRect::new(
-        at.x0,
-        at.y0,
-        at.x0 + pixels.width() as i32,
-        at.y0 + pixels.height() as i32,
-    );
-    let Some(r) = at
-        .clip(pane.x0, pane.y0, pane.x1, pane.y1)
+    let (ox, oy) = origin;
+    let Some(r) = within
+        .clip(
+            ox,
+            oy,
+            ox + pixels.width() as i32,
+            oy + pixels.height() as i32,
+        )
         .and_then(|r| r.clip(0, 0, fw, fh))
     else {
         return;
@@ -194,7 +194,7 @@ pub fn blit(frame: &mut Frame, at: PixelRect, pixels: &Pixmap) {
     let row = (r.x1 - r.x0) as usize * 4;
     let src = pixels.data();
     for y in r.y0..r.y1 {
-        let s = ((y - at.y0) as usize * pixels.width() as usize + (r.x0 - at.x0) as usize) * 4;
+        let s = ((y - oy) as usize * pixels.width() as usize + (r.x0 - ox) as usize) * 4;
         let d = (y as usize * frame.width as usize + r.x0 as usize) * 4;
         frame.data[d..d + row].copy_from_slice(&src[s..s + row]);
     }

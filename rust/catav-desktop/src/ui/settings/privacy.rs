@@ -1,0 +1,163 @@
+//! Privacy (the Mac's `PrivacySettings`), in the desktop's words: where the typing stays; what
+//! the keyboard reader can do (`KeyboardAccess`; on Linux, how to let it read the keyboards:
+//! the README's udev rule); what the password-field watcher can do (`Detection`, best effort on
+//! Windows and Linux); "Reset Statistics…", asked twice. "Hide Catav in screenshots" is the
+//! Mac's only (map §1.1).
+
+use super::{caption, group, heading, row};
+use crate::keys::KeyboardAccess;
+use crate::secure::Detection;
+use crate::ui::{Action, Model, System};
+use egui::{Color32, RichText, Sense, Ui, vec2};
+
+pub const PROMISE: &str = "Your typing stays on this computer";
+pub const PROMISE_DETAIL: &str =
+    "Catav uses keys only to move the paws. Nothing is saved or sent — only daily counts.";
+/// The README's commands that install the keyboard rule (Linux).
+pub const UDEV_COMMANDS: &str = "sudo cp catav-desktop/70-catav-input.rules /etc/udev/rules.d/\n\
+     sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input";
+pub const RESET: &str = "Reset Statistics…";
+pub const RESET_QUESTION: &str = "Reset all typing statistics?";
+pub const RESET_DETAIL: &str =
+    "Your daily key counts, speed and streak will be erased. This can't be undone.";
+pub const RESET_CONFIRM: &str = "Reset Statistics";
+
+/// The tab's question, while it is asked.
+#[derive(Default)]
+pub struct PrivacyTab {
+    confirming: bool,
+}
+
+impl PrivacyTab {
+    /// The tab closed: the question goes unanswered.
+    pub fn leave(&mut self) {
+        self.confirming = false;
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui, model: &Model) -> Vec<Action> {
+        let mut actions = vec![];
+        let asking = self.confirming;
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.add_space(4.0);
+                group(ui, |ui| {
+                    ui.label(RichText::new(PROMISE).strong().size(15.0));
+                    ui.label(RichText::new(PROMISE_DETAIL).weak());
+                });
+
+                heading(ui, "Keyboard Access");
+                group(ui, |ui| keyboard(ui, model));
+
+                heading(ui, "Password Fields");
+                group(ui, |ui| password_fields(ui, model));
+
+                ui.add_space(8.0);
+                group(ui, |ui| {
+                    if !self.confirming {
+                        row(ui, "Statistics", |ui, _| {
+                            if ui.button(RESET).clicked() {
+                                self.confirming = true;
+                            }
+                        });
+                        return;
+                    }
+                    ui.label(RichText::new(RESET_QUESTION).strong());
+                    ui.label(RichText::new(RESET_DETAIL).weak());
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        let reset =
+                            egui::Button::new(RichText::new(RESET_CONFIRM).color(Color32::WHITE))
+                                .fill(Color32::from_rgb(0xD7, 0x3A, 0x31));
+                        if ui.add(reset).clicked() {
+                            self.confirming = false;
+                            actions.push(Action::ResetStats);
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.confirming = false;
+                        }
+                    });
+                });
+            });
+        // The question shown or gone at the next pass.
+        if self.confirming != asking {
+            ui.ctx().request_repaint();
+        }
+        actions
+    }
+}
+
+/// A line with a coloured dot before it: green when all is well, orange when not.
+fn status(ui: &mut Ui, ok: bool, text: &str) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+        let colour = if ok {
+            Color32::from_rgb(0x34, 0xC7, 0x59)
+        } else {
+            Color32::from_rgb(0xFF, 0x9F, 0x0A)
+        };
+        ui.painter().circle_filled(rect.center(), 4.5, colour);
+        ui.label(text);
+    });
+}
+
+/// What the keyboard reader can do, and on Linux how to let it.
+fn keyboard(ui: &mut Ui, model: &Model) {
+    let (ok, text) = match model.keyboard {
+        Some(KeyboardAccess::Ok) => (true, "Catav can read the keyboard"),
+        Some(KeyboardAccess::NoDevices) => (false, "No keyboard found"),
+        Some(KeyboardAccess::Denied) => (false, "Catav can't read the keyboard"),
+        None => (false, "Looking for the keyboard…"),
+    };
+    status(ui, ok, text);
+    if ok {
+        return;
+    }
+    match model.system {
+        System::Linux => {
+            caption(
+                ui,
+                "Let the person at this computer read the keyboards with the rule that comes with \
+                 Catav, then log out and back in:",
+            );
+            ui.label(RichText::new(UDEV_COMMANDS).monospace().small());
+            caption(
+                ui,
+                "Every program you run can then read and type keys, not only Catav. The README \
+                 says more.",
+            );
+        }
+        System::Windows => {
+            if model.keyboard == Some(KeyboardAccess::Denied) {
+                caption(ui, "Quit Catav and start it again.");
+            }
+        }
+    }
+}
+
+/// What the password-field watcher can do, and how far to trust it.
+fn password_fields(ui: &mut Ui, model: &Model) {
+    let (ok, text) = match model.detection {
+        Some(Detection::Watching) => (
+            true,
+            "In a password field the cat covers its eyes, and the keys typed there don't reach it.",
+        ),
+        Some(Detection::Unavailable) => (
+            false,
+            "Password fields can't be told here: their keys reach the cat like any others.",
+        ),
+        None => (false, "Looking for password fields…"),
+    };
+    status(ui, ok, text);
+    let detail = match model.system {
+        System::Windows => {
+            "Detection is best effort: it works in most apps and browsers, but not in console \
+             password prompts. Use Pause Typing Along in the tray there."
+        }
+        System::Linux => {
+            "Detection is best effort: it works in GTK and Qt apps, but not in browsers, \
+             terminals or console password prompts. Use Pause Typing Along in the tray there."
+        }
+    };
+    caption(ui, detail);
+}

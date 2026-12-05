@@ -10,9 +10,11 @@
 # shows the cat.
 #
 # Then Settings (`--open settings`): opened as the cat starts, shown (mapped, WM_CLASS "catav",
-# "Catav"), open and untouched through the warm-up, its frame saved to <out>-settings.png, then
-# closed as the measurement starts. The cat must go on at 20 fps with every frame shown: a closed
-# window's late events must not reach it (the cat would read them as its own close, and quit).
+# "Catav"), each of its tabs shown in turn through the warm-up and saved to
+# <out>-settings-<tab>.png (general, cat, behavior, privacy, about), its last frame saved to
+# <out>-settings.png, then closed as the measurement starts. The cat must go on at 20 fps with
+# every frame shown: a closed window's late events must not reach it (the cat would read them as
+# its own close, and quit).
 #
 #   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
 set -euo pipefail
@@ -119,6 +121,14 @@ if [ "$(head -c 8 "$SETTINGS_PNG" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a
   echo "FAIL: $SETTINGS_PNG isn't a PNG"
   exit 1
 fi
+for TAB in general cat behavior privacy about; do
+  TAB_PNG="${OUT%.png}-settings-$TAB.png"
+  grep -q "^SCREENSHOT $TAB_PNG [0-9]*x[0-9]*, settings-$TAB$" "$LOG2" || { echo "FAIL: no screenshot of Settings' $TAB tab"; exit 1; }
+  if [ "$(head -c 8 "$TAB_PNG" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+    echo "FAIL: $TAB_PNG isn't a PNG"
+    exit 1
+  fi
+done
 VISIBLE=$(sed -n 's/^SCREENSHOT .* \([0-9]*\) visible px$/\1/p' "$LOG2")
 [ "${VISIBLE:-0}" -ge 1000 ] || { echo "FAIL: no cat after Settings (${VISIBLE:-no} visible pixels)"; exit 1; }
-echo "OK: Settings opened, shown and closed; the cat at $FPS fps after it; $SETTINGS_PNG"
+echo "OK: Settings opened, every tab shown and closed; the cat at $FPS fps after it; $SETTINGS_PNG and its tabs"

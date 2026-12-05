@@ -175,5 +175,10 @@ mod os {
         pub fn has_city(&self) -> bool {
             self.time.has_city()
         }
+
+        /// The time zone's IANA id, as the time sense last resolved it.
+        pub fn zone(&self) -> Option<&str> {
+            self.time.zone()
+        }
     }
 }

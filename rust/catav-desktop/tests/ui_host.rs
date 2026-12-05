@@ -60,7 +60,7 @@ impl Host for FakeWindow {
         None
     }
 
-    fn paint_if_due(&mut self, _: Instant, _: &Model) -> (Vec<Action>, Outcome) {
+    fn paint_if_due(&mut self, _: Instant, _: &dyn Fn() -> Model) -> (Vec<Action>, Outcome) {
         self.calls.borrow_mut().push("paint".to_string());
         (vec![], Outcome::Keep)
     }
@@ -255,11 +255,12 @@ fn a_window_opens_centred_on_the_cats_display() {
 
 /// Settings closed costs nothing: with no window open there is no egui context (no fonts, no
 /// textures) and nothing is due, so the loop wakes only for the cat. Where there is a display
-/// (Xvfb, Wine), a real Settings window is opened, painted and closed: while it is open it
-/// lives and was raised through the seam; minimized, the OS's raise (`OsRaise`: the tray's
-/// Settings… or a second launch while it is open) brings it back (where a window manager takes
-/// the minimize: openbox, Wine); closed, nothing is left, and its late events (the X server's
-/// `Destroyed`) reach nobody.
+/// (Xvfb, Wine), a real Settings window is opened with a ▶ preview playing, painted and closed:
+/// while it is open it lives, its preview's frames are due, and it was raised through the seam;
+/// minimized, the OS's raise (`OsRaise`: the tray's Settings… or a second launch while it is
+/// open) brings it back (where a window manager takes the minimize: openbox, Wine); closed in
+/// the middle of the preview, nothing is left (no context, no pane, nothing due: Review Focus
+/// 5), and its late events (the X server's `Destroyed`) reach nobody.
 #[test]
 fn settings_closed_costs_nothing() {
     let windows = Windows::<UiWindow>::new();
@@ -271,8 +272,20 @@ fn settings_closed_costs_nothing() {
 
 mod real {
     use super::*;
+    use catav_core::behavior::module::ModuleID;
+    use catav_core::behavior::settings_storage::MemoryStorage;
     use catav_desktop::ui::host::OsRaise;
+    use catav_desktop::ui::pane;
     use catav_desktop::ui::settings::SettingsView;
+    use catav_shell::app::Desktop;
+    use catav_shell::prefs::AppPrefs;
+
+    /// The app's model on the defaults: the Behavior tab's sections and all.
+    fn model() -> Model {
+        let desktop = Desktop::new();
+        let modules = desktop.load_settings(&MemoryStorage::new());
+        Model::new(&desktop, AppPrefs::desktop(), modules)
+    }
     use std::time::Duration;
     use winit::application::ApplicationHandler;
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -282,6 +295,9 @@ mod real {
     const PATIENCE: Duration = Duration::from_secs(2);
     /// For the server's late events after the window closed.
     const LATE: Duration = Duration::from_millis(500);
+    /// For the preview's own frames to start, after egui's first passes (its scroll to the
+    /// stage is animated, and an emulated debug build under Wine paints a pass slowly).
+    const PLAY: Duration = Duration::from_secs(5);
 
     /// Where the round trip is, and since when.
     #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -304,6 +320,10 @@ mod real {
         /// window manager).
         restored: Option<bool>,
         late: Vec<Routed>,
+        /// The passes and the preview's frames (their damage only) painted before the window
+        /// closed.
+        passes: u64,
+        pane_frames: u64,
     }
 
     impl App {
@@ -312,10 +332,13 @@ mod real {
         }
 
         fn close(&mut self, now: Instant) {
+            let counts = self.window().counts();
+            (self.passes, self.pane_frames) = (counts.passes, counts.pane_frames);
             self.windows.close(Surface::Settings);
             assert!(!self.windows.is_open(Surface::Settings));
             assert_eq!(contexts_alive(), 0);
             assert_eq!(self.windows.due(), None);
+            assert_eq!(pane::alive(), 0);
             self.step = Step::Closed(now);
         }
     }
@@ -325,7 +348,7 @@ mod real {
             if self.step != Step::Start {
                 return;
             }
-            let model = Model::default();
+            let model = model();
             self.windows
                 .open_or_raise(
                     Surface::Settings,
@@ -333,7 +356,11 @@ mod real {
                         UiWindow::open(
                             event_loop,
                             Surface::Settings,
-                            Box::new(SettingsView::new()),
+                            // In the middle of a ▶ preview (Review Focus 5).
+                            Box::new(
+                                SettingsView::new(Desktop::new(), None)
+                                    .previewing(ModuleID::REACTIONS),
+                            ),
                             None,
                             &model,
                             None,
@@ -345,6 +372,8 @@ mod real {
                 .expect("a Settings window");
             assert!(self.windows.is_open(Surface::Settings));
             assert_eq!(contexts_alive(), 1);
+            assert_eq!(pane::alive(), 1, "the preview plays");
+            assert!(self.windows.due().is_some(), "the preview's frames are due");
             assert_eq!(self.raise.raised, [self.window().id()]);
             self.step = Step::Opened(Instant::now());
         }
@@ -354,13 +383,7 @@ mod real {
                 id: WindowId::from(u64::MAX),
                 events: vec![],
             };
-            let routed = route_event(
-                &mut self.windows,
-                Some(&mut cat),
-                id,
-                &event,
-                &Model::default(),
-            );
+            let routed = route_event(&mut self.windows, Some(&mut cat), id, &event, &model());
             assert!(cat.events.is_empty());
             if matches!(self.step, Step::Closed(_) | Step::Done) {
                 self.late.push(routed);
@@ -369,10 +392,17 @@ mod real {
 
         fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
             let now = Instant::now();
+            // As the app: what's due painted (the preview's frames, egui's passes).
+            if self.windows.is_open(Surface::Settings) {
+                self.windows.paint_if_due(now, &model);
+            }
             let minimized = || self.window().window().is_minimized() == Some(true);
             let next = match self.step {
                 Step::Start | Step::Done => return,
-                Step::Opened(at) if now >= at + SETTLE => {
+                Step::Opened(at)
+                    if now >= at + SETTLE
+                        && (self.window().counts().pane_frames > 0 || now >= at + PLAY) =>
+                {
                     self.window().window().set_minimized(true);
                     self.step = Step::Minimizing(now);
                     now + Duration::from_millis(50)
@@ -409,10 +439,11 @@ mod real {
                     event_loop.exit();
                     return;
                 }
-                Step::Opened(at) => at + SETTLE,
+                Step::Opened(at) => (at + SETTLE).max(now + Duration::from_millis(50)),
                 Step::Minimizing(_) | Step::Raising(_) => now + Duration::from_millis(50),
                 Step::Closed(at) => at + LATE,
             };
+            let next = self.windows.due().map_or(next, |due| next.min(due));
             event_loop.set_control_flow(ControlFlow::WaitUntil(next));
         }
     }
@@ -453,6 +484,15 @@ mod real {
         if app.restored == Some(true) {
             eprintln!("minimized, then raised back by OsRaise");
         }
+        assert!(
+            app.pane_frames > 0,
+            "no preview frame was presented as its damage ({} passes)",
+            app.passes
+        );
+        eprintln!(
+            "{} preview frames presented as their damage, {} passes",
+            app.pane_frames, app.passes
+        );
         assert!(
             app.late.iter().all(|r| *r == Routed::Nobody),
             "{:?}",

@@ -262,6 +262,11 @@ mod os {
             let zone = self.zone.as_deref().unwrap_or("");
             ZoneTable::bundled().lookup(zone).is_some() || self.system.lookup(zone).is_some()
         }
+
+        /// The zone's IANA id as last looked at (`Europe/Kyiv`), if one is known.
+        pub fn zone(&self) -> Option<&str> {
+            self.zone.as_deref()
+        }
     }
 
     impl Default for TimeSense {
@@ -362,6 +367,11 @@ mod os {
         pub fn has_city(&self) -> bool {
             self.zone
                 .is_some_and(|z| ZoneTable::bundled().lookup(z).is_some())
+        }
+
+        /// The zone's IANA id as last looked at (`Europe/Kyiv`), if one is known.
+        pub fn zone(&self) -> Option<&str> {
+            self.zone
         }
     }
 

@@ -87,3 +87,6 @@ softbuffer = { version = "0.4.8", default-features = false }
 
 [dev-dependencies]
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
+# Settings' interaction tests, driven by the widgets' labels (no default features: no eframe or
+# wgpu; the tests paint through the app's own raster).
+egui_kittest = { version = "0.35.0", default-features = false }

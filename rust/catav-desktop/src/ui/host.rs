@@ -16,20 +16,23 @@
 //!   `SetForegroundWindow` takes effect; on X11 the raise does nothing yet (winit's focus waits
 //!   until the window is mapped): the window manager's policy for a new window gives it the
 //!   focus, helped by a tray click's activation token where the window manager asks for one.
-//! - **Painting:** input marks the window due, and it paints once at the loop's turn
-//!   ([`Windows::paint_if_due`]), as do egui's own repaints (`repaint_delay`), at most 60 a
+//! - **Painting** ([`Painter`]): input marks the window due, and it paints once at the loop's
+//!   turn ([`Windows::paint_if_due`]), as do egui's own repaints (`repaint_delay`), at most 60 a
 //!   second, folded into the loop's `WaitUntil` through [`Windows::due`]; the OS's
-//!   `RedrawRequested` paints at once. Untouched, a window doesn't paint at all.
+//!   `RedrawRequested` paints at once. Untouched, a window doesn't paint at all. A playing cat
+//!   pane's frames are due at its own rate, and only its changed pixels are copied and
+//!   presented (`present_with_damage`).
 //! - **Look:** the [`Model`]'s theme ([`system_theme`]: Windows' setting; on Linux the XDG
 //!   portal's `color-scheme`, else light). Linux: `WM_CLASS` ("catav", "Catav") and the tray's
 //!   glyph as the icon, as the cat's window; a tray click's XDG activation token, if any, lets
 //!   it take the focus where a window manager asks for one.
 
 use super::fonts::{self, FontSource};
-use super::raster::{self, Frame, Textures};
+use super::painter::{Counts, Painted, Painter, Pass};
 use super::{Action, Model, Surface, View};
 use crate::place::Display;
 use crate::png::Shot;
+use catav_draw::raster::PixelRect;
 use egui::ViewportId;
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -45,9 +48,6 @@ use winit::window::{Icon, Window, WindowId};
 const MAX_TEXTURE_SIDE: usize = 2048;
 /// The window icon's size in pixels (the tray's glyph).
 const ICON_SIZE: u32 = 64;
-/// The shortest gap between two paints the window asks for itself (input, egui's animations):
-/// 60 a second, as a display's refresh would hold them (there's no vsync here).
-const MIN_FRAME: Duration = Duration::from_micros(16_667);
 
 /// What a window's event or paint asks of the app.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,8 +83,8 @@ pub trait Host {
     /// When it next paints without the OS asking: input waiting, egui's repaint, the view's.
     fn due(&self) -> Option<Instant>;
 
-    /// Paints if that time has come by `now`.
-    fn paint_if_due(&mut self, now: Instant, model: &Model) -> (Vec<Action>, Outcome);
+    /// Paints if that time has come by `now`; `model` makes the app's model, only for a pass.
+    fn paint_if_due(&mut self, now: Instant, model: &dyn Fn() -> Model) -> (Vec<Action>, Outcome);
 }
 
 /// Brings an open window to the front, with the keyboard: the only way the host raises one
@@ -140,24 +140,19 @@ pub fn contexts_alive() -> usize {
     CONTEXTS.load(Ordering::Relaxed)
 }
 
-/// One open window: its winit window, its egui context and input, the frame the raster paints
-/// and the surface it is shown through.
+/// One open window: its winit window, egui's input from it, the painter (its view, egui
+/// context and frame) and the surface it is shown through.
 pub struct UiWindow {
     surface: Surface,
-    view: Box<dyn View>,
     /// Holds the window: dropped before it.
     pixels: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     window: Rc<Window>,
-    ctx: egui::Context,
     state: egui_winit::State,
-    frame: Frame,
-    textures: Textures,
-    /// The theme the context was given.
-    theme: Option<egui::Theme>,
-    /// When it paints next without the OS asking (input waiting: at once).
-    repaint_at: Option<Instant>,
-    /// When it last painted.
-    painted_at: Option<Instant>,
+    painter: Painter,
+    /// Whether the window was minimized, and when that was asked (on X11 a round trip to the
+    /// server: asked at each pass, and at most once a second between a pane's frames).
+    minimized: bool,
+    minimized_at: Option<Instant>,
     /// softbuffer's buffer size.
     buffer: [u32; 2],
     /// A present failed and said so (once).
@@ -216,10 +211,9 @@ impl UiWindow {
             softbuffer::Context::new(window.clone()).map_err(|e| error("softbuffer", &e))?;
         let pixels = softbuffer::Surface::new(&context, window.clone())
             .map_err(|e| error("softbuffer", &e))?;
-        let ctx = egui::Context::default();
-        ctx.set_fonts(fonts::definitions(fonts));
+        let painter = Painter::new(view, fonts::definitions(fonts));
         let state = egui_winit::State::new(
-            ctx.clone(),
+            painter.ctx().clone(),
             ViewportId::ROOT,
             event_loop,
             Some(window.scale_factor() as f32),
@@ -229,16 +223,12 @@ impl UiWindow {
         CONTEXTS.fetch_add(1, Ordering::Relaxed);
         let mut ui = UiWindow {
             surface,
-            view,
             pixels,
             window,
-            ctx,
             state,
-            frame: Frame::new(0, 0),
-            textures: Textures::new(),
-            theme: None,
-            repaint_at: None,
-            painted_at: None,
+            painter,
+            minimized: false,
+            minimized_at: None,
             buffer: [0, 0],
             failed: false,
         };
@@ -270,72 +260,118 @@ impl UiWindow {
 
     /// The pixels last painted.
     pub fn screenshot(&self) -> Shot {
+        let frame = self.painter.frame();
         Shot {
-            width: self.frame.width(),
-            height: self.frame.height(),
-            rgba: self.frame.data().to_vec(),
+            width: frame.width(),
+            height: frame.height(),
+            rgba: frame.data().to_vec(),
         }
     }
 
-    /// One frame: egui lays the view out from `model` (with the input since the last), the
+    /// How many passes and cat pane frames it painted (the probe's count).
+    pub fn counts(&self) -> Counts {
+        self.painter.counts()
+    }
+
+    /// Shows its view's page `name` (the probe's screenshots), painted at the loop's turn.
+    pub fn show_page(&mut self, name: &str) -> bool {
+        let shown = self.painter.view_mut().show_page(name);
+        if shown {
+            self.painter.wake(Instant::now());
+        }
+        shown
+    }
+
+    /// The window's size in pixels at `now`; none while minimized (nothing to show). Whether
+    /// it is minimized is asked again if `fresh` or a second has passed.
+    fn size(&mut self, now: Instant, fresh: bool) -> [u32; 2] {
+        let stale = self
+            .minimized_at
+            .is_none_or(|at| now >= at + Duration::from_secs(1));
+        if fresh || stale {
+            self.minimized = self.window.is_minimized() == Some(true);
+            self.minimized_at = Some(now);
+        }
+        if self.minimized {
+            return [0, 0];
+        }
+        let size = self.window.inner_size();
+        [size.width, size.height]
+    }
+
+    /// A pass now: egui lays the view out from `model` (with the input since the last), the
     /// raster paints it, softbuffer shows it. What the view asked for.
     fn paint(&mut self, model: &Model) -> (Vec<Action>, Outcome) {
-        if self.theme != Some(model.theme) {
-            self.ctx.set_theme(model.theme);
-            self.theme = Some(model.theme);
-        }
-        let raw = self.state.take_egui_input(&self.window);
-        let mut actions = vec![];
-        let view = &mut self.view;
-        let out = self.ctx.run_ui(raw, |ui| actions = view.ui(ui, model));
-        self.state
-            .handle_platform_output(&self.window, out.platform_output);
-        // `Duration::MAX`: only on input.
         let now = Instant::now();
-        self.painted_at = Some(now);
-        self.repaint_at = out
-            .viewport_output
-            .get(&ViewportId::ROOT)
-            .and_then(|v| now.checked_add(v.repaint_delay));
-        // The textures follow egui's every frame, painted or not (the font atlas grows).
-        self.textures.set(&out.textures_delta);
-        let size = self.window.inner_size();
-        // Minimized on Windows: no pixels.
-        if size.width > 0 && size.height > 0 {
-            let size = [size.width, size.height];
-            let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
-            let clear = self.ctx.global_style().visuals.panel_fill;
-            raster::paint(
-                &mut self.frame,
-                size,
-                out.pixels_per_point,
-                &prims,
-                &self.textures,
-                clear,
-            );
-            self.present(size);
+        let raw = self.state.take_egui_input(&self.window);
+        let size = self.size(now, true);
+        let pass = self.painter.paint(raw, size, model, now);
+        self.finish(pass, size)
+    }
+
+    /// After a paint: egui's output to the OS (the cursor), what it painted shown, and whether
+    /// its view asked to close.
+    fn finish(&mut self, pass: Pass, size: [u32; 2]) -> (Vec<Action>, Outcome) {
+        if let Some(platform) = pass.platform {
+            self.state.handle_platform_output(&self.window, platform);
         }
-        self.textures.free(&out.textures_delta);
+        match pass.painted {
+            Painted::Whole => self.present(size, None),
+            Painted::Rect(rect) => self.present(size, Some(rect)),
+            Painted::Nothing => {}
+        }
+        let mut actions = pass.actions;
         let close = actions.contains(&Action::Close);
         actions.retain(|a| *a != Action::Close);
         (actions, if close { Outcome::Close } else { Outcome::Keep })
     }
 
-    /// The frame through softbuffer (0RGB words).
-    fn present(&mut self, size: [u32; 2]) {
+    /// The frame through softbuffer (0RGB words): all of it, or only `damage` when the buffer
+    /// still holds the last frame (softbuffer's age), presented as that damage.
+    fn present(&mut self, size: [u32; 2], damage: Option<PixelRect>) {
         let (Some(w), Some(h)) = (NonZeroU32::new(size[0]), NonZeroU32::new(size[1])) else {
             return;
         };
+        let frame = self.painter.frame();
         let shown = (|| {
             if self.buffer != size {
                 self.pixels.resize(w, h).map_err(|e| e.to_string())?;
                 self.buffer = size;
             }
             let mut buffer = self.pixels.buffer_mut().map_err(|e| e.to_string())?;
-            for (out, p) in buffer.iter_mut().zip(self.frame.data().chunks_exact(4)) {
-                *out = u32::from_be_bytes([0, p[0], p[1], p[2]]);
+            let width = size[0] as usize;
+            let rect = damage
+                .filter(|_| buffer.age() != 0)
+                .and_then(|r| r.clip(0, 0, size[0] as i32, size[1] as i32));
+            let Some(r) = rect else {
+                for (out, p) in buffer.iter_mut().zip(frame.data().chunks_exact(4)) {
+                    *out = u32::from_be_bytes([0, p[0], p[1], p[2]]);
+                }
+                return buffer.present().map_err(|e| e.to_string());
+            };
+            let (x0, x1) = (r.x0 as usize, r.x1 as usize);
+            for y in r.y0 as usize..r.y1 as usize {
+                let row = &mut buffer[y * width + x0..y * width + x1];
+                let pixels = &frame.data()[(y * width + x0) * 4..(y * width + x1) * 4];
+                for (out, p) in row.iter_mut().zip(pixels.chunks_exact(4)) {
+                    *out = u32::from_be_bytes([0, p[0], p[1], p[2]]);
+                }
             }
-            buffer.present().map_err(|e| e.to_string())
+            let (Some(rw), Some(rh)) = (
+                NonZeroU32::new((r.x1 - r.x0) as u32),
+                NonZeroU32::new((r.y1 - r.y0) as u32),
+            ) else {
+                return Ok(());
+            };
+            let rect = softbuffer::Rect {
+                x: r.x0 as u32,
+                y: r.y0 as u32,
+                width: rw,
+                height: rh,
+            };
+            buffer
+                .present_with_damage(&[rect])
+                .map_err(|e| e.to_string())
         })();
         if let Err(e) = shown
             && !std::mem::replace(&mut self.failed, true)
@@ -345,17 +381,6 @@ impl UiWindow {
                 self.surface.name()
             );
         }
-    }
-
-    /// When it paints next, as of `now`: what input, egui or the view asked for, no sooner than
-    /// [`MIN_FRAME`] after the last paint.
-    fn due_at(&self, now: Instant) -> Option<Instant> {
-        let asked = match (self.repaint_at, self.view.wants_repaint(now)) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }?;
-        let earliest = self.painted_at.and_then(|at| at.checked_add(MIN_FRAME));
-        Some(earliest.map_or(asked, |e| asked.max(e)))
     }
 }
 
@@ -375,21 +400,27 @@ impl Host for UiWindow {
             _ => {}
         }
         if self.state.on_window_event(&self.window, event).repaint {
-            self.repaint_at = Some(Instant::now());
+            self.painter.wake(Instant::now());
         }
         (vec![], Outcome::Keep)
     }
 
     fn due(&self) -> Option<Instant> {
-        self.due_at(Instant::now())
+        self.painter.due(Instant::now())
     }
 
-    fn paint_if_due(&mut self, now: Instant, model: &Model) -> (Vec<Action>, Outcome) {
-        if self.due_at(now).is_some_and(|at| at <= now) {
-            self.paint(model)
-        } else {
-            (vec![], Outcome::Keep)
+    fn paint_if_due(&mut self, now: Instant, model: &dyn Fn() -> Model) -> (Vec<Action>, Outcome) {
+        if self.painter.due(now).is_none_or(|at| at > now) {
+            return (vec![], Outcome::Keep);
         }
+        // A pass asks the OS afresh whether the window is minimized.
+        let pass = self.painter.pass_due().is_some_and(|at| at <= now);
+        let size = self.size(now, pass);
+        let (state, window) = (&mut self.state, &self.window);
+        let pass = self
+            .painter
+            .paint_if_due(now, || state.take_egui_input(window), size, model);
+        self.finish(pass, size)
     }
 }
 
@@ -420,9 +451,21 @@ impl<W: Host> Windows<W> {
         self.get(surface).is_some()
     }
 
+    /// None is open.
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+
     pub fn get(&self, surface: Surface) -> Option<&W> {
         self.open
             .iter()
+            .find(|(s, _)| *s == surface)
+            .map(|(_, w)| w)
+    }
+
+    pub fn get_mut(&mut self, surface: Surface) -> Option<&mut W> {
+        self.open
+            .iter_mut()
             .find(|(s, _)| *s == surface)
             .map(|(_, w)| w)
     }
@@ -473,9 +516,13 @@ impl<W: Host> Windows<W> {
         self.open.iter().filter_map(|(_, w)| w.due()).min()
     }
 
-    /// Paints the windows due by `now`: what their views asked for; a window whose view asked
-    /// to close is dropped.
-    pub fn paint_if_due(&mut self, now: Instant, model: &Model) -> Vec<(Surface, Vec<Action>)> {
+    /// Paints the windows due by `now` (`model` makes the app's model for a pass): what their
+    /// views asked for; a window whose view asked to close is dropped.
+    pub fn paint_if_due(
+        &mut self,
+        now: Instant,
+        model: &dyn Fn() -> Model,
+    ) -> Vec<(Surface, Vec<Action>)> {
         let mut asked = vec![];
         self.open.retain_mut(|(surface, window)| {
             let (actions, outcome) = window.paint_if_due(now, model);

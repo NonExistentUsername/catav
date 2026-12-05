@@ -23,8 +23,9 @@
 //! Catav's own windows (Settings; [`crate::ui`]) are windows of the same loop, made when opened
 //! and dropped when closed: each window's events go to it by id, and the cat's presenter gets
 //! only its own window's (a closed window's late `Destroyed` reaches nobody). They paint at the
-//! loop's turn when input or egui asks, and the loop's `WaitUntil` takes their next paint; with
-//! none open they cost the loop nothing.
+//! loop's turn when input, egui or a playing cat pane asks, from a model of the cat's settings
+//! made only then, and the loop's `WaitUntil` takes their next paint; with none open they cost
+//! the loop nothing. What the person changes in them goes through [`Cat::apply`].
 //!
 //! The cat is the desktop's ([`Desktop`]): Ctrl shortcuts, its availability, pop-ups off,
 //! Large, a random seed, fonts from the system over the bundled ones; its settings, preferences
@@ -41,10 +42,11 @@ use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
 use crate::keys::{Keyboard, KeyboardAccess};
 use crate::place::{Display, Keeper, Placing, display_of, gripped, position, target_display};
+use crate::png::Shot;
 use crate::present::{Presenter, Signal};
 use crate::probe::{
-    Command, CycleReading, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, cycles, energy_line,
-    memory, probe_day,
+    Command, CycleReading, PageTour, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, cycles,
+    energy_line, memory, probe_day,
 };
 use crate::secure::lock::LockMessage;
 use crate::secure::{FocusMessage, KeyRoute, spawn_source};
@@ -54,6 +56,7 @@ use crate::store::{Store, config_dir};
 use crate::tray::{Tray, TrayCommand, TrayState};
 use crate::ui::fonts::FontSource;
 use crate::ui::host::{OsRaise, Routed, UiWindow, Windows, route_event, system_theme};
+use crate::ui::painter::Counts;
 use crate::ui::settings::SettingsView;
 use crate::ui::{Action, Model, Surface};
 use catav_core::behavior::module_settings::ModuleSettings;
@@ -256,9 +259,15 @@ struct App {
 }
 
 impl App {
-    /// What the windows show.
+    /// What the windows show (made only for a window's pass or event).
     fn model(&self) -> Model {
-        Model { theme: self.theme }
+        match &self.cat {
+            Some(cat) => cat.model(self.theme),
+            None => Model {
+                theme: self.theme,
+                ..Model::default()
+            },
+        }
     }
 
     /// Opens `surface`'s window (centred on the cat's display), or brings it to the front if it
@@ -268,7 +277,14 @@ impl App {
             return;
         };
         let view = match surface {
-            Surface::Settings => SettingsView::new(),
+            Surface::Settings => {
+                let view = SettingsView::new(cat.desktop.clone(), Some(cat.fonts.clone()));
+                // The probe's `--preview`.
+                match cat.probe.as_ref().and_then(|p| p.args.preview) {
+                    Some(module) => view.previewing(module),
+                    None => view,
+                }
+            }
             // Tasks 4 and 8.
             Surface::Stats | Surface::Welcome => return,
         };
@@ -308,11 +324,15 @@ impl App {
     }
 }
 
-/// What a window's view asked for: carried out.
-fn act(windows: &mut Windows, surface: Surface, actions: Vec<Action>) {
+/// What a window's view asked for: carried out (a setting through [`Cat::apply`]).
+fn act(windows: &mut Windows, mut cat: Option<&mut Cat>, surface: Surface, actions: Vec<Action>) {
+    let now = Instant::now();
     for action in actions {
-        match action {
-            Action::Close => windows.close(surface),
+        match (action, &mut cat) {
+            (Action::Close, _) => windows.close(surface),
+            (Action::Change(change), Some(cat)) => cat.apply(change, now),
+            (Action::ResetStats, Some(cat)) => cat.reset_stats(),
+            (_, None) => {}
         }
     }
 }
@@ -360,7 +380,12 @@ impl ApplicationHandler<UserEvent> for App {
                 winit::window::Theme::Light => egui::Theme::Light,
             };
         }
-        let model = self.model();
+        // None open: the event is the cat's, and no model is made.
+        let model = if self.windows.is_empty() {
+            Model::default()
+        } else {
+            self.model()
+        };
         // Windows' cat window isn't winit's: its messages go to its own window procedure.
         #[cfg(target_os = "linux")]
         let cat = self
@@ -372,7 +397,7 @@ impl ApplicationHandler<UserEvent> for App {
         if let Routed::Ui(surface, actions) =
             route_event(&mut self.windows, cat, id, &event, &model)
         {
-            act(&mut self.windows, surface, actions);
+            act(&mut self.windows, self.cat.as_mut(), surface, actions);
         }
     }
 
@@ -410,7 +435,7 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let model = self.model();
+        let theme = self.theme;
         let Some(cat) = &mut self.cat else {
             return;
         };
@@ -431,12 +456,14 @@ impl ApplicationHandler<UserEvent> for App {
             wake = wake.min(due);
         }
         if let Some(probe) = &mut cat.probe {
-            probe.close_window(now, &mut self.windows);
+            probe.windows(now, &mut self.windows);
         }
-        // Catav's windows: what's due painted (input since the last turn, egui's repaints);
-        // their next paint wakes the loop. None open: nothing.
-        for (surface, actions) in self.windows.paint_if_due(now, &model) {
-            act(&mut self.windows, surface, actions);
+        // Catav's windows: what's due painted (input since the last turn, egui's repaints, a
+        // cat pane's frame; the model made only for a pass); their next paint wakes the loop.
+        // None open: nothing.
+        let asked = self.windows.paint_if_due(now, &|| cat.model(theme));
+        for (surface, actions) in asked {
+            act(&mut self.windows, Some(cat), surface, actions);
         }
         if let Some(due) = self.windows.due() {
             wake = wake.min(due);
@@ -490,6 +517,8 @@ struct Cat {
     tray: Option<Tray>,
     /// The system's UI face the cat's text draws with, for the windows' text.
     ui_font: Option<FontSource>,
+    /// The cat's fonts, for the windows' cats (a ▶ preview, the Cat tab's).
+    fonts: Arc<dyn Fonts + Send + Sync>,
     /// Keys reached the statistics since they were saved (every 30 s, and on quit).
     stats_dirty: bool,
     /// The last typing-speed sample.
@@ -556,7 +585,7 @@ impl Cat {
         let (fonts, fonts_name, ui_font) = load_fonts();
         // An ISO keyboard learned in an earlier run: the cat starts with its shape.
         let layout = layout_of(&prefs);
-        let mut driver = desktop.driver(&prefs, modules.clone(), layout, seed, Some(fonts));
+        let mut driver = desktop.driver(&prefs, modules.clone(), layout, seed, Some(fonts.clone()));
         if probe.is_some() {
             driver.receive(&probe_day(), 0.0);
         }
@@ -688,6 +717,7 @@ impl Cat {
             local_minute: None,
             tray: None,
             ui_font,
+            fonts,
             stats_dirty: false,
             wpm_sampled: None,
             save_failed: false,
@@ -728,6 +758,18 @@ impl Cat {
             cat.replace();
         }
         Ok(cat)
+    }
+
+    /// What the windows show, in `theme`: the cat's settings, what the keyboard and password
+    /// watchers can do, the time zone.
+    fn model(&self, theme: egui::Theme) -> Model {
+        Model {
+            theme,
+            keyboard: self.keys.access,
+            detection: self.keys.flow.route().detection(),
+            zone: self.senses.zone().map(str::to_string),
+            ..Model::new(&self.desktop, self.prefs, self.modules.clone())
+        }
     }
 
     /// The cat's time at `now`.
@@ -1232,6 +1274,13 @@ impl Cat {
         self.save_stats();
     }
 
+    /// Settings' "Reset Statistics": the typing statistics erased, and saved so at once.
+    fn reset_stats(&mut self) {
+        self.keys.flow.route_mut().stats_mut().reset();
+        self.stats_dirty = true;
+        self.save_stats();
+    }
+
     /// A save failed: said once on stderr (the file's name and the OS's error, never contents).
     fn report_save(&mut self, file: &str, e: &std::io::Error) {
         if !self.save_failed {
@@ -1301,8 +1350,14 @@ struct Probe {
     tray: String,
     /// The lines are printed (winit on Windows may call the loop again after `exit`).
     done: bool,
-    /// `--open`'s window was closed (as the measurement starts).
+    /// The cat's start.
+    start: Instant,
+    /// `--open`'s window: its tour of the pages through the warm-up; the warm-up's end seen
+    /// (the window closed, or its paints counted from then); its paints said.
+    tour: PageTour,
     window_closed: bool,
+    counts_from: Option<Counts>,
+    counts_said: bool,
 }
 
 impl Probe {
@@ -1319,44 +1374,78 @@ impl Probe {
             has_city: false,
             tray: String::new(),
             done: false,
+            start,
+            tour: PageTour::new(),
             window_closed: false,
+            counts_from: None,
+            counts_said: false,
         }
     }
 
-    /// `--open`'s window, at the warm-up's end (`now`): its last frame saved beside the
-    /// screenshot, then closed, and the memory said before and after; the measurement that
-    /// follows is the cat's after a window closed.
-    fn close_window(&mut self, now: Instant, windows: &mut Windows) {
+    /// `--open`'s window at `now`: through the warm-up, its tour of the pages, each saved beside
+    /// the screenshot; at the warm-up's end its last frame saved beside it, then closed (the
+    /// measurement that follows is the cat's after a window closed) or, kept open, its paints
+    /// counted from then, and said at the measurement's end. The memory said around it.
+    fn windows(&mut self, now: Instant, windows: &mut Windows) {
         let Some(surface) = self.args.open else {
             return;
         };
-        if self.window_closed || now < self.measure_from {
-            return;
-        }
-        self.window_closed = true;
         let name = surface.name();
-        match windows.get(surface) {
-            Some(window) => {
-                println!("PROBE {name} open, {}", memory_line());
+        if now < self.measure_from {
+            if self.args.keep_open {
+                return;
+            }
+            let t = now.duration_since(self.start).as_secs_f64();
+            if let Some((page, next)) = self.tour.step(t)
+                && let Some(window) = windows.get_mut(surface)
+            {
                 if let Some(path) = &self.args.screenshot {
-                    let path = beside(path, name);
-                    let shot = window.screenshot();
-                    match shot.save(&path) {
-                        Ok(()) => println!(
-                            "SCREENSHOT {} {}x{}, {name}",
-                            path.display(),
-                            shot.width,
-                            shot.height
-                        ),
-                        Err(e) => eprintln!("catav-desktop: the {name} screenshot: {e}"),
-                    }
+                    let what = format!("{name}-{page}");
+                    save_shot(&window.screenshot(), &beside(path, &what), &what);
+                }
+                if let Some(next) = next {
+                    window.show_page(next);
                 }
             }
-            None => println!("PROBE {name} wasn't open"),
+            return;
         }
-        windows.close(surface);
-        println!("PROBE {name} closed, {}", memory_line());
-        let _ = std::io::stdout().flush();
+        if !self.window_closed {
+            self.window_closed = true;
+            match windows.get(surface) {
+                Some(window) => {
+                    println!("PROBE {name} open, {}", memory_line());
+                    if let Some(path) = &self.args.screenshot {
+                        save_shot(&window.screenshot(), &beside(path, name), name);
+                    }
+                }
+                None => println!("PROBE {name} wasn't open"),
+            }
+            if self.args.keep_open {
+                self.counts_from = windows.get(surface).map(UiWindow::counts);
+                println!("PROBE {name} kept open, {}", memory_line());
+            } else {
+                windows.close(surface);
+                println!("PROBE {name} closed, {}", memory_line());
+            }
+            let _ = std::io::stdout().flush();
+            return;
+        }
+        let ended = self
+            .started
+            .is_some_and(|(from, ..)| now >= from + Duration::from_secs_f64(self.args.seconds));
+        if self.args.keep_open && ended && !std::mem::replace(&mut self.counts_said, true) {
+            match (self.counts_from, windows.get(surface)) {
+                (Some(from), Some(window)) => {
+                    let to = window.counts();
+                    println!(
+                        "PROBE {name} painted {} passes and {} pane frames while measured",
+                        to.passes - from.passes,
+                        to.pane_frames - from.pane_frames
+                    );
+                }
+                _ => println!("PROBE {name} wasn't open while measured"),
+            }
+        }
     }
 
     /// A wake-up of the loop, with a frame (`Some(presented)`) or without.
@@ -1477,6 +1566,19 @@ impl Probe {
         }
         let _ = std::io::stdout().flush();
         None
+    }
+}
+
+/// Saves `shot` to `path`, said on stdout (`SCREENSHOT <path> WxH, <what>`), or why not.
+fn save_shot(shot: &Shot, path: &std::path::Path, what: &str) {
+    match shot.save(path) {
+        Ok(()) => println!(
+            "SCREENSHOT {} {}x{}, {what}",
+            path.display(),
+            shot.width,
+            shot.height
+        ),
+        Err(e) => eprintln!("catav-desktop: the {what} screenshot: {e}"),
     }
 }
 

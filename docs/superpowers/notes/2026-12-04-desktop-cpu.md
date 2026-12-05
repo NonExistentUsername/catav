@@ -388,3 +388,66 @@ kept 20.0 fps with every frame presented after Settings closed (the smoke run ch
 
 Under Wine the CPU and wake-up figures aren't valid (see "Wine's figures don't count"); the
 Windows build's tests ran there, a real Settings window included.
+
+## Phase 4b, Task 3: the Settings window and its ▶ previews
+
+Task 3 filled Settings' tabs (General, Cat, Behavior, Privacy, About), generated from the core's
+catalog, with a cat pane (`ui::pane::CatPane`) for the ▶ previews and the Cat tab's demo cat.
+New dependency: `egui_kittest` 0.35, dev-only (no default features: no eframe, no wgpu), for the
+interaction tests; the release graph is unchanged (egui still has no features enabled).
+
+| Target | Binary | gzip -9 | Change (vs Task 2) | Headroom |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **9.29 MB** (9,285,688 B) | 3.93 MB | **+399,328 B** | 1.20 MB |
+| Windows x86-64 (cross-built, mingw) | **6.27 MB** (6,272,620 B) | 2.77 MB | +385,862 B | 2.12 MB |
+| Linux arm64 (Docker) | 8.30 MB (8,301,416 B) | 3.58 MB | +373,952 B (vs Task 1; not measured in Task 2) | — |
+
+`NEEDED` unchanged on Linux. The spike's estimate for the real form was +0.2–0.4 MB (spike §4).
+
+**The previews' two CPU cuts (spike §8), as built.** A playing pane's frame doesn't run egui:
+the painter (`ui::painter`) steps the pane at the desktop pacer's rates, the pane redraws only
+the cat's damage (`render_region`), composes that rectangle over its stage, and the painter
+copies just those pixels into the window's frame (`raster::blit`), converts just those rows to
+0RGB and presents them with `present_with_damage` (an X11 SHM put of the rectangle; a GDI
+`BitBlt` on Windows). egui runs only on input or when it asks. The model the app shows
+Settings is made only for egui's passes, never for a pane's frame. The preview's cat is 240 pt
+wide (the Large cat's size; the Mac's stage is 320 pt).
+
+**Measured (Docker `catav-t9`, Xvfb, arm64 build, Large cat; each run 10 s after the 10 s
+warm-up, two rounds alternated in one session per condition; `WINIT_X11_SCALE_FACTOR` sets 1×
+or 2× for the cat and Settings alike).** "Settings open" is `--probe idle --open settings
+--keep-open` (on General, untouched); "preview" is `--probe idle --preview reactions`
+(Behavior, Reactions' "In the zone" playing: it types for its first 20 s, so the whole
+measurement is typing at 30 fps). The probe prints the passes and pane frames Settings painted
+while measured.
+
+Busy VM (three busy loops on the other vCPUs keep the VM on performance cores; closest to the
+render bench):
+
+| Run | 1×: CPU | 1×: Settings painted | 2×: CPU | 2×: Settings painted |
+|---|---|---|---|---|
+| cat idle | 1.76 %, 1.74 % | — | 3.07 %, 3.12 % | — |
+| cat typing | 3.40 %, 3.47 % | — | 6.10 %, 6.24 % | — |
+| Settings open, untouched | 1.77 %, 1.70 % | 0 passes, 0 pane frames | 3.27 %, 3.14 % | 0 passes, 0 pane frames |
+| preview playing | 5.42 %, 5.83 % | 0 passes, 300–301 pane frames | 10.26 %, 10.06 % | 0 passes, 300 pane frames |
+
+Quiet VM (the probe alone; the VM's vCPUs run slow, 4–5× the busy figures, see Task 6 above):
+
+| Run | 1×: CPU | 2×: CPU |
+|---|---|---|
+| cat idle | 7.92 %, 7.76 % | 10.82 %, 11.71 % |
+| cat typing | 11.43 %, 12.53 % | 17.63 %, 17.05 % |
+| Settings open, untouched | 7.72 %, 7.44 % (0 passes) | 11.27 %, 11.59 % (0 passes) |
+| preview playing | 18.52 %, 17.77 % (300–301 pane frames) | 22.67 %, 25.72 % (300 pane frames) |
+
+Against the targets:
+- **A playing preview ≤ 2× the cat's own typing at the same scale: met.** Busy VM 1.64× at 1×
+  (5.63 % vs 3.44 %) and 1.65× at 2× (10.16 % vs 6.17 %); quiet VM 1.52× and 1.40×. That is the
+  whole process: the cat idling at 20 fps plus the preview's cat typing at 30 fps. The pane ran
+  at exactly 30 fps (300 frames in 10 s), egui not once.
+- **Settings open and untouched ≈ the cat's idle: met.** The same CPU within noise at both
+  scales, and Settings painted nothing (0 passes, 0 pane frames) while measured: no periodic
+  repaint. The loop woke a little more often (busy VM 230–253 wake-ups against idle's 207–227 in
+  10 s; quiet 414–421 against 400–402), with no paint behind them: X events for the open window
+  that egui-winit says need no repaint (not traced further).
+- The cat kept exactly 20.0 fps (30.0 typing) in every run.

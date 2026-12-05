@@ -151,8 +151,8 @@ fn raster_matches_golden() {
     }
 }
 
-/// A cat pane's pixels go straight into the frame (spike §8), clipped to it: the pane's rect
-/// takes its pixels, and nothing outside it changes.
+/// A cat pane's pixels go straight into the frame (spike §8), clipped to the frame and to the
+/// part asked for: that part takes the pane's pixels, and nothing outside it changes.
 #[test]
 fn blit_copies_a_pane_into_the_frame() {
     let mut frame = Frame::new(8, 6);
@@ -163,7 +163,7 @@ fn blit_copies_a_pane_into_the_frame() {
     let mut pane = Pixmap::new(4, 4).unwrap();
     pane.fill(tiny_skia::Color::from_rgba8(10, 20, 30, 255));
     // Partly off the frame's right and bottom edges.
-    blit(&mut frame, PixelRect::new(6, 4, 10, 8), &pane);
+    blit(&mut frame, (6, 4), &pane, PixelRect::new(6, 4, 10, 8));
     let px = |frame: &Frame, x: u32, y: u32| {
         let i = ((y * 8 + x) * 4) as usize;
         frame.data()[i..i + 4].to_vec()
@@ -180,6 +180,21 @@ fn blit_copies_a_pane_into_the_frame() {
         }
     }
     // Wholly off the frame: nothing.
-    blit(&mut frame, PixelRect::new(-10, -10, -2, -2), &pane);
+    blit(
+        &mut frame,
+        (-10, -10),
+        &pane,
+        PixelRect::new(-10, -10, -2, -2),
+    );
     assert_eq!(px(&frame, 0, 0), vec![255; 4]);
+    // Its origin above the part shown (scrolled up): only that part, from the pane's own row.
+    let mut pane = Pixmap::new(2, 4).unwrap();
+    for (i, px) in pane.pixels_mut().iter_mut().enumerate() {
+        let v = (i * 10) as u8;
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(v, v, v, 255).unwrap();
+    }
+    blit(&mut frame, (0, -2), &pane, PixelRect::new(0, 0, 8, 1));
+    assert_eq!(px(&frame, 0, 0), vec![40, 40, 40, 255]);
+    assert_eq!(px(&frame, 1, 0), vec![50, 50, 50, 255]);
+    assert_eq!(px(&frame, 0, 1), vec![255; 4]);
 }

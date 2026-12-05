@@ -18,11 +18,17 @@
 //! `--screenshot <path>` saves the window's pixels as the OS holds them, read back after the
 //! measurement, as a PNG.
 //!
-//! `--open settings` (the smoke run's hook) opens Settings as the cat starts, keeps it open and
-//! untouched through the warm-up, then closes it as the measurement starts: the measurement is
-//! the cat's after a window closed. With `--screenshot a.png` the window's last frame goes to
+//! `--open settings` (the smoke run's hook) opens Settings as the cat starts, shows each of its
+//! tabs in turn for a second through the warm-up ([`PageTour`]), then closes it as the
+//! measurement starts: the measurement is the cat's after a window closed. With `--screenshot
+//! a.png` each tab's frame goes to `a-settings-<tab>.png` and the window's last frame to
 //! `a-settings.png` before it closes. Its window's id and the process's resident memory before,
 //! during and after are printed (`PROBE settings …`).
+//!
+//! `--keep-open` keeps it open and untouched (on General) through the measurement instead, and
+//! `--preview <feature>` opens it on Behavior with the feature's first ▶ scene playing, kept open:
+//! the CPU with Settings open, idle or previewing. The passes and pane frames it painted while
+//! measured are printed (`PROBE settings painted …`).
 
 use crate::ui::Surface;
 use catav_core::behavior::module::ModuleID;
@@ -31,6 +37,7 @@ use catav_core::behavior::senses::local_time::LocalTime;
 use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_core::modules::sleep::sleep_module::SleepModule;
+use catav_shell::app::Desktop;
 use std::path::PathBuf;
 
 /// From the cat's start to the measurement's.
@@ -116,19 +123,55 @@ pub struct ProbeArgs {
     /// The measurement's length.
     pub seconds: f64,
     pub screenshot: Option<PathBuf>,
-    /// A window open through the warm-up, closed as the measurement starts.
+    /// A window open through the warm-up, closed as the measurement starts (unless kept open).
     pub open: Option<Surface>,
+    /// The window stays open, untouched, through the measurement.
+    pub keep_open: bool,
+    /// The feature whose first ▶ scene plays in Settings › Behavior, kept open.
+    pub preview: Option<ModuleID>,
+}
+
+/// The pages the smoke run's Settings shows in turn through the warm-up ([`PageTour`]).
+pub const PAGES: [&str; 5] = ["general", "cat", "behavior", "privacy", "about"];
+
+/// The tour of [`PAGES`]: the first shows as Settings opens; a second later it is saved and the
+/// next shown, and so on to the last.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct PageTour {
+    saved: usize,
+}
+
+impl PageTour {
+    pub fn new() -> PageTour {
+        PageTour::default()
+    }
+
+    /// At the cat's time `t` (seconds since it started): the page to save now and the one to
+    /// show next (none after the last), once each.
+    pub fn step(&mut self, t: f64) -> Option<(&'static str, Option<&'static str>)> {
+        let page = *PAGES.get(self.saved)?;
+        if t < (self.saved + 1) as f64 {
+            return None;
+        }
+        self.saved += 1;
+        Some((page, PAGES.get(self.saved).copied()))
+    }
 }
 
 pub const USAGE: &str = "\
-usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] [--screenshot <file.png>] [--open settings]]
+usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] [--screenshot <file.png>]
+                     [--open settings [--keep-open] | --preview <feature>]]
 
   (no arguments)   the cat in the bottom-right corner of the screen
   --probe PRESET   measure the app's CPU: 10 s warm-up, then N seconds (default 30); prints
                    ENERGY <preset> catav X% [cycles Y%] and quits
   --seconds N      the measurement's length, 0-3600 s
   --screenshot F   save the cat's window, as the OS holds it, to the PNG file F
-  --open settings  Settings open through the warm-up, closed as the measurement starts
+  --open settings  Settings open through the warm-up, each tab shown in turn, closed as the
+                   measurement starts
+  --keep-open      ... or kept open, untouched, through the measurement
+  --preview F      Settings open on Behavior, the feature F's first scene playing (sleep,
+                   reactions, ...), through the measurement
 
 On Windows the app has no console window. Run the probe so its output waits for it:
   cmd:         start /wait catav-desktop.exe --probe idle
@@ -142,6 +185,8 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
     let mut seconds = MEASURE;
     let mut screenshot = None;
     let mut open = None;
+    let mut keep_open = false;
+    let mut preview = None;
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match arg.as_str() {
@@ -166,8 +211,28 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                 }
                 open = Some(Surface::Settings);
             }
+            "--keep-open" => keep_open = true,
+            "--preview" => {
+                let name = value("--preview")?;
+                let desktop = Desktop::new();
+                let id = desktop
+                    .catalog()
+                    .settings_order()
+                    .iter()
+                    .map(|m| m.id())
+                    .find(|id| id.name() == name)
+                    .ok_or(format!(
+                        "--preview takes a feature in Settings, not {name:?}"
+                    ))?;
+                preview = Some(id);
+                open = Some(Surface::Settings);
+                keep_open = true;
+            }
             other => return Err(format!("unknown argument {other:?}")),
         }
+    }
+    if keep_open && open.is_none() {
+        return Err("--keep-open goes with --open settings".to_string());
     }
     match preset {
         Some(preset) => Ok(Command::Probe(ProbeArgs {
@@ -175,9 +240,11 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
             seconds,
             screenshot,
             open,
+            keep_open,
+            preview,
         })),
         None if screenshot.is_some() || seconds != MEASURE || open.is_some() => {
-            Err("--seconds, --screenshot and --open go with --probe".to_string())
+            Err("--seconds, --screenshot, --open and --preview go with --probe".to_string())
         }
         None => Ok(Command::Run),
     }

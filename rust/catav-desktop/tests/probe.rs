@@ -7,8 +7,8 @@ use catav_core::keyboard::demo_keys::DemoKeys;
 use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_desktop::probe::{
-    Command, CycleReading, MEASURE, Preset, ProbeArgs, TYPING_INTERVAL, USAGE, WARM_UP,
-    energy_line, parse_args, probe_day,
+    Command, CycleReading, MEASURE, PAGES, PageTour, Preset, ProbeArgs, TYPING_INTERVAL, USAGE,
+    WARM_UP, energy_line, parse_args, probe_day,
 };
 use catav_desktop::ui::Surface;
 use std::path::PathBuf;
@@ -28,6 +28,8 @@ fn the_command_line() {
             seconds: MEASURE,
             screenshot: None,
             open: None,
+            keep_open: false,
+            preview: None,
         }))
     );
     assert_eq!(
@@ -44,6 +46,8 @@ fn the_command_line() {
             seconds: 5.0,
             screenshot: Some(PathBuf::from("out.png")),
             open: None,
+            keep_open: false,
+            preview: None,
         }))
     );
     assert_eq!(
@@ -53,6 +57,8 @@ fn the_command_line() {
             seconds: MEASURE,
             screenshot: Some(PathBuf::from("a.png")),
             open: None,
+            keep_open: false,
+            preview: None,
         }))
     );
     // The smoke run's hook: Settings open through the warm-up, closed as the measurement starts.
@@ -63,6 +69,8 @@ fn the_command_line() {
             seconds: 5.0,
             screenshot: None,
             open: Some(Surface::Settings),
+            keep_open: false,
+            preview: None,
         }))
     );
     for bad in [
@@ -80,6 +88,63 @@ fn the_command_line() {
     ] {
         assert!(parse(bad).is_err(), "{bad:?}");
     }
+}
+
+/// The CPU measurements with Settings open: `--keep-open` keeps it open and untouched through
+/// the measurement; `--preview <feature>` opens it on Behavior with the feature's first ▶ scene
+/// playing, kept open.
+#[test]
+fn settings_stays_open_for_the_measurement() {
+    assert_eq!(
+        parse(&["--probe", "idle", "--open", "settings", "--keep-open"]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::Idle,
+            seconds: MEASURE,
+            screenshot: None,
+            open: Some(Surface::Settings),
+            keep_open: true,
+            preview: None,
+        }))
+    );
+    assert_eq!(
+        parse(&["--probe", "idle", "--preview", "reactions"]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::Idle,
+            seconds: MEASURE,
+            screenshot: None,
+            open: Some(Surface::Settings),
+            keep_open: true,
+            preview: Some(ModuleID::REACTIONS),
+        }))
+    );
+    for bad in [
+        &["--probe", "idle", "--keep-open"][..],
+        &["--keep-open"],
+        &["--probe", "idle", "--preview"],
+        &["--probe", "idle", "--preview", "naps"],
+        // Not a feature with a switch in Settings.
+        &["--probe", "idle", "--preview", "core"],
+        &["--preview", "sleep"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+    assert!(USAGE.contains("--keep-open") && USAGE.contains("--preview"));
+}
+
+/// The smoke run's tour of Settings through the warm-up: every tab shown in turn, a second
+/// each, and each saved beside the screenshot before the next is shown.
+#[test]
+fn the_tour_shows_every_tab() {
+    let mut tour = PageTour::new();
+    assert_eq!(tour.step(0.5), None);
+    assert_eq!(tour.step(1.0), Some((PAGES[0], Some(PAGES[1]))));
+    assert_eq!(tour.step(1.5), None);
+    assert_eq!(tour.step(2.2), Some((PAGES[1], Some(PAGES[2]))));
+    assert_eq!(tour.step(3.0), Some((PAGES[2], Some(PAGES[3]))));
+    assert_eq!(tour.step(4.0), Some((PAGES[3], Some(PAGES[4]))));
+    assert_eq!(tour.step(5.0), Some((PAGES[4], None)));
+    assert_eq!(tour.step(9.0), None);
+    assert_eq!(PAGES, ["general", "cat", "behavior", "privacy", "about"]);
 }
 
 /// The presets set what `EnergyProbe.run` sets; the measurement is the Mac's 10 s + 30 s.
