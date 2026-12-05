@@ -120,8 +120,9 @@ impl SettingsView {
     }
 
     /// The open tab becomes `tab`: the one left lets go of its cat and its questions (the Mac
-    /// closes a preview when its tab goes).
-    fn select(&mut self, tab: Tab) {
+    /// closes a preview when its tab goes). Whether General was left.
+    fn select(&mut self, tab: Tab) -> bool {
+        let left_general = tab != self.tab && self.tab == Tab::General;
         if tab != self.tab {
             self.general.leave();
             self.cat.leave();
@@ -129,6 +130,7 @@ impl SettingsView {
             self.privacy.leave();
             self.tab = tab;
         }
+        left_general
     }
 }
 
@@ -160,7 +162,9 @@ impl View for SettingsView {
             });
             ui.add_space(6.0);
         });
-        self.select(tab);
+        // Leaving General while the recorder listens stops it: no chord typed elsewhere may become
+        // the shortcut.
+        let stop_recording = self.select(tab) && model.shortcut.recording;
         let making = Making {
             desktop: &self.desktop,
             fonts: &self.fonts,
@@ -177,6 +181,10 @@ impl View for SettingsView {
                 }
             })
             .inner;
+        let mut actions = actions;
+        if stop_recording {
+            actions.push(Action::Record(false));
+        }
         // The app makes the change before the next pass, which shows it.
         if !actions.is_empty() {
             ui.ctx().request_repaint();

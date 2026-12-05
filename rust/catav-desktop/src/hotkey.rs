@@ -72,6 +72,18 @@ impl Shortcuts {
         self.invalid = false;
     }
 
+    /// Whether recording must end now: Settings has closed (any way: its button, the window
+    /// manager, `Action::Close`, the probe) or lost the focus (the next chord would be typed into
+    /// another app and taken as the shortcut without a word).
+    pub fn must_stop(&self, settings_open: bool, focus_lost: bool) -> bool {
+        self.recording && (!settings_open || focus_lost)
+    }
+
+    /// The shortcut to have registered or matched: `saved`, and none while recording.
+    pub fn active(&self, saved: Option<Shortcut>) -> Option<Shortcut> {
+        saved.filter(|_| !self.recording)
+    }
+
     /// What registering the saved shortcut came to; only a refusal is remembered.
     pub fn registered(&mut self, registered: Registered) {
         self.taken = registered == Registered::Failed;

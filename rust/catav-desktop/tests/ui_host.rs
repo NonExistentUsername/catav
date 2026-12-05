@@ -504,3 +504,53 @@ mod real {
         assert_eq!(contexts_alive(), 0);
     }
 }
+
+/// A recording in Settings ends when its window goes, by any path: the close button or the
+/// window manager (`CloseRequested`, `Destroyed`) and the view's own `Action::Close`
+/// (`Windows::close`). The loop asks `Shortcuts::must_stop` with the window's state after each.
+#[test]
+fn closing_settings_ends_recording() {
+    use catav_desktop::hotkey::Shortcuts;
+    let model = Model::default();
+    let calls = Calls::default();
+    let mut raise = Recorder::default();
+    let mut recording = Shortcuts::default();
+    for how in ["CloseRequested", "Destroyed", "Action::Close"] {
+        let mut windows = Windows::<FakeWindow>::new();
+        windows
+            .open_or_raise(
+                Surface::Settings,
+                || Ok(FakeWindow::new(7, &calls)),
+                &mut raise,
+            )
+            .unwrap();
+        recording.set_recording(true);
+        assert!(!recording.must_stop(windows.is_open(Surface::Settings), false));
+        match how {
+            "CloseRequested" => {
+                route_event(
+                    &mut windows,
+                    None,
+                    WindowId::from(7),
+                    &WindowEvent::CloseRequested,
+                    &|| model.clone(),
+                );
+            }
+            "Destroyed" => {
+                route_event(
+                    &mut windows,
+                    None,
+                    WindowId::from(7),
+                    &WindowEvent::Destroyed,
+                    &|| model.clone(),
+                );
+            }
+            _ => windows.close(Surface::Settings),
+        }
+        assert!(
+            recording.must_stop(windows.is_open(Surface::Settings), false),
+            "{how}"
+        );
+        recording.set_recording(false);
+    }
+}

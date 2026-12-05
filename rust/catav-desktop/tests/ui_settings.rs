@@ -421,6 +421,32 @@ fn the_recorder_asks_and_shows() {
     assert!(h.query_by_label("Ctrl+Shift+F5").is_some());
 }
 
+/// Leaving General while the recorder listens stops it (else the next chord typed anywhere would
+/// become the shortcut); leaving it when not recording asks for nothing.
+#[test]
+fn leaving_general_ends_recording() {
+    let desktop = Desktop::new();
+    let mut m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    m.shortcut = ShortcutUi {
+        recording: true,
+        note: None,
+    };
+    let mut h = form(view(&desktop), m, SIZE.1);
+    h.run();
+    taken(&mut h);
+    h.get_by_role_and_label(Role::Button, "Cat").click();
+    h.run();
+    assert_eq!(taken(&mut h), [Action::Record(false)]);
+
+    // Not recording: no action for a tab change.
+    let m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    let mut h = form(view(&desktop), m, SIZE.1);
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Cat").click();
+    h.run();
+    assert_eq!(taken(&mut h), []);
+}
+
 /// "Reset Statistics…" asks first: the statistics go only once the question is answered with
 /// "Reset Statistics"; "Cancel" leaves them.
 #[test]

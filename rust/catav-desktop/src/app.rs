@@ -474,6 +474,16 @@ impl ApplicationHandler<UserEvent> for App {
         if stats_open && !self.windows.is_open(Surface::Stats) {
             self.stats_closed = Some(Instant::now());
         }
+        // Settings lost the focus: a chord typed in another app mustn't become the shortcut.
+        let blurred = matches!(event, WindowEvent::Focused(false))
+            && self
+                .windows
+                .get(Surface::Settings)
+                .is_some_and(|w| w.id() == id);
+        let settings_open = self.windows.is_open(Surface::Settings);
+        if let Some(cat) = self.cat.as_mut() {
+            cat.end_recording_if_due(settings_open, blurred);
+        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
@@ -559,6 +569,8 @@ impl ApplicationHandler<UserEvent> for App {
         for (surface, actions) in asked {
             act(&mut self.windows, Some(cat), &self.proxy, surface, actions);
         }
+        // Settings closed (its own action, the probe's close): recording ends.
+        cat.end_recording_if_due(self.windows.is_open(Surface::Settings), false);
         if let Some(due) = self.windows.due() {
             wake = wake.min(due);
         }
@@ -1400,10 +1412,9 @@ impl Cat {
     /// The saved hide shortcut, in force: matched by the key flow (Linux) or registered with
     /// Windows, and none while a new one is recorded (nor in the probe).
     fn sync_shortcut(&mut self) {
-        let active = if self.shortcuts.recording() || self.probe.is_some() {
-            None
-        } else {
-            self.prefs.hide_shortcut
+        let active = match self.probe {
+            Some(_) => None,
+            None => self.shortcuts.active(self.prefs.hide_shortcut),
         };
         #[cfg(target_os = "linux")]
         self.keys.flow.set_shortcut(active);
@@ -1422,6 +1433,14 @@ impl Cat {
         self.shortcuts.set_recording(on);
         self.keys.flow.set_recording(on);
         self.sync_shortcut();
+    }
+
+    /// Ends recording if Settings is gone or lost the focus ([`Shortcuts::must_stop`]): the saved
+    /// shortcut is put back.
+    fn end_recording_if_due(&mut self, settings_open: bool, blurred: bool) {
+        if self.shortcuts.must_stop(settings_open, blurred) {
+            self.record_shortcut(false);
+        }
     }
 
     /// A chord from the keys that reached the cat while recording: the new shortcut if it is

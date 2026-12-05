@@ -11,6 +11,7 @@ use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::stats::LocalDay;
 use catav_desktop::flow::{Flowed, KeyFlow};
+use catav_desktop::hotkey::Shortcuts;
 use catav_desktop::keys::table::{self, evdev_codes as ev};
 use catav_desktop::keys::{Keyboard, Press, Translator};
 use catav_desktop::secure::{Detection, FocusMessage, KeyRoute};
@@ -297,6 +298,62 @@ fn escape_cancels_recording() {
         record(held, code),
         catav_shell::shortcut::Recorded::Cancelled
     );
+}
+
+/// Recording ends whenever Settings goes or loses the focus, and only then; while it lasts the
+/// saved shortcut is off.
+#[test]
+fn recording_ends_when_settings_goes_or_blurs() {
+    let mut shortcuts = Shortcuts::default();
+    // Not recording: nothing to end, the saved shortcut stands.
+    for (open, lost) in [(true, false), (false, false), (true, true), (false, true)] {
+        assert!(!shortcuts.must_stop(open, lost));
+    }
+    assert_eq!(
+        shortcuts.active(Some(Shortcut::DEFAULT)),
+        Some(Shortcut::DEFAULT)
+    );
+    shortcuts.set_recording(true);
+    assert_eq!(shortcuts.active(Some(Shortcut::DEFAULT)), None);
+    assert!(
+        !shortcuts.must_stop(true, false),
+        "Settings is up and focused"
+    );
+    assert!(shortcuts.must_stop(false, false), "Settings closed");
+    assert!(shortcuts.must_stop(true, true), "Settings lost the focus");
+    assert!(shortcuts.must_stop(false, true));
+}
+
+/// After recording ended that way (as the app wires it: the recorder, the flow and the saved
+/// shortcut put back), a chord typed anywhere changes nothing, and the saved shortcut works again.
+#[test]
+fn a_chord_after_recording_ended_changes_nothing() {
+    let mut app = App::new(Some(Shortcut::DEFAULT));
+    let mut shortcuts = Shortcuts::default();
+    shortcuts.set_recording(true);
+    app.flow.set_recording(true);
+    app.flow
+        .set_shortcut(shortcuts.active(Some(Shortcut::DEFAULT)));
+    assert!(
+        !app.chord(&CHORD, ev::KEY_C, 1.0).hotkey,
+        "off while recording"
+    );
+    app.release(&CHORD, ev::KEY_C, 1.4);
+
+    // Settings closes.
+    assert!(shortcuts.must_stop(false, false));
+    shortcuts.set_recording(false);
+    app.flow.set_recording(false);
+    app.flow
+        .set_shortcut(shortcuts.active(Some(Shortcut::DEFAULT)));
+
+    // Ctrl+S typed in another app: no chord is offered, nothing is taken.
+    let flowed = app.chord(&[LEFT_CTRL], ev::KEY_S, 2.0);
+    assert!(flowed.chord.is_none() && !flowed.hotkey);
+    assert_eq!(shortcuts.chord(ModifierSet::CONTROL, KeyCode::S), None);
+    app.release(&[LEFT_CTRL], ev::KEY_S, 2.4);
+    // The saved shortcut is back.
+    assert!(app.chord(&CHORD, ev::KEY_C, 3.0).hotkey);
 }
 
 #[cfg(test)]
