@@ -2,7 +2,8 @@
 //! charge, and whether the computer is on the charger; no battery reads "no level"):
 //! - **Windows:** `GetSystemPowerStatus`, a plain call on the loop's thread.
 //! - **Linux:** `/sys/class/power_supply/BAT*/{capacity,status}`: of several batteries, the first
-//!   in name order whose `capacity` reads; `Charging` and `Full` count as on the charger.
+//!   in name order whose `capacity` reads; `Charging`, `Full` and
+//!   `Not charging` (held at a charge limit on the charger) count as on the charger.
 //!
 //! The loop's `SenseLoop` reads it every 30 s while the Battery switch is on
 //! (`catav_shell::senses::battery_sense`); the sensor only reads.
@@ -39,7 +40,7 @@ pub fn read_sysfs(root: &Path) -> BatteryReading {
         let status = fs::read_to_string(dir.join("status")).unwrap_or_default();
         return BatteryReading {
             level: Some(f64::from(percent) / 100.0),
-            charging: matches!(status.trim(), "Charging" | "Full"),
+            charging: matches!(status.trim(), "Charging" | "Full" | "Not charging"),
         };
     }
     NONE

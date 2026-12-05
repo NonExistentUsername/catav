@@ -7,7 +7,9 @@
 //!   or USB endpoint, the shell's rule on its friendly name ([`endpoint_on`]).
 //! - **Linux:** `pactl subscribe` on a thread: it blocks on the sound server's events, and on
 //!   each sink or server event re-reads the default sink from `pactl --format=json list sinks`
-//!   ([`pactl_on`]). With no `pactl` the feature is unavailable for the run ([`availability`]).
+//!   ([`pactl_on`]): its active port's type Headphones or Headset; Bluetooth with a form factor
+//!   of headphone, headset or hands-free, or with none (the Mac's rule: Bluetooth always), and
+//!   not with another (speaker, car, ...); USB by the description's words. With no `pactl` the feature is unavailable for the run ([`availability`]).
 //!
 //! The readers keep their last answer where the loop's tick takes it ([`Headphones::latest`]):
 //! they never wake the loop.
@@ -83,7 +85,7 @@ pub fn sound_server_found() -> bool {
 
 /// Linux: whether the default sink `default` in `pactl --format=json list sinks`' output is
 /// headphones: its active port's type is Headphones (or Headset), or it is Bluetooth with a
-/// headphone or headset form factor, or it is USB and the shell's rule says its description is
+/// headphone, headset or hands-free form factor (or none: the shell's rule), or it is USB and the shell's rule says its description is
 /// worn. Anything unreadable is no.
 pub fn pactl_on(sinks_json: &str, default: &str) -> bool {
     use serde_json::Value;
@@ -113,10 +115,11 @@ pub fn pactl_on(sinks_json: &str, default: &str) -> bool {
         return true;
     }
     match property("device.bus").as_deref() {
-        Some("bluetooth") => matches!(
-            property("device.form_factor").as_deref(),
-            Some("headphone" | "headset")
-        ),
+        Some("bluetooth") => match property("device.form_factor").as_deref() {
+            Some(form) => matches!(form, "headphone" | "headset" | "hands-free"),
+            // No form factor: the Mac's rule for Bluetooth (always), which can't tell.
+            None => is_headphones(Transport::Bluetooth, false, ""),
+        },
         Some("usb") => {
             let description = sink
                 .get("description")

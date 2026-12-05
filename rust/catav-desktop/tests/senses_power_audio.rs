@@ -55,6 +55,11 @@ fn battery_reads_sysfs() {
     );
     battery(&root, "BAT0", Some("20"), "Charging");
     assert!(read_sysfs(&root).charging);
+    // Held at a charge limit on the charger: still on AC.
+    battery(&root, "BAT0", Some("80"), "Not charging");
+    assert!(read_sysfs(&root).charging);
+    battery(&root, "BAT0", Some("80"), "Unknown");
+    assert!(!read_sysfs(&root).charging);
     fs::remove_dir_all(&root).unwrap();
 }
 
@@ -214,6 +219,36 @@ fn pactl_json_finds_headphones() {
         "bluez_output.AA.1"
     ));
     assert!(!pactl_on(&list(&[bt_speaker]), "bluez_output.BB.1"));
+    // Bluetooth with no form factor: the Mac's rule, always; with hands-free, on; others off.
+    let bt_unknown = sink(
+        "bluez_output.DD.1",
+        "bluetooth",
+        None,
+        "Some Device",
+        &[],
+        "",
+    );
+    let bt_handsfree = sink(
+        "bluez_output.EE.1",
+        "bluetooth",
+        Some("hands-free"),
+        "Phone",
+        &[],
+        "",
+    );
+    assert!(pactl_on(&list(&[bt_unknown]), "bluez_output.DD.1"));
+    assert!(pactl_on(&list(&[bt_handsfree]), "bluez_output.EE.1"));
+    for form in ["car", "hifi", "portable", "speaker"] {
+        let other = sink(
+            "bluez_output.FF.1",
+            "bluetooth",
+            Some(form),
+            "Thing",
+            &[],
+            "",
+        );
+        assert!(!pactl_on(&list(&[other]), "bluez_output.FF.1"), "{form}");
+    }
     assert!(pactl_on(&list(&[bt_phones]), "bluez_output.CC.1"));
     assert!(pactl_on(
         &list(&[usb.clone(), hdmi.clone()]),
@@ -333,7 +368,8 @@ fn the_os_readers_read_and_stop() {
 
     let reader = Headphones::start();
     std::thread::sleep(Duration::from_millis(300));
-    let _answer: Option<bool> = reader.latest();
+    let answer: Option<bool> = reader.latest();
+    println!("battery {battery:?}, headphones {answer:?}");
     let before = Instant::now();
     drop(reader);
     assert!(
