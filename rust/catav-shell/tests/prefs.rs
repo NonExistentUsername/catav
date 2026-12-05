@@ -72,6 +72,7 @@ fn prefs_round_trip_under_their_keys() {
         mirroring_paused: true,
         cat_visible: false,
         onboarding_done: true,
+        iso_keyboard: true,
     };
     let text = prefs.to_json();
     let v: Value = serde_json::from_str(&text).unwrap();
@@ -84,6 +85,7 @@ fn prefs_round_trip_under_their_keys() {
             "catav.displayID",
             "catav.hideFromCapture",
             "catav.hideInFullScreen",
+            "catav.isoKeyboard",
             "catav.mirroringPaused",
             "catav.onboardingDone",
             "catav.showKeyPopups",

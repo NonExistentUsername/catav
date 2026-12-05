@@ -130,6 +130,11 @@ mod os {
             self.next
         }
 
+        /// The next tick is due now: a setting changed, and a sense may want reading.
+        pub fn tick_soon(&mut self, now: Instant) {
+            self.next = self.next.min(now);
+        }
+
         /// The key reader read a key at `now`.
         pub fn key(&mut self, now: Instant) {
             self.last_key = Some(now);

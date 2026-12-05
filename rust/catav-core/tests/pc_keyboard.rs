@@ -462,10 +462,16 @@ fn desktop_words_name_this_computer() {
             "{}",
             m.id()
         );
-        // The desktop's are the same options and scenes, never naming a Mac, ⌘ or Return.
+        // The desktop's are the same options and scenes, never naming a Mac, ⌘ or Return; Petting
+        // has no purr options until the desktop has a sound.
+        let options = if m.id() == ModuleID::PETTING {
+            vec![]
+        } else {
+            storage_keys(&m.settings())
+        };
         assert_eq!(
             storage_keys(&m.settings_on(Platform::Desktop)),
-            storage_keys(&m.settings()),
+            options,
             "{}",
             m.id()
         );

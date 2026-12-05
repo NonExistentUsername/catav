@@ -207,3 +207,47 @@ fn the_config_folder_follows_the_platform() {
     );
     assert_eq!(windows(&[("HOME", "/h")]), None);
 }
+
+/// What the Settings window changes reaches `settings.json` and comes back as the same
+/// `ModuleSettings` (a switch, a toggle, a choice, a time of day, a place), and a save over a file
+/// of another computer keeps its switch for a feature this one can't serve.
+#[test]
+fn settings_round_trip_through_the_file() {
+    use catav_core::behavior::module_settings::SettingValue::{Bool, Number};
+    use catav_core::modules::night_eyes::night_eyes_module::NightEyesModule;
+    use catav_core::modules::sleep::sleep_module::SleepModule;
+    let dir = scratch("settings-save");
+    let desktop = Desktop::new();
+    let store = Store::open(&dir).unwrap();
+    let music = ModuleSettingsStore::switch_key(ModuleID::MUSIC);
+    fs::write(dir.join("settings.json"), format!("{{\"{music}\": true}}")).unwrap();
+
+    let mut settings = store.load_settings(&desktop);
+    settings.set_on(ModuleID::CHRISTMAS, false);
+    settings.set(SleepModule::BEDTIME, false);
+    settings.set(SleepModule::FALL_ASLEEP_AFTER, 600.0);
+    settings.set(SleepModule::BEDTIME_START, 1200.0);
+    settings.set(NightEyesModule::LATITUDE, 48.9);
+    settings.set(NightEyesModule::LONGITUDE, 2.3);
+    store.save_settings(&desktop, &settings).unwrap();
+
+    let back = Store::open(&dir).unwrap().load_settings(&desktop);
+    assert_eq!(back, settings);
+    let entries = back.entries();
+    assert!(entries.contains(&("christmas".to_string(), Bool(false))));
+    assert!(entries.contains(&("sleep.fallAsleepAfter".to_string(), Number(600.0))));
+    // The unavailable feature's stored switch survived the save.
+    assert!(
+        fs::read_to_string(dir.join("settings.json"))
+            .unwrap()
+            .contains(&music)
+    );
+    assert!(entries.contains(&("music".to_string(), Bool(true))));
+
+    // A file nobody can read is replaced, not left.
+    fs::write(dir.join("settings.json"), "nope").unwrap();
+    store.save_settings(&desktop, &settings).unwrap();
+    assert_eq!(store.load_settings(&desktop), settings);
+    drop(store);
+    fs::remove_dir_all(&dir).unwrap();
+}

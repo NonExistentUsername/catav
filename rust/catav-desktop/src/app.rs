@@ -66,8 +66,9 @@ use catav_draw::raster::{Cache, Fonts, PixelRect, render_region};
 use catav_shell::app::Desktop;
 use catav_shell::demo::DemoTyper;
 use catav_shell::driver::{CatDriver, FrameOut, Pointer, Viewport};
+use catav_shell::form::{self, Change};
 use catav_shell::pacer::{FramePacer, Policy};
-use catav_shell::prefs::AppPrefs;
+use catav_shell::prefs::{AppPrefs, CatSize};
 use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
 use std::sync::Arc;
@@ -333,7 +334,7 @@ impl ApplicationHandler<UserEvent> for App {
             Ok(mut cat) => {
                 let settings = std::mem::take(&mut self.pending_settings);
                 if settings {
-                    cat.set_visible(true, Instant::now());
+                    cat.apply(Change::Visible(true), Instant::now());
                 }
                 let open = cat.probe.as_ref().and_then(|p| p.args.open);
                 self.cat = Some(cat);
@@ -398,7 +399,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Instance(Request::Settings) => {
-                cat.set_visible(true, now);
+                cat.apply(Change::Visible(true), now);
                 self.open(event_loop, Surface::Settings, None);
             }
             UserEvent::Quit => {
@@ -484,6 +485,8 @@ struct Cat {
     /// When the frames' pointer poll last saw the person grip the cat (Alt and a button over it).
     gripped_at: Option<f64>,
     senses: Senses,
+    /// The minute of the day at the last tick, for bedtime between the 30 s checks.
+    local_minute: Option<i64>,
     tray: Option<Tray>,
     /// The system's UI face the cat's text draws with, for the windows' text.
     ui_font: Option<FontSource>,
@@ -551,13 +554,9 @@ impl Cat {
         };
         let seed = random_seed();
         let (fonts, fonts_name, ui_font) = load_fonts();
-        let mut driver = desktop.driver(
-            &prefs,
-            modules.clone(),
-            PhysicalLayout::PcAnsi,
-            seed,
-            Some(fonts),
-        );
+        // An ISO keyboard learned in an earlier run: the cat starts with its shape.
+        let layout = layout_of(&prefs);
+        let mut driver = desktop.driver(&prefs, modules.clone(), layout, seed, Some(fonts));
         if probe.is_some() {
             driver.receive(&probe_day(), 0.0);
         }
@@ -605,7 +604,7 @@ impl Cat {
             );
             reader.is_err().then_some(KeyboardAccess::Denied)
         };
-        let route = KeyRoute::new(stats, PhysicalLayout::PcAnsi);
+        let route = KeyRoute::new(stats, layout);
         // Windows: the watcher's word overtakes the input still pending (`crate::flow`), so the
         // gate opens late after a field.
         #[cfg(windows)]
@@ -630,7 +629,7 @@ impl Cat {
                 eprintln!("catav-desktop: no thread for the lock screen's watcher: {e}");
             }
         }
-        let keyboard = Keyboard::new(OsTranslator::new(), PhysicalLayout::PcAnsi);
+        let keyboard = Keyboard::new(OsTranslator::new(), layout);
         let keys = Keys {
             flow: match probe {
                 None => KeyFlow::new(keyboard, route),
@@ -686,6 +685,7 @@ impl Cat {
             grabbable: false,
             gripped_at: None,
             senses: Senses::new(start),
+            local_minute: None,
             tray: None,
             ui_font,
             stats_dirty: false,
@@ -849,6 +849,9 @@ impl Cat {
             return;
         }
         let t = self.time(now);
+        if let Some(local) = &reading.local_time {
+            self.local_minute = Some((local.seconds_into_day / 60.0).floor() as i64);
+        }
         if let Some(slept) = reading.slept {
             self.driver.receive(&slept, t);
         }
@@ -871,11 +874,7 @@ impl Cat {
             Placing::PutDown => self.put_down(t),
         }
         if reading.due.every_30s {
-            if let Some(local) = &reading.local_time {
-                let minute = (local.seconds_into_day / 60.0).floor() as i64;
-                self.driver
-                    .set_bedtime(SleepModule::is_bedtime(&self.modules, minute));
-            }
+            self.update_bedtime();
             self.save_stats();
         }
         self.update_tray();
@@ -1037,6 +1036,13 @@ impl Cat {
         }
         if flowed.redraw {
             self.next_frame = self.next_frame.min(now);
+            // An ISO keyboard, learned from a key only it has: remembered.
+            if self.keys.flow.keyboard().layout() == PhysicalLayout::PcIso
+                && !self.prefs.iso_keyboard
+                && self.probe.is_none()
+            {
+                self.apply(Change::IsoKeyboard, now);
+            }
         }
         flowed
             .wake
@@ -1046,7 +1052,13 @@ impl Cat {
     /// The window is on a display of another `scale`: the frame, the hit region and the window
     /// take its size, and the next frame, drawn whole, comes now. Whether anything changed.
     fn relayout(&mut self, scale: f64, now: Instant) -> bool {
-        if scale == self.scale || !self.driver.set_width(self.width, scale) {
+        self.resize(self.width, scale, now)
+    }
+
+    /// The cat at `width` points on a display of `scale`, in the frame, the hit region and the
+    /// window; the next frame, drawn whole, comes now. Whether anything changed.
+    fn resize(&mut self, width: f64, scale: f64, now: Instant) -> bool {
+        if (width, scale) == (self.width, self.scale) || !self.driver.set_width(width, scale) {
             return false;
         }
         let Some(viewport) = self.driver.viewport() else {
@@ -1055,6 +1067,7 @@ impl Cat {
         let Some(frame) = Pixmap::new(viewport.width, viewport.height) else {
             return false;
         };
+        self.width = width;
         self.scale = scale;
         self.viewport = viewport;
         self.frame = frame;
@@ -1068,14 +1081,10 @@ impl Cat {
     /// A command from the tray. False to quit (the files saved first).
     fn tray_command(&mut self, command: TrayCommand, now: Instant) -> bool {
         match command {
-            TrayCommand::ToggleVisible => self.set_visible(!self.prefs.cat_visible, now),
-            TrayCommand::Show => self.set_visible(true, now),
+            TrayCommand::ToggleVisible => self.apply(Change::Visible(!self.prefs.cat_visible), now),
+            TrayCommand::Show => self.apply(Change::Visible(true), now),
             TrayCommand::TogglePause => {
-                self.prefs.mirroring_paused = !self.prefs.mirroring_paused;
-                let config = self.desktop.brain_config(&self.prefs, self.modules.clone());
-                self.driver.set_config(config);
-                self.save_prefs();
-                self.update_tray();
+                self.apply(Change::Paused(!self.prefs.mirroring_paused), now)
             }
             TrayCommand::Quit => {
                 self.save_all();
@@ -1087,16 +1096,72 @@ impl Cat {
         true
     }
 
+    /// Makes `change` ([`form::apply`]) and does what it takes: the brain's config, the theme,
+    /// the pop-ups, the size, bedtime, the keyboard's shape, showing or hiding the cat, the
+    /// senses; then the files and the tray. Every control in Settings, the tray and the cat's own
+    /// learning come through here.
+    fn apply(&mut self, change: Change, now: Instant) {
+        let e = form::apply(&self.desktop, &mut self.prefs, &mut self.modules, &change);
+        if e.config {
+            let config = self.desktop.brain_config(&self.prefs, self.modules.clone());
+            self.driver.set_config(config);
+        }
+        if e.theme {
+            self.driver.set_theme(self.prefs.theme);
+            self.driver.invalidate();
+            self.next_frame = self.next_frame.min(now);
+        }
+        if e.popups {
+            self.driver.set_show_popups(self.prefs.show_key_popups);
+        }
+        if e.size {
+            self.set_size(self.prefs.size, now);
+        }
+        if e.bedtime {
+            self.update_bedtime();
+        }
+        if e.layout {
+            self.driver.set_physical_layout(layout_of(&self.prefs));
+            self.driver.invalidate();
+            self.next_frame = self.next_frame.min(now);
+        }
+        if let Some(on) = e.visible {
+            self.set_visible(on, now);
+        }
+        if e.senses {
+            self.senses.tick_soon(now);
+        }
+        if self.probe.is_none() {
+            if e.save_prefs {
+                self.save_prefs();
+            }
+            if e.save_settings {
+                self.save_settings();
+            }
+        }
+        self.update_tray();
+    }
+
+    /// The cat at `size`: its window and frame at that width, kept in its corner.
+    fn set_size(&mut self, size: CatSize, now: Instant) {
+        if self.resize(size.width(), self.scale, now) {
+            self.replace();
+        }
+    }
+
+    /// Whether it's bedtime at the last tick's minute, the cat told (it hears only a change).
+    fn update_bedtime(&mut self) {
+        if let Some(minute) = self.local_minute {
+            self.driver
+                .set_bedtime(SleepModule::is_bedtime(&self.modules, minute));
+        }
+    }
+
     /// Shows or hides the cat (Show Cat; a second launch shows it). Hidden, it is paused: no
     /// frames, keys only count as activity (`CatDriver::set_paused`). Shown again, it is placed
-    /// from its anchor and drawn whole at once.
+    /// from its anchor and drawn whole at once. The preference is [`Cat::apply`]'s.
     fn set_visible(&mut self, on: bool, now: Instant) {
-        if self.prefs.cat_visible != on {
-            self.prefs.cat_visible = on;
-            self.save_prefs();
-        }
         if self.pacer.is_paused() != on {
-            self.update_tray();
             return;
         }
         // No purr to stop: the desktop has no sound yet.
@@ -1109,7 +1174,6 @@ impl Cat {
             self.next_frame = now;
             self.replace();
         }
-        self.update_tray();
     }
 
     /// What the tray shows now.
@@ -1135,6 +1199,14 @@ impl Cat {
             && let Err(e) = store.save_prefs(&self.prefs)
         {
             self.report_save("prefs.json", &e);
+        }
+    }
+
+    fn save_settings(&mut self) {
+        if let Some(store) = &self.store
+            && let Err(e) = store.save_settings(&self.desktop, &self.modules)
+        {
+            self.report_save("settings.json", &e);
         }
     }
 
@@ -1192,6 +1264,15 @@ fn load_fonts() -> (
 
 /// A seed of its own for each launch (`CatSession`'s default is a fixed 42; the Mac's
 /// `CatView` draws one too): std's randomly keyed hasher, over the time and the process id.
+/// The shape of the keyboard the cat starts with: ISO if the person's is known to be.
+fn layout_of(prefs: &AppPrefs) -> PhysicalLayout {
+    if prefs.iso_keyboard {
+        PhysicalLayout::PcIso
+    } else {
+        PhysicalLayout::PcAnsi
+    }
+}
+
 fn random_seed() -> u64 {
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     let nanos = SystemTime::now()

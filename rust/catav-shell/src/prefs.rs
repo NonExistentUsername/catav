@@ -85,6 +85,10 @@ pub struct AppPrefs {
     pub cat_visible: bool,
     #[serde(rename = "catav.onboardingDone")]
     pub onboarding_done: bool,
+    /// The person's keyboard is an ISO one (learned from a key only it has): the cat starts with
+    /// that shape. Desktop only; the Mac reads the keyboard's own type.
+    #[serde(rename = "catav.isoKeyboard")]
+    pub iso_keyboard: bool,
 }
 
 impl AppPrefs {
@@ -101,6 +105,7 @@ impl AppPrefs {
             mirroring_paused: false,
             cat_visible: true,
             onboarding_done: false,
+            iso_keyboard: false,
         }
     }
 
@@ -147,6 +152,7 @@ impl AppPrefs {
             mirroring_paused: read(map, "catav.mirroringPaused").unwrap_or(d.mirroring_paused),
             cat_visible: read(map, "catav.catVisible").unwrap_or(d.cat_visible),
             onboarding_done: read(map, "catav.onboardingDone").unwrap_or(d.onboarding_done),
+            iso_keyboard: read(map, "catav.isoKeyboard").unwrap_or(d.iso_keyboard),
         }
     }
 
@@ -156,6 +162,21 @@ impl AppPrefs {
         serde_json::to_value(self)
             .map(|v| v.to_string())
             .unwrap_or_else(|_| "{}".to_string())
+    }
+
+    /// The preferences written over `existing`, the file's text: every key this version knows is
+    /// set (an unset display or anchor removed), and the keys it doesn't know are kept, so a
+    /// newer version's settings survive a save here. Text that isn't a JSON object is an empty
+    /// file.
+    pub fn to_json_over(&self, existing: &str) -> String {
+        let mut map = serde_json::from_str::<Map<String, Value>>(existing).unwrap_or_default();
+        for key in ["catav.displayID", "catav.anchor"] {
+            map.remove(key);
+        }
+        if let Ok(Value::Object(mine)) = serde_json::to_value(self) {
+            map.extend(mine);
+        }
+        Value::Object(map).to_string()
     }
 
     /// The brain's config (`AppSettings.brainConfig`) on `platform`: the module settings, the

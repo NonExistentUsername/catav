@@ -13,6 +13,7 @@
 //! kept) and the app starts fresh, so a broken file is never silently overwritten.
 
 use catav_core::behavior::module_settings::ModuleSettings;
+use catav_core::behavior::module_settings_store::ModuleSettingsStore;
 use catav_shell::app::Desktop;
 use catav_shell::prefs::AppPrefs;
 use catav_shell::settings::{FileStorage, write_atomic};
@@ -117,9 +118,24 @@ impl Store {
         AppPrefs::from_json(&text, AppPrefs::desktop())
     }
 
-    /// Saves `prefs` to `prefs.json`, whole.
+    /// Saves `prefs` to `prefs.json`, whole, over what the file holds: keys this version doesn't
+    /// know (a newer one's) are kept ([`AppPrefs::to_json_over`]).
     pub fn save_prefs(&self, prefs: &AppPrefs) -> io::Result<()> {
-        write_atomic(&self.path("prefs.json"), prefs.to_json().as_bytes())
+        let existing = fs::read_to_string(self.path("prefs.json")).unwrap_or_default();
+        write_atomic(
+            &self.path("prefs.json"),
+            prefs.to_json_over(&existing).as_bytes(),
+        )
+    }
+
+    /// Saves the module settings to `settings.json`, whole: the file's own values first (a
+    /// switch kept for a feature this computer can't serve, an option of a newer version), the
+    /// settings over them. A file that can't be read is replaced.
+    pub fn save_settings(&self, desktop: &Desktop, s: &ModuleSettings) -> io::Result<()> {
+        let path = self.path("settings.json");
+        let mut storage = FileStorage::open(&path).unwrap_or_else(|_| FileStorage::new(&path));
+        ModuleSettingsStore::save(s, &mut storage, desktop.catalog().modules());
+        storage.save()
     }
 
     /// The statistics in `stats.json`, reading keys as the desktop does; an empty book without

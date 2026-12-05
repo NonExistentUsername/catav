@@ -345,9 +345,11 @@ Tasks 8–11 measured them. Budgets (phase 4b): 10 MB on Linux x86-64, 8 MB on W
 
 | Target | Binary | gzip -9 | Change (vs phase 4a's end) | Headroom |
 |---|---|---|---|---|
-| Linux x86-64 (cross-built, gcc) | **8.85 MB** (8,850,288 B) | 3.74 MB | **+2.84 MB** | 1.64 MB |
-| Windows x86-64 (cross-built, mingw) | **5.86 MB** (5,855,306 B) | 2.58 MB | +2.84 MB | 2.53 MB |
-| Linux arm64 (Docker) | 7.93 MB (7,927,464 B) | 3.41 MB | +2.30 MB | — |
+| Linux x86-64 (cross-built, gcc) | **8.89 MB** (8,886,360 B) | 3.74 MB | **+2.87 MB** | 1.60 MB |
+| Windows x86-64 (cross-built, mingw) | **5.89 MB** (5,886,758 B) | 2.58 MB | +2.87 MB | 2.50 MB |
+| Linux arm64 (Docker) | 7.93 MB (7,927,464 B; not re-measured since Task 1) | 3.41 MB | +2.30 MB | — |
+
+Task 2 (the Settings model, `apply`, saving): Linux x86-64 +36,072 B, Windows +31,452 B.
 
 Close to the spike's measure of the bare stack (+2.96 MB on Linux x86-64, spike §4); the real
 Settings form adds to it in Task 3. `NEEDED` is unchanged on Linux (libxkbcommon,

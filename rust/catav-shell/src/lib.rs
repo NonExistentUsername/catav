@@ -8,6 +8,8 @@
 //! - [`driver`]: a live cat or a preview stepped on the shell's clock and drawn each step, the
 //!   pause rule, both geometry owners; [`preview`]: a feature's Settings scene; [`bounds`]: the
 //!   numbers both take.
+//! - [`form`]: Settings' sections generated from the catalog, and the one `apply` every change
+//!   takes, with the effects the shell acts on.
 //! - [`settings`]: an untrusted settings map checked against the catalog, the desktop's settings
 //!   file; [`prefs`]: the app's own preferences; [`stats`]: the typing statistics and speed.
 //! - [`senses`]: the polled senses' loop and the battery's rule; [`local_time`]: the local time
@@ -21,6 +23,7 @@ pub mod app;
 pub mod bounds;
 pub mod demo;
 pub mod driver;
+pub mod form;
 pub mod gate;
 pub mod labels;
 pub mod local_time;
