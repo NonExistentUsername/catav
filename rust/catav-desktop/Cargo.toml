@@ -13,11 +13,18 @@ catav-shell = { path = "../catav-shell" }
 # prefs.json is checked to be a JSON object before it's read (catav-shell's own serde_json).
 serde_json = "1"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+# Settings, the stats window and the first-run window (phase 4b): egui lays them out and the app's
+# own raster paints its triangles (`ui::raster`, no GL). No default features: egui's own fonts stay
+# out (the bundled Noto subsets and the system UI font draw its text).
+egui = { version = "0.35.0", default-features = false }
 
 # The event loop (winit keeps it; the cat window is the platform presenter's). X11 only on Linux:
 # the app is an X11 client everywhere, XWayland on Wayland desktops.
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
+# egui's input from winit's events (no clipboard, links, Wayland or AccessKit: the app is an X11
+# client, and screen readers aren't in phase 4b).
+egui-winit = { version = "0.35.0", default-features = false }
 
 # Linux: softbuffer's X11 backend presents the ARGB window (its alpha survives, Task 6's spike);
 # x11rb sets the SHAPE input region and the window manager's states, reads the screen saver
@@ -39,6 +46,9 @@ atspi = { version = "0.30.0", default-features = false, features = ["proxies"] }
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 # The tray: tray-icon's StatusNotifierItem backend (ksni, on the same zbus 5; its own thread), no GTK.
 tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
+# tray-icon's own ksni, named for its XDG activation token (a menu click's, for the window it
+# opens); no features of its own (tray-icon's async-io and blocking).
+ksni = { version = "0.3.8", default-features = false }
 
 # Windows: the layered cat window (CreateWindowExW, UpdateLayeredWindowIndirect), DPI, the
 # cursor, the CPU time and cycles, the parent's console (Security and FileSystem: CONOUT$), the
@@ -72,6 +82,8 @@ windows = { version = "0.101", features = [
 ] }
 # The tray: tray-icon's Windows backend (Shell_NotifyIcon, a muda menu), on winit's thread.
 tray-icon = { version = "0.28.0", default-features = false }
+# The Settings, stats and first-run windows' pixels (GDI), as on Linux (X11).
+softbuffer = { version = "0.4.8", default-features = false }
 
 [dev-dependencies]
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd", "png-format"] }

@@ -63,6 +63,13 @@ impl DesktopFaces {
             families: system.into_iter().chain(bundled::families()).collect(),
         }
     }
+
+    /// The system's UI face the text draws with, as its file's bytes (mapped, and parsed when
+    /// it loaded) and the face's index in it: the variable face, or the regular one of static
+    /// faces. `None` when the bundled fonts draw alone.
+    pub fn system_face(&self) -> Option<(&[u8], u32)> {
+        self.families.first()?.regular()
+    }
 }
 
 impl FaceSource for DesktopFaces {
@@ -139,6 +146,14 @@ impl FaceFile {
     pub(super) fn is_variable(&self) -> bool {
         self.variable
     }
+
+    /// The face's bytes and index, if they were mapped from a file (`None` for a bundled face).
+    fn mapped(&self) -> Option<(&[u8], u32)> {
+        match &self.bytes {
+            Bytes::Mapped(m) => Some((m, self.index)),
+            Bytes::Bundled(_) => None,
+        }
+    }
 }
 
 /// A family's faces: one variable face, or static faces at their weights (Segoe UI's regular,
@@ -149,6 +164,16 @@ impl Family {
     /// The family of `faces`, `None` if there are none.
     pub(super) fn new(faces: Vec<FaceFile>) -> Option<Family> {
         (!faces.is_empty()).then_some(Family(faces))
+    }
+
+    /// The face text draws with at the regular weight (the variable face, else the static face
+    /// nearest 400), if it was mapped from a file.
+    fn regular(&self) -> Option<(&[u8], u32)> {
+        let face = match self.0.iter().find(|f| f.variable) {
+            Some(f) => f,
+            None => &self.0[nearest(self.0.iter().map(|f| f.weight), 400.0)?],
+        };
+        face.mapped()
     }
 
     /// The face for `run`: a variable face at the run's weight class, else the static face

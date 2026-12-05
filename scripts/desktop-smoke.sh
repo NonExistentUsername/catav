@@ -9,6 +9,11 @@
 # or said why not (no session bus: fine), and that the screenshot it read back from the server
 # shows the cat.
 #
+# Then Settings (`--open settings`): opened as the cat starts, shown (mapped, WM_CLASS "catav",
+# "Catav"), open and untouched through the warm-up, its frame saved to <out>-settings.png, then
+# closed as the measurement starts. The cat must go on at 20 fps with every frame shown: a closed
+# window's late events must not reach it (the cat would read them as its own close, and quit).
+#
 #   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
 set -euo pipefail
 
@@ -16,7 +21,8 @@ BIN=${1:?usage: desktop-smoke.sh <catav-desktop> [out.png] [preset]}
 OUT=${2:-out.png}
 PRESET=${3:-idle}
 LOG=$(mktemp)
-trap 'rm -f "$LOG"' EXIT
+LOG2=$(mktemp)
+trap 'rm -f "$LOG" "$LOG2"' EXIT
 
 "$BIN" --probe "$PRESET" --seconds 5 --screenshot "$OUT" >"$LOG" 2>&1 &
 PID=$!
@@ -76,3 +82,43 @@ if [ "$(head -c 8 "$OUT" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; 
   exit 1
 fi
 echo "OK: 32-bit ARGB window, $VISIBLE visible pixels in $OUT"
+
+# Settings, opened and closed under the cat.
+SETTINGS_PNG="${OUT%.png}-settings.png"
+"$BIN" --probe idle --seconds 3 --screenshot "$OUT" --open settings >"$LOG2" 2>&1 &
+PID=$!
+SID=""
+for _ in $(seq 1 100); do
+  SID=$(sed -n 's/^PROBE settings window \(0x[0-9a-f]*\),.*/\1/p' "$LOG2" | head -n 1)
+  [ -n "$SID" ] && break
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 0.1
+done
+if [ -z "$SID" ]; then
+  cat "$LOG2"
+  echo "FAIL: the Settings window didn't open"
+  exit 1
+fi
+sleep 1
+SINFO=$(xwininfo -id "$SID")
+echo "$SINFO" | grep -E "Map State|Width|Height"
+echo "$SINFO" | grep -q "Map State: IsViewable" || { echo "FAIL: the Settings window isn't shown"; exit 1; }
+SCLASS=$(xprop -id "$SID" WM_CLASS)
+echo "$SCLASS"
+echo "$SCLASS" | grep -q 'WM_CLASS(STRING) = "catav", "Catav"' || { echo "FAIL: the Settings window's WM_CLASS"; exit 1; }
+rc=0
+wait "$PID" || rc=$?
+cat "$LOG2"
+[ "$rc" = 0 ] || { echo "FAIL: catav-desktop exited with $rc after Settings"; exit 1; }
+grep -q "^PROBE settings closed, " "$LOG2" || { echo "FAIL: Settings wasn't closed"; exit 1; }
+grep -q "present failures 0," "$LOG2" || { echo "FAIL: frames failed to show after Settings"; exit 1; }
+FPS=$(sed -n 's/^PROBE idle frames [0-9]* (\([0-9.]*\) fps).*/\1/p' "$LOG2")
+awk -v f="${FPS:-0}" 'BEGIN { exit !(f >= 19 && f <= 21) }' || { echo "FAIL: the cat at ${FPS:-no} fps after Settings, not 20"; exit 1; }
+grep -q "^SCREENSHOT $SETTINGS_PNG [0-9]*x[0-9]*, settings$" "$LOG2" || { echo "FAIL: no Settings screenshot"; exit 1; }
+if [ "$(head -c 8 "$SETTINGS_PNG" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+  echo "FAIL: $SETTINGS_PNG isn't a PNG"
+  exit 1
+fi
+VISIBLE=$(sed -n 's/^SCREENSHOT .* \([0-9]*\) visible px$/\1/p' "$LOG2")
+[ "${VISIBLE:-0}" -ge 1000 ] || { echo "FAIL: no cat after Settings (${VISIBLE:-no} visible pixels)"; exit 1; }
+echo "OK: Settings opened, shown and closed; the cat at $FPS fps after it; $SETTINGS_PNG"

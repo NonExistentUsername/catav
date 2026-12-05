@@ -4,7 +4,7 @@
 //!   hidden), never anything typed;
 //! - a line when the keyboard can't be read ([`KEYBOARD_NOTICE`]) or password fields can't be
 //!   told ([`PASSWORD_NOTICE`]);
-//! - Show Cat, Pause Typing Along (the brain's mirroring pause), Quit Catav.
+//! - Show Cat, Pause Typing Along (the brain's mirroring pause), Settings…, Quit Catav.
 //!
 //! The icon is the Mac's menu bar glyph (`MenuBarIcon.swift`'s cat head), drawn at start-up with
 //! tiny-skia ([`icon_rgba`]): light with a dark outline and dark eyes, as the Mac's template
@@ -13,8 +13,9 @@
 //! On Windows the tray is `tray-icon`'s own (`Shell_NotifyIcon`, a muda popup menu), on winit's
 //! thread; on Linux its StatusNotifierItem backend (ksni, on zbus; its own thread), with no GTK.
 //! GNOME shows no tray without the AppIndicator extension (Ubuntu has it): there, launching the
-//! app again shows the cat (`instance`). The menu's commands come to the loop as user events
-//! ([`Tray::new`]'s `send`).
+//! app again opens Settings and shows the cat (`instance`). The menu's commands come to the loop
+//! as user events ([`Tray::new`]'s `send`), on Linux with the panel's XDG activation token when
+//! it gave one (a window opened for the command may take the focus with it).
 
 use crate::keys::KeyboardAccess;
 use crate::secure::Detection;
@@ -56,6 +57,8 @@ pub enum MenuLine {
     Show(bool),
     /// Pause Typing Along, checked while paused.
     Pause(bool),
+    /// Settings…
+    Settings,
     Quit,
 }
 
@@ -81,6 +84,7 @@ pub fn menu_lines(state: &TrayState) -> Vec<MenuLine> {
         MenuLine::Show(state.visible),
         MenuLine::Pause(state.paused),
         MenuLine::Separator,
+        MenuLine::Settings,
         MenuLine::Quit,
     ]);
     lines
@@ -93,6 +97,8 @@ pub enum TrayCommand {
     ToggleVisible,
     /// Pause Typing Along.
     TogglePause,
+    /// Settings…: open it, or bring it to the front.
+    OpenSettings,
     Quit,
     /// The tray icon itself was clicked (Linux; Windows opens the menu): show the cat.
     Show,
@@ -104,6 +110,7 @@ impl TrayCommand {
         match self {
             TrayCommand::ToggleVisible => "catav.show",
             TrayCommand::TogglePause => "catav.pause",
+            TrayCommand::OpenSettings => "catav.settings",
             TrayCommand::Quit => "catav.quit",
             TrayCommand::Show => "catav.activate",
         }
@@ -115,6 +122,7 @@ pub fn command_for(id: &str) -> Option<TrayCommand> {
     [
         TrayCommand::ToggleVisible,
         TrayCommand::TogglePause,
+        TrayCommand::OpenSettings,
         TrayCommand::Quit,
     ]
     .into_iter()
@@ -199,11 +207,12 @@ mod os {
 
     impl Tray {
         /// The tray, showing `state`; the menu's commands go to `send` (from the tray's thread
-        /// on Linux, the loop's on Windows). An error if the OS has no tray to offer (Linux: no
-        /// session bus); a panel that comes later finds the icon (ksni waits for it).
+        /// on Linux, the loop's on Windows), each with the panel's XDG activation token for it if
+        /// it gave one (Linux). An error if the OS has no tray to offer (Linux: no session bus);
+        /// a panel that comes later finds the icon (ksni waits for it).
         pub fn new(
             state: &TrayState,
-            send: impl Fn(TrayCommand) + Send + Sync + 'static,
+            send: impl Fn(TrayCommand, Option<String>) + Send + Sync + 'static,
         ) -> Result<Tray, String> {
             let send = Arc::new(Mutex::new(send));
             {
@@ -211,7 +220,7 @@ mod os {
                 MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
                     if let (Some(command), Ok(send)) = (command_for(event.id.as_ref()), send.lock())
                     {
-                        send(command);
+                        send(command, activation_token());
                     }
                 })));
             }
@@ -228,7 +237,7 @@ mod os {
                         }
                     );
                 if activate && let Ok(send) = send.lock() {
-                    send(TrayCommand::Show);
+                    send(TrayCommand::Show, None);
                 }
             }));
             let icon = Icon::from_rgba(icon_rgba(ICON_SIZE), ICON_SIZE, ICON_SIZE)
@@ -285,6 +294,18 @@ mod os {
         }
     }
 
+    /// The panel's XDG activation token for the menu click being handled (ksni's, read inside
+    /// its callback; best effort: the token can come after the click, or never).
+    #[cfg(target_os = "linux")]
+    fn activation_token() -> Option<String> {
+        ksni::current_xdg_activation_token()
+    }
+
+    #[cfg(windows)]
+    fn activation_token() -> Option<String> {
+        None
+    }
+
     /// The menu for `state`, and its items that change.
     fn build(state: &TrayState) -> (Menu, MenuItem, CheckMenuItem, CheckMenuItem) {
         let menu = Menu::new();
@@ -319,6 +340,12 @@ mod os {
                     pause.set_checked(on);
                     menu.append(&pause)
                 }
+                MenuLine::Settings => menu.append(&MenuItem::with_id(
+                    TrayCommand::OpenSettings.id(),
+                    "Settings…",
+                    true,
+                    None,
+                )),
                 MenuLine::Quit => menu.append(&MenuItem::with_id(
                     TrayCommand::Quit.id(),
                     "Quit Catav",

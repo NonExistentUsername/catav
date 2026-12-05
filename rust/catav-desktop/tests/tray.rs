@@ -1,7 +1,7 @@
 //! The tray's menu and icon, on any OS (the OS's tray, `tray-icon`, shows them on Windows and
 //! Linux): what the cat is doing (the brain's status line, never anything typed), a line when
 //! the keyboard can't be read or password fields can't be told, Show Cat, Pause Typing Along,
-//! and Quit Catav; the Mac's menu bar glyph, drawn at start-up.
+//! Settings… and Quit Catav; the Mac's menu bar glyph, drawn at start-up.
 
 use catav_desktop::keys::KeyboardAccess;
 use catav_desktop::secure::Detection;
@@ -21,7 +21,7 @@ fn state() -> TrayState {
 }
 
 /// The menu as the cat is: its status (or "Hidden"), the notices that apply, Show Cat checked
-/// while it shows, Pause Typing Along checked while paused, Quit.
+/// while it shows, Pause Typing Along checked while paused, Settings… just above Quit.
 #[test]
 fn the_menu_shows_the_cats_state() {
     use MenuLine::*;
@@ -33,6 +33,7 @@ fn the_menu_shows_the_cats_state() {
             Show(true),
             Pause(false),
             Separator,
+            Settings,
             Quit,
         ]
     );
@@ -75,10 +76,12 @@ fn menu_ids_are_commands() {
     for command in [
         TrayCommand::ToggleVisible,
         TrayCommand::TogglePause,
+        TrayCommand::OpenSettings,
         TrayCommand::Quit,
     ] {
         assert_eq!(command_for(command.id()), Some(command));
     }
+    assert_eq!(TrayCommand::OpenSettings.id(), "catav.settings");
     assert_eq!(command_for("catav.status"), None);
     assert_eq!(command_for(""), None);
 }

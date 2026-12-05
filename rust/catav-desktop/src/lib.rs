@@ -12,8 +12,10 @@
 //!   gate (the loop's, tested without a window).
 //! - [`hit`]: the head and back in the window's pixels; [`place`]: the window's corner, by the
 //!   core's `Placement`, remembered per display.
-//! - [`tray`]: the tray's menu and icon; [`instance`]: one cat a person (a second launch shows
-//!   the first); [`store`]: the settings, preferences and statistics files.
+//! - [`tray`]: the tray's menu and icon; [`instance`]: one cat a person (a second launch opens
+//!   the first's Settings); [`store`]: the settings, preferences and statistics files.
+//! - [`ui`]: Settings, the stats window and the first-run window, in egui on the CPU, each a
+//!   window of the same loop.
 //! - [`senses`]: the half-second tick: the idle time, the local time, a sleep's end.
 //! - [`probe`]: the CPU probe and the command line; [`png`]: its screenshot; [`console`]: where
 //!   the Windows app's text goes (it has no console window).
@@ -39,3 +41,4 @@ pub mod secure;
 pub mod senses;
 pub mod store;
 pub mod tray;
+pub mod ui;

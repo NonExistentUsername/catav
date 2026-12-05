@@ -1,0 +1,591 @@
+//! The window host (spike §2, §7): each of the app's windows ([`Surface`]) is a plain winit
+//! window on the app's one loop, with its own egui context and a softbuffer surface the CPU
+//! raster paints (X11 `PutImage`, Windows GDI). It is made when it opens and dropped whole when
+//! it closes, so Settings closed costs the loop nothing: no context, no fonts, no timers.
+//!
+//! - **Routing** ([`route_event`]): a window's events go to the open window with its id; else
+//!   to the cat's window if it is the cat's (Linux); else nowhere. A closed window's late
+//!   `Destroyed` thus reaches nobody: the cat's presenter would read it as its own close, and
+//!   quit (Review Focus 1).
+//! - **Opening** ([`UiWindow::open`]): the window is made hidden, its first frame painted, then
+//!   shown (a hidden Windows window gets no `WM_PAINT`), centred on the cat's display. It is
+//!   brought to the front through [`Raise`] only (Review Focus 2): on Windows winit's
+//!   `focus_window` injects an Alt press that the key reader would read.
+//! - **Painting:** input marks the window due, and it paints once at the loop's turn
+//!   ([`Windows::paint_if_due`]), as do egui's own repaints (`repaint_delay`), at most 60 a
+//!   second, folded into the loop's `WaitUntil` through [`Windows::due`]; the OS's
+//!   `RedrawRequested` paints at once. Untouched, a window doesn't paint at all.
+//! - **Look:** the [`Model`]'s theme ([`system_theme`]: Windows' setting; on Linux the XDG
+//!   portal's `color-scheme`, else light). Linux: `WM_CLASS` ("catav", "Catav") and the tray's
+//!   glyph as the icon, as the cat's window; a tray click's XDG activation token, if any, lets
+//!   it take the focus where a window manager asks for one.
+
+use super::fonts::{self, FontSource};
+use super::raster::{self, Frame, Textures};
+use super::{Action, Model, Surface, View};
+use crate::place::Display;
+use crate::png::Shot;
+use egui::ViewportId;
+use std::num::NonZeroU32;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::WindowEvent;
+use winit::event_loop::ActiveEventLoop;
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::{Icon, Window, WindowId};
+
+/// egui's texture size limit: its font atlas is this wide (egui's default).
+const MAX_TEXTURE_SIDE: usize = 2048;
+/// The window icon's size in pixels (the tray's glyph).
+const ICON_SIZE: u32 = 64;
+/// The shortest gap between two paints the window asks for itself (input, egui's animations):
+/// 60 a second, as a display's refresh would hold them (there's no vsync here).
+const MIN_FRAME: Duration = Duration::from_micros(16_667);
+
+/// What a window's event or paint asks of the app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Outcome {
+    Keep,
+    /// The window is closed (its close button, Alt+F4, the window manager, or its view).
+    Close,
+}
+
+/// Why a window couldn't open.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UiError(String);
+
+impl UiError {
+    pub fn new(why: impl Into<String>) -> UiError {
+        UiError(why.into())
+    }
+}
+
+impl std::fmt::Display for UiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// An open window, as [`Windows`] drives it ([`UiWindow`]).
+pub trait Host {
+    fn id(&self) -> WindowId;
+
+    /// An event of this window: what its view asked for, and whether it closed.
+    fn window_event(&mut self, event: &WindowEvent, model: &Model) -> (Vec<Action>, Outcome);
+
+    /// When it next paints without the OS asking: input waiting, egui's repaint, the view's.
+    fn due(&self) -> Option<Instant>;
+
+    /// Paints if that time has come by `now`.
+    fn paint_if_due(&mut self, now: Instant, model: &Model) -> (Vec<Action>, Outcome);
+}
+
+/// Brings an open window to the front, with the keyboard: the only way the host raises one
+/// (opened, or opened again while open).
+pub trait Raise<W> {
+    fn raise(&mut self, window: &W);
+}
+
+/// The OS's raise for the app's windows.
+pub struct OsRaise;
+
+#[cfg(windows)]
+impl Raise<UiWindow> for OsRaise {
+    /// Restored if minimized, then `SetForegroundWindow`; never winit's `focus_window`, which
+    /// sends a synthetic Alt press (`SendInput`) when the window isn't in front, and Raw Input
+    /// would read it as a key (spike §7). A tray click leaves the process the right to the
+    /// foreground; without it, Windows flashes the taskbar button instead.
+    fn raise(&mut self, window: &UiWindow) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+        if window.window.is_minimized() == Some(true) {
+            window.window.set_minimized(false);
+        }
+        if let Ok(RawWindowHandle::Win32(h)) = window.window.window_handle().map(|h| h.as_raw()) {
+            // SAFETY: our own live window's handle.
+            let _ = unsafe { SetForegroundWindow(HWND(h.hwnd.get() as *mut _)) };
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Raise<UiWindow> for OsRaise {
+    /// winit's focus: `_NET_ACTIVE_WINDOW` (it restores a minimized window too). X11 injects no
+    /// key. Window managers with focus-stealing prevention may only mark the window urgent
+    /// unless it was made with a tray click's activation token.
+    fn raise(&mut self, window: &UiWindow) {
+        window.window.focus_window();
+    }
+}
+
+/// Live egui contexts: one per open window.
+static CONTEXTS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many windows' egui contexts are alive (none while every window is closed).
+pub fn contexts_alive() -> usize {
+    CONTEXTS.load(Ordering::Relaxed)
+}
+
+/// One open window: its winit window, its egui context and input, the frame the raster paints
+/// and the surface it is shown through.
+pub struct UiWindow {
+    surface: Surface,
+    view: Box<dyn View>,
+    /// Holds the window: dropped before it.
+    pixels: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+    window: Rc<Window>,
+    ctx: egui::Context,
+    state: egui_winit::State,
+    frame: Frame,
+    textures: Textures,
+    /// The theme the context was given.
+    theme: Option<egui::Theme>,
+    /// When it paints next without the OS asking (input waiting: at once).
+    repaint_at: Option<Instant>,
+    /// When it last painted.
+    painted_at: Option<Instant>,
+    /// softbuffer's buffer size.
+    buffer: [u32; 2],
+    /// A present failed and said so (once).
+    failed: bool,
+}
+
+impl UiWindow {
+    /// The `surface` window showing `view`: made hidden, its first frame painted from `model`,
+    /// then shown; centred on `near` (the cat's display); its text in the system's UI face
+    /// (`fonts`) over the bundled ones; `activation` a tray click's XDG activation token
+    /// (Linux). Not yet raised: [`Windows::open_or_raise`] does that. An error, never a panic,
+    /// if the OS gives no window or surface.
+    pub fn open(
+        event_loop: &ActiveEventLoop,
+        surface: Surface,
+        view: Box<dyn View>,
+        near: Option<Display>,
+        model: &Model,
+        fonts: Option<FontSource>,
+        activation: Option<String>,
+    ) -> Result<UiWindow, UiError> {
+        let (w, h) = view.size();
+        let icon = Icon::from_rgba(crate::tray::icon_rgba(ICON_SIZE), ICON_SIZE, ICON_SIZE).ok();
+        let mut attributes = Window::default_attributes()
+            .with_title(view.title())
+            .with_inner_size(LogicalSize::new(w, h))
+            .with_resizable(false)
+            .with_visible(false)
+            .with_window_icon(icon.clone());
+        if let Some(display) = &near {
+            let (x, y) = centred(display, (w, h));
+            attributes = attributes.with_position(PhysicalPosition::new(x, y));
+        }
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes = attributes.with_taskbar_icon(icon);
+            let _ = activation;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            use winit::platform::startup_notify::WindowAttributesExtStartupNotify;
+            use winit::platform::x11::WindowAttributesExtX11;
+            attributes = attributes.with_name("Catav", "catav");
+            if let Some(token) = activation {
+                let token = winit::window::ActivationToken::from_raw(token);
+                attributes = attributes.with_activation_token(token);
+            }
+        }
+        let error = |what: &str, e: &dyn std::fmt::Display| UiError::new(format!("{what}: {e}"));
+        let window = event_loop
+            .create_window(attributes)
+            .map_err(|e| error("the window", &e))?;
+        let window = Rc::new(window);
+        let context =
+            softbuffer::Context::new(window.clone()).map_err(|e| error("softbuffer", &e))?;
+        let pixels = softbuffer::Surface::new(&context, window.clone())
+            .map_err(|e| error("softbuffer", &e))?;
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts::definitions(fonts));
+        let state = egui_winit::State::new(
+            ctx.clone(),
+            ViewportId::ROOT,
+            event_loop,
+            Some(window.scale_factor() as f32),
+            None,
+            Some(MAX_TEXTURE_SIDE),
+        );
+        CONTEXTS.fetch_add(1, Ordering::Relaxed);
+        let mut ui = UiWindow {
+            surface,
+            view,
+            pixels,
+            window,
+            ctx,
+            state,
+            frame: Frame::new(0, 0),
+            textures: Textures::new(),
+            theme: None,
+            repaint_at: None,
+            painted_at: None,
+            buffer: [0, 0],
+            failed: false,
+        };
+        // Nothing to act on yet: no input has come.
+        let _ = ui.paint(model);
+        ui.window.set_visible(true);
+        ui.window.request_redraw();
+        Ok(ui)
+    }
+
+    pub fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    /// The window for the probe's log: its OS id.
+    pub fn describe(&self) -> String {
+        match self.window.window_handle().map(|h| h.as_raw()) {
+            Ok(RawWindowHandle::Xlib(h)) => format!("window {:#x}", h.window),
+            Ok(RawWindowHandle::Xcb(h)) => format!("window {:#x}", h.window.get()),
+            Ok(RawWindowHandle::Win32(h)) => format!("window {:#x}", h.hwnd.get()),
+            _ => "window".to_string(),
+        }
+    }
+
+    /// The pixels last painted.
+    pub fn screenshot(&self) -> Shot {
+        Shot {
+            width: self.frame.width(),
+            height: self.frame.height(),
+            rgba: self.frame.data().to_vec(),
+        }
+    }
+
+    /// One frame: egui lays the view out from `model` (with the input since the last), the
+    /// raster paints it, softbuffer shows it. What the view asked for.
+    fn paint(&mut self, model: &Model) -> (Vec<Action>, Outcome) {
+        if self.theme != Some(model.theme) {
+            self.ctx.set_theme(model.theme);
+            self.theme = Some(model.theme);
+        }
+        let raw = self.state.take_egui_input(&self.window);
+        let mut actions = vec![];
+        let view = &mut self.view;
+        let out = self.ctx.run_ui(raw, |ui| actions = view.ui(ui, model));
+        self.state
+            .handle_platform_output(&self.window, out.platform_output);
+        // `Duration::MAX`: only on input.
+        let now = Instant::now();
+        self.painted_at = Some(now);
+        self.repaint_at = out
+            .viewport_output
+            .get(&ViewportId::ROOT)
+            .and_then(|v| now.checked_add(v.repaint_delay));
+        // The textures follow egui's every frame, painted or not (the font atlas grows).
+        self.textures.set(&out.textures_delta);
+        let size = self.window.inner_size();
+        // Minimized on Windows: no pixels.
+        if size.width > 0 && size.height > 0 {
+            let size = [size.width, size.height];
+            let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+            let clear = self.ctx.global_style().visuals.panel_fill;
+            raster::paint(
+                &mut self.frame,
+                size,
+                out.pixels_per_point,
+                &prims,
+                &self.textures,
+                clear,
+            );
+            self.present(size);
+        }
+        self.textures.free(&out.textures_delta);
+        let close = actions.contains(&Action::Close);
+        actions.retain(|a| *a != Action::Close);
+        (actions, if close { Outcome::Close } else { Outcome::Keep })
+    }
+
+    /// The frame through softbuffer (0RGB words).
+    fn present(&mut self, size: [u32; 2]) {
+        let (Some(w), Some(h)) = (NonZeroU32::new(size[0]), NonZeroU32::new(size[1])) else {
+            return;
+        };
+        let shown = (|| {
+            if self.buffer != size {
+                self.pixels.resize(w, h).map_err(|e| e.to_string())?;
+                self.buffer = size;
+            }
+            let mut buffer = self.pixels.buffer_mut().map_err(|e| e.to_string())?;
+            for (out, p) in buffer.iter_mut().zip(self.frame.data().chunks_exact(4)) {
+                *out = u32::from_be_bytes([0, p[0], p[1], p[2]]);
+            }
+            buffer.present().map_err(|e| e.to_string())
+        })();
+        if let Err(e) = shown
+            && !std::mem::replace(&mut self.failed, true)
+        {
+            eprintln!(
+                "catav-desktop: the {} window's pixels: {e}",
+                self.surface.name()
+            );
+        }
+    }
+
+    /// When it paints next, as of `now`: what input, egui or the view asked for, no sooner than
+    /// [`MIN_FRAME`] after the last paint.
+    fn due_at(&self, now: Instant) -> Option<Instant> {
+        let asked = match (self.repaint_at, self.view.wants_repaint(now)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }?;
+        let earliest = self.painted_at.and_then(|at| at.checked_add(MIN_FRAME));
+        Some(earliest.map_or(asked, |e| asked.max(e)))
+    }
+}
+
+impl Host for UiWindow {
+    fn id(&self) -> WindowId {
+        UiWindow::id(self)
+    }
+
+    fn window_event(&mut self, event: &WindowEvent, model: &Model) -> (Vec<Action>, Outcome) {
+        match event {
+            WindowEvent::CloseRequested | WindowEvent::Destroyed => {
+                return (vec![], Outcome::Close);
+            }
+            // The OS lost the pixels (shown, uncovered): at once (on Windows a modal move or
+            // size loop holds the loop's turn).
+            WindowEvent::RedrawRequested => return self.paint(model),
+            _ => {}
+        }
+        if self.state.on_window_event(&self.window, event).repaint {
+            self.repaint_at = Some(Instant::now());
+        }
+        (vec![], Outcome::Keep)
+    }
+
+    fn due(&self) -> Option<Instant> {
+        self.due_at(Instant::now())
+    }
+
+    fn paint_if_due(&mut self, now: Instant, model: &Model) -> (Vec<Action>, Outcome) {
+        if self.due_at(now).is_some_and(|at| at <= now) {
+            self.paint(model)
+        } else {
+            (vec![], Outcome::Keep)
+        }
+    }
+}
+
+impl Drop for UiWindow {
+    fn drop(&mut self) {
+        CONTEXTS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// The app's open windows: at most one of each [`Surface`].
+pub struct Windows<W = UiWindow> {
+    open: Vec<(Surface, W)>,
+}
+
+impl<W> Default for Windows<W> {
+    fn default() -> Windows<W> {
+        Windows { open: vec![] }
+    }
+}
+
+impl<W: Host> Windows<W> {
+    /// None open.
+    pub fn new() -> Windows<W> {
+        Windows::default()
+    }
+
+    pub fn is_open(&self, surface: Surface) -> bool {
+        self.get(surface).is_some()
+    }
+
+    pub fn get(&self, surface: Surface) -> Option<&W> {
+        self.open
+            .iter()
+            .find(|(s, _)| *s == surface)
+            .map(|(_, w)| w)
+    }
+
+    /// Opens `surface`'s window (`open` makes it, painted and shown) and raises it; or raises it
+    /// if it is open. Either way through `raise`, the only way a window comes to the front.
+    pub fn open_or_raise(
+        &mut self,
+        surface: Surface,
+        open: impl FnOnce() -> Result<W, UiError>,
+        raise: &mut dyn Raise<W>,
+    ) -> Result<(), UiError> {
+        if let Some(window) = self.get(surface) {
+            raise.raise(window);
+            return Ok(());
+        }
+        let window = open()?;
+        raise.raise(&window);
+        self.open.push((surface, window));
+        Ok(())
+    }
+
+    /// The event of the window `id`, if it is an open one's: its surface and what its view
+    /// asked for; the window dropped if the event closed it. `None`: not ours.
+    pub fn route(
+        &mut self,
+        id: WindowId,
+        event: &WindowEvent,
+        model: &Model,
+    ) -> Option<(Surface, Vec<Action>)> {
+        let i = self.open.iter().position(|(_, w)| w.id() == id)?;
+        let (surface, window) = &mut self.open[i];
+        let surface = *surface;
+        let (actions, outcome) = window.window_event(event, model);
+        if outcome == Outcome::Close {
+            self.open.remove(i);
+        }
+        Some((surface, actions))
+    }
+
+    /// Closes `surface`'s window, if open: dropped whole.
+    pub fn close(&mut self, surface: Surface) {
+        self.open.retain(|(s, _)| *s != surface);
+    }
+
+    /// When the loop must wake for a window's paint; `None` when none is due (none open).
+    pub fn due(&self) -> Option<Instant> {
+        self.open.iter().filter_map(|(_, w)| w.due()).min()
+    }
+
+    /// Paints the windows due by `now`: what their views asked for; a window whose view asked
+    /// to close is dropped.
+    pub fn paint_if_due(&mut self, now: Instant, model: &Model) -> Vec<(Surface, Vec<Action>)> {
+        let mut asked = vec![];
+        self.open.retain_mut(|(surface, window)| {
+            let (actions, outcome) = window.paint_if_due(now, model);
+            if !actions.is_empty() {
+                asked.push((*surface, actions));
+            }
+            outcome == Outcome::Keep
+        });
+        asked
+    }
+}
+
+/// The cat's window as the loop routes to it: Linux's presenter (Windows' cat window isn't
+/// winit's, and gets its messages in its own window procedure).
+pub trait CatWindow {
+    fn id(&self) -> WindowId;
+    fn window_event(&mut self, event: &WindowEvent);
+}
+
+/// Where a window's event went.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Routed {
+    /// To an open window of the app's: what its view asked for.
+    Ui(Surface, Vec<Action>),
+    /// To the cat's window.
+    Cat,
+    /// To nobody: a closed window's late events (`Destroyed` after it was dropped).
+    Nobody,
+}
+
+/// The event of the window `id` to that window: an open one of `windows`, else `cat` if it is
+/// the cat's window, else nobody.
+pub fn route_event<W: Host>(
+    windows: &mut Windows<W>,
+    cat: Option<&mut dyn CatWindow>,
+    id: WindowId,
+    event: &WindowEvent,
+    model: &Model,
+) -> Routed {
+    if let Some((surface, actions)) = windows.route(id, event, model) {
+        return Routed::Ui(surface, actions);
+    }
+    match cat {
+        Some(cat) if cat.id() == id => {
+            cat.window_event(event);
+            Routed::Cat
+        }
+        _ => Routed::Nobody,
+    }
+}
+
+/// Where a window of `size` points opens on `display`: centred on its work area at its scale,
+/// its top-left corner on the work area when it is larger.
+pub fn centred(display: &Display, size: (f32, f32)) -> (i32, i32) {
+    let px = |v: f32| (f64::from(v) * display.scale).round() as i64;
+    let work = display.work;
+    let at = |start: i32, room: u32, length: i64| {
+        (i64::from(start) + ((i64::from(room) - length) / 2).max(0)) as i32
+    };
+    (
+        at(work.x, work.width, px(size.0)),
+        at(work.y, work.height, px(size.1)),
+    )
+}
+
+/// Light or dark, as the system says: Windows' app mode; on Linux the XDG desktop portal's
+/// `org.freedesktop.appearance` `color-scheme` (1 prefers dark), asked when a window opens;
+/// light when it doesn't say.
+pub fn system_theme(event_loop: &ActiveEventLoop) -> egui::Theme {
+    #[cfg(windows)]
+    let dark = event_loop.system_theme() == Some(winit::window::Theme::Dark);
+    #[cfg(target_os = "linux")]
+    let dark = {
+        let _ = event_loop;
+        portal::color_scheme() == Some(1)
+    };
+    if dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod portal {
+    use std::time::Duration;
+    use zbus::zvariant::{OwnedValue, Value};
+
+    const DESKTOP: &str = "org.freedesktop.portal.Desktop";
+    /// The longest the portal may take to answer (the loop, and the cat, wait for it).
+    const CALL_TIMEOUT: Duration = Duration::from_millis(300);
+
+    /// The portal's `color-scheme`: 0 no preference, 1 dark, 2 light. `None` without a session
+    /// bus or a running portal (it isn't started for this: Settings would wait for it), or if
+    /// it doesn't say.
+    pub fn color_scheme() -> Option<u32> {
+        let bus = zbus::blocking::connection::Builder::session()
+            .and_then(|b| b.method_timeout(CALL_TIMEOUT).build())
+            .ok()?;
+        let dbus = zbus::blocking::fdo::DBusProxy::new(&bus).ok()?;
+        let name = zbus::names::BusName::try_from(DESKTOP).ok()?;
+        if !dbus.name_has_owner(name).ok()? {
+            return None;
+        }
+        let read = |method: &str| {
+            let reply = bus
+                .call_method(
+                    Some(DESKTOP),
+                    "/org/freedesktop/portal/desktop",
+                    Some("org.freedesktop.portal.Settings"),
+                    method,
+                    &("org.freedesktop.appearance", "color-scheme"),
+                )
+                .ok()?;
+            let value: OwnedValue = reply.body().deserialize().ok()?;
+            scheme(&value)
+        };
+        // `ReadOne` (portal version 2); older portals have only `Read`, its answer wrapped once
+        // more.
+        read("ReadOne").or_else(|| read("Read"))
+    }
+
+    fn scheme(value: &Value) -> Option<u32> {
+        match value {
+            Value::U32(n) => Some(*n),
+            Value::Value(inner) => scheme(inner),
+            _ => None,
+        }
+    }
+}

@@ -1,0 +1,387 @@
+//! The window host (`ui::host`): Settings, the stats window and the first-run window on the
+//! app's one winit loop, each made when opened and dropped when closed, its events routed by
+//! window id.
+//!
+//! - Review Focus 1: closing one of them (its close button, Alt+F4, the window manager) closes
+//!   only it; a closed window's late `Destroyed` reaches nobody (on Linux the cat's presenter
+//!   would read it as its own close, and quit).
+//! - Review Focus 2: opening or raising one never goes through winit's `focus_window`, which on
+//!   Windows injects an Alt press the key reader would read (spike §7): only through the
+//!   [`Raise`] seam (Windows: `SetForegroundWindow`).
+//! - Settings closed costs nothing: no egui context, nothing due.
+
+#![cfg(any(windows, target_os = "linux"))]
+
+use catav_desktop::place::{Display, ScreenRect};
+use catav_desktop::ui::host::{
+    CatWindow, Host, Outcome, Raise, Routed, UiError, UiWindow, Windows, centred, contexts_alive,
+    route_event,
+};
+use catav_desktop::ui::{Action, Model, Surface};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Instant;
+use winit::event::WindowEvent;
+use winit::window::WindowId;
+
+/// What a fake window was asked, in order.
+type Calls = Rc<RefCell<Vec<String>>>;
+
+/// A window as the host drives it, without the OS: it closes on `CloseRequested` and
+/// `Destroyed`, as `UiWindow` does, and records everything it is asked.
+struct FakeWindow {
+    id: WindowId,
+    calls: Calls,
+}
+
+impl FakeWindow {
+    fn new(id: u64, calls: &Calls) -> FakeWindow {
+        FakeWindow {
+            id: WindowId::from(id),
+            calls: calls.clone(),
+        }
+    }
+}
+
+impl Host for FakeWindow {
+    fn id(&self) -> WindowId {
+        self.id
+    }
+
+    fn window_event(&mut self, event: &WindowEvent, _: &Model) -> (Vec<Action>, Outcome) {
+        self.calls.borrow_mut().push(format!("event {event:?}"));
+        match event {
+            WindowEvent::CloseRequested | WindowEvent::Destroyed => (vec![], Outcome::Close),
+            _ => (vec![], Outcome::Keep),
+        }
+    }
+
+    fn due(&self) -> Option<Instant> {
+        None
+    }
+
+    fn paint_if_due(&mut self, _: Instant, _: &Model) -> (Vec<Action>, Outcome) {
+        self.calls.borrow_mut().push("paint".to_string());
+        (vec![], Outcome::Keep)
+    }
+}
+
+/// The cat's window as the loop routes to it (Linux's presenter), recording its events.
+struct FakeCat {
+    id: WindowId,
+    events: Vec<WindowEvent>,
+}
+
+impl CatWindow for FakeCat {
+    fn id(&self) -> WindowId {
+        self.id
+    }
+
+    fn window_event(&mut self, event: &WindowEvent) {
+        self.events.push(event.clone());
+    }
+}
+
+/// The raise seam, recording the windows it raised.
+#[derive(Default)]
+struct Recorder {
+    raised: Vec<WindowId>,
+}
+
+impl Raise<FakeWindow> for Recorder {
+    fn raise(&mut self, window: &FakeWindow) {
+        self.raised.push(window.id);
+    }
+}
+
+impl Raise<UiWindow> for Recorder {
+    fn raise(&mut self, window: &UiWindow) {
+        self.raised.push(window.id());
+    }
+}
+
+/// Review Focus 1: a Settings window's `CloseRequested` or `Destroyed` closes it alone; the same
+/// events for it after it closed (the window manager's late `Destroyed`) go nowhere; the cat's
+/// presenter sees none of them, while its own window's events still reach it.
+#[test]
+fn closing_a_window_keeps_the_cat() {
+    let model = Model::default();
+    let calls = Calls::default();
+    let mut cat = FakeCat {
+        id: WindowId::from(1),
+        events: vec![],
+    };
+    let mut windows = Windows::<FakeWindow>::new();
+    let mut raise = Recorder::default();
+    let mut next = 2;
+    for close in [WindowEvent::CloseRequested, WindowEvent::Destroyed] {
+        let id = WindowId::from(next);
+        windows
+            .open_or_raise(
+                Surface::Settings,
+                || Ok(FakeWindow::new(next, &calls)),
+                &mut raise,
+            )
+            .unwrap();
+        next += 1;
+        // Before it closed: only it goes.
+        assert_eq!(
+            route_event(&mut windows, Some(&mut cat), id, &close, &model),
+            Routed::Ui(Surface::Settings, vec![])
+        );
+        assert!(!windows.is_open(Surface::Settings), "{close:?}");
+        // After: its late events are nobody's.
+        for late in [WindowEvent::CloseRequested, WindowEvent::Destroyed] {
+            assert_eq!(
+                route_event(&mut windows, Some(&mut cat), id, &late, &model),
+                Routed::Nobody,
+                "{late:?} after {close:?}"
+            );
+            // Windows' cat window isn't winit's: there too.
+            assert_eq!(
+                route_event(&mut windows, None, id, &late, &model),
+                Routed::Nobody
+            );
+        }
+    }
+    assert!(cat.events.is_empty(), "{:?}", cat.events);
+
+    // Another window's event while Settings is open: not Settings', not the cat's.
+    windows
+        .open_or_raise(
+            Surface::Settings,
+            || Ok(FakeWindow::new(9, &calls)),
+            &mut raise,
+        )
+        .unwrap();
+    let elsewhere = WindowId::from(77);
+    assert_eq!(
+        route_event(
+            &mut windows,
+            Some(&mut cat),
+            elsewhere,
+            &WindowEvent::Destroyed,
+            &model
+        ),
+        Routed::Nobody
+    );
+    assert!(windows.is_open(Surface::Settings));
+    assert!(cat.events.is_empty());
+
+    // The cat's own window still gets its own events (its close quits the app, as before).
+    let cat_id = cat.id;
+    assert_eq!(
+        route_event(
+            &mut windows,
+            Some(&mut cat),
+            cat_id,
+            &WindowEvent::Destroyed,
+            &model
+        ),
+        Routed::Cat
+    );
+    assert_eq!(cat.events, [WindowEvent::Destroyed]);
+    assert!(windows.is_open(Surface::Settings));
+}
+
+/// Review Focus 2: opening a window raises it through the [`Raise`] seam, once; opening it again
+/// while it is open raises the same window through the seam and makes no second one; a window
+/// that couldn't be made raises nothing. The windows themselves are asked for nothing else.
+/// And in the sources, winit's `focus_window` is called only by the Linux raise.
+#[test]
+fn opening_a_window_sends_no_key() {
+    let calls = Calls::default();
+    let mut windows = Windows::<FakeWindow>::new();
+    let mut raise = Recorder::default();
+    windows
+        .open_or_raise(
+            Surface::Settings,
+            || Ok(FakeWindow::new(5, &calls)),
+            &mut raise,
+        )
+        .unwrap();
+    windows
+        .open_or_raise(
+            Surface::Settings,
+            || -> Result<FakeWindow, UiError> { panic!("Settings made twice") },
+            &mut raise,
+        )
+        .unwrap();
+    assert_eq!(raise.raised, [WindowId::from(5), WindowId::from(5)]);
+    assert!(calls.borrow().is_empty(), "{:?}", calls.borrow());
+
+    let failed = windows.open_or_raise(
+        Surface::Stats,
+        || Err(UiError::new("no window")),
+        &mut raise,
+    );
+    assert_eq!(failed.unwrap_err().to_string(), "no window");
+    assert!(!windows.is_open(Surface::Stats));
+    assert_eq!(raise.raised.len(), 2);
+
+    // The sources: every `.focus_window()` call in the window host and the app is the Linux
+    // raise's (X11's `_NET_ACTIVE_WINDOW`, no key injected).
+    for (file, source) in [
+        ("ui/host.rs", include_str!("../src/ui/host.rs")),
+        ("ui/mod.rs", include_str!("../src/ui/mod.rs")),
+        ("app.rs", include_str!("../src/app.rs")),
+    ] {
+        for (at, _) in source.match_indices(".focus_window(") {
+            let cfg = source[..at].rfind("#[cfg(").map(|i| &source[i..]);
+            assert!(
+                cfg.is_some_and(|c| c.starts_with("#[cfg(target_os = \"linux\")]")),
+                "{file}: focus_window outside the Linux raise"
+            );
+        }
+    }
+}
+
+/// A window opens centred on the cat's display's work area, at its size in points times the
+/// display's scale.
+#[test]
+fn a_window_opens_centred_on_the_cats_display() {
+    let display = |scale| Display {
+        id: 1,
+        frame: ScreenRect::new(1920, 0, 2560, 1440),
+        work: ScreenRect::new(1920, 0, 2560, 1400),
+        scale,
+        primary: false,
+    };
+    assert_eq!(centred(&display(1.0), (560.0, 480.0)), (1920 + 1000, 460));
+    assert_eq!(centred(&display(2.0), (560.0, 480.0)), (1920 + 720, 220));
+    // Larger than the work area: its top-left corner stays on the display.
+    assert_eq!(centred(&display(2.0), (1600.0, 900.0)), (1920, 0));
+}
+
+/// Settings closed costs nothing: with no window open there is no egui context (no fonts, no
+/// textures) and nothing is due, so the loop wakes only for the cat. Where there is a display
+/// (Xvfb, Wine), a real Settings window is opened, painted and closed: while it is open it
+/// lives and was raised through the seam; closed, nothing is left, and its late events (the X
+/// server's `Destroyed`) reach nobody.
+#[test]
+fn settings_closed_costs_nothing() {
+    let windows = Windows::<UiWindow>::new();
+    assert_eq!(windows.due(), None);
+    assert_eq!(contexts_alive(), 0);
+    assert!(!windows.is_open(Surface::Settings));
+    real::round_trip();
+}
+
+mod real {
+    use super::*;
+    use catav_desktop::ui::settings::SettingsView;
+    use std::time::Duration;
+    use winit::application::ApplicationHandler;
+    use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+
+    #[derive(Default)]
+    struct App {
+        windows: Windows<UiWindow>,
+        raise: Recorder,
+        closed: Option<(WindowId, Instant)>,
+        late: Vec<Routed>,
+        done: bool,
+    }
+
+    impl ApplicationHandler for App {
+        fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+            if self.done || self.closed.is_some() || self.windows.is_open(Surface::Settings) {
+                return;
+            }
+            let model = Model::default();
+            self.windows
+                .open_or_raise(
+                    Surface::Settings,
+                    || {
+                        UiWindow::open(
+                            event_loop,
+                            Surface::Settings,
+                            Box::new(SettingsView::new()),
+                            None,
+                            &model,
+                            None,
+                            None,
+                        )
+                    },
+                    &mut self.raise,
+                )
+                .expect("a Settings window");
+            assert!(self.windows.is_open(Surface::Settings));
+            assert_eq!(contexts_alive(), 1);
+            let id = self.raise.raised[0];
+            assert_eq!(self.raise.raised, [id]);
+            // Shown, it asks for its first frames; then it is closed.
+            self.windows.close(Surface::Settings);
+            assert!(!self.windows.is_open(Surface::Settings));
+            assert_eq!(contexts_alive(), 0);
+            assert_eq!(self.windows.due(), None);
+            self.closed = Some((id, Instant::now()));
+        }
+
+        fn window_event(&mut self, _: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+            let mut cat = FakeCat {
+                id: WindowId::from(u64::MAX),
+                events: vec![],
+            };
+            let routed = route_event(
+                &mut self.windows,
+                Some(&mut cat),
+                id,
+                &event,
+                &Model::default(),
+            );
+            assert!(cat.events.is_empty());
+            self.late.push(routed);
+        }
+
+        fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+            let Some((_, at)) = self.closed else {
+                return;
+            };
+            // Half a second for the server's late events.
+            let end = at + Duration::from_millis(500);
+            if Instant::now() >= end {
+                self.done = true;
+                event_loop.exit();
+            } else {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(end));
+            }
+        }
+    }
+
+    /// Opens and closes a real Settings window, if a display can be had.
+    pub fn round_trip() {
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("DISPLAY").is_none() {
+            eprintln!("no display: the real window's round trip is skipped");
+            return;
+        }
+        let mut builder = EventLoop::builder();
+        #[cfg(target_os = "linux")]
+        {
+            use winit::platform::x11::EventLoopBuilderExtX11;
+            builder.with_x11().with_any_thread(true);
+        }
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::EventLoopBuilderExtWindows;
+            builder.with_any_thread(true);
+        }
+        let event_loop = match builder.build() {
+            Ok(event_loop) => event_loop,
+            Err(e) => {
+                eprintln!("no event loop ({e}): the real window's round trip is skipped");
+                return;
+            }
+        };
+        let mut app = App::default();
+        event_loop.run_app(&mut app).expect("the loop");
+        assert!(app.done, "the window never opened");
+        assert!(
+            app.late.iter().all(|r| *r == Routed::Nobody),
+            "{:?}",
+            app.late
+        );
+        assert_eq!(contexts_alive(), 0);
+    }
+}

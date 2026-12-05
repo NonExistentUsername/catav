@@ -26,6 +26,7 @@ use super::{Failures, PointerState, Presenter, Signal};
 use crate::pixels::{bgra_to_rgba, copy_argb, damage_rects};
 use crate::place::{Display, ScreenRect, display_id, rescale_offset, work_area};
 use crate::png::Shot;
+use crate::ui::host::CatWindow;
 use catav_draw::raster::{Damage, PixelRect};
 use softbuffer::{Context, Surface};
 use std::num::NonZeroU32;
@@ -37,7 +38,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::monitor::MonitorHandle;
 use winit::platform::x11::{WindowAttributesExtX11, WindowType};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::{Window, WindowLevel};
+use winit::window::{Window, WindowId, WindowLevel};
 use x11rb::connection::Connection;
 use x11rb::properties::WmHints;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
@@ -163,8 +164,21 @@ impl X11Presenter {
         Ok(presenter)
     }
 
+    fn query_pointer(&self) -> Option<x11rb::protocol::xproto::QueryPointerReply> {
+        let reply = self.conn.query_pointer(self.xid).ok()?.reply().ok()?;
+        reply.same_screen.then_some(reply)
+    }
+}
+
+/// The loop gives the cat's window only its own events (`ui::host::route_event`): a closed
+/// Settings window's late `Destroyed` would read here as the cat's close, and quit the app.
+impl CatWindow for X11Presenter {
+    fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
     /// The winit events of the cat's window: Alt-drag, a new scale, Expose, a close request.
-    pub fn window_event(&mut self, event: &WindowEvent) {
+    fn window_event(&mut self, event: &WindowEvent) {
         match event {
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
@@ -219,11 +233,6 @@ impl X11Presenter {
             }
             _ => {}
         }
-    }
-
-    fn query_pointer(&self) -> Option<x11rb::protocol::xproto::QueryPointerReply> {
-        let reply = self.conn.query_pointer(self.xid).ok()?.reply().ok()?;
-        reply.same_screen.then_some(reply)
     }
 }
 

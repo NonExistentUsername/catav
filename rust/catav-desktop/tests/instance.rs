@@ -1,4 +1,5 @@
-//! One cat (Review Focus 5): a second launch finds the first, tells it to show itself, and ends.
+//! One cat (Review Focus 5): a second launch finds the first, asks it for Settings (which also
+//! shows the cat, map G18), and ends.
 //! Linux: an abstract Unix socket named for the user; Windows: a named mutex, then `WM_COPYDATA`
 //! to the first's message window. The test runs two processes, as two launches are: this test
 //! binary again, as the second.
@@ -31,12 +32,14 @@ fn test_name() -> String {
     }
 }
 
-/// Review Focus 5: the first launch claims the name and listens; a second process claiming the
-/// same name is told it is the second (it signalled the first, and ends with 0), and the first
-/// is asked to show itself, once. A third claim, after, does the same.
+/// Review Focus 5 and map G18: the first launch claims the name and listens; a second process
+/// claiming the same name is told it is the second (it signalled the first, and ends with 0),
+/// and the first is asked for Settings, once (the app's loop gets it as
+/// `UserEvent::Instance(Request::Settings)`: Settings opens and the cat shows). A third claim,
+/// after, does the same.
 #[cfg(any(windows, target_os = "linux"))]
 #[test]
-fn second_instance_signals_the_first() {
+fn second_launch_opens_settings() {
     let name = test_name();
     let listener = match claim(&name) {
         Claim::First(listener) => listener,
@@ -63,18 +66,18 @@ fn second_instance_signals_the_first() {
         assert!(status.success(), "the {launch} launch: {status}");
         assert_eq!(
             rx.recv_timeout(Duration::from_secs(10)),
-            Ok(Request::Show),
+            Ok(Request::Settings),
             "the {launch} launch's request"
         );
     }
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
 }
 
-/// The second launch, run as its own process by `second_instance_signals_the_first` (ignored on
-/// its own): it claims the name, which the first holds.
+/// The second launch, run as its own process by `second_launch_opens_settings` (ignored on its
+/// own): it claims the name, which the first holds.
 #[cfg(any(windows, target_os = "linux"))]
 #[test]
-#[ignore = "the second process of second_instance_signals_the_first"]
+#[ignore = "the second process of second_launch_opens_settings"]
 fn second_launch_child() {
     let Ok(name) = std::env::var(CHILD) else {
         return;
@@ -87,18 +90,24 @@ fn second_launch_child() {
 }
 
 /// What the second launch says, as bytes on the socket and as `WM_COPYDATA`'s tag and data:
-/// "show", and nothing else is taken (another tag, other bytes, a request too long).
+/// "settings", and nothing else is taken (another tag, other bytes, phase 4a's "show", a
+/// request too long).
 #[test]
 fn requests_round_trip() {
-    let (tag, bytes) = to_copydata(Request::Show);
+    let (tag, bytes) = to_copydata(Request::Settings);
     assert_eq!(tag, COPYDATA_TAG);
-    assert_eq!(from_copydata(tag, bytes), Some(Request::Show));
+    assert_eq!(bytes, b"settings");
+    assert_eq!(from_copydata(tag, bytes), Some(Request::Settings));
     assert_eq!(from_copydata(tag + 1, bytes), None);
     assert_eq!(from_copydata(tag, b"hide"), None);
+    assert_eq!(from_copydata(tag, b"show"), None);
     assert_eq!(from_copydata(tag, b""), None);
-    assert_eq!(Request::parse(Request::Show.bytes()), Some(Request::Show));
-    assert_eq!(Request::parse(b"show\n"), Some(Request::Show));
-    assert_eq!(Request::parse(b"show please"), None);
+    assert_eq!(
+        Request::parse(Request::Settings.bytes()),
+        Some(Request::Settings)
+    );
+    assert_eq!(Request::parse(b"settings\n"), Some(Request::Settings));
+    assert_eq!(Request::parse(b"settings please"), None);
     assert_eq!(Request::parse(&[b's'; 4096]), None);
 }
 

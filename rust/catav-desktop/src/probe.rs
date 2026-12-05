@@ -17,7 +17,14 @@
 //!
 //! `--screenshot <path>` saves the window's pixels as the OS holds them, read back after the
 //! measurement, as a PNG.
+//!
+//! `--open settings` (the smoke run's hook) opens Settings as the cat starts, keeps it open and
+//! untouched through the warm-up, then closes it as the measurement starts: the measurement is
+//! the cat's after a window closed. With `--screenshot a.png` the window's last frame goes to
+//! `a-settings.png` before it closes. Its window's id and the process's resident memory before,
+//! during and after are printed (`PROBE settings …`).
 
+use crate::ui::Surface;
 use catav_core::behavior::module::ModuleID;
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::local_time::LocalTime;
@@ -109,16 +116,19 @@ pub struct ProbeArgs {
     /// The measurement's length.
     pub seconds: f64,
     pub screenshot: Option<PathBuf>,
+    /// A window open through the warm-up, closed as the measurement starts.
+    pub open: Option<Surface>,
 }
 
 pub const USAGE: &str = "\
-usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] [--screenshot <file.png>]]
+usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] [--screenshot <file.png>] [--open settings]]
 
   (no arguments)   the cat in the bottom-right corner of the screen
   --probe PRESET   measure the app's CPU: 10 s warm-up, then N seconds (default 30); prints
                    ENERGY <preset> catav X% [cycles Y%] and quits
   --seconds N      the measurement's length, 0-3600 s
   --screenshot F   save the cat's window, as the OS holds it, to the PNG file F
+  --open settings  Settings open through the warm-up, closed as the measurement starts
 
 On Windows the app has no console window. Run the probe so its output waits for it:
   cmd:         start /wait catav-desktop.exe --probe idle
@@ -131,6 +141,7 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
     let mut preset = None;
     let mut seconds = MEASURE;
     let mut screenshot = None;
+    let mut open = None;
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match arg.as_str() {
@@ -148,6 +159,13 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                     .ok_or(format!("--seconds takes 0–3600 s, not {text:?}"))?;
             }
             "--screenshot" => screenshot = Some(PathBuf::from(value("--screenshot")?)),
+            "--open" => {
+                let name = value("--open")?;
+                if name != Surface::Settings.name() {
+                    return Err(format!("--open takes settings, not {name:?}"));
+                }
+                open = Some(Surface::Settings);
+            }
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
@@ -156,9 +174,10 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
             preset,
             seconds,
             screenshot,
+            open,
         })),
-        None if screenshot.is_some() || seconds != MEASURE => {
-            Err("--seconds and --screenshot go with --probe".to_string())
+        None if screenshot.is_some() || seconds != MEASURE || open.is_some() => {
+            Err("--seconds, --screenshot and --open go with --probe".to_string())
         }
         None => Ok(Command::Run),
     }
@@ -264,5 +283,25 @@ fn os_cpu_time() -> Option<f64> {
 
 #[cfg(not(any(target_os = "linux", windows)))]
 fn os_cpu_time() -> Option<f64> {
+    None
+}
+
+/// The process's resident memory in KB and its threads (Linux, `/proc/self`); `None` elsewhere.
+pub fn memory() -> Option<(u64, usize)> {
+    os_memory()
+}
+
+#[cfg(target_os = "linux")]
+fn os_memory() -> Option<(u64, usize)> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    // SAFETY: a plain query.
+    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    let threads = std::fs::read_dir("/proc/self/task").ok()?.count();
+    Some((pages * page / 1024, threads))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn os_memory() -> Option<(u64, usize)> {
     None
 }

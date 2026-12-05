@@ -12,8 +12,10 @@
 use super::FaceFonts;
 use super::desktop::{Bytes, DesktopFaces, DesktopFonts, FaceFile, Family};
 
-const LATIN: &[u8] = include_bytes!("../../assets/fonts/NotoSans-Subset.ttf");
-const JIS: &[u8] = include_bytes!("../../assets/fonts/NotoSansJP-JIS.ttf");
+/// Noto Sans (the subset), as the binary carries it.
+pub const LATIN: &[u8] = include_bytes!("../../assets/fonts/NotoSans-Subset.ttf");
+/// Noto Sans JP (the JIS keycaps and the arrows), as the binary carries it.
+pub const JIS: &[u8] = include_bytes!("../../assets/fonts/NotoSansJP-JIS.ttf");
 
 /// The bundled fonts on their own: what the desktop draws with when it finds no system font.
 /// Always available.

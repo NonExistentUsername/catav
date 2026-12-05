@@ -23,6 +23,8 @@ mod windows;
 
 pub use crate::raster::Fonts;
 pub use bundled::BundledFonts;
+/// The bundled faces' bytes, for the desktop's windows' text (egui), which the cat's share.
+pub use bundled::{JIS as BUNDLED_JIS, LATIN as BUNDLED_LATIN};
 pub use desktop::{DesktopFaces, DesktopFonts};
 pub use linux::LinuxFonts;
 pub use windows::WindowsFonts;
@@ -146,6 +148,11 @@ pub struct FaceFonts<S> {
 impl<S: FaceSource> FaceFonts<S> {
     pub fn new(source: S) -> FaceFonts<S> {
         FaceFonts { source }
+    }
+
+    /// Where the faces come from.
+    pub fn source(&self) -> &S {
+        &self.source
     }
 
     /// Lays `run` out on one line.

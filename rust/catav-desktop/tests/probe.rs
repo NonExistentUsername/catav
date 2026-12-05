@@ -10,6 +10,7 @@ use catav_desktop::probe::{
     Command, CycleReading, MEASURE, Preset, ProbeArgs, TYPING_INTERVAL, USAGE, WARM_UP,
     energy_line, parse_args, probe_day,
 };
+use catav_desktop::ui::Surface;
 use std::path::PathBuf;
 
 fn parse(args: &[&str]) -> Result<Command, String> {
@@ -25,7 +26,8 @@ fn the_command_line() {
         Ok(Command::Probe(ProbeArgs {
             preset: Preset::Idle,
             seconds: MEASURE,
-            screenshot: None
+            screenshot: None,
+            open: None,
         }))
     );
     assert_eq!(
@@ -40,7 +42,8 @@ fn the_command_line() {
         Ok(Command::Probe(ProbeArgs {
             preset: Preset::Typing,
             seconds: 5.0,
-            screenshot: Some(PathBuf::from("out.png"))
+            screenshot: Some(PathBuf::from("out.png")),
+            open: None,
         }))
     );
     assert_eq!(
@@ -48,7 +51,18 @@ fn the_command_line() {
         Ok(Command::Probe(ProbeArgs {
             preset: Preset::IdleChristmas,
             seconds: MEASURE,
-            screenshot: Some(PathBuf::from("a.png"))
+            screenshot: Some(PathBuf::from("a.png")),
+            open: None,
+        }))
+    );
+    // The smoke run's hook: Settings open through the warm-up, closed as the measurement starts.
+    assert_eq!(
+        parse(&["--probe", "idle", "--open", "settings", "--seconds", "5"]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::Idle,
+            seconds: 5.0,
+            screenshot: None,
+            open: Some(Surface::Settings),
         }))
     );
     for bad in [
@@ -59,6 +73,9 @@ fn the_command_line() {
         &["--probe", "idle", "--seconds", "1e9"],
         &["--screenshot", "a.png"],
         &["--seconds", "5"],
+        &["--open", "settings"],
+        &["--probe", "idle", "--open"],
+        &["--probe", "idle", "--open", "preferences"],
         &["--frobnicate"],
     ] {
         assert!(parse(bad).is_err(), "{bad:?}");

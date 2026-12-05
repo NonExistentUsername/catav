@@ -270,3 +270,27 @@ fn linux_loader_follows_fc_match() {
         None => assert_eq!(named, None, "fc-match names a face that didn't load"),
     }
 }
+
+/// The bundled faces' bytes are the app's (egui draws its windows' text with them), and so is
+/// the system face's, as the loader mapped it: the face it picked, never a bundled one.
+#[test]
+fn the_faces_bytes_are_shared() {
+    use catav_draw::fonts::{BUNDLED_JIS, BUNDLED_LATIN};
+    let (latin, jis) = (asset("NotoSans-Subset.ttf"), asset("NotoSansJP-JIS.ttf"));
+    assert_eq!(BUNDLED_LATIN, &latin[..]);
+    assert_eq!(BUNDLED_JIS, &jis[..]);
+    assert_eq!(BundledFonts::load().source().system_face(), None);
+
+    let dir = folder("shared_variable");
+    std::fs::write(dir.join("SegUIVar.ttf"), &latin).unwrap();
+    let fonts = WindowsFonts::load_from(&dir).expect("SegUIVar.ttf");
+    assert_eq!(fonts.source().system_face(), Some((&latin[..], 0)));
+
+    // Static faces: the regular one (here the Japanese subset in segoeui.ttf, regular 400; the
+    // Latin subset at its default 400 posing as the others).
+    let dir = folder("shared_static");
+    std::fs::write(dir.join("segoeui.ttf"), &jis).unwrap();
+    std::fs::write(dir.join("seguisb.ttf"), &latin).unwrap();
+    let fonts = WindowsFonts::load_from(&dir).expect("segoeui.ttf");
+    assert_eq!(fonts.source().system_face(), Some((&jis[..], 0)));
+}

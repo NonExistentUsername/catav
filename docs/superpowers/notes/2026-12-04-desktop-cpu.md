@@ -333,3 +333,56 @@ can differ from mingw's by about ±10 %.
 Phase 4b's Settings and statistics (eframe/egui 0.35 on glow: about 3.5 MB alone on Linux arm64,
 ecosystem study §3 and §9) don't fit in the 2.0 MB left on Linux x86-64. The handoff lists the
 options.
+
+## Phase 4b, Task 1: the window host (egui on the CPU)
+
+Task 1 added Settings' window host: `egui` 0.35 and `egui-winit` 0.35 (no default features: no
+egui fonts, clipboard, links, Wayland or AccessKit), the app's own CPU raster (`ui::raster`, a u8
+frame) into softbuffer, now on Windows too (GDI), and the tray's Settings… item. `ksni` is named
+directly (tray-icon's own 0.3.8, no features of its own) for a menu click's XDG activation token.
+Sizes are the release binaries as cargo writes them (`strip = true`), cross-built in Docker as
+Tasks 8–11 measured them. Budgets (phase 4b): 10 MB on Linux x86-64, 8 MB on Windows.
+
+| Target | Binary | gzip -9 | Change (vs phase 4a's end) | Headroom |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **8.85 MB** (8,850,288 B) | 3.74 MB | **+2.84 MB** | 1.64 MB |
+| Windows x86-64 (cross-built, mingw) | **5.86 MB** (5,855,306 B) | 2.58 MB | +2.84 MB | 2.53 MB |
+| Linux arm64 (Docker) | 7.93 MB (7,927,464 B) | 3.41 MB | +2.30 MB | — |
+
+Close to the spike's measure of the bare stack (+2.96 MB on Linux x86-64, spike §4); the real
+Settings form adds to it in Task 3. `NEEDED` is unchanged on Linux (libxkbcommon,
+libxkbcommon-x11, libgcc_s, libm, libc). The bundled fonts are shared with the cat (catav-draw
+exports their bytes), and egui's own fonts (1.42 MB) stay out.
+
+**Settings closed costs nothing.** The idle and typing probes of phase 4a's binary (a1cd8c5) and
+this one, alternated in one Docker session (Xvfb, openbox, the quiet VM; 20 s measured after the
+10 s warm-up; Settings never opened):
+
+| Run | Phase 4a | This branch |
+|---|---|---|
+| idle, round 1 | 8.05 %, 400 frames (20.0 fps), **810** wake-ups | 7.74 %, 400 frames, **808** wake-ups |
+| idle, round 2 | 7.87 %, 400 frames, **809** wake-ups | 7.51 %, 400 frames, **810** wake-ups |
+| typing, round 1 | 12.65 %, 601 frames (30.0 fps), **1213** wake-ups | 11.97 %, 601 frames, **1211** wake-ups |
+| typing, round 2 | 12.57 %, 600 frames, **1207** wake-ups | 11.47 %, 600 frames, **1213** wake-ups |
+
+The wake-ups are the same; the CPU differences are within the quiet VM's noise (about ±1 point,
+spike §3). Nothing of egui exists until a window opens (no context, fonts or timers; tested by
+`settings_closed_costs_nothing`).
+
+**Memory.** Resident memory with Settings never opened, 15–20 s in: phase 4a 11.2–11.5 MB, this
+branch 12.5–12.9 MB (anon 3.3 → 3.7 MB, file-backed 7.8 → 8.8 MB: the larger binary's pages).
+Around Settings (`--probe idle --open settings`, two runs; the probe prints these lines):
+
+| | Before opening | Just opened | Open 10 s, untouched | Closed | 12–20 s after |
+|---|---|---|---|---|---|
+| RSS | 10.5–10.7 MB | 16.0–16.2 MB | 17.7–18.0 MB | 13.7–14.0 MB | 13.7–14.0 MB |
+| of which anon (sampled 3 s in / after closing) | — | 6.6–6.8 MB | — | 3.6–3.9 MB | — |
+
+Closed, the anonymous memory is back to the never-opened level (3.7 MB): the window, its egui
+context, font atlas and frame are gone (glibc returns them by itself; `malloc_trim` made no
+difference). What stays is file-backed (+1.2 MB: egui's code and the libraries softbuffer
+loaded, paged in; clean and shared). Opening took 4–7 ms, the first frame included. The cat
+kept 20.0 fps with every frame presented after Settings closed (the smoke run checks it).
+
+Under Wine the CPU and wake-up figures aren't valid (see "Wine's figures don't count"); the
+Windows build's tests ran there, a real Settings window included.

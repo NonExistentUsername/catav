@@ -92,8 +92,9 @@ jobs:
   # the app's license, the bundled font's, and THIRD-PARTY-NOTICES.txt with every crate's; on Linux
   # the keyboard's udev rule too; README.md's "Windows and Linux preview" says how to run them), on
   # Linux a smoke run under Xvfb: the CPU probe for 5 s, a 32-bit ARGB window, the key reader's
-  # report, and a screenshot read back from the X server that shows the cat; on Windows the probe
-  # for 3 s and a gate on its loop's wake-ups.
+  # report, and a screenshot read back from the X server that shows the cat; then Settings opened,
+  # screenshot and closed under the cat, which must go on at 20 fps; on Windows the probe for 3 s
+  # and a gate on its loop's wake-ups.
   desktop:
     name: desktop (${{ matrix.os }})
     strategy:
@@ -203,6 +204,15 @@ jobs:
         with:
           name: desktop-smoke.png
           path: desktop-smoke.png
+          archive: false
+          retention-days: 30
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: desktop-smoke-settings.png
+          path: desktop-smoke-settings.png
           archive: false
           retention-days: 30
           if-no-files-found: warn

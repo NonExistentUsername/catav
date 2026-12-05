@@ -18,7 +18,13 @@
 //! its eyes, and their keys go no further. The key flow ([`KeyFlow`]) takes the keys and those
 //! messages in their order, through the keyboard and the password gate to the statistics and the
 //! cat; the loop wakes the pacer and saves what it says. So do the tray's commands and a second
-//! launch's request to show the cat ([`crate::instance`]).
+//! launch's request for Settings ([`crate::instance`]).
+//!
+//! Catav's own windows (Settings; [`crate::ui`]) are windows of the same loop, made when opened
+//! and dropped when closed: each window's events go to it by id, and the cat's presenter gets
+//! only its own window's (a closed window's late `Destroyed` reaches nobody). They paint at the
+//! loop's turn when input or egui asks, and the loop's `WaitUntil` takes their next paint; with
+//! none open they cost the loop nothing.
 //!
 //! The cat is the desktop's ([`Desktop`]): Ctrl shortcuts, its availability, pop-ups off,
 //! Large, a random seed, fonts from the system over the bundled ones; its settings, preferences
@@ -34,11 +40,11 @@ use crate::hit::{canvas_point, hit_region, takes_pointer};
 use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
 use crate::keys::{Keyboard, KeyboardAccess};
-use crate::place::{Keeper, Placing, gripped, position, target_display};
+use crate::place::{Display, Keeper, Placing, display_of, gripped, position, target_display};
 use crate::present::{Presenter, Signal};
 use crate::probe::{
     Command, CycleReading, ProbeArgs, TYPING_INTERVAL, WARM_UP, cpu_time, cycles, energy_line,
-    probe_day,
+    memory, probe_day,
 };
 use crate::secure::lock::LockMessage;
 use crate::secure::{FocusMessage, KeyRoute, spawn_source};
@@ -46,6 +52,10 @@ use crate::senses::time::local_day;
 use crate::senses::{Reading, Senses};
 use crate::store::{Store, config_dir};
 use crate::tray::{Tray, TrayCommand, TrayState};
+use crate::ui::fonts::FontSource;
+use crate::ui::host::{OsRaise, Routed, UiWindow, Windows, route_event, system_theme};
+use crate::ui::settings::SettingsView;
+use crate::ui::{Action, Model, Surface};
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded};
 use catav_core::behavior::settings_storage::MemoryStorage;
@@ -99,8 +109,8 @@ enum UserEvent {
     /// The Linux lock watcher's.
     #[cfg_attr(windows, allow(dead_code))]
     Lock(LockMessage),
-    /// The tray's menu.
-    Tray(TrayCommand),
+    /// The tray's menu: a command, and the panel's XDG activation token for it (Linux).
+    Tray(TrayCommand, Option<String>),
     /// A second launch's.
     Instance(Request),
     /// Quit, the files saved (Linux: SIGTERM, SIGHUP, SIGINT).
@@ -153,7 +163,9 @@ pub fn run(command: Command, instance: Option<Listener>) -> Result<(), String> {
         probe,
         proxy,
         cat: None,
-        pending_show: false,
+        pending_settings: false,
+        windows: Windows::new(),
+        theme: egui::Theme::Light,
         error: None,
     };
     let ran = event_loop.run_app(&mut app);
@@ -233,9 +245,83 @@ struct App {
     /// For the watchers' threads to reach the loop.
     proxy: EventLoopProxy<UserEvent>,
     cat: Option<Cat>,
-    /// A second launch asked to show the cat before there was one.
-    pending_show: bool,
+    /// A second launch asked for Settings before there was a cat.
+    pending_settings: bool,
+    /// Catav's windows while they are open.
+    windows: Windows,
+    /// Light or dark, as the system said when a window last opened.
+    theme: egui::Theme,
     error: Option<String>,
+}
+
+impl App {
+    /// What the windows show.
+    fn model(&self) -> Model {
+        Model { theme: self.theme }
+    }
+
+    /// Opens `surface`'s window (centred on the cat's display), or brings it to the front if it
+    /// is open; `activation`: a tray click's XDG activation token. Said on stderr if it can't.
+    fn open(&mut self, event_loop: &ActiveEventLoop, surface: Surface, activation: Option<String>) {
+        let Some(cat) = &self.cat else {
+            return;
+        };
+        let view = match surface {
+            Surface::Settings => SettingsView::new(),
+            // Tasks 4 and 8.
+            Surface::Stats | Surface::Welcome => return,
+        };
+        let (near, fonts) = (cat.display(), cat.ui_font.clone());
+        self.theme = system_theme(event_loop);
+        let model = self.model();
+        let opened = self.windows.open_or_raise(
+            surface,
+            || {
+                let view = Box::new(view);
+                UiWindow::open(event_loop, surface, view, near, &model, fonts, activation)
+            },
+            &mut OsRaise,
+        );
+        if let Err(e) = opened {
+            eprintln!("catav-desktop: no {} window: {e}", surface.name());
+        }
+    }
+
+    /// The probe's window (`--open`), opened as the cat starts: its window's id, the time it
+    /// took and the memory before and after, for the smoke run.
+    fn probe_open(&mut self, event_loop: &ActiveEventLoop, surface: Surface) {
+        let name = surface.name();
+        println!("PROBE {name} opening, {}", memory_line());
+        let started = Instant::now();
+        self.open(event_loop, surface, None);
+        match self.windows.get(surface) {
+            Some(window) => println!(
+                "PROBE {name} {}, opened in {:.0} ms, {}",
+                window.describe(),
+                started.elapsed().as_secs_f64() * 1000.0,
+                memory_line()
+            ),
+            None => println!("PROBE {name} didn't open"),
+        }
+        let _ = std::io::stdout().flush();
+    }
+}
+
+/// What a window's view asked for: carried out.
+fn act(windows: &mut Windows, surface: Surface, actions: Vec<Action>) {
+    for action in actions {
+        match action {
+            Action::Close => windows.close(surface),
+        }
+    }
+}
+
+/// The process's resident memory and threads, for the probe's lines.
+fn memory_line() -> String {
+    match memory() {
+        Some((kb, threads)) => format!("rss {kb} KB, threads {threads}"),
+        None => "rss unknown".to_string(),
+    }
 }
 
 impl ApplicationHandler<UserEvent> for App {
@@ -245,10 +331,18 @@ impl ApplicationHandler<UserEvent> for App {
         }
         match Cat::new(event_loop, self.probe.clone(), &self.proxy) {
             Ok(mut cat) => {
-                if std::mem::take(&mut self.pending_show) {
+                let settings = std::mem::take(&mut self.pending_settings);
+                if settings {
                     cat.set_visible(true, Instant::now());
                 }
+                let open = cat.probe.as_ref().and_then(|p| p.args.open);
                 self.cat = Some(cat);
+                if settings {
+                    self.open(event_loop, Surface::Settings, None);
+                }
+                if let Some(surface) = open {
+                    self.probe_open(event_loop, surface);
+                }
             }
             Err(e) => {
                 self.error = Some(e);
@@ -257,20 +351,34 @@ impl ApplicationHandler<UserEvent> for App {
         }
     }
 
-    fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Windows' setting changed while a window is open (X11 says nothing).
+        if let WindowEvent::ThemeChanged(theme) = event {
+            self.theme = match theme {
+                winit::window::Theme::Dark => egui::Theme::Dark,
+                winit::window::Theme::Light => egui::Theme::Light,
+            };
+        }
+        let model = self.model();
         // Windows' cat window isn't winit's: its messages go to its own window procedure.
         #[cfg(target_os = "linux")]
-        if let Some(cat) = &mut self.cat {
-            cat.presenter.window_event(&event);
-        }
+        let cat = self
+            .cat
+            .as_mut()
+            .map(|c| &mut c.presenter as &mut dyn crate::ui::host::CatWindow);
         #[cfg(not(target_os = "linux"))]
-        let _ = event;
+        let cat = None;
+        if let Routed::Ui(surface, actions) =
+            route_event(&mut self.windows, cat, id, &event, &model)
+        {
+            act(&mut self.windows, surface, actions);
+        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         let Some(cat) = &mut self.cat else {
             match event {
-                UserEvent::Instance(Request::Show) => self.pending_show = true,
+                UserEvent::Instance(Request::Settings) => self.pending_settings = true,
                 UserEvent::Quit => event_loop.exit(),
                 _ => {}
             }
@@ -281,12 +389,18 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Keys(message) => cat.reader_message(message, now),
             UserEvent::Password(message) => cat.password_message(message, now),
             UserEvent::Lock(message) => cat.lock_message(message, now),
-            UserEvent::Tray(command) => {
+            UserEvent::Tray(TrayCommand::OpenSettings, activation) => {
+                self.open(event_loop, Surface::Settings, activation);
+            }
+            UserEvent::Tray(command, _) => {
                 if !cat.tray_command(command, now) {
                     event_loop.exit();
                 }
             }
-            UserEvent::Instance(Request::Show) => cat.set_visible(true, now),
+            UserEvent::Instance(Request::Settings) => {
+                cat.set_visible(true, now);
+                self.open(event_loop, Surface::Settings, None);
+            }
             UserEvent::Quit => {
                 cat.save_all();
                 event_loop.exit();
@@ -295,6 +409,7 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let model = self.model();
         let Some(cat) = &mut self.cat else {
             return;
         };
@@ -312,6 +427,17 @@ impl ApplicationHandler<UserEvent> for App {
             wake = wake.min(cat.next_frame);
         }
         if let Some(due) = keys_due {
+            wake = wake.min(due);
+        }
+        if let Some(probe) = &mut cat.probe {
+            probe.close_window(now, &mut self.windows);
+        }
+        // Catav's windows: what's due painted (input since the last turn, egui's repaints);
+        // their next paint wakes the loop. None open: nothing.
+        for (surface, actions) in self.windows.paint_if_due(now, &model) {
+            act(&mut self.windows, surface, actions);
+        }
+        if let Some(due) = self.windows.due() {
             wake = wake.min(due);
         }
         if let Some(probe) = &mut cat.probe {
@@ -359,6 +485,8 @@ struct Cat {
     gripped_at: Option<f64>,
     senses: Senses,
     tray: Option<Tray>,
+    /// The system's UI face the cat's text draws with, for the windows' text.
+    ui_font: Option<FontSource>,
     /// Keys reached the statistics since they were saved (every 30 s, and on quit).
     stats_dirty: bool,
     /// The last typing-speed sample.
@@ -422,7 +550,7 @@ impl Cat {
             None => desktop.stats(),
         };
         let seed = random_seed();
-        let (fonts, fonts_name) = load_fonts();
+        let (fonts, fonts_name, ui_font) = load_fonts();
         let mut driver = desktop.driver(
             &prefs,
             modules.clone(),
@@ -559,6 +687,7 @@ impl Cat {
             gripped_at: None,
             senses: Senses::new(start),
             tray: None,
+            ui_font,
             stats_dirty: false,
             wpm_sampled: None,
             save_failed: false,
@@ -570,8 +699,8 @@ impl Cat {
         // The tray, on this thread (Windows: its window's messages are winit's loop's).
         let tray = {
             let proxy = proxy.clone();
-            Tray::new(&cat.tray_state(), move |command| {
-                let _ = proxy.send_event(UserEvent::Tray(command));
+            Tray::new(&cat.tray_state(), move |command, activation| {
+                let _ = proxy.send_event(UserEvent::Tray(command, activation));
             })
         };
         let said = match tray {
@@ -604,6 +733,15 @@ impl Cat {
     /// The cat's time at `now`.
     fn time(&self, now: Instant) -> f64 {
         now.duration_since(self.start).as_secs_f64()
+    }
+
+    /// The display the cat's window is on (else the one its anchor names).
+    fn display(&self) -> Option<Display> {
+        let on = self
+            .presenter
+            .frame()
+            .and_then(|frame| display_of(self.keeper.displays(), frame));
+        on.or_else(|| self.keeper.target()).copied()
     }
 
     /// One frame at `now`, and when the next one is due; whether it was presented.
@@ -943,6 +1081,8 @@ impl Cat {
                 self.save_all();
                 return false;
             }
+            // The app's (it opens a window).
+            TrayCommand::OpenSettings => {}
         }
         true
     }
@@ -1029,15 +1169,24 @@ impl Cat {
     }
 }
 
-/// The system's UI font over the bundled Noto Sans, or the bundled fonts alone; and which.
-fn load_fonts() -> (Arc<dyn Fonts + Send + Sync>, &'static str) {
+/// The system's UI font over the bundled Noto Sans, or the bundled fonts alone; which; and the
+/// system face for the windows' text.
+fn load_fonts() -> (
+    Arc<dyn Fonts + Send + Sync>,
+    &'static str,
+    Option<FontSource>,
+) {
     #[cfg(windows)]
     let system = catav_draw::fonts::WindowsFonts::load();
     #[cfg(target_os = "linux")]
     let system = catav_draw::fonts::LinuxFonts::load();
     match system {
-        Some(fonts) => (Arc::new(fonts), "system"),
-        None => (Arc::new(BundledFonts::load()), "bundled"),
+        Some(fonts) => {
+            let fonts = Arc::new(fonts);
+            let ui = FontSource::of(&fonts);
+            (fonts, "system", ui)
+        }
+        None => (Arc::new(BundledFonts::load()), "bundled", None),
     }
 }
 
@@ -1071,6 +1220,8 @@ struct Probe {
     tray: String,
     /// The lines are printed (winit on Windows may call the loop again after `exit`).
     done: bool,
+    /// `--open`'s window was closed (as the measurement starts).
+    window_closed: bool,
 }
 
 impl Probe {
@@ -1087,7 +1238,44 @@ impl Probe {
             has_city: false,
             tray: String::new(),
             done: false,
+            window_closed: false,
         }
+    }
+
+    /// `--open`'s window, at the warm-up's end (`now`): its last frame saved beside the
+    /// screenshot, then closed, and the memory said before and after; the measurement that
+    /// follows is the cat's after a window closed.
+    fn close_window(&mut self, now: Instant, windows: &mut Windows) {
+        let Some(surface) = self.args.open else {
+            return;
+        };
+        if self.window_closed || now < self.measure_from {
+            return;
+        }
+        self.window_closed = true;
+        let name = surface.name();
+        match windows.get(surface) {
+            Some(window) => {
+                println!("PROBE {name} open, {}", memory_line());
+                if let Some(path) = &self.args.screenshot {
+                    let path = beside(path, name);
+                    let shot = window.screenshot();
+                    match shot.save(&path) {
+                        Ok(()) => println!(
+                            "SCREENSHOT {} {}x{}, {name}",
+                            path.display(),
+                            shot.width,
+                            shot.height
+                        ),
+                        Err(e) => eprintln!("catav-desktop: the {name} screenshot: {e}"),
+                    }
+                }
+            }
+            None => println!("PROBE {name} wasn't open"),
+        }
+        windows.close(surface);
+        println!("PROBE {name} closed, {}", memory_line());
+        let _ = std::io::stdout().flush();
     }
 
     /// A wake-up of the loop, with a frame (`Some(presented)`) or without.
@@ -1188,6 +1376,9 @@ impl Probe {
             if self.has_city { "known" } else { "unknown" },
         );
         println!("PROBE {name} tray: {}", self.tray);
+        if let Some(surface) = self.args.open {
+            println!("PROBE {} after, {}", surface.name(), memory_line());
+        }
         if let Some(path) = &self.args.screenshot {
             match presenter.screenshot() {
                 Some(shot) => match shot.save(path) {
@@ -1206,6 +1397,14 @@ impl Probe {
         let _ = std::io::stdout().flush();
         None
     }
+}
+
+/// `a.png` → `a-<name>.png`, in the same folder.
+fn beside(path: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let stem = path
+        .file_stem()
+        .map_or_else(|| "screenshot".into(), |s| s.to_string_lossy().into_owned());
+    path.with_file_name(format!("{stem}-{name}.png"))
 }
 
 /// The frames' time in each part: the pointer poll, the step (with the damage), the raster,

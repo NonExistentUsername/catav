@@ -1,6 +1,6 @@
 //! One cat a person (Review Focus 5): the first launch claims a name of the user's and listens
-//! on it; a second launch finds it taken, asks the first to show itself (phase 4b: to open
-//! Settings) and ends with 0.
+//! on it; a second launch finds it taken, asks the first for Settings (which shows the cat too:
+//! on desktops without a tray, launching the app again is the way in) and ends with 0.
 //!
 //! - **Linux:** an abstract Unix socket, `\0catav-<uid>` ([`instance_name`]): it goes with the
 //!   process, so a crash leaves nothing stale. Abstract names aren't guarded by file
@@ -14,27 +14,27 @@
 //!   a mutex that can't be opened (access denied: an elevated first launch made it) counts as a
 //!   first running too, so an elevated cat and a normal one don't both run.
 //!
-//! The request is a word, "show"; nothing else is read or sent.
+//! The request is a word, "settings"; nothing else is read or sent.
 
 /// What a second launch asks of the first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Request {
-    /// Show the cat (phase 4b: and Settings).
-    Show,
+    /// Open Settings (or bring it to the front) and show the cat.
+    Settings,
 }
 
 impl Request {
     /// The request as sent: its word.
     pub fn bytes(self) -> &'static [u8] {
         match self {
-            Request::Show => b"show",
+            Request::Settings => b"settings",
         }
     }
 
     /// The request in `bytes` (a trailing newline allowed); nothing else is one.
     pub fn parse(bytes: &[u8]) -> Option<Request> {
         let word = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-        (word == Request::Show.bytes()).then_some(Request::Show)
+        (word == Request::Settings.bytes()).then_some(Request::Settings)
     }
 }
 
@@ -66,7 +66,7 @@ pub fn instance_name(user: &str, windows: bool) -> String {
 pub enum Claim {
     /// This is the first launch: listen ([`Listener::spawn`]).
     First(Listener),
-    /// Another launch has the name and was asked to show itself: end with 0.
+    /// Another launch has the name and was asked for Settings: end with 0.
     Signalled,
     /// No single instance (the name couldn't be claimed nor its holder reached): run anyway.
     Unavailable(String),
@@ -147,7 +147,7 @@ mod linux {
         unsafe { libc::getuid() }
     }
 
-    /// Claims the abstract socket `name`, or asks its holder to show itself.
+    /// Claims the abstract socket `name`, or asks its holder for Settings.
     pub fn claim(name: &str) -> Claim {
         let addr = match SocketAddr::from_abstract_name(name.as_bytes()) {
             Ok(addr) => addr,
@@ -174,15 +174,15 @@ mod linux {
         }
     }
 
-    /// Sends "show" to the holder of `addr`. `Err(None)`: nobody to reach; `Err(Some(why))`: a
-    /// holder that isn't ours.
+    /// Sends "settings" to the holder of `addr`. `Err(None)`: nobody to reach; `Err(Some(why))`:
+    /// a holder that isn't ours.
     fn signal(addr: &SocketAddr) -> Result<(), Option<String>> {
         let mut stream = UnixStream::connect_addr(addr).map_err(|_| None)?;
         if peer_uid(&stream) != Some(own_uid()) {
             return Err(Some("another user holds the instance name".to_string()));
         }
         let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
-        let mut request = Request::Show.bytes().to_vec();
+        let mut request = Request::Settings.bytes().to_vec();
         request.push(b'\n');
         stream.write_all(&request).map_err(|_| None)?;
         Ok(())
@@ -242,10 +242,10 @@ mod windows {
     use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess, OpenProcessToken};
     use windows::Win32::System::WindowsProgramming::GetUserNameW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-        FindWindowExW, GetMessageW, HWND_MESSAGE, MSG, MSGFLT_ALLOW, RegisterClassExW,
-        SMTO_ABORTIFHUNG, SendMessageTimeoutW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COPYDATA,
-        WNDCLASSEXW,
+        AllowSetForegroundWindow, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW,
+        DispatchMessageW, FindWindowExW, GetMessageW, GetWindowThreadProcessId, HWND_MESSAGE, MSG,
+        MSGFLT_ALLOW, RegisterClassExW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_COPYDATA, WNDCLASSEXW,
     };
     use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -299,7 +299,7 @@ mod windows {
     // SAFETY: the mutex handle is only kept (never used) and may live on any thread.
     unsafe impl Send for Listener {}
 
-    /// Claims the mutex `name`, or asks the first launch's window to show itself.
+    /// Claims the mutex `name`, or asks the first launch's window for Settings.
     pub fn claim(name: &str) -> Claim {
         let wide = HSTRING::from(name);
         // SAFETY: a named mutex of ours; the handle is kept for the process's life (Windows
@@ -327,7 +327,7 @@ mod windows {
             // SAFETY: looks for a message-only window by class and title.
             let found = unsafe { FindWindowExW(Some(HWND_MESSAGE), None, CLASS, &wide) };
             if let Ok(hwnd) = found
-                && send(hwnd, Request::Show)
+                && send(hwnd, Request::Settings)
             {
                 return Claim::Signalled;
             }
@@ -341,8 +341,16 @@ mod windows {
 
     const CLASS: PCWSTR = w!("CatavInstance");
 
-    /// Sends `request` to the window `hwnd` as `WM_COPYDATA`; whether it was taken.
+    /// Sends `request` to the window `hwnd` as `WM_COPYDATA`; whether it was taken. The first
+    /// launch's process may then bring Settings to the front: this launch, which the person
+    /// just started, has the foreground right and hands it over.
     fn send(hwnd: HWND, request: Request) -> bool {
+        let mut pid = 0u32;
+        // SAFETY: a query on a window; writes the process id it is given.
+        if unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) } != 0 {
+            // SAFETY: a plain call; failing (no right to hand over) changes nothing.
+            let _ = unsafe { AllowSetForegroundWindow(pid) };
+        }
         let (tag, bytes) = to_copydata(request);
         let data = COPYDATASTRUCT {
             dwData: tag,
