@@ -207,11 +207,7 @@ fn tab_width(ui: &Ui, title: &str) -> f32 {
 
 /// The keyboard's shape the person's cat has (an ISO one, once learned), for the tabs' cats.
 fn keyboard(prefs: &AppPrefs) -> PhysicalLayout {
-    if prefs.iso_keyboard {
-        PhysicalLayout::PcIso
-    } else {
-        PhysicalLayout::PcAnsi
-    }
+    crate::keys::layout_of(prefs)
 }
 
 // MARK: - The form's pieces (the Mac's grouped form, in egui)

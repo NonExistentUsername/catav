@@ -431,7 +431,7 @@ pub use os::*;
 mod os {
     use super::{CapsTracker, Input, RawKeyboard, WinKey, async_vk, key_state};
     use crate::keys::table::{self, ISO_SCANCODE};
-    use crate::keys::{Press, Translator};
+    use crate::keys::{LabelSource, Press, Translator};
     use catav_core::keyboard::key_code::KeyCode;
     use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
     use std::cell::RefCell;
@@ -625,6 +625,56 @@ mod os {
     fn caps_read() -> bool {
         // SAFETY: reads a key's state; no pointers.
         unsafe { GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0 }
+    }
+
+    /// The keycap labels in the foreground window's layout: for each key, `ToUnicodeEx` with an
+    /// empty key state (no Shift, no dead key pending: flag 4 leaves the layout's own state
+    /// alone). It uses no key the person pressed.
+    pub struct WinLabels {
+        /// The foreground layout the labels were last made for.
+        layout: usize,
+    }
+
+    impl WinLabels {
+        pub fn new() -> WinLabels {
+            WinLabels {
+                layout: foreground_layout().0 as usize,
+            }
+        }
+    }
+
+    impl Default for WinLabels {
+        fn default() -> WinLabels {
+            WinLabels::new()
+        }
+    }
+
+    impl LabelSource for WinLabels {
+        fn label(&mut self, code: KeyCode, layout: PhysicalLayout) -> Option<String> {
+            let (scancode, extended) = table::to_scancode(code, layout)?;
+            let hkl = foreground_layout();
+            let scancode = u32::from(scancode) | if extended { 0xE000 } else { 0 };
+            // SAFETY: a plain query.
+            let vkey = unsafe { MapVirtualKeyExW(scancode, MAPVK_VSC_TO_VK_EX, Some(hkl)) };
+            if vkey == 0 {
+                return None;
+            }
+            let state = [0u8; 256];
+            let mut buffer = [0u16; 8];
+            // SAFETY: the key state and buffer are ours; flag 4 leaves the layout's dead-key
+            // state alone.
+            let n = unsafe { ToUnicodeEx(vkey, scancode, &state, &mut buffer, 4, Some(hkl)) };
+            // Zero: nothing; negative: a dead key, which types nothing yet.
+            match usize::try_from(n) {
+                Ok(n) if n > 0 => Some(String::from_utf16_lossy(&buffer[..n.min(buffer.len())])),
+                _ => None,
+            }
+        }
+
+        fn changed(&mut self) -> bool {
+            let now = foreground_layout().0 as usize;
+            std::mem::replace(&mut self.layout, now) != now
+        }
     }
 
     /// Windows' keys: the table for the cat's key, `ToUnicodeEx` for the text.

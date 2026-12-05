@@ -218,6 +218,9 @@ impl Stage {
             }
         }
         self.given = Some(given);
+        if let Some(pane) = &mut self.pane {
+            pane.give_labels(&model.labels);
+        }
         ui.add_space(6.0);
         let height = (CatPane::height_for(STAGE_WIDTH) + 16.0) as f32;
         let response = match &mut self.pane {

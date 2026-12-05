@@ -539,3 +539,25 @@ Frames were 20.0 fps idle and 30.0 fps typing every run. CPU swings 4-10 % run t
 more than any difference between base and head. Idle wake-ups over eight runs average 801 (base)
 and 828 (head): a spread of 736-840 on both sides, so within noise, with no per-tick wake-up added
 (the poll rides the existing tick).
+
+## Task 6: keycap labels in the active layout
+
+Sizes (release, `--locked`): Linux x86-64 **9,520,056 B** (budget 10,485,760; +88,312 B on Task 4's
+9,431,744, the XKB request and event code of x11rb's new `xkb` feature plus the labels), Windows
+**6,399,781 B** (budget 8,388,608; +16,747 B on 6,383,034), Linux arm64 8,464,576 B (8,449,232 B at
+18d2c4d). No new `windows` feature or crate; Linux gains x11rb's `xkb` feature (the XKB group,
+keyboard and map notifications that tell the labels when the layout changed).
+
+Wake-ups and CPU: `--probe idle|typing`, 20 s, arm64 release, Large cat, 18d2c4d (base) against
+this head, alternated in one Docker session (Xvfb, openbox). Frames were 20.0 fps idle and 30.0 fps
+typing every run.
+
+| Run | Base CPU, wake-ups | Head CPU, wake-ups |
+|---|---|---|
+| idle, round 1 | 5.52 %, 830 | 5.48 %, 807 |
+| idle, round 2 | 5.52 %, 809 | 5.45 %, 800 |
+| typing, round 1 | 9.92 %, 1238 | 9.71 %, 1213 |
+| typing, round 2 | 10.11 %, 1230 | 9.83 %, 1201 |
+
+No change: the labels are made at the start, on a layout change and when the gate opens, and the
+layout is asked of the OS on the existing 2 s tick; no thread or timer was added.

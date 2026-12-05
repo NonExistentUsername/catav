@@ -29,7 +29,8 @@ egui-winit = { version = "0.35.0", default-features = false }
 # Linux: softbuffer's X11 backend presents the ARGB window (its alpha survives, Task 6's spike);
 # x11rb sets the SHAPE input region and the window manager's states, reads the screen saver
 # extension's idle time in X11 sessions, and its libxcb connection (dlopened, as winit's) hands
-# xkbcommon the X server's keymap; libc reads the CPU time and the local time, and polls the
+# xkbcommon the X server's keymap (and tells the keycap labels when the layout changes: the XKB
+# extension's group, keyboard and map notifications); libc reads the CPU time and the local time, and polls the
 # keyboards. evdev reads the keyboards; xkbcommon (links libxkbcommon and libxkbcommon-x11)
 # says what their keys type. atspi and zbus watch the focus for password fields (AT-SPI, the
 # accessibility bus): zbus 5, the major the tray (ksni), the idle time (Mutter, the screen saver)
@@ -38,7 +39,7 @@ egui-winit = { version = "0.35.0", default-features = false }
 # connection to every accessible application).
 [target.'cfg(target_os = "linux")'.dependencies]
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
-x11rb = { version = "0.13", features = ["shape", "screensaver", "allow-unsafe-code", "dl-libxcb"] }
+x11rb = { version = "0.13", features = ["shape", "screensaver", "xkb", "allow-unsafe-code", "dl-libxcb"] }
 libc = "0.2"
 evdev = { version = "0.13.2", default-features = false }
 xkbcommon = { version = "0.9.0", default-features = false, features = ["x11"] }

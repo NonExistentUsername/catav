@@ -91,6 +91,8 @@ pub struct Model {
     pub detection: Option<Detection>,
     /// The time zone's IANA id, as the time sense resolves it (Night eyes' estimate).
     pub zone: Option<String>,
+    /// The keycap labels in the person's layout (empty until made), for Settings' cats.
+    pub labels: crate::keys::Labels,
     /// What the statistics window shows; made only while it is open.
     pub stats: Option<StatsData>,
 }
@@ -132,6 +134,7 @@ impl Default for Model {
             keyboard: None,
             detection: None,
             zone: None,
+            labels: crate::keys::Labels::default(),
             stats: None,
         }
     }

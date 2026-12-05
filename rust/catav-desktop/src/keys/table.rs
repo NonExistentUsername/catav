@@ -336,3 +336,21 @@ pub fn from_evdev(code: u16, layout: PhysicalLayout) -> Option<KeyCode> {
         .find(|r| r.evdev == code)
         .map(|r| resolve(r.cat, layout))
 }
+
+/// The Windows key (set-1 scan code, E0 prefix) the cat's key `code` is on a keyboard of
+/// `layout`: the inverse of [`from_scancode`], to ask the OS what the key types (keycap labels).
+pub fn to_scancode(code: KeyCode, layout: PhysicalLayout) -> Option<(u16, bool)> {
+    row_of(code, layout).map(|r| (r.scancode, r.extended))
+}
+
+/// The evdev key code the cat's key `code` is on a keyboard of `layout`: the inverse of
+/// [`from_evdev`].
+pub fn to_evdev(code: KeyCode, layout: PhysicalLayout) -> Option<u16> {
+    row_of(code, layout).map(|r| r.evdev)
+}
+
+/// The first row whose key is `code` on `layout` (on ANSI the top-left key is the grave, ahead of
+/// the 102nd key, which ANSI keyboards haven't got).
+fn row_of(code: KeyCode, layout: PhysicalLayout) -> Option<&'static Row> {
+    ROWS.iter().find(|r| resolve(r.cat, layout) == code)
+}

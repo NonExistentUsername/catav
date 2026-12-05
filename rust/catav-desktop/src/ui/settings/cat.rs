@@ -68,6 +68,7 @@ impl CatTab {
             None => {}
         }
         self.given = Some((theme, popups));
+        demo.give_labels(&model.labels);
         let behind = ui.visuals().panel_fill;
         demo.place(ui, (CatPane::height_for(DEMO_WIDTH) + 16.0) as f32, behind);
         ui.add_space(8.0);

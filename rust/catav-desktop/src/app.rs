@@ -40,7 +40,7 @@ use crate::flow::{Flowed, KeyFlow};
 use crate::hit::{canvas_point, hit_region, takes_pointer};
 use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
-use crate::keys::{Keyboard, KeyboardAccess};
+use crate::keys::{Keyboard, KeyboardAccess, Labeler, layout_of};
 use crate::place::{Display, Keeper, Placing, display_of, gripped, position, target_display};
 use crate::png::Shot;
 use crate::present::{Presenter, Signal};
@@ -94,6 +94,10 @@ type OsPresenter = crate::present::x11::X11Presenter;
 type OsTranslator = crate::keys::windows::WinTranslator;
 #[cfg(target_os = "linux")]
 type OsTranslator = crate::keys::linux::XkbTranslator;
+#[cfg(windows)]
+type OsLabels = crate::keys::windows::WinLabels;
+#[cfg(target_os = "linux")]
+type OsLabels = crate::keys::linux::XkbLabels;
 #[cfg(windows)]
 type OsFocus = crate::secure::windows::UiaFocus;
 #[cfg(target_os = "linux")]
@@ -615,6 +619,8 @@ struct Keys {
     queue: OsQueue,
     /// `None` until the reader has looked (Linux).
     access: Option<KeyboardAccess>,
+    /// The keycap labels in the person's layout, for the cat and Settings' cats.
+    labels: Labeler<OsLabels>,
 }
 
 impl Cat {
@@ -744,6 +750,7 @@ impl Cat {
             #[cfg(target_os = "linux")]
             queue: (),
             access,
+            labels: Labeler::new(OsLabels::new()),
         };
 
         let start = Instant::now();
@@ -821,6 +828,7 @@ impl Cat {
         if let Some(probe) = &mut cat.probe {
             probe.tray = said;
         }
+        cat.relabel(start, false);
         if !visible {
             // No purr to stop: the desktop has no sound yet.
             let _ = cat.driver.set_paused(true);
@@ -843,6 +851,7 @@ impl Cat {
             keyboard: self.keys.access,
             detection: self.keys.flow.route().detection(),
             zone: self.senses.zone().map(str::to_string),
+            labels: self.keys.labels.current(),
             stats: stats.then(|| self.stats_data(Instant::now())),
             ..Model::new(&self.desktop, self.prefs, self.modules.clone())
         }
@@ -994,6 +1003,9 @@ impl Cat {
             self.driver.receive(headphones, t);
         }
         self.poll_senses(t);
+        // The keycaps follow the layout (asked of the OS on the 2 s tick), and a relabel that
+        // waited for the password gate is made once it opens.
+        self.relabel(now, reading.due.every_2s);
         if reading.due.every_2s {
             self.sample_typing(now, t);
             self.check_displays(t);
@@ -1145,6 +1157,7 @@ impl Cat {
             local_day,
         );
         self.flowed(flowed, now);
+        self.relabel(now, false);
         if self.probe.is_none() {
             self.update_tray();
         }
@@ -1163,6 +1176,21 @@ impl Cat {
                 .flow
                 .lock_message(on, &mut self.keys.queue, t, &mut self.driver, local_day);
         self.flowed(flowed, now);
+        self.relabel(now, false);
+    }
+
+    /// The keycap labels, made again if they are due: at the start, when the OS says the layout
+    /// changed (`tick`: the 2 s tick, which asks it), when the keyboard's shape did, or when the
+    /// password gate has opened on a change it held back. Nothing is made while the gate is shut
+    /// ([`Labeler::refresh`]). The cat and Settings' cats (through the model) take them.
+    fn relabel(&mut self, now: Instant, tick: bool) {
+        let gated = self.keys.flow.route().is_focused();
+        let layout = layout_of(&self.prefs);
+        if let Some(labels) = self.keys.labels.refresh(layout, gated, tick) {
+            self.driver.set_labels((*labels).clone());
+            self.driver.invalidate();
+            self.next_frame = self.next_frame.min(now);
+        }
     }
 
     /// What the key flow did: the keyboard's use to the senses; keys that reached the cat wake
@@ -1277,6 +1305,8 @@ impl Cat {
             self.driver.set_physical_layout(layout_of(&self.prefs));
             self.driver.invalidate();
             self.next_frame = self.next_frame.min(now);
+            // The other shape has its own keys: the labels are made for it.
+            self.relabel(now, false);
         }
         if let Some(on) = e.visible {
             self.set_visible(on, now);
@@ -1429,15 +1459,6 @@ fn load_fonts() -> (
 
 /// A seed of its own for each launch (`CatSession`'s default is a fixed 42; the Mac's
 /// `CatView` draws one too): std's randomly keyed hasher, over the time and the process id.
-/// The shape of the keyboard the cat starts with: ISO if the person's is known to be.
-fn layout_of(prefs: &AppPrefs) -> PhysicalLayout {
-    if prefs.iso_keyboard {
-        PhysicalLayout::PcIso
-    } else {
-        PhysicalLayout::PcAnsi
-    }
-}
-
 fn random_seed() -> u64 {
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     let nanos = SystemTime::now()

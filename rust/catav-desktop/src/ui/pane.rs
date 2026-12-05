@@ -14,6 +14,7 @@
 //! Mac's `CatView.portrait`, map G8).
 
 use super::raster::{self, Frame};
+use crate::keys::Labels;
 use catav_core::behavior::module::ModuleID;
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::settings_storage::MemoryStorage;
@@ -95,6 +96,8 @@ pub struct CatPane {
     start: Option<Instant>,
     /// `None`: due at once (not stepped yet, or made anew).
     next_frame: Option<Instant>,
+    /// The keycap labels it was last given.
+    labels: Option<Labels>,
 }
 
 impl CatPane {
@@ -167,6 +170,7 @@ impl CatPane {
             pixels: None,
             start: None,
             next_frame: None,
+            labels: None,
         }
     }
 
@@ -341,6 +345,23 @@ impl CatPane {
     /// The person's look: the cat drawn whole in it at the next frame, due at once.
     pub fn set_theme(&mut self, theme: CatTheme) {
         self.driver.set_theme(theme);
+        self.driver.invalidate();
+        self.next_frame = None;
+    }
+
+    /// The keycap labels in the person's layout: taken if they are not the ones it has (the same
+    /// `Arc` is a pointer comparison), and drawn whole at the next frame. Empty labels (none made
+    /// yet) change nothing.
+    pub fn give_labels(&mut self, labels: &Labels) {
+        let same = match &self.labels {
+            Some(have) => Arc::ptr_eq(have, labels) || **have == **labels,
+            None => labels.is_empty(),
+        };
+        if same {
+            return;
+        }
+        self.labels = Some(labels.clone());
+        self.driver.set_labels((**labels).clone());
         self.driver.invalidate();
         self.next_frame = None;
     }

@@ -100,7 +100,7 @@ pub use os::*;
 mod os {
     use super::{Message, access, is_keyboard, sysfs_keyboard};
     use crate::keys::table::{self, evdev_codes};
-    use crate::keys::{KeyboardAccess, Press, Translator};
+    use crate::keys::{KeyboardAccess, LabelSource, Press, Translator};
     use catav_core::keyboard::key_code::KeyCode;
     use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
     use evdev::{Device, EventType, LedCode};
@@ -113,6 +113,12 @@ mod os {
     use std::path::{Path, PathBuf};
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xkb::{
+        ConnectionExt as _, EventType as XkbEventType, MapPart, SelectEventsAux,
+    };
+    use x11rb::xcb_ffi::XCBConnection;
     use xkbcommon::xkb;
 
     /// Where the input devices are.
@@ -606,6 +612,181 @@ mod os {
                 }
                 None => self.caps,
             }
+        }
+    }
+
+    /// The keycap labels in the layout active now: what each key types at its first level, in
+    /// the X server's current group (GNOME's and KDE's layout switchers set it; under XWayland
+    /// the server's keymap is XWayland's). A state of its own, never the reader's, with no
+    /// modifier and no lock but the group: it uses no key the person pressed.
+    ///
+    /// The server tells (XKB events, on a connection kept open and read on the slow tick, no
+    /// thread) when the group, the keyboard or its map changes.
+    pub struct XkbLabels {
+        x: Option<XConnection>,
+        keymap: Option<xkb::Keymap>,
+        /// At level 0 of the active group.
+        state: Option<xkb::State>,
+        /// The server's effective group, as the last event or keymap said.
+        group: u8,
+        /// The keymap or group changed since the labels' state was made.
+        stale: bool,
+    }
+
+    /// The X connection the XKB events come on.
+    struct XConnection {
+        conn: XCBConnection,
+        device: i32,
+    }
+
+    impl XkbLabels {
+        /// Follows the X server's keyboard, or xkbcommon's defaults (US) when there is no X
+        /// server; those never change.
+        pub fn new() -> XkbLabels {
+            let x = XkbLabels::connect();
+            let mut labels = XkbLabels {
+                x,
+                keymap: None,
+                state: None,
+                group: 0,
+                stale: true,
+            };
+            labels.rebuild();
+            labels
+        }
+
+        fn connect() -> Option<XConnection> {
+            let (conn, _) = XCBConnection::connect(None).ok()?;
+            let (mut major, mut minor, mut event, mut error) = (0, 0, 0, 0);
+            let ok = xkb::x11::setup_xkb_extension(
+                &conn,
+                xkb::x11::MIN_MAJOR_XKB_VERSION,
+                xkb::x11::MIN_MINOR_XKB_VERSION,
+                xkb::x11::SetupXkbExtensionFlags::NoFlags,
+                &mut major,
+                &mut minor,
+                &mut event,
+                &mut error,
+            );
+            let device = xkb::x11::get_core_keyboard_device_id(&conn);
+            if !ok || device < 0 {
+                return None;
+            }
+            // The state's, the keyboard's and the map's changes, all of them (the server's
+            // detail filter for the group alone isn't one Docker can try): `changed` below
+            // reads only the group of a state event, and only on the slow tick.
+            let maps = MapPart::KEY_TYPES
+                | MapPart::KEY_SYMS
+                | MapPart::MODIFIER_MAP
+                | MapPart::EXPLICIT_COMPONENTS
+                | MapPart::KEY_ACTIONS
+                | MapPart::KEY_BEHAVIORS
+                | MapPart::VIRTUAL_MODS
+                | MapPart::VIRTUAL_MOD_MAP;
+            conn.xkb_select_events(
+                x11rb::protocol::xkb::ID::USE_CORE_KBD.into(),
+                XkbEventType::from(0u16),
+                XkbEventType::NEW_KEYBOARD_NOTIFY
+                    | XkbEventType::MAP_NOTIFY
+                    | XkbEventType::STATE_NOTIFY,
+                maps,
+                maps,
+                &SelectEventsAux::default(),
+            )
+            .ok()?;
+            conn.flush().ok()?;
+            Some(XConnection { conn, device })
+        }
+
+        /// The keymap and group as the server has them now (or xkbcommon's defaults).
+        fn rebuild(&mut self) {
+            self.stale = false;
+            let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+            let mut group = 0;
+            let keymap = match &self.x {
+                Some(x) => {
+                    let keymap = xkb::x11::keymap_new_from_device(
+                        &context,
+                        &x.conn,
+                        x.device,
+                        xkb::KEYMAP_COMPILE_NO_FLAGS,
+                    );
+                    if keymap.get_raw_ptr().is_null() {
+                        None
+                    } else {
+                        let live = xkb::x11::state_new_from_device(&keymap, &x.conn, x.device);
+                        if !live.get_raw_ptr().is_null() {
+                            group = live.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE);
+                        }
+                        Some(keymap)
+                    }
+                }
+                None => None,
+            }
+            .or_else(|| {
+                xkb::Keymap::new_from_names(
+                    &context,
+                    "",
+                    "",
+                    "",
+                    "",
+                    None,
+                    xkb::KEYMAP_COMPILE_NO_FLAGS,
+                )
+            });
+            self.state = keymap.as_ref().map(|keymap| {
+                let mut state = xkb::State::new(keymap);
+                // No modifier and no lock (not Caps Lock, not Num Lock): only the group.
+                state.update_mask(0, 0, 0, 0, 0, group);
+                state
+            });
+            self.group = u8::try_from(group).unwrap_or(0);
+            self.keymap = keymap;
+        }
+    }
+
+    impl Default for XkbLabels {
+        fn default() -> XkbLabels {
+            XkbLabels::new()
+        }
+    }
+
+    impl LabelSource for XkbLabels {
+        fn label(&mut self, code: KeyCode, layout: PhysicalLayout) -> Option<String> {
+            if self.stale {
+                self.rebuild();
+            }
+            let key = table::to_evdev(code, layout)?;
+            let text = self
+                .state
+                .as_ref()?
+                .key_get_utf8(xkb::Keycode::new(u32::from(key) + 8));
+            // Nothing (a dead key, a key with no symbol) is no label.
+            (!text.is_empty()).then_some(text)
+        }
+
+        fn changed(&mut self) -> bool {
+            let Some(x) = &self.x else {
+                return false;
+            };
+            let mut changed = false;
+            // Every event waiting; the connection is read here, on the slow tick, and nowhere
+            // else.
+            while let Ok(Some(event)) = x.conn.poll_for_event() {
+                match event {
+                    Event::XkbStateNotify(e) => {
+                        // Only the group is read (its keys, mods and keycode are not).
+                        if e.group != self.group.into() {
+                            self.group = e.group.into();
+                            changed = true;
+                        }
+                    }
+                    Event::XkbNewKeyboardNotify(_) | Event::XkbMapNotify(_) => changed = true,
+                    _ => {}
+                }
+            }
+            self.stale |= changed;
+            changed
         }
     }
 }
