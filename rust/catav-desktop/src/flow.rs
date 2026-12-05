@@ -24,17 +24,26 @@
 //!    reach the gate before it changes.
 //! 4. While the gate is shut the keyboard makes no text (`Keyboard::set_gated`).
 //!
+//! **The hide shortcut** (Linux; Windows registers it with the OS): [`KeyFlow`] looks at each key
+//! down's code and the modifiers held before the gate, so the chord works in a password field and
+//! at the lock screen; it only says to toggle the cat ([`Flowed::hotkey`]), the keys themselves go
+//! on through the gate unchanged. It is matched on key codes, never on text, and a held chord's
+//! auto-repeats are not key downs of their own. While the person records a new shortcut
+//! ([`KeyFlow::set_recording`]) the chord is taken from keys that passed the gate only
+//! ([`Flowed::chord`]), so nothing typed in a password field is ever offered as one.
+//!
 //! The probe's flow ([`KeyFlow::counting`]) reads every key and message the same way, in the
 //! same order, but only counts them ([`Counts`]): its cat isn't told.
 
 use crate::keys::windows::{Input, RI_KEY_BREAK, RawKeys, WinKey, turn_events};
 use crate::keys::{Keyboard, Press, Translator};
 use crate::secure::{FocusMessage, KeyRoute};
-use catav_core::input::key_event::KeyEvent;
+use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::math::min;
 use catav_core::stats::LocalDay;
 use catav_shell::driver::CatDriver;
+use catav_shell::shortcut::Shortcut;
 
 /// What the flow did, for the loop to act on.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -50,6 +59,11 @@ pub struct Flowed {
     pub redraw: bool,
     /// When the loop must wake for the keys, on the cat's clock ([`KeyFlow::turn`] only).
     pub wake: Option<f64>,
+    /// The hide shortcut was pressed (its first press, not a repeat): show or hide the cat.
+    pub hotkey: bool,
+    /// While recording a shortcut: a key went down that passed the gate, with the modifiers
+    /// held, for the recorder ([`catav_shell::shortcut::record`]).
+    pub chord: Option<(ModifierSet, KeyCode)>,
 }
 
 /// What the probe's flow counted instead of telling its cat: how many, never which.
@@ -69,6 +83,10 @@ pub struct KeyFlow<T: Translator> {
     route: KeyRoute,
     /// The probe's: keys and the watchers' focus and lock changes only counted.
     counts: Option<Counts>,
+    /// The hide shortcut this flow matches (Linux's; Windows' is registered with the OS).
+    shortcut: Option<Shortcut>,
+    /// A new shortcut is being recorded: the shortcut isn't matched, the chord is offered.
+    recording: bool,
 }
 
 impl<T: Translator> KeyFlow<T> {
@@ -78,6 +96,8 @@ impl<T: Translator> KeyFlow<T> {
             keyboard,
             route,
             counts: None,
+            shortcut: None,
+            recording: false,
         }
     }
 
@@ -89,7 +109,20 @@ impl<T: Translator> KeyFlow<T> {
             keyboard,
             route,
             counts: Some(Counts::default()),
+            shortcut: None,
+            recording: false,
         }
+    }
+
+    /// The hide shortcut to match from now on (`None`: none; Windows' flow never has one).
+    pub fn set_shortcut(&mut self, shortcut: Option<Shortcut>) {
+        self.shortcut = shortcut;
+    }
+
+    /// Whether a new shortcut is being recorded: no shortcut is matched meanwhile, and the next
+    /// key down that passes the gate comes back as [`Flowed::chord`].
+    pub fn set_recording(&mut self, on: bool) {
+        self.recording = on;
     }
 
     pub fn keyboard(&self) -> &Keyboard<T> {
@@ -251,9 +284,25 @@ impl<T: Translator> KeyFlow<T> {
             counts.keys += 1;
             return;
         }
+        // Before the gate: the shortcut works in a password field and at the lock screen. It is
+        // matched on the key's code and the modifiers held, and only its first press counts.
+        let pressed = e.kind == KeyEventKind::Down && !e.is_repeat;
+        if pressed
+            && !self.recording
+            && self
+                .shortcut
+                .is_some_and(|s| s.matches(e.modifiers, e.code))
+        {
+            out.hotkey = true;
+        }
+        let (held, code) = (e.modifiers, e.code);
         let routed = self.route.key(e, self.keyboard.layout(), day(), cat);
         out.redraw |= routed.relayout;
         out.reached += usize::from(routed.reached);
+        // Recording: a chord from a key that reached the cat, so never one from the gate's.
+        if pressed && self.recording && routed.reached {
+            out.chord.get_or_insert((held, code));
+        }
     }
 }
 

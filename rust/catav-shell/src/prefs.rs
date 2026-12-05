@@ -4,6 +4,7 @@
 //! desktop's cat is Large by default (the size its CPU target is set at), the Mac's Medium.
 
 use crate::bounds::bounded;
+use crate::shortcut::Shortcut;
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::placement::CornerAnchor;
@@ -89,6 +90,10 @@ pub struct AppPrefs {
     /// that shape. Desktop only; the Mac reads the keyboard's own type.
     #[serde(rename = "catav.isoKeyboard")]
     pub iso_keyboard: bool,
+    /// The chord that shows or hides the cat (`KeyboardShortcuts_toggleCat`); `None`: none. Always
+    /// written, `null` when none, so a cleared shortcut stays cleared.
+    #[serde(rename = "catav.hideShortcut")]
+    pub hide_shortcut: Option<Shortcut>,
 }
 
 impl AppPrefs {
@@ -106,6 +111,7 @@ impl AppPrefs {
             cat_visible: true,
             onboarding_done: false,
             iso_keyboard: false,
+            hide_shortcut: Some(Shortcut::DEFAULT),
         }
     }
 
@@ -153,6 +159,12 @@ impl AppPrefs {
             cat_visible: read(map, "catav.catVisible").unwrap_or(d.cat_visible),
             onboarding_done: read(map, "catav.onboardingDone").unwrap_or(d.onboarding_done),
             iso_keyboard: read(map, "catav.isoKeyboard").unwrap_or(d.iso_keyboard),
+            // Missing or unreadable: the default; `null`: none.
+            hide_shortcut: match map.get("catav.hideShortcut") {
+                Some(Value::Null) => None,
+                Some(value) => Shortcut::deserialize(value).ok().or(d.hide_shortcut),
+                None => d.hide_shortcut,
+            },
         }
     }
 

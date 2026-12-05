@@ -178,6 +178,29 @@ fn a_layout_change_relabels() {
     );
 }
 
+/// The Windows hide shortcut is registered again for the new layout: the labeler says the layout
+/// changed, once, on the tick that asked the OS, gated or not (the gate holds the labels back, not
+/// the hotkey).
+#[test]
+fn the_labeler_says_when_the_layout_changed() {
+    let (mut labeler, h) = fake(false);
+    assert!(!labeler.layout_changed());
+    labeler.refresh(PhysicalLayout::PcAnsi, false, true);
+    assert!(!labeler.layout_changed());
+    h.changed.set(true);
+    // Not asked off the tick.
+    labeler.refresh(PhysicalLayout::PcAnsi, false, false);
+    assert!(!labeler.layout_changed());
+    // Asked behind the gate: said, though no label is made.
+    assert!(
+        labeler
+            .refresh(PhysicalLayout::PcAnsi, true, true)
+            .is_none()
+    );
+    assert!(labeler.layout_changed());
+    assert!(!labeler.layout_changed(), "once");
+}
+
 #[test]
 fn no_labels_while_gated() {
     let (mut labeler, h) = fake(false);

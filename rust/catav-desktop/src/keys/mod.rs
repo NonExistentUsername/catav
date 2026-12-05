@@ -118,6 +118,8 @@ pub struct Labeler<S: LabelSource> {
     made_for: Option<PhysicalLayout>,
     /// The layout changed and the labels are stale.
     stale: bool,
+    /// The OS said the layout changed, and nobody has asked since ([`Labeler::layout_changed`]).
+    changed: bool,
 }
 
 impl<S: LabelSource> Labeler<S> {
@@ -127,6 +129,7 @@ impl<S: LabelSource> Labeler<S> {
             labels: Labels::default(),
             made_for: None,
             stale: false,
+            changed: false,
         }
     }
 
@@ -144,6 +147,7 @@ impl<S: LabelSource> Labeler<S> {
         // switch isn't lost.
         if tick && self.source.changed() {
             self.stale = true;
+            self.changed = true;
         }
         if gated || (!self.stale && self.made_for == Some(layout)) {
             return None;
@@ -155,6 +159,12 @@ impl<S: LabelSource> Labeler<S> {
         self.made_for = Some(layout);
         self.stale = false;
         Some(self.labels.clone())
+    }
+
+    /// Whether the OS said the layout changed since the last call, gated or not (the Windows hide
+    /// shortcut is registered again for the new layout's key).
+    pub fn layout_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
     }
 
     pub fn source(&self) -> &S {

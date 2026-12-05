@@ -3,9 +3,12 @@
 
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::geom::Vector;
+use catav_core::input::key_event::ModifierSet;
+use catav_core::keyboard::key_code::KeyCode;
 use catav_core::placement::{CornerAnchor, ScreenCorner};
 use catav_draw::theme::{CatTheme, FurColor};
 use catav_shell::prefs::{AppPrefs, CatSize};
+use catav_shell::shortcut::Shortcut;
 use serde_json::{Value, json};
 
 #[test]
@@ -73,6 +76,10 @@ fn prefs_round_trip_under_their_keys() {
         cat_visible: false,
         onboarding_done: true,
         iso_keyboard: true,
+        hide_shortcut: Some(Shortcut {
+            modifiers: ModifierSet::CONTROL | ModifierSet::SHIFT,
+            code: KeyCode::F5,
+        }),
     };
     let text = prefs.to_json();
     let v: Value = serde_json::from_str(&text).unwrap();
@@ -85,6 +92,7 @@ fn prefs_round_trip_under_their_keys() {
             "catav.displayID",
             "catav.hideFromCapture",
             "catav.hideInFullScreen",
+            "catav.hideShortcut",
             "catav.isoKeyboard",
             "catav.mirroringPaused",
             "catav.onboardingDone",

@@ -8,6 +8,7 @@
 use crate::app::Desktop;
 use crate::bounds::bounded;
 use crate::prefs::{AppPrefs, CatSize};
+use crate::shortcut::Shortcut;
 use catav_core::behavior::module::ModuleID;
 use catav_core::behavior::module_settings::{
     ModuleSettings, SettingKind, SettingSpec, SettingValue,
@@ -118,6 +119,8 @@ pub enum Change {
     IsoKeyboard,
     /// The first-run window was seen.
     OnboardingDone,
+    /// The chord that shows or hides the cat; `None` clears it.
+    HideShortcut(Option<Shortcut>),
 }
 
 /// What the shell must do after [`apply`]: each flag is one action; none is set for a change
@@ -138,6 +141,8 @@ pub struct Effects {
     pub layout: bool,
     /// Show or hide the cat.
     pub visible: Option<bool>,
+    /// Register the hide shortcut again (`prefs.hide_shortcut`).
+    pub shortcut: bool,
     pub save_prefs: bool,
     pub save_settings: bool,
     /// Read the senses at once (a switch or an option may have turned one on or off).
@@ -225,6 +230,11 @@ pub fn apply(
         }
         Change::OnboardingDone => {
             prefs.onboarding_done = true;
+            e.save_prefs = true;
+        }
+        Change::HideShortcut(shortcut) => {
+            prefs.hide_shortcut = *shortcut;
+            e.shortcut = true;
             e.save_prefs = true;
         }
     }

@@ -528,7 +528,7 @@ mod os {
     }
 
     /// The foreground window's keyboard layout.
-    fn foreground_layout() -> HKL {
+    pub fn foreground_layout() -> HKL {
         // SAFETY: plain queries; the foreground window may be none (layout 0 = ours).
         unsafe {
             let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);

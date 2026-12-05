@@ -11,22 +11,26 @@ use catav_core::behavior::settings_storage::MemoryStorage;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::modules::night_eyes::night_eyes_module::NightEyesModule;
 use catav_core::modules::sleep::sleep_module::SleepModule;
+use catav_desktop::autostart::LoginItem;
 use catav_desktop::keys::KeyboardAccess;
 use catav_desktop::secure::Detection;
 use catav_desktop::store::Store;
 use catav_desktop::ui::painter::{Painted, Painter};
 use catav_desktop::ui::settings::{SettingsView, Tab};
-use catav_desktop::ui::{Action, Model, System, View, fonts};
+use catav_desktop::ui::{Action, Model, ShortcutUi, System, View, fonts};
 use catav_draw::fonts::BundledFonts;
 use catav_draw::raster::Fonts;
 use catav_shell::app::Desktop;
 use catav_shell::form::{self, Change, UNAVAILABLE};
 use catav_shell::prefs::{AppPrefs, CatSize};
+use catav_shell::shortcut::{Note, Shortcut};
 use egui::accesskit::Role;
 use egui::{Pos2, RawInput, Rect, ViewportId, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_skia::{IntSize, Pixmap};
@@ -51,8 +55,36 @@ fn cat_fonts() -> Option<Arc<dyn Fonts + Send + Sync>> {
     Some(Arc::new(BundledFonts::load()))
 }
 
+/// The OS's login item, stood in for: its state, how often it was read, and whether a change
+/// fails.
+#[derive(Clone, Default)]
+struct FakeLogin {
+    on: Rc<Cell<bool>>,
+    reads: Rc<Cell<usize>>,
+    fail: Rc<Cell<bool>>,
+}
+
+impl LoginItem for FakeLogin {
+    fn is_enabled(&mut self) -> bool {
+        self.reads.set(self.reads.get() + 1);
+        self.on.get()
+    }
+
+    fn set(&mut self, on: bool) -> std::io::Result<()> {
+        if self.fail.get() {
+            return Err(std::io::Error::other("the folder is read-only"));
+        }
+        self.on.set(on);
+        Ok(())
+    }
+}
+
 fn view(desktop: &Desktop) -> SettingsView {
-    SettingsView::new(desktop.clone(), cat_fonts())
+    view_with(desktop, FakeLogin::default())
+}
+
+fn view_with(desktop: &Desktop, login: FakeLogin) -> SettingsView {
+    SettingsView::new(desktop.clone(), cat_fonts()).with_login(Box::new(login))
 }
 
 /// The view under test with its model, and what it asked for: each frame's last pass's actions
@@ -272,6 +304,121 @@ fn size_change_resizes_the_cat() {
         h.query_by_label("Hold Alt and drag the cat to move it")
             .is_some()
     );
+}
+
+/// "Open at login" is the OS's state: read when General opens (and again each time it opens),
+/// set when the switch is clicked, and read back; a change that fails says why beside the switch
+/// and leaves the switch as the OS has it.
+#[test]
+fn open_at_login_is_the_oss_state() {
+    let desktop = Desktop::new();
+    let login = FakeLogin::default();
+    let m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    let mut h = form(view_with(&desktop, login.clone()), m, SIZE.1);
+    let toggled =
+        |h: &Harness<'static, Form>| h.get_by_label("Open at login").accesskit_node().toggled();
+    assert_eq!(toggled(&h), Some(egui::accesskit::Toggled::False));
+    h.run();
+    h.run();
+    assert_eq!(
+        login.reads.get(),
+        1,
+        "read when General opened, not each pass"
+    );
+
+    // Turned on elsewhere: General shows it the next time it opens.
+    login.on.set(true);
+    h.get_by_role_and_label(Role::Button, "Cat").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "General").click();
+    h.run();
+    assert_eq!(login.reads.get(), 2);
+    assert_eq!(toggled(&h), Some(egui::accesskit::Toggled::True));
+
+    // Off and on again through the switch; no app change is asked of the cat.
+    h.get_by_label("Open at login").click();
+    h.run();
+    assert!(!login.on.get());
+    assert_eq!(toggled(&h), Some(egui::accesskit::Toggled::False));
+    assert_eq!(taken(&mut h), []);
+    h.get_by_label("Open at login").click();
+    h.run();
+    assert!(login.on.get());
+    assert!(h.query_by_label_contains("Couldn't change").is_none());
+
+    // A refusal: said beside the switch; the switch is as the OS has it.
+    login.fail.set(true);
+    h.get_by_label("Open at login").click();
+    h.run();
+    assert!(login.on.get());
+    assert_eq!(toggled(&h), Some(egui::accesskit::Toggled::True));
+    assert!(
+        h.query_by_label_contains("Couldn't change it: the folder is read-only")
+            .is_some()
+    );
+}
+
+/// The hide shortcut's recorder: the shortcut in the OS's words, [Record], [Clear]. Record asks
+/// the app to listen (and becomes Cancel); Clear asks to clear it; the notes show beside it.
+#[test]
+fn the_recorder_asks_and_shows() {
+    let desktop = Desktop::new();
+    let m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    let mut h = form(view(&desktop), m, SIZE.1);
+    assert!(h.query_by_label("Show or hide the cat").is_some());
+    assert!(h.query_by_label("Ctrl+Alt+Super+C").is_some());
+    h.get_by_label("Record").click();
+    h.run();
+    assert_eq!(taken(&mut h), [Action::Record(true)]);
+
+    // Recording: the box asks for a shortcut, Record is Cancel, a chord that isn't one is told.
+    h.state_mut().model.shortcut = ShortcutUi {
+        recording: true,
+        note: Some(Note::Invalid),
+    };
+    h.run();
+    assert!(h.query_by_label("Type a shortcut…").is_some());
+    assert!(h.query_by_label("Ctrl+Alt+Super+C").is_none());
+    assert!(
+        h.query_by_label("Use Ctrl, Alt or Super with a key")
+            .is_some()
+    );
+    h.get_by_label("Cancel").click();
+    h.run();
+    assert_eq!(taken(&mut h), [Action::Record(false)]);
+
+    // Another app has it: the shortcut stays, with the note.
+    h.state_mut().model.shortcut = ShortcutUi {
+        recording: false,
+        note: Some(Note::Taken),
+    };
+    h.run();
+    assert!(h.query_by_label("Ctrl+Alt+Super+C").is_some());
+    assert!(h.query_by_label("Another app uses this shortcut").is_some());
+
+    // Clear.
+    h.get_by_label("Clear").click();
+    h.run();
+    assert_eq!(
+        taken(&mut h),
+        [
+            Action::Record(false),
+            Action::Change(Change::HideShortcut(None))
+        ]
+    );
+    // None set: its box says so, and there is nothing to clear; another is recorded the same.
+    let mine = Shortcut {
+        modifiers: catav_core::input::key_event::ModifierSet::CONTROL
+            | catav_core::input::key_event::ModifierSet::SHIFT,
+        code: catav_core::keyboard::key_code::KeyCode::F5,
+    };
+    h.state_mut().model.prefs.hide_shortcut = None;
+    h.state_mut().model.shortcut = ShortcutUi::default();
+    h.run();
+    assert!(h.query_by_label("None").is_some());
+    h.state_mut().model.prefs.hide_shortcut = Some(mine);
+    h.run();
+    assert!(h.query_by_label("Ctrl+Shift+F5").is_some());
 }
 
 /// "Reset Statistics…" asks first: the statistics go only once the question is answered with

@@ -14,7 +14,7 @@
 //!   file; [`prefs`]: the app's own preferences; [`stats`]: the typing statistics and speed.
 //! - [`senses`]: the polled senses' loop and the battery's rule; [`local_time`]: the local time
 //!   and the time zone's city; [`labels`]: keycap labels from a layout; [`pacer`]: frame pacing;
-//!   [`demo`]: demo typing; [`gate`]: the password-field gate.
+//!   [`demo`]: demo typing; [`gate`]: the password-field gate; [`shortcut`]: the hide shortcut.
 //!
 //! Privacy: typed characters only pass through (a key event to the driver, the gate and the
 //! stats); nothing here keeps, logs or prints them.
@@ -32,4 +32,5 @@ pub mod prefs;
 pub mod preview;
 pub mod senses;
 pub mod settings;
+pub mod shortcut;
 pub mod stats;

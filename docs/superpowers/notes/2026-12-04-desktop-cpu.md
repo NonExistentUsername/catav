@@ -561,3 +561,24 @@ typing every run.
 
 No change: the labels are made at the start, on a layout change and when the gate opens, and the
 layout is asked of the OS on the existing 2 s tick; no thread or timer was added.
+
+## Task 7: the hide shortcut and launch at login
+
+Sizes (release, `--locked`): Linux x86-64 **9,551,168 B** (budget 10,485,760; +31,112 B on Task 6's
+9,520,056), Windows **6,437,469 B** (budget 8,388,608; +37,688 B on 6,399,781), Linux arm64
+8,534,344 B (8,464,576 B at 1867972). New: the `windows` crate's `Win32_System_Registry` feature
+(the Run key); no new crate.
+
+Wake-ups and CPU: `--probe idle|typing`, 20 s, arm64 release, Large cat, 1867972 (base) against
+this head, alternated in one Docker session (Xvfb, openbox). Frames were 20.0 fps idle and 30.0 fps
+typing every run.
+
+| Run | Base CPU, wake-ups | Head CPU, wake-ups |
+|---|---|---|
+| idle, round 1 | 5.35 %, 810 | 5.47 %, 805 |
+| idle, round 2 | 5.48 %, 808 | 5.56 %, 815 |
+| typing, round 1 | 9.65 %, 1214 | 9.95 %, 1208 |
+| typing, round 2 | 9.54 %, 1207 | 9.86 %, 1205 |
+
+No change beyond noise: the shortcut is one comparison per key down in the flow, Windows registers
+it with the OS, and no thread or timer was added.

@@ -36,8 +36,10 @@
 //! written, there is no single instance, and the person's keys, the password and lock watchers'
 //! word and the senses' readings are read and counted but go no further than the count.
 
+use crate::autostart::OsLoginItem;
 use crate::flow::{Flowed, KeyFlow};
 use crate::hit::{canvas_point, hit_region, takes_pointer};
+use crate::hotkey::Shortcuts;
 use crate::instance::{Listener, Request};
 use crate::keys::linux::Message;
 use crate::keys::{Keyboard, KeyboardAccess, Labeler, layout_of};
@@ -62,10 +64,12 @@ use crate::ui::host::{
 use crate::ui::painter::Counts;
 use crate::ui::settings::SettingsView;
 use crate::ui::stats::StatsView;
-use crate::ui::{Action, Model, StatsData, Surface};
+use crate::ui::{Action, Model, ShortcutUi, StatsData, Surface};
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded, NapRequested};
 use catav_core::behavior::settings_storage::MemoryStorage;
+use catav_core::input::key_event::ModifierSet;
+use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::modules::sleep::sleep_module::SleepModule;
 use catav_draw::fonts::BundledFonts;
@@ -128,6 +132,9 @@ enum UserEvent {
     /// The tray's menu or icon: a command, the panel's XDG activation token for it (Linux), and
     /// where the icon was clicked.
     Tray(TrayCommand, Option<String>, Option<Anchor>),
+    /// Windows' hide shortcut was pressed (`RegisterHotKey`; Linux's is matched in the key flow).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Hotkey,
     /// A second launch's.
     Instance(Request),
     /// Quit, the files saved (Linux: SIGTERM, SIGHUP, SIGINT).
@@ -309,7 +316,8 @@ impl App {
         };
         let view: Box<dyn crate::ui::View> = match surface {
             Surface::Settings => {
-                let view = SettingsView::new(cat.desktop.clone(), Some(cat.fonts.clone()));
+                let view = SettingsView::new(cat.desktop.clone(), Some(cat.fonts.clone()))
+                    .with_login(Box::new(OsLoginItem));
                 // The probe's `--preview`.
                 match cat.probe.as_ref().and_then(|p| p.args.preview) {
                     Some(module) => Box::new(view.previewing(module)),
@@ -384,6 +392,7 @@ fn act(
             (Action::Change(change), Some(cat)) => cat.apply(change, now),
             (Action::ResetStats, Some(cat)) => cat.reset_stats(),
             (Action::Nap, Some(cat)) => cat.nap_now(now),
+            (Action::Record(on), Some(cat)) => cat.record_shortcut(on),
             (_, None) => {}
         }
     }
@@ -478,7 +487,15 @@ impl ApplicationHandler<UserEvent> for App {
         };
         let now = Instant::now();
         match event {
-            UserEvent::Keys(message) => cat.reader_message(message, now),
+            UserEvent::Keys(message) => {
+                let shown = cat.shortcut_ui();
+                cat.reader_message(message, now);
+                // A chord the recorder took (or refused) shows in Settings without input to it.
+                if cat.shortcut_ui() != shown {
+                    self.windows.wake(Surface::Settings);
+                }
+            }
+            UserEvent::Hotkey => cat.toggle_visible(now),
             UserEvent::Password(message) => cat.password_message(message, now),
             UserEvent::Lock(message) => cat.lock_message(message, now),
             UserEvent::Tray(TrayCommand::OpenSettings, activation, _) => {
@@ -607,6 +624,11 @@ struct Cat {
     demo: Option<DemoTyper>,
     probe: Option<Probe>,
     keys: Keys,
+    /// The hide shortcut's recorder and registration state.
+    shortcuts: Shortcuts,
+    /// Windows' registration of the hide shortcut.
+    #[cfg(windows)]
+    hotkey: Option<crate::hotkey::Hotkey>,
 }
 
 /// The keyboard: the OS's keys made into the cat's, the password gate before the statistics
@@ -753,6 +775,20 @@ impl Cat {
             labels: Labeler::new(OsLabels::new()),
         };
 
+        // Windows registers the hide shortcut with the OS (the probe's cat has none).
+        #[cfg(windows)]
+        let hotkey = match probe {
+            Some(_) => None,
+            None => {
+                let proxy = proxy.clone();
+                crate::hotkey::Hotkey::new(move || {
+                    let _ = proxy.send_event(UserEvent::Hotkey);
+                })
+                .map_err(|e| eprintln!("catav-desktop: no hide shortcut: {e}"))
+                .ok()
+            }
+        };
+
         let start = Instant::now();
         let demo = probe
             .as_ref()
@@ -807,7 +843,11 @@ impl Cat {
             demo,
             probe,
             keys,
+            shortcuts: Shortcuts::default(),
+            #[cfg(windows)]
+            hotkey,
         };
+        cat.sync_shortcut();
         // The tray, on this thread (Windows: its window's messages are winit's loop's).
         let tray = {
             let proxy = proxy.clone();
@@ -852,6 +892,7 @@ impl Cat {
             detection: self.keys.flow.route().detection(),
             zone: self.senses.zone().map(str::to_string),
             labels: self.keys.labels.current(),
+            shortcut: self.shortcut_ui(),
             stats: stats.then(|| self.stats_data(Instant::now())),
             ..Model::new(&self.desktop, self.prefs, self.modules.clone())
         }
@@ -1191,6 +1232,10 @@ impl Cat {
             self.driver.invalidate();
             self.next_frame = self.next_frame.min(now);
         }
+        // Windows' hide shortcut is registered for the key the layout has there.
+        if self.keys.labels.layout_changed() {
+            self.sync_shortcut();
+        }
     }
 
     /// What the key flow did: the keyboard's use to the senses; keys that reached the cat wake
@@ -1205,6 +1250,12 @@ impl Cat {
             if self.pacer.on_key().is_some() {
                 self.next_frame = self.next_frame.min(now);
             }
+        }
+        if flowed.hotkey {
+            self.toggle_visible(now);
+        }
+        if let Some((held, code)) = flowed.chord {
+            self.recorded(held, code, now);
         }
         if flowed.redraw {
             self.next_frame = self.next_frame.min(now);
@@ -1253,7 +1304,7 @@ impl Cat {
     /// A command from the tray. False to quit (the files saved first).
     fn tray_command(&mut self, command: TrayCommand, now: Instant) -> bool {
         match command {
-            TrayCommand::ToggleVisible => self.apply(Change::Visible(!self.prefs.cat_visible), now),
+            TrayCommand::ToggleVisible => self.toggle_visible(now),
             TrayCommand::NapNow => self.nap_now(now),
             TrayCommand::TogglePause => {
                 self.apply(Change::Paused(!self.prefs.mirroring_paused), now)
@@ -1307,6 +1358,10 @@ impl Cat {
             self.next_frame = self.next_frame.min(now);
             // The other shape has its own keys: the labels are made for it.
             self.relabel(now, false);
+            self.sync_shortcut();
+        }
+        if e.shortcut {
+            self.sync_shortcut();
         }
         if let Some(on) = e.visible {
             self.set_visible(on, now);
@@ -1327,6 +1382,57 @@ impl Cat {
             }
         }
         self.update_tray();
+    }
+
+    /// Shows the cat if it is hidden, hides it if it shows (the hide shortcut).
+    fn toggle_visible(&mut self, now: Instant) {
+        self.apply(Change::Visible(!self.prefs.cat_visible), now);
+    }
+
+    /// What Settings' recorder shows.
+    fn shortcut_ui(&self) -> ShortcutUi {
+        ShortcutUi {
+            recording: self.shortcuts.recording(),
+            note: self.shortcuts.note(),
+        }
+    }
+
+    /// The saved hide shortcut, in force: matched by the key flow (Linux) or registered with
+    /// Windows, and none while a new one is recorded (nor in the probe).
+    fn sync_shortcut(&mut self) {
+        let active = if self.shortcuts.recording() || self.probe.is_some() {
+            None
+        } else {
+            self.prefs.hide_shortcut
+        };
+        #[cfg(target_os = "linux")]
+        self.keys.flow.set_shortcut(active);
+        #[cfg(windows)]
+        if let Some(hotkey) = &mut self.hotkey {
+            let registered = hotkey.set(active, self.keys.flow.keyboard().layout());
+            self.shortcuts.registered(registered);
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let _ = active;
+    }
+
+    /// Settings' Record (or Cancel): the next chord the keys make is the new shortcut, and the
+    /// saved one is off meanwhile.
+    fn record_shortcut(&mut self, on: bool) {
+        self.shortcuts.set_recording(on);
+        self.keys.flow.set_recording(on);
+        self.sync_shortcut();
+    }
+
+    /// A chord from the keys that reached the cat while recording: the new shortcut if it is
+    /// one, through [`Cat::apply`] like every change.
+    fn recorded(&mut self, held: ModifierSet, code: KeyCode, now: Instant) {
+        let chosen = self.shortcuts.chord(held, code);
+        self.keys.flow.set_recording(self.shortcuts.recording());
+        match chosen {
+            Some(shortcut) => self.apply(Change::HideShortcut(Some(shortcut)), now),
+            None => self.sync_shortcut(),
+        }
     }
 
     /// The cat at `size`: its window and frame at that width, kept in its corner.

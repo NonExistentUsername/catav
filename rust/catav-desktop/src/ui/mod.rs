@@ -93,8 +93,19 @@ pub struct Model {
     pub zone: Option<String>,
     /// The keycap labels in the person's layout (empty until made), for Settings' cats.
     pub labels: crate::keys::Labels,
+    /// What the hide shortcut's recorder shows.
+    pub shortcut: ShortcutUi,
     /// What the statistics window shows; made only while it is open.
     pub stats: Option<StatsData>,
+}
+
+/// The hide shortcut's recorder, as the app has it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ShortcutUi {
+    /// The next chord the app reads is the new shortcut.
+    pub recording: bool,
+    /// A word beside the recorder.
+    pub note: Option<catav_shell::shortcut::Note>,
 }
 
 /// The figures of the statistics window (the Mac's `AppModel` for its popover).
@@ -135,6 +146,7 @@ impl Default for Model {
             detection: None,
             zone: None,
             labels: crate::keys::Labels::default(),
+            shortcut: ShortcutUi::default(),
             stats: None,
         }
     }
@@ -151,6 +163,9 @@ pub enum Action {
     ResetStats,
     /// Nap Now: the cat falls asleep until a key or a stroke.
     Nap,
+    /// Start (`true`) or stop recording the hide shortcut: the app takes the next chord from the
+    /// keys it reads, and registers nothing meanwhile.
+    Record(bool),
     /// Open Settings (and close this window).
     OpenSettings,
     /// Quit Catav.

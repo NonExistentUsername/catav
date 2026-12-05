@@ -1,7 +1,8 @@
 //! The Settings window's view: the Mac's tabs (`Catav/UI/Settings/SettingsView.swift`), General
 //! · Cat · Behavior · Privacy · About, General first, in the desktop's words.
 //!
-//! - [`general`]: the cat's size, the key pop-ups, how to move the cat;
+//! - [`general`]: open at login, the cat's size, the key pop-ups, how to move the cat, the hide
+//!   shortcut's recorder;
 //! - [`cat`]: a live cat typing "hello there", its fur, eyes and keyboard, its accessory;
 //! - [`behavior`]: one section per feature, generated from the core's catalog
 //!   (`Desktop::sections`): a ▶ preview, the switch, the options while it is on;
@@ -74,6 +75,7 @@ pub struct SettingsView {
     tab: Tab,
     desktop: Desktop,
     fonts: CatFonts,
+    general: general::GeneralTab,
     cat: cat::CatTab,
     behavior: behavior::BehaviorTab,
     privacy: privacy::PrivacyTab,
@@ -86,10 +88,18 @@ impl SettingsView {
             tab: Tab::General,
             desktop,
             fonts,
+            general: general::GeneralTab::default(),
             cat: cat::CatTab::default(),
             behavior: behavior::BehaviorTab::default(),
             privacy: privacy::PrivacyTab::default(),
         }
+    }
+
+    /// With "Open at login" backed by `login` (the OS's, or a stand-in); without one General has
+    /// no such switch.
+    pub fn with_login(mut self, login: Box<dyn crate::autostart::LoginItem>) -> SettingsView {
+        self.general = general::GeneralTab::with_login(login);
+        self
     }
 
     /// On `tab`.
@@ -113,6 +123,7 @@ impl SettingsView {
     /// closes a preview when its tab goes).
     fn select(&mut self, tab: Tab) {
         if tab != self.tab {
+            self.general.leave();
             self.cat.leave();
             self.behavior.leave();
             self.privacy.leave();
@@ -156,7 +167,7 @@ impl View for SettingsView {
         };
         let actions = egui::CentralPanel::default()
             .show(ui, |ui| match self.tab {
-                Tab::General => general::ui(ui, model),
+                Tab::General => self.general.ui(ui, model),
                 Tab::Cat => self.cat.ui(ui, &making, model),
                 Tab::Behavior => self.behavior.ui(ui, &making, model),
                 Tab::Privacy => self.privacy.ui(ui, model),

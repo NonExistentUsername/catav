@@ -93,6 +93,10 @@ pub trait Host {
 
     /// Paints if that time has come by `now`; `model` makes the app's model, only for a pass.
     fn paint_if_due(&mut self, now: Instant, model: &dyn Fn() -> Model) -> (Vec<Action>, Outcome);
+
+    /// What the app shows it changed without input to the window (a chord the recorder took): a
+    /// pass is due at the loop's turn. Nothing by default.
+    fn wake(&mut self) {}
 }
 
 /// Brings an open window to the front, with the keyboard: the only way the host raises one
@@ -502,6 +506,10 @@ impl Host for UiWindow {
             .paint_if_due(now, || state.take_egui_input(window), size, model);
         self.finish(pass, size)
     }
+
+    fn wake(&mut self) {
+        self.painter.wake(Instant::now());
+    }
 }
 
 impl Drop for UiWindow {
@@ -584,6 +592,13 @@ impl<W: Host> Windows<W> {
             self.open.remove(i);
         }
         Some((surface, actions))
+    }
+
+    /// `surface`'s window, if open, lays out again at the loop's turn ([`Host::wake`]).
+    pub fn wake(&mut self, surface: Surface) {
+        if let Some(window) = self.get_mut(surface) {
+            window.wake();
+        }
     }
 
     /// Closes `surface`'s window, if open: dropped whole.

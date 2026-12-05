@@ -58,6 +58,7 @@ ksni = { version = "0.3.8", default-features = false }
 # through UI Automation on a COM thread (Accessibility, Com); the single instance's named mutex,
 # the user's SID and WM_COPYDATA (Threading, Security_Authorization, DataExchange); the idle
 # time (GetLastInputInfo), the time zone (System_Time) and the region (Globalization); the
+# launch at login (the Run key: Win32_System_Registry), the
 # battery (GetSystemPowerStatus: System_Power) and the headphones (the default render endpoint's
 # form factor, enumerator and name: Media_Audio, UI_Shell_PropertiesSystem, the property keys in
 # Devices_FunctionDiscovery, PROPVARIANT and its readers in System_Com_StructuredStorage and
@@ -78,6 +79,7 @@ windows = { version = "0.101", features = [
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_Power",
+    "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
