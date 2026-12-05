@@ -56,28 +56,38 @@ ksni = { version = "0.3.8", default-features = false }
 # switch notifications (RemoteDesktop), the local date (SystemInformation), password fields
 # through UI Automation on a COM thread (Accessibility, Com); the single instance's named mutex,
 # the user's SID and WM_COPYDATA (Threading, Security_Authorization, DataExchange); the idle
-# time (GetLastInputInfo), the time zone (System_Time) and the region (Globalization).
+# time (GetLastInputInfo), the time zone (System_Time) and the region (Globalization); the
+# battery (GetSystemPowerStatus: System_Power) and the headphones (the default render endpoint's
+# form factor, enumerator and name: Media_Audio, UI_Shell_PropertiesSystem, the property keys in
+# Devices_FunctionDiscovery, PROPVARIANT and its readers in System_Com_StructuredStorage and
+# System_Variant).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101", features = [
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Globalization",
+    "Win32_Media_Audio",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
     "Win32_System_Console",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
+    "Win32_System_Power",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Time",
+    "Win32_System_Variant",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
 # The tray: tray-icon's Windows backend (Shell_NotifyIcon, a muda menu), on winit's thread.

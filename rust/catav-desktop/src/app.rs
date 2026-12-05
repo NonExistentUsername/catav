@@ -50,6 +50,7 @@ use crate::probe::{
 };
 use crate::secure::lock::LockMessage;
 use crate::secure::{FocusMessage, KeyRoute, spawn_source};
+use crate::senses::headphones::{availability, sound_server_found};
 use crate::senses::time::local_day;
 use crate::senses::{Reading, Senses};
 use crate::store::{Store, config_dir};
@@ -622,7 +623,9 @@ impl Cat {
         probe: Option<ProbeArgs>,
         proxy: &EventLoopProxy<UserEvent>,
     ) -> Result<Cat, String> {
-        let desktop = Desktop::new();
+        // Headphones are read through `pactl` on Linux: without it the feature is unavailable.
+        let sound = sound_server_found();
+        let desktop = Desktop::with_availability(availability(sound));
         // The person's files; the probe runs on the defaults and writes nothing.
         let mut store = match (&probe, config_dir()) {
             (None, Some(dir)) => match Store::open(&dir) {
@@ -785,7 +788,7 @@ impl Cat {
             tracks_pointer: probe.is_none(),
             grabbable: false,
             gripped_at: None,
-            senses: Senses::new(start),
+            senses: Senses::new(start, sound),
             local_minute: None,
             tray: None,
             ui_font,
@@ -985,6 +988,10 @@ impl Cat {
         if let Some(local) = &reading.local_time {
             self.driver.receive(local, t);
         }
+        if let Some(headphones) = &reading.headphones {
+            self.driver.receive(headphones, t);
+        }
+        self.poll_senses(t);
         if reading.due.every_2s {
             self.sample_typing(now, t);
             self.check_displays(t);
@@ -1004,6 +1011,15 @@ impl Cat {
             self.save_stats();
         }
         self.update_tray();
+    }
+
+    /// The polled senses (the battery) at the cat's time `t`, for the settings as they are: on
+    /// each tick, and when a setting changed.
+    fn poll_senses(&mut self, t: f64) {
+        let on_screen = !self.pacer.is_paused();
+        for stimulus in self.senses.poll(&self.modules, on_screen) {
+            self.driver.receive(&*stimulus, t);
+        }
     }
 
     /// The typing speed's sample for the statistics, at most every 5 s (`sampleTyping`).
@@ -1265,6 +1281,10 @@ impl Cat {
         }
         if e.senses {
             self.senses.tick_soon(now);
+            if self.probe.is_none() {
+                let t = self.time(now);
+                self.poll_senses(t);
+            }
         }
         if self.probe.is_none() {
             if e.save_prefs {

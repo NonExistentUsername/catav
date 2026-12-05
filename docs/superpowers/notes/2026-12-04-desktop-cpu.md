@@ -490,3 +490,30 @@ Stats open painted 0 passes and 0 pane frames while measured; CPU is within the 
 of the closed runs (the two pairs overlap). The popover adds about 0.3–1.4 wake-ups a second (the
 2 s look at the figures plus X events), none faster than 1 Hz and no repaint while the figures
 don't change.
+
+## Phase 4b, Task 5: battery and headphones
+
+Task 5 added `senses::{battery, headphones}` and the `SenseLoop` the desktop's `Senses` now owns.
+No new crates; five `windows` features on Windows (`Win32_System_Power` for
+`GetSystemPowerStatus`; `Win32_Media_Audio`, `Win32_UI_Shell_PropertiesSystem`,
+`Win32_Devices_FunctionDiscovery` and `Win32_System_Variant` for the default endpoint's form
+factor, enumerator and name; `Win32_System_Com_StructuredStorage` for PROPVARIANT's readers).
+Release builds, stripped, as cargo writes them:
+
+| Target | Binary | Budget | Headroom | Change (Task 4's end) |
+|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **9.43 MB** (9,431,744 B) | 10,485,760 B | 1.05 MB | +64,304 B |
+| Windows x86-64 (cross-built, mingw) | **6.38 MB** (6,383,034 B) | 8,388,608 B | 2.01 MB | +24,112 B |
+| Linux arm64 (Docker) | 8,447,952 B | | | +74,880 B (vs 8,373,072 B at the base commit) |
+
+Wake-ups: the battery rides the existing half-second tick; the headphones' thread blocks on
+`pactl subscribe` (Linux) or sleeps 2 s between reads (Windows) and never wakes the loop (the
+tick takes its last answer). `--probe idle`, 20 s, arm64 release, base commit and this one
+alternated in one Docker session (Xvfb, openbox), 400 frames (20.0 fps) every run:
+
+| Run | Base | This task | This task, a real PulseAudio running (`pactl subscribe` live) |
+|---|---|---|---|
+| round 1 | 809 wake-ups | 810 | 841 (base: 835) |
+| round 2 | 835 | 805 | 839 (base: 840) |
+
+The same within the run-to-run noise of the VM (the pulse rounds are higher for base too).

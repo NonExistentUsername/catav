@@ -220,6 +220,38 @@ pub fn battery_sense() -> PolledSense<BatteryReading> {
     })
 }
 
+// MARK: - Headphones
+
+/// How an output device is connected (`HeadphonesDetection.Transport`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Transport {
+    BuiltIn,
+    Bluetooth,
+    Usb,
+    Other,
+}
+
+/// Words in a device's name that mean it's worn.
+const WORN_WORDS: [&str; 5] = ["headset", "headphone", "earphone", "earbud", "airpods"];
+
+fn named_worn(name: &str) -> bool {
+    let name = name.to_lowercase();
+    WORN_WORDS.iter().any(|word| name.contains(word))
+}
+
+/// `HeadphonesDetection.isHeadphones`: "the sound goes to headphones" from the output device's
+/// kind and name. Built-in: the headphone jack, whether reported as a data source or as its own
+/// device ("External Headphones"). Bluetooth: always (a Bluetooth speaker counts too). USB: by
+/// name. Anything else (HDMI, AirPlay, ...): no.
+pub fn is_headphones(transport: Transport, data_source_is_headphones: bool, name: &str) -> bool {
+    match transport {
+        Transport::BuiltIn => data_source_is_headphones || named_worn(name),
+        Transport::Bluetooth => true,
+        Transport::Usb => named_worn(name),
+        Transport::Other => false,
+    }
+}
+
 // MARK: - What the settings want
 
 /// Which senses the settings want read. Whether the cat is on screen, which video and music also
