@@ -11,6 +11,10 @@ use catav_shell::form::{self, Change};
 use std::cell::Cell;
 use std::rc::Rc;
 
+/// The X server's keymap is one for all tests: those that change it take turns.
+#[cfg(target_os = "linux")]
+static X_SERVER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 const LAYOUTS: [PhysicalLayout; 2] = [PhysicalLayout::PcAnsi, PhysicalLayout::PcIso];
 
 #[test]
@@ -245,6 +249,7 @@ fn iso_is_remembered() {
 #[cfg(target_os = "linux")]
 #[test]
 fn xkb_keymap_change_changes_labels() {
+    let _turn = X_SERVER.lock().unwrap_or_else(|e| e.into_inner());
     use catav_desktop::keys::linux::XkbLabels;
     use std::time::{Duration, Instant};
     use x11rb::connection::Connection as _;
@@ -307,4 +312,99 @@ fn xkb_keymap_change_changes_labels() {
     assert_eq!(text(KeyCode::Y).as_deref(), Some("z"));
     assert_eq!(text(KeyCode::Z).as_deref(), Some("y"));
     assert_eq!(text(KeyCode::SEMICOLON).as_deref(), Some("ö"));
+}
+
+/// The group switch of a desktop's layout switcher (Cinnamon, Xfce, KDE on X11 lock another XKB
+/// group), against an X server: with a second group on the keys, locking it makes `changed()`
+/// true and the labels the second layout's; locking the first brings the first back.
+///
+/// The second group is made through the core `ChangeKeyboardMapping` request (four keysyms a key:
+/// the first two are group 1, the last two group 2; the server turns them into an XKB map with
+/// two groups), because Debian's Xvfb here takes `setxkbmap` and `xkbcomp` and then goes back to
+/// its US keymap (see the task report).
+#[cfg(target_os = "linux")]
+#[test]
+fn xkb_group_switch_changes_labels() {
+    let _turn = X_SERVER.lock().unwrap_or_else(|e| e.into_inner());
+    use catav_desktop::keys::linux::XkbLabels;
+    use std::time::{Duration, Instant};
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xkb::{self, ConnectionExt as _};
+    use x11rb::protocol::xproto::{ConnectionExt as _, ModMask};
+
+    if std::env::var_os("DISPLAY").is_none() {
+        eprintln!("skipped: needs an X server");
+        return;
+    }
+    let ansi = PhysicalLayout::PcAnsi;
+    let (conn, _) = x11rb::connect(None).unwrap();
+    conn.xkb_use_extension(1, 0).unwrap().reply().unwrap();
+    let map = |keycode: u8, syms: [u32; 4]| {
+        conn.change_keyboard_mapping(1, keycode, 4, &syms)
+            .unwrap()
+            .check()
+            .unwrap();
+    };
+    let lock = |group: u8| {
+        conn.xkb_latch_lock_state(
+            xkb::ID::USE_CORE_KBD.into(),
+            ModMask::from(0u16),
+            ModMask::from(0u16),
+            true,
+            xkb::Group::from(group),
+            ModMask::from(0u16),
+            false,
+            0,
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+        conn.flush().unwrap();
+    };
+    // The server's own keymap is put back when the test ends, whatever happens.
+    struct Restore<'a, F: Fn(u8, [u32; 4]), G: Fn(u8)>(&'a F, &'a G);
+    impl<F: Fn(u8, [u32; 4]), G: Fn(u8)> Drop for Restore<'_, F, G> {
+        fn drop(&mut self) {
+            (self.1)(0);
+            (self.0)(29, [0x79, 0x59, 0, 0]);
+            (self.0)(52, [0x7a, 0x5a, 0, 0]);
+            (self.0)(47, [0x3b, 0x3a, 0, 0]);
+        }
+    }
+    let _restore = Restore(&map, &lock);
+    // The keys at the US Y, Z and ; positions (evdev's codes plus 8): group 1 is US, group 2 is
+    // German (Latin-1 keysyms are their code points).
+    map(29, [0x79, 0x59, 0x7a, 0x5a]);
+    map(52, [0x7a, 0x5a, 0x79, 0x59]);
+    map(47, [0x3b, 0x3a, 0xf6, 0xd6]);
+    lock(0);
+
+    let mut labels = XkbLabels::new();
+    assert_eq!(labels.label(KeyCode::Y, ansi).as_deref(), Some("y"));
+    assert_eq!(labels.label(KeyCode::SEMICOLON, ansi).as_deref(), Some(";"));
+    // The events of the setup above may still be on their way.
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = labels.changed();
+    assert!(!labels.changed(), "nothing more happened");
+
+    let waits = |labels: &mut XkbLabels| {
+        let until = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < until {
+            if labels.changed() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    };
+    lock(1);
+    assert!(waits(&mut labels), "the switch to group 2 is seen");
+    assert_eq!(labels.label(KeyCode::Y, ansi).as_deref(), Some("z"));
+    assert_eq!(labels.label(KeyCode::Z, ansi).as_deref(), Some("y"));
+    assert_eq!(labels.label(KeyCode::SEMICOLON, ansi).as_deref(), Some("ö"));
+    lock(0);
+    assert!(waits(&mut labels), "the switch back to group 1 is seen");
+    assert_eq!(labels.label(KeyCode::Y, ansi).as_deref(), Some("y"));
+    assert_eq!(labels.label(KeyCode::SEMICOLON, ansi).as_deref(), Some(";"));
+    assert!(!labels.changed(), "nothing more happened");
 }
