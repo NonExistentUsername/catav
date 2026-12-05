@@ -1,13 +1,14 @@
 //! The tray's menu and icon, on any OS (the OS's tray, `tray-icon`, shows them on Windows and
 //! Linux): what the cat is doing (the brain's status line, never anything typed), a line when
 //! the keyboard can't be read or password fields can't be told, Show Cat, Pause Typing Along,
-//! Settings… and Quit Catav; the Mac's menu bar glyph, drawn at start-up.
+//! Nap Now (only while Sleep is on), Statistics…, Settings… and Quit Catav; a left click on the
+//! icon opens the statistics, next to where it was clicked; the Mac's menu bar glyph, drawn at start-up.
 
 use catav_desktop::keys::KeyboardAccess;
 use catav_desktop::secure::Detection;
 use catav_desktop::tray::{
-    ICON_SIZE, KEYBOARD_NOTICE, MenuLine, PASSWORD_NOTICE, TrayCommand, TrayState, command_for,
-    icon_rgba, menu_lines,
+    Anchor, ICON_SIZE, KEYBOARD_NOTICE, MenuLine, PASSWORD_NOTICE, TrayCommand, TrayState,
+    anchor_of, click_command, command_for, icon_rgba, menu_lines,
 };
 
 fn state() -> TrayState {
@@ -17,11 +18,13 @@ fn state() -> TrayState {
         paused: false,
         keyboard: Some(KeyboardAccess::Ok),
         detection: Some(Detection::Watching),
+        sleep_on: false,
     }
 }
 
 /// The menu as the cat is: its status (or "Hidden"), the notices that apply, Show Cat checked
-/// while it shows, Pause Typing Along checked while paused, Settings… just above Quit.
+/// while it shows, Pause Typing Along checked while paused, Statistics… and Settings… just above
+/// Quit.
 #[test]
 fn the_menu_shows_the_cats_state() {
     use MenuLine::*;
@@ -33,6 +36,7 @@ fn the_menu_shows_the_cats_state() {
             Show(true),
             Pause(false),
             Separator,
+            Stats,
             Settings,
             Quit,
         ]
@@ -76,12 +80,16 @@ fn menu_ids_are_commands() {
     for command in [
         TrayCommand::ToggleVisible,
         TrayCommand::TogglePause,
+        TrayCommand::NapNow,
+        TrayCommand::OpenStats,
         TrayCommand::OpenSettings,
         TrayCommand::Quit,
     ] {
         assert_eq!(command_for(command.id()), Some(command));
     }
     assert_eq!(TrayCommand::OpenSettings.id(), "catav.settings");
+    assert_eq!(TrayCommand::OpenStats.id(), "catav.stats");
+    assert_eq!(TrayCommand::NapNow.id(), "catav.nap");
     assert_eq!(command_for("catav.status"), None);
     assert_eq!(command_for(""), None);
 }
@@ -108,4 +116,73 @@ fn the_icon_is_the_cats_head() {
     assert!(eye[3] > 200 && eye[0] < 90, "{eye:?}");
     let opaque = rgba.chunks_exact(4).filter(|p| p[3] > 128).count();
     assert!(opaque > size * size / 3, "{opaque}");
+}
+
+/// Nap Now is in the menu only while Sleep is on, after Pause Typing Along; enabled while the cat
+/// shows (the Mac's is disabled while hidden).
+#[test]
+fn nap_now_only_with_sleep_on() {
+    use MenuLine::*;
+    let napping = TrayState {
+        sleep_on: true,
+        ..state()
+    };
+    assert_eq!(
+        menu_lines(&napping),
+        vec![
+            Status("Watching you type".to_string()),
+            Separator,
+            Show(true),
+            Pause(false),
+            Nap(true),
+            Separator,
+            Stats,
+            Settings,
+            Quit,
+        ]
+    );
+    let hidden = TrayState {
+        visible: false,
+        ..napping
+    };
+    assert!(menu_lines(&hidden).contains(&Nap(false)));
+    assert!(!menu_lines(&state()).iter().any(|l| matches!(l, Nap(_))));
+}
+
+/// A left click on the icon, once released, opens the statistics; a press, or another button
+/// (the menu is the right one's), doesn't.
+#[test]
+fn left_click_opens_stats() {
+    assert_eq!(click_command(true, true), Some(TrayCommand::OpenStats));
+    assert_eq!(click_command(true, false), None);
+    assert_eq!(click_command(false, true), None);
+    assert_eq!(click_command(false, false), None);
+}
+
+/// Where the window goes: the icon's rectangle when the OS gives one (Windows), else the click's
+/// point (Linux), and nothing when a panel gives neither (it says 0, 0).
+#[test]
+fn the_click_says_where_to_open() {
+    let icon = anchor_of(((1800.4, 1040.0), (32, 40)), (1810.0, 1050.0));
+    assert_eq!(
+        icon,
+        Some(Anchor {
+            x: 1800,
+            y: 1040,
+            width: 32,
+            height: 40
+        })
+    );
+    let point = anchor_of(((0.0, 0.0), (0, 0)), (1810.0, 12.0));
+    assert_eq!(
+        point,
+        Some(Anchor {
+            x: 1810,
+            y: 12,
+            width: 0,
+            height: 0
+        })
+    );
+    assert_eq!(anchor_of(((0.0, 0.0), (0, 0)), (0.0, 0.0)), None);
+    assert_eq!(anchor_of(((f64::NAN, 0.0), (32, 32)), (0.0, 0.0)), None);
 }

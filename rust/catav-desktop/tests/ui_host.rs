@@ -14,8 +14,8 @@
 
 use catav_desktop::place::{Display, ScreenRect};
 use catav_desktop::ui::host::{
-    CatWindow, Host, Outcome, Raise, Routed, UiError, UiWindow, Windows, centred, contexts_alive,
-    route_event,
+    CatWindow, Host, Outcome, Place, Raise, Routed, UiError, UiWindow, Windows, centred,
+    contexts_alive, route_event,
 };
 use catav_desktop::ui::{Action, Model, Surface};
 use std::cell::RefCell;
@@ -361,10 +361,9 @@ mod real {
                                 SettingsView::new(Desktop::new(), None)
                                     .previewing(ModuleID::REACTIONS),
                             ),
-                            None,
                             &model,
                             None,
-                            None,
+                            Place::default(),
                         )
                     },
                     &mut self.raise,

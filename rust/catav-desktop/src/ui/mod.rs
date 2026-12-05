@@ -10,7 +10,8 @@
 //!   pane's pixels straight in; [`pane`]: a cat drawn into a rectangle of a window (a ▶ preview,
 //!   the Cat tab's demo); [`fonts`]: the text's faces (the system's UI font over the bundled
 //!   Noto subsets).
-//! - [`settings`]: the Settings window's view, its tabs generated from the core's catalog.
+//! - [`settings`]: the Settings window's view, its tabs generated from the core's catalog;
+//! - [`stats`]: the statistics window, the Mac's menu bar popover.
 //!
 //! The views, the painter, the raster and the fonts build and test on every OS; the host is
 //! Windows' and Linux's.
@@ -21,6 +22,7 @@ use catav_core::behavior::module_settings::ModuleSettings;
 use catav_shell::app::Desktop;
 use catav_shell::form::{Change, Section};
 use catav_shell::prefs::AppPrefs;
+use catav_shell::stats::Report;
 use std::time::Instant;
 
 pub mod fonts;
@@ -30,12 +32,13 @@ pub mod painter;
 pub mod pane;
 pub mod raster;
 pub mod settings;
+pub mod stats;
 
 /// Which of the app's windows: at most one of each is open.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Surface {
     Settings,
-    /// The statistics (the tray's left click, Task 4).
+    /// The statistics, a popover (the tray's left click).
     Stats,
     /// The first run (Task 8).
     Welcome,
@@ -88,6 +91,21 @@ pub struct Model {
     pub detection: Option<Detection>,
     /// The time zone's IANA id, as the time sense resolves it (Night eyes' estimate).
     pub zone: Option<String>,
+    /// What the statistics window shows; made only while it is open.
+    pub stats: Option<StatsData>,
+}
+
+/// The figures of the statistics window (the Mac's `AppModel` for its popover).
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct StatsData {
+    /// The brain's status line, "Watching you type".
+    pub status: String,
+    /// Today, the week, the streak, the Monday recap; `None` if the day isn't known.
+    pub report: Option<Report>,
+    /// The typing speed over the last minute, if there is one.
+    pub wpm: Option<f64>,
+    /// A password field has the focus (or the session is locked): the cat isn't looking.
+    pub gated: bool,
 }
 
 impl Model {
@@ -114,6 +132,7 @@ impl Default for Model {
             keyboard: None,
             detection: None,
             zone: None,
+            stats: None,
         }
     }
 }
@@ -127,6 +146,12 @@ pub enum Action {
     Change(Change),
     /// Erase the typing statistics (asked twice first).
     ResetStats,
+    /// Nap Now: the cat falls asleep until a key or a stroke.
+    Nap,
+    /// Open Settings (and close this window).
+    OpenSettings,
+    /// Quit Catav.
+    Quit,
 }
 
 /// A window's contents.
@@ -137,6 +162,12 @@ pub trait View {
     /// The window's size, in points.
     fn size(&self) -> (f32, f32);
 
+    /// Whether it is a popover: no frame, on top, opened next to the tray icon, closed when it
+    /// loses the focus.
+    fn popover(&self) -> bool {
+        false
+    }
+
     /// Lays the window out from `model`; what the person asked for. egui may lay a frame out
     /// more than once: only the last pass's actions count.
     fn ui(&mut self, ui: &mut egui::Ui, model: &Model) -> Vec<Action>;
@@ -145,6 +176,13 @@ pub trait View {
     /// when egui asks.
     fn wants_repaint(&self, _now: Instant) -> Option<Instant> {
         None
+    }
+
+    /// Whether a pass asked for only by [`View::wants_repaint`] (no input, nothing egui asked)
+    /// has something new to show from `model`. The view moves its own due time on when it says
+    /// no: the pass, its raster and its present are skipped.
+    fn changed(&mut self, _model: &Model, _now: Instant) -> bool {
+        true
     }
 
     /// The cat pane it shows (a playing preview, the Cat tab's demo), if any: its frames are

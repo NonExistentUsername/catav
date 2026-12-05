@@ -53,14 +53,17 @@ use crate::secure::{FocusMessage, KeyRoute, spawn_source};
 use crate::senses::time::local_day;
 use crate::senses::{Reading, Senses};
 use crate::store::{Store, config_dir};
-use crate::tray::{Tray, TrayCommand, TrayState};
+use crate::tray::{Anchor, Tray, TrayCommand, TrayState};
 use crate::ui::fonts::FontSource;
-use crate::ui::host::{OsRaise, Routed, UiWindow, Windows, route_event, system_theme};
+use crate::ui::host::{
+    OsRaise, Place, Routed, UiWindow, Windows, popover_origin, route_event, system_theme,
+};
 use crate::ui::painter::Counts;
 use crate::ui::settings::SettingsView;
-use crate::ui::{Action, Model, Surface};
+use crate::ui::stats::StatsView;
+use crate::ui::{Action, Model, StatsData, Surface};
 use catav_core::behavior::module_settings::ModuleSettings;
-use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded};
+use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded, NapRequested};
 use catav_core::behavior::settings_storage::MemoryStorage;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_core::modules::sleep::sleep_module::SleepModule;
@@ -100,6 +103,10 @@ type OsQueue = crate::flow::RawQueue<crate::keys::windows::Win32Input>;
 #[cfg(target_os = "linux")]
 type OsQueue = ();
 
+/// A click on the tray icon this soon after the statistics window closed for losing the focus is
+/// the click that did it: the window stays closed.
+const REOPEN: Duration = Duration::from_millis(400);
+
 /// The shortest gap between two typing-speed samples (the Mac's `sampleTyping`).
 const WPM_SAMPLE: Duration = Duration::from_secs(5);
 
@@ -113,8 +120,9 @@ enum UserEvent {
     /// The Linux lock watcher's.
     #[cfg_attr(windows, allow(dead_code))]
     Lock(LockMessage),
-    /// The tray's menu: a command, and the panel's XDG activation token for it (Linux).
-    Tray(TrayCommand, Option<String>),
+    /// The tray's menu or icon: a command, the panel's XDG activation token for it (Linux), and
+    /// where the icon was clicked.
+    Tray(TrayCommand, Option<String>, Option<Anchor>),
     /// A second launch's.
     Instance(Request),
     /// Quit, the files saved (Linux: SIGTERM, SIGHUP, SIGINT).
@@ -170,6 +178,7 @@ pub fn run(command: Command, instance: Option<Listener>) -> Result<(), String> {
         pending_settings: false,
         windows: Windows::new(),
         theme: egui::Theme::Light,
+        stats_closed: None,
         error: None,
     };
     let ran = event_loop.run_app(&mut app);
@@ -255,14 +264,18 @@ struct App {
     windows: Windows,
     /// Light or dark, as the system said when a window last opened.
     theme: egui::Theme,
+    /// When the statistics window last closed for losing the focus: the click on the tray icon
+    /// that took the focus away must not open it again.
+    stats_closed: Option<Instant>,
     error: Option<String>,
 }
 
 impl App {
-    /// What the windows show (made only for a window's pass or event).
+    /// What the windows show (made only for a window's pass or event); the statistics' figures
+    /// only while that window is open.
     fn model(&self) -> Model {
         match &self.cat {
-            Some(cat) => cat.model(self.theme),
+            Some(cat) => cat.model(self.theme, self.windows.is_open(Surface::Stats)),
             None => Model {
                 theme: self.theme,
                 ..Model::default()
@@ -271,31 +284,50 @@ impl App {
     }
 
     /// Opens `surface`'s window (centred on the cat's display), or brings it to the front if it
-    /// is open; `activation`: a tray click's XDG activation token. Said on stderr if it can't.
-    fn open(&mut self, event_loop: &ActiveEventLoop, surface: Surface, activation: Option<String>) {
+    /// is open; `activation`: a tray click's XDG activation token. The statistics open next to
+    /// the tray icon, at `anchor` (else at the top-right of the cat's display). Said on stderr
+    /// if it can't.
+    fn open(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        surface: Surface,
+        activation: Option<String>,
+        anchor: Option<Anchor>,
+    ) {
         let Some(cat) = &self.cat else {
             return;
         };
-        let view = match surface {
+        self.theme = system_theme(event_loop);
+        let model = match surface {
+            Surface::Stats => cat.model(self.theme, true),
+            _ => self.model(),
+        };
+        let view: Box<dyn crate::ui::View> = match surface {
             Surface::Settings => {
                 let view = SettingsView::new(cat.desktop.clone(), Some(cat.fonts.clone()));
                 // The probe's `--preview`.
                 match cat.probe.as_ref().and_then(|p| p.args.preview) {
-                    Some(module) => view.previewing(module),
-                    None => view,
+                    Some(module) => Box::new(view.previewing(module)),
+                    None => Box::new(view),
                 }
             }
-            // Tasks 4 and 8.
-            Surface::Stats | Surface::Welcome => return,
+            Surface::Stats => Box::new(StatsView::new(&model)),
+            // Task 8.
+            Surface::Welcome => return,
         };
         let (near, fonts) = (cat.display(), cat.ui_font.clone());
-        self.theme = system_theme(event_loop);
-        let model = self.model();
+        let at = (surface == Surface::Stats)
+            .then(|| popover_origin(anchor, view.size(), cat.keeper.displays(), near.as_ref()))
+            .flatten();
         let opened = self.windows.open_or_raise(
             surface,
             || {
-                let view = Box::new(view);
-                UiWindow::open(event_loop, surface, view, near, &model, fonts, activation)
+                let place = Place {
+                    near,
+                    at,
+                    activation,
+                };
+                UiWindow::open(event_loop, surface, view, &model, fonts, place)
             },
             &mut OsRaise,
         );
@@ -310,7 +342,7 @@ impl App {
         let name = surface.name();
         println!("PROBE {name} opening, {}", memory_line());
         let started = Instant::now();
-        self.open(event_loop, surface, None);
+        self.open(event_loop, surface, None, None);
         match self.windows.get(surface) {
             Some(window) => println!(
                 "PROBE {name} {}, opened in {:.0} ms, {}",
@@ -324,14 +356,29 @@ impl App {
     }
 }
 
-/// What a window's view asked for: carried out (a setting through [`Cat::apply`]).
-fn act(windows: &mut Windows, mut cat: Option<&mut Cat>, surface: Surface, actions: Vec<Action>) {
+/// What a window's view asked for: carried out (a setting through [`Cat::apply`]). Opening
+/// Settings and quitting come back to the loop as the tray's commands, as they are.
+fn act(
+    windows: &mut Windows,
+    mut cat: Option<&mut Cat>,
+    proxy: &EventLoopProxy<UserEvent>,
+    surface: Surface,
+    actions: Vec<Action>,
+) {
     let now = Instant::now();
     for action in actions {
         match (action, &mut cat) {
             (Action::Close, _) => windows.close(surface),
+            (Action::OpenSettings, _) => {
+                windows.close(surface);
+                let _ = proxy.send_event(UserEvent::Tray(TrayCommand::OpenSettings, None, None));
+            }
+            (Action::Quit, _) => {
+                let _ = proxy.send_event(UserEvent::Tray(TrayCommand::Quit, None, None));
+            }
             (Action::Change(change), Some(cat)) => cat.apply(change, now),
             (Action::ResetStats, Some(cat)) => cat.reset_stats(),
+            (Action::Nap, Some(cat)) => cat.nap_now(now),
             (_, None) => {}
         }
     }
@@ -359,7 +406,7 @@ impl ApplicationHandler<UserEvent> for App {
                 let open = cat.probe.as_ref().and_then(|p| p.args.open);
                 self.cat = Some(cat);
                 if settings {
-                    self.open(event_loop, Surface::Settings, None);
+                    self.open(event_loop, Surface::Settings, None, None);
                 }
                 if let Some(surface) = open {
                     self.probe_open(event_loop, surface);
@@ -380,6 +427,7 @@ impl ApplicationHandler<UserEvent> for App {
                 winit::window::Theme::Light => egui::Theme::Light,
             };
         }
+        let stats_open = self.windows.is_open(Surface::Stats);
         // None open: the event is the cat's, and no model is made.
         let model = if self.windows.is_empty() {
             Model::default()
@@ -397,7 +445,16 @@ impl ApplicationHandler<UserEvent> for App {
         if let Routed::Ui(surface, actions) =
             route_event(&mut self.windows, cat, id, &event, &model)
         {
-            act(&mut self.windows, self.cat.as_mut(), surface, actions);
+            act(
+                &mut self.windows,
+                self.cat.as_mut(),
+                &self.proxy,
+                surface,
+                actions,
+            );
+        }
+        if stats_open && !self.windows.is_open(Surface::Stats) {
+            self.stats_closed = Some(Instant::now());
         }
     }
 
@@ -415,17 +472,27 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Keys(message) => cat.reader_message(message, now),
             UserEvent::Password(message) => cat.password_message(message, now),
             UserEvent::Lock(message) => cat.lock_message(message, now),
-            UserEvent::Tray(TrayCommand::OpenSettings, activation) => {
-                self.open(event_loop, Surface::Settings, activation);
+            UserEvent::Tray(TrayCommand::OpenSettings, activation, _) => {
+                self.open(event_loop, Surface::Settings, activation, None);
             }
-            UserEvent::Tray(command, _) => {
+            UserEvent::Tray(TrayCommand::OpenStats, activation, anchor) => {
+                // The click that took the focus from the open window is not a new one.
+                let again = self
+                    .stats_closed
+                    .take()
+                    .is_some_and(|at| now.duration_since(at) < REOPEN);
+                if !again {
+                    self.open(event_loop, Surface::Stats, activation, anchor);
+                }
+            }
+            UserEvent::Tray(command, _, _) => {
                 if !cat.tray_command(command, now) {
                     event_loop.exit();
                 }
             }
             UserEvent::Instance(Request::Settings) => {
                 cat.apply(Change::Visible(true), now);
-                self.open(event_loop, Surface::Settings, None);
+                self.open(event_loop, Surface::Settings, None, None);
             }
             UserEvent::Quit => {
                 cat.save_all();
@@ -461,9 +528,10 @@ impl ApplicationHandler<UserEvent> for App {
         // Catav's windows: what's due painted (input since the last turn, egui's repaints, a
         // cat pane's frame; the model made only for a pass); their next paint wakes the loop.
         // None open: nothing.
-        let asked = self.windows.paint_if_due(now, &|| cat.model(theme));
+        let stats = self.windows.is_open(Surface::Stats);
+        let asked = self.windows.paint_if_due(now, &|| cat.model(theme, stats));
         for (surface, actions) in asked {
-            act(&mut self.windows, Some(cat), surface, actions);
+            act(&mut self.windows, Some(cat), &self.proxy, surface, actions);
         }
         if let Some(due) = self.windows.due() {
             wake = wake.min(due);
@@ -729,8 +797,8 @@ impl Cat {
         // The tray, on this thread (Windows: its window's messages are winit's loop's).
         let tray = {
             let proxy = proxy.clone();
-            Tray::new(&cat.tray_state(), move |command, activation| {
-                let _ = proxy.send_event(UserEvent::Tray(command, activation));
+            Tray::new(&cat.tray_state(), move |command, activation, anchor| {
+                let _ = proxy.send_event(UserEvent::Tray(command, activation, anchor));
             })
         };
         let said = match tray {
@@ -761,14 +829,26 @@ impl Cat {
     }
 
     /// What the windows show, in `theme`: the cat's settings, what the keyboard and password
-    /// watchers can do, the time zone.
-    fn model(&self, theme: egui::Theme) -> Model {
+    /// watchers can do, the time zone; the statistics' figures if `stats`.
+    fn model(&self, theme: egui::Theme, stats: bool) -> Model {
         Model {
             theme,
             keyboard: self.keys.access,
             detection: self.keys.flow.route().detection(),
             zone: self.senses.zone().map(str::to_string),
+            stats: stats.then(|| self.stats_data(Instant::now())),
             ..Model::new(&self.desktop, self.prefs, self.modules.clone())
+        }
+    }
+
+    /// The statistics window's figures at `now`.
+    fn stats_data(&self, now: Instant) -> StatsData {
+        let route = self.keys.flow.route();
+        StatsData {
+            status: self.driver.session().status_text().to_string(),
+            report: route.stats().report(local_day()),
+            wpm: route.stats().wpm(self.time(now)),
+            gated: route.is_focused(),
         }
     }
 
@@ -1124,7 +1204,7 @@ impl Cat {
     fn tray_command(&mut self, command: TrayCommand, now: Instant) -> bool {
         match command {
             TrayCommand::ToggleVisible => self.apply(Change::Visible(!self.prefs.cat_visible), now),
-            TrayCommand::Show => self.apply(Change::Visible(true), now),
+            TrayCommand::NapNow => self.nap_now(now),
             TrayCommand::TogglePause => {
                 self.apply(Change::Paused(!self.prefs.mirroring_paused), now)
             }
@@ -1132,10 +1212,19 @@ impl Cat {
                 self.save_all();
                 return false;
             }
-            // The app's (it opens a window).
-            TrayCommand::OpenSettings => {}
+            // The app's (they open a window).
+            TrayCommand::OpenSettings | TrayCommand::OpenStats => {}
         }
         true
+    }
+
+    /// Nap Now: the cat sleeps until a key or a stroke (the Mac's `napNow`); not while hidden.
+    fn nap_now(&mut self, now: Instant) {
+        if self.prefs.cat_visible {
+            let t = self.time(now);
+            self.driver.receive(&NapRequested, t);
+            self.next_frame = self.next_frame.min(now);
+        }
     }
 
     /// Makes `change` ([`form::apply`]) and does what it takes: the brain's config, the theme,
@@ -1226,6 +1315,7 @@ impl Cat {
             paused: self.prefs.mirroring_paused,
             keyboard: self.keys.access,
             detection: self.keys.flow.route().detection(),
+            sleep_on: self.modules.is_on(&SleepModule),
         }
     }
 
@@ -1392,7 +1482,7 @@ impl Probe {
         };
         let name = surface.name();
         if now < self.measure_from {
-            if self.args.keep_open {
+            if self.args.keep_open || surface != Surface::Settings {
                 return;
             }
             let t = now.duration_since(self.start).as_secs_f64();

@@ -4,7 +4,12 @@
 //!   hidden), never anything typed;
 //! - a line when the keyboard can't be read ([`KEYBOARD_NOTICE`]) or password fields can't be
 //!   told ([`PASSWORD_NOTICE`]);
-//! - Show Cat, Pause Typing Along (the brain's mirroring pause), Settings…, Quit Catav.
+//! - Show Cat, Pause Typing Along (the brain's mirroring pause), Nap Now (only while Sleep is on),
+//!   Statistics…, Settings…, Quit Catav.
+//!
+//! A left click on the icon opens the statistics window next to it ([`click_command`], and where
+//! the click was: [`Anchor`]), as the Mac's menu bar popover opens; the menu is the right click's
+//! (Windows; a Linux panel shows it itself).
 //!
 //! The icon is the Mac's menu bar glyph (`MenuBarIcon.swift`'s cat head), drawn at start-up with
 //! tiny-skia ([`icon_rgba`]): light with a dark outline and dark eyes, as the Mac's template
@@ -31,6 +36,43 @@ pub const PASSWORD_NOTICE: &str = "Password fields: detection unavailable";
 /// The icon's size in pixels (the panels scale it).
 pub const ICON_SIZE: u32 = 32;
 
+/// Where the person clicked the tray icon, in screen pixels: the icon's rectangle (Windows), or
+/// the point the panel gave (Linux: its protocol has no rectangle, so zero size).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Anchor {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The anchor of a click: the icon's rectangle if the OS gave one (`rect`: its position and
+/// size), else the click's `point` unless that is the origin (a panel that gives no position
+/// says 0, 0); `None` if neither says where.
+pub fn anchor_of(rect: ((f64, f64), (u32, u32)), point: (f64, f64)) -> Option<Anchor> {
+    let ((x, y), (width, height)) = rect;
+    let anchor = |x: f64, y: f64, width, height| {
+        (x.is_finite() && y.is_finite()).then(|| Anchor {
+            x: x.round() as i32,
+            y: y.round() as i32,
+            width,
+            height,
+        })
+    };
+    if width > 0 && height > 0 {
+        anchor(x, y, width, height)
+    } else if point != (0.0, 0.0) {
+        anchor(point.0, point.1, 0, 0)
+    } else {
+        None
+    }
+}
+
+/// What a click on the icon asks for: the left button, once released, opens the statistics.
+pub fn click_command(left: bool, released: bool) -> Option<TrayCommand> {
+    (left && released).then_some(TrayCommand::OpenStats)
+}
+
 /// What the menu shows.
 #[derive(Clone, PartialEq, Debug)]
 pub struct TrayState {
@@ -43,6 +85,8 @@ pub struct TrayState {
     pub keyboard: Option<KeyboardAccess>,
     /// `None` until the password watcher has said.
     pub detection: Option<Detection>,
+    /// Sleep is on (Nap Now is offered).
+    pub sleep_on: bool,
 }
 
 /// A line of the menu.
@@ -57,6 +101,10 @@ pub enum MenuLine {
     Show(bool),
     /// Pause Typing Along, checked while paused.
     Pause(bool),
+    /// Nap Now, enabled while the cat shows (the Mac's is disabled while hidden).
+    Nap(bool),
+    /// Statistics…
+    Stats,
     /// Settings…
     Settings,
     Quit,
@@ -83,7 +131,13 @@ pub fn menu_lines(state: &TrayState) -> Vec<MenuLine> {
         MenuLine::Separator,
         MenuLine::Show(state.visible),
         MenuLine::Pause(state.paused),
+    ]);
+    if state.sleep_on {
+        lines.push(MenuLine::Nap(state.visible));
+    }
+    lines.extend([
         MenuLine::Separator,
+        MenuLine::Stats,
         MenuLine::Settings,
         MenuLine::Quit,
     ]);
@@ -97,11 +151,13 @@ pub enum TrayCommand {
     ToggleVisible,
     /// Pause Typing Along.
     TogglePause,
+    /// Nap Now: the cat falls asleep (the Mac's `NapRequested`).
+    NapNow,
+    /// Statistics…, and a left click on the icon: open the window, or bring it to the front.
+    OpenStats,
     /// Settings…: open it, or bring it to the front.
     OpenSettings,
     Quit,
-    /// The tray icon itself was clicked (Linux; Windows opens the menu): show the cat.
-    Show,
 }
 
 impl TrayCommand {
@@ -110,9 +166,10 @@ impl TrayCommand {
         match self {
             TrayCommand::ToggleVisible => "catav.show",
             TrayCommand::TogglePause => "catav.pause",
+            TrayCommand::NapNow => "catav.nap",
+            TrayCommand::OpenStats => "catav.stats",
             TrayCommand::OpenSettings => "catav.settings",
             TrayCommand::Quit => "catav.quit",
-            TrayCommand::Show => "catav.activate",
         }
     }
 }
@@ -122,6 +179,8 @@ pub fn command_for(id: &str) -> Option<TrayCommand> {
     [
         TrayCommand::ToggleVisible,
         TrayCommand::TogglePause,
+        TrayCommand::NapNow,
+        TrayCommand::OpenStats,
         TrayCommand::OpenSettings,
         TrayCommand::Quit,
     ]
@@ -189,7 +248,10 @@ pub use os::Tray;
 
 #[cfg(any(windows, target_os = "linux"))]
 mod os {
-    use super::{ICON_SIZE, MenuLine, TrayCommand, TrayState, command_for, icon_rgba, menu_lines};
+    use super::{
+        Anchor, ICON_SIZE, MenuLine, TrayCommand, TrayState, anchor_of, click_command, command_for,
+        icon_rgba, menu_lines,
+    };
     use std::sync::{Arc, Mutex};
     use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -206,13 +268,14 @@ mod os {
     }
 
     impl Tray {
-        /// The tray, showing `state`; the menu's commands go to `send` (from the tray's thread
-        /// on Linux, the loop's on Windows), each with the panel's XDG activation token for it if
-        /// it gave one (Linux). An error if the OS has no tray to offer (Linux: no session bus);
+        /// The tray, showing `state`; the menu's commands and the icon's left click go to `send`
+        /// (from the tray's thread on Linux, the loop's on Windows), each with the panel's XDG
+        /// activation token for it if it gave one (Linux; none for a click on the icon), and a
+        /// click's place. An error if the OS has no tray to offer (Linux: no session bus);
         /// a panel that comes later finds the icon (ksni waits for it).
         pub fn new(
             state: &TrayState,
-            send: impl Fn(TrayCommand, Option<String>) + Send + Sync + 'static,
+            send: impl Fn(TrayCommand, Option<String>, Option<Anchor>) + Send + Sync + 'static,
         ) -> Result<Tray, String> {
             let send = Arc::new(Mutex::new(send));
             {
@@ -220,24 +283,35 @@ mod os {
                 MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
                     if let (Some(command), Ok(send)) = (command_for(event.id.as_ref()), send.lock())
                     {
-                        send(command, activation_token());
+                        send(command, activation_token(), None);
                     }
                 })));
             }
-            // Clicks on the icon: Windows opens the menu; a Linux panel's left click
-            // ("Activate") shows the cat. Moves and the rest are dropped here (with no
-            // handler they would pile up in tray-icon's channel).
+            // Clicks on the icon: the left button opens the statistics (Windows sends the press
+            // and the release; a Linux panel's "Activate" is one release, with the point it
+            // gave and no rectangle). Moves and the rest are dropped here (with no handler they
+            // would pile up in tray-icon's channel).
             TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-                let activate = cfg!(target_os = "linux")
-                    && matches!(
-                        event,
-                        TrayIconEvent::Click {
-                            button: tray_icon::MouseButton::Left,
-                            ..
-                        }
+                if let TrayIconEvent::Click {
+                    button,
+                    button_state,
+                    position,
+                    rect,
+                    ..
+                } = event
+                {
+                    let command = click_command(
+                        button == tray_icon::MouseButton::Left,
+                        button_state == tray_icon::MouseButtonState::Up,
                     );
-                if activate && let Ok(send) = send.lock() {
-                    send(TrayCommand::Show, None);
+                    let rect = (
+                        (rect.position.x, rect.position.y),
+                        (rect.size.width, rect.size.height),
+                    );
+                    let anchor = anchor_of(rect, (position.x, position.y));
+                    if let (Some(command), Ok(send)) = (command, send.lock()) {
+                        send(command, None, anchor);
+                    }
                 }
             }));
             let icon = Icon::from_rgba(icon_rgba(ICON_SIZE), ICON_SIZE, ICON_SIZE)
@@ -249,6 +323,8 @@ mod os {
                 .with_title("Catav")
                 .with_icon(icon)
                 .with_menu(Box::new(menu))
+                // The left click is the statistics'; the right opens the menu.
+                .with_menu_on_left_click(false)
                 .build()
                 .map_err(|e| format!("the tray: {e}"))?;
             Ok(Tray {
@@ -268,14 +344,20 @@ mod os {
                 return;
             }
             let lines = menu_lines(state);
-            let notices = |lines: &[MenuLine]| -> Vec<MenuLine> {
+            // The items whose text and check change in place don't count: a notice, or Nap Now,
+            // coming, going or enabled builds the menu again.
+            let shape = |lines: &[MenuLine]| -> Vec<MenuLine> {
                 lines
                     .iter()
-                    .filter(|l| matches!(l, MenuLine::Notice(_)))
-                    .cloned()
+                    .map(|l| match l {
+                        MenuLine::Status(_) => MenuLine::Status(String::new()),
+                        MenuLine::Show(_) => MenuLine::Show(false),
+                        MenuLine::Pause(_) => MenuLine::Pause(false),
+                        other => other.clone(),
+                    })
                     .collect()
             };
-            if notices(&lines) == notices(&self.lines) {
+            if shape(&lines) == shape(&self.lines) {
                 for line in &lines {
                     match line {
                         MenuLine::Status(text) => self.status.set_text(text),
@@ -340,6 +422,18 @@ mod os {
                     pause.set_checked(on);
                     menu.append(&pause)
                 }
+                MenuLine::Nap(enabled) => menu.append(&MenuItem::with_id(
+                    TrayCommand::NapNow.id(),
+                    "Nap Now",
+                    enabled,
+                    None,
+                )),
+                MenuLine::Stats => menu.append(&MenuItem::with_id(
+                    TrayCommand::OpenStats.id(),
+                    "Statistics…",
+                    true,
+                    None,
+                )),
                 MenuLine::Settings => menu.append(&MenuItem::with_id(
                     TrayCommand::OpenSettings.id(),
                     "Settings…",

@@ -16,6 +16,10 @@
 # every frame shown: a closed window's late events must not reach it (the cat would read them as
 # its own close, and quit).
 #
+# Then the statistics window (`--open stats`): the popover, opened as the cat starts beside it
+# (no tray here to put it by), shown and saved to <out>-stats.png, closed as the measurement
+# starts; the cat goes on at 20 fps after it.
+#
 #   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
 set -euo pipefail
 
@@ -132,3 +136,38 @@ done
 VISIBLE=$(sed -n 's/^SCREENSHOT .* \([0-9]*\) visible px$/\1/p' "$LOG2")
 [ "${VISIBLE:-0}" -ge 1000 ] || { echo "FAIL: no cat after Settings (${VISIBLE:-no} visible pixels)"; exit 1; }
 echo "OK: Settings opened, every tab shown and closed; the cat at $FPS fps after it; $SETTINGS_PNG and its tabs"
+
+# The statistics window, opened and closed under the cat.
+STATS_PNG="${OUT%.png}-stats.png"
+"$BIN" --probe idle --seconds 3 --screenshot "$OUT" --open stats >"$LOG2" 2>&1 &
+PID=$!
+STID=""
+for _ in $(seq 1 100); do
+  STID=$(sed -n 's/^PROBE stats window \(0x[0-9a-f]*\),.*/\1/p' "$LOG2" | head -n 1)
+  [ -n "$STID" ] && break
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 0.1
+done
+if [ -z "$STID" ]; then
+  cat "$LOG2"
+  echo "FAIL: the statistics window didn't open"
+  exit 1
+fi
+sleep 1
+TINFO=$(xwininfo -id "$STID")
+echo "$TINFO" | grep -E "Map State|Width|Height"
+echo "$TINFO" | grep -q "Map State: IsViewable" || { echo "FAIL: the statistics window isn't shown"; exit 1; }
+rc=0
+wait "$PID" || rc=$?
+cat "$LOG2"
+[ "$rc" = 0 ] || { echo "FAIL: catav-desktop exited with $rc after the statistics window"; exit 1; }
+grep -q "^PROBE stats closed, " "$LOG2" || { echo "FAIL: the statistics window wasn't closed"; exit 1; }
+grep -q "present failures 0," "$LOG2" || { echo "FAIL: frames failed to show after the statistics window"; exit 1; }
+FPS=$(sed -n 's/^PROBE idle frames [0-9]* (\([0-9.]*\) fps).*/\1/p' "$LOG2")
+awk -v f="${FPS:-0}" 'BEGIN { exit !(f >= 19 && f <= 21) }' || { echo "FAIL: the cat at ${FPS:-no} fps after the statistics window, not 20"; exit 1; }
+grep -q "^SCREENSHOT $STATS_PNG [0-9]*x[0-9]*, stats$" "$LOG2" || { echo "FAIL: no statistics screenshot"; exit 1; }
+if [ "$(head -c 8 "$STATS_PNG" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+  echo "FAIL: $STATS_PNG isn't a PNG"
+  exit 1
+fi
+echo "OK: the statistics window opened and closed; the cat at $FPS fps after it; $STATS_PNG"

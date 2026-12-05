@@ -451,3 +451,22 @@ Against the targets:
   10 s; quiet 414–421 against 400–402), with no paint behind them: X events for the open window
   that egui-winit says need no repaint (not traced further).
 - The cat kept exactly 20.0 fps (30.0 typing) in every run.
+
+## Phase 4b, Task 4: the stats popover and the tray
+
+Task 4 added `ui::stats` (the popover), the tray's Statistics…, Nap Now and left click, and the
+shell's `bars`, `weekday_short`, `format_count`, `format_wpm` and `recap_line`. No new
+dependencies. Release builds, stripped, as cargo writes them:
+
+| Target | Binary | Budget | Headroom |
+|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **9.37 MB** (9,367,440 B) | 10,485,760 B | 1.12 MB |
+| Windows x86-64 (cross-built, mingw) | **6.06 MB** (6,358,922 B) | 8,388,608 B | 2.03 MB |
+
+(Task 3: 9,285,688 B and 6,272,620 B: +81,752 B and +86,302 B.) The Linux arm64 build was
+8,372,968 B in the smoke run before the last small edits (not re-measured).
+
+CPU: not re-measured. The statistics window is open only from a tray click. While open it wakes
+every 2 s, makes the model, and compares it with the last one: a pass, raster and present run only
+if a figure changed (`View::changed`). The probe's `--open stats` (smoke) opens and closes it; the
+cat stays at 20.0 fps after it.

@@ -6,7 +6,8 @@
 //!
 //! - **When:** input asks for a pass at once ([`Painter::wake`]); egui asks through its
 //!   `repaint_delay`, and the view through `wants_repaint`, at most 60 passes a second (no
-//!   vsync here); the pane at its own frame rate ([`Painter::pane_due`]). Untouched, with no pane
+//!   vsync here; a pass the view alone asked for is skipped if it has nothing new,
+//!   `View::changed`); the pane at its own frame rate ([`Painter::pane_due`]). Untouched, with no pane
 //!   playing, nothing is due ([`Painter::due`] is `None`).
 //! - **Minimized** (a zero size): passes run (egui's textures follow) without pixels, and the
 //!   pane rests until the window shows again (its next pass).
@@ -245,7 +246,13 @@ impl Painter {
         model: impl FnOnce() -> Model,
     ) -> Pass {
         if self.next_pass(now).is_some_and(|at| at <= now) {
-            return self.paint(input(), size, &model(), now);
+            let model = model();
+            // Only the view's own timer: it looks at the figures first.
+            let by_view = self.repaint_at.is_none_or(|at| at > now);
+            if by_view && !self.view.changed(&model, now) {
+                return Pass::nothing();
+            }
+            return self.paint(input(), size, &model, now);
         }
         if self.pane_at.is_none_or(|at| at > now) {
             return Pass::nothing();

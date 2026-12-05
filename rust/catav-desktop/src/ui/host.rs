@@ -22,6 +22,9 @@
 //!   `RedrawRequested` paints at once. Untouched, a window doesn't paint at all. A playing cat
 //!   pane's frames are due at its own rate, and only its changed pixels are copied and
 //!   presented (`present_with_damage`).
+//! - **A popover** (a view's [`View::popover`], the statistics): no frame, always on top, not in
+//!   the taskbar; opened at the place given ([`popover_origin`]: next to the tray icon, in the
+//!   work area), and closed when it loses the focus ([`Blur`]), as a popover is.
 //! - **Look:** the [`Model`]'s theme ([`system_theme`]: Windows' setting; on Linux the XDG
 //!   portal's `color-scheme`, else light). Linux: `WM_CLASS` ("catav", "Catav") and the tray's
 //!   glyph as the icon, as the cat's window; a tray click's XDG activation token, if any, lets
@@ -30,8 +33,9 @@
 use super::fonts::{self, FontSource};
 use super::painter::{Counts, Painted, Painter, Pass};
 use super::{Action, Model, Surface, View};
-use crate::place::Display;
+use crate::place::{Display, margin};
 use crate::png::Shot;
+use crate::tray::Anchor;
 use catav_draw::raster::PixelRect;
 use egui::ViewportId;
 use std::num::NonZeroU32;
@@ -42,7 +46,7 @@ use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::{Icon, Window, WindowId};
+use winit::window::{Icon, Window, WindowId, WindowLevel};
 
 /// egui's texture size limit: its font atlas is this wide (egui's default).
 const MAX_TEXTURE_SIDE: usize = 2048;
@@ -132,12 +136,45 @@ impl Raise<UiWindow> for OsRaise {
     }
 }
 
+/// A popover's focus: it closes when it loses it, but not before it has had it (a window
+/// manager may say "unfocused" while the window is still opening, and the window may never get
+/// the focus at all).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Blur {
+    focused: bool,
+}
+
+impl Blur {
+    /// `event` lost the focus the popover had.
+    pub fn lost(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::Focused(true) => {
+                self.focused = true;
+                false
+            }
+            WindowEvent::Focused(false) => std::mem::take(&mut self.focused),
+            _ => false,
+        }
+    }
+}
+
 /// Live egui contexts: one per open window.
 static CONTEXTS: AtomicUsize = AtomicUsize::new(0);
 
 /// How many windows' egui contexts are alive (none while every window is closed).
 pub fn contexts_alive() -> usize {
     CONTEXTS.load(Ordering::Relaxed)
+}
+
+/// Where and how a window opens.
+#[derive(Clone, Default, Debug)]
+pub struct Place {
+    /// The display it is centred on (the cat's), unless `at` says.
+    pub near: Option<Display>,
+    /// Its top-left corner, if not centred (a popover's: [`popover_origin`]).
+    pub at: Option<(i32, i32)>,
+    /// A tray click's XDG activation token (Linux), for the focus.
+    pub activation: Option<String>,
 }
 
 /// One open window: its winit window, egui's input from it, the painter (its view, egui
@@ -157,39 +194,56 @@ pub struct UiWindow {
     buffer: [u32; 2],
     /// A present failed and said so (once).
     failed: bool,
+    /// A popover's focus (`None`: a window that stays).
+    blur: Option<Blur>,
+    /// The size in points the window was asked to have (its view's).
+    points: (f32, f32),
 }
 
 impl UiWindow {
     /// The `surface` window showing `view`: made hidden, its first frame painted from `model`,
     /// then shown; centred on `near` (the cat's display); its text in the system's UI face
     /// (`fonts`) over the bundled ones; `activation` a tray click's XDG activation token
-    /// (Linux). Not yet raised: [`Windows::open_or_raise`] does that. An error, never a panic,
+    /// (Linux). `at`: its top-left corner, if not centred (a popover's place). Not yet raised: [`Windows::open_or_raise`] does that. An error, never a panic,
     /// if the OS gives no window or surface.
     pub fn open(
         event_loop: &ActiveEventLoop,
         surface: Surface,
         view: Box<dyn View>,
-        near: Option<Display>,
         model: &Model,
         fonts: Option<FontSource>,
-        activation: Option<String>,
+        place: Place,
     ) -> Result<UiWindow, UiError> {
+        let Place {
+            near,
+            at,
+            activation,
+        } = place;
         let (w, h) = view.size();
+        let popover = view.popover();
         let icon = Icon::from_rgba(crate::tray::icon_rgba(ICON_SIZE), ICON_SIZE, ICON_SIZE).ok();
         let mut attributes = Window::default_attributes()
             .with_title(view.title())
             .with_inner_size(LogicalSize::new(w, h))
-            .with_resizable(false)
+            // A popover has no frame to drag; it is the app that sizes it as its view changes.
+            .with_resizable(popover)
             .with_visible(false)
             .with_window_icon(icon.clone());
-        if let Some(display) = &near {
-            let (x, y) = centred(display, (w, h));
+        let spot = at.or_else(|| near.as_ref().map(|display| centred(display, (w, h))));
+        if let Some((x, y)) = spot {
             attributes = attributes.with_position(PhysicalPosition::new(x, y));
+        }
+        if popover {
+            attributes = attributes
+                .with_decorations(false)
+                .with_window_level(WindowLevel::AlwaysOnTop);
         }
         #[cfg(windows)]
         {
             use winit::platform::windows::WindowAttributesExtWindows;
-            attributes = attributes.with_taskbar_icon(icon);
+            attributes = attributes
+                .with_taskbar_icon(icon)
+                .with_skip_taskbar(popover);
             let _ = activation;
         }
         #[cfg(target_os = "linux")]
@@ -197,6 +251,10 @@ impl UiWindow {
             use winit::platform::startup_notify::WindowAttributesExtStartupNotify;
             use winit::platform::x11::WindowAttributesExtX11;
             attributes = attributes.with_name("Catav", "catav");
+            if popover {
+                use winit::platform::x11::WindowType;
+                attributes = attributes.with_x11_window_type(vec![WindowType::Utility]);
+            }
             if let Some(token) = activation {
                 let token = winit::window::ActivationToken::from_raw(token);
                 attributes = attributes.with_activation_token(token);
@@ -231,6 +289,8 @@ impl UiWindow {
             minimized_at: None,
             buffer: [0, 0],
             failed: false,
+            blur: popover.then(Blur::default),
+            points: (w, h),
         };
         // Nothing to act on yet: no input has come.
         let _ = ui.paint(model);
@@ -312,6 +372,15 @@ impl UiWindow {
     /// After a paint: egui's output to the OS (the cursor), what it painted shown, and whether
     /// its view asked to close.
     fn finish(&mut self, pass: Pass, size: [u32; 2]) -> (Vec<Action>, Outcome) {
+        // The view's size changed (the statistics' notices): the window follows, repainted when
+        // the OS says it was resized.
+        let points = self.painter.view_mut().size();
+        if points != self.points {
+            self.points = points;
+            let _ = self
+                .window
+                .request_inner_size(LogicalSize::new(points.0, points.1));
+        }
         if let Some(platform) = pass.platform {
             self.state.handle_platform_output(&self.window, platform);
         }
@@ -398,6 +467,9 @@ impl Host for UiWindow {
             // size loop holds the loop's turn).
             WindowEvent::RedrawRequested => return self.paint(model),
             _ => {}
+        }
+        if self.blur.as_mut().is_some_and(|b| b.lost(event)) {
+            return (vec![], Outcome::Close);
         }
         if self.state.on_window_event(&self.window, event).repaint {
             self.painter.wake(Instant::now());
@@ -586,6 +658,60 @@ pub fn centred(display: &Display, size: (f32, f32)) -> (i32, i32) {
         at(work.x, work.width, px(size.0)),
         at(work.y, work.height, px(size.1)),
     )
+}
+
+/// Where a popover of `size` points opens (its top-left corner), in the work area of the display
+/// the tray icon is on:
+/// - with the icon's `anchor`: centred on it, below it if it is in the upper half of the work
+///   area (a top panel), above it otherwise (a taskbar), a few points off it; kept inside the
+///   work area;
+/// - without (a panel that gives no position): in the top-right corner of `near` (the cat's
+///   display), `place::margin` from the edges, as the Mac's menu bar popover is at the right of
+///   the bar; `None` if there is no display to say.
+pub fn popover_origin(
+    anchor: Option<Anchor>,
+    size: (f32, f32),
+    displays: &[Display],
+    near: Option<&Display>,
+) -> Option<(i32, i32)> {
+    let on = anchor.and_then(|a| {
+        let (cx, cy) = (
+            i64::from(a.x) + i64::from(a.width) / 2,
+            i64::from(a.y) + i64::from(a.height) / 2,
+        );
+        displays.iter().find(|d| d.frame.contains(cx, cy))
+    });
+    let display = on.or(near).or_else(|| displays.first())?;
+    let px = |v: f32| (f64::from(v) * display.scale).round() as i64;
+    let (w, h) = (px(size.0), px(size.1));
+    let work = display.work;
+    let (left, top) = (i64::from(work.x), i64::from(work.y));
+    let (right, bottom) = (left + i64::from(work.width), top + i64::from(work.height));
+    let (x, y) = match anchor.filter(|_| on.is_some()) {
+        Some(a) => {
+            let gap = px(6.0);
+            let (a_x, a_y) = (i64::from(a.x), i64::from(a.y));
+            let (a_w, a_h) = (i64::from(a.width), i64::from(a.height));
+            let x = a_x + a_w / 2 - w / 2;
+            let below = a_y + a_h / 2 < (top + bottom) / 2;
+            let y = if below {
+                a_y + a_h + gap
+            } else {
+                a_y - h - gap
+            };
+            (x, y)
+        }
+        None => {
+            let margin = i64::from(margin(display.scale));
+            (right - w - margin, top + margin)
+        }
+    };
+    // Inside the work area; its top-left corner if the popover is larger.
+    let inside = |v: i64, lo: i64, hi: i64, length: i64| v.min(hi - length).max(lo);
+    Some((
+        inside(x, left, right, w) as i32,
+        inside(y, top, bottom, h) as i32,
+    ))
 }
 
 /// Light or dark, as the system says: Windows' app mode; on Linux the XDG desktop portal's

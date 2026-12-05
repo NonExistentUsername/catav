@@ -45,6 +45,85 @@ pub struct Report {
     pub recap: Option<WeeklyRecap>,
 }
 
+/// One bar of the menu's "This Week" chart.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Bar {
+    /// The weekday, short ("Tue").
+    pub label: &'static str,
+    /// The day's keys, never below 0.
+    pub keys: i64,
+    /// The last bar, the day itself.
+    pub today: bool,
+}
+
+impl Report {
+    /// The week's seven bars, oldest first, the last the day itself (the Mac's `WeekChart`); a
+    /// day's keys below 0 (a file's) drawn as 0.
+    pub fn bars(&self) -> [Bar; 7] {
+        std::array::from_fn(|i| {
+            let day = self.week.get(i);
+            Bar {
+                label: day.and_then(|d| weekday_short(&d.day)).unwrap_or(""),
+                keys: day.map_or(0, |d| d.keys.max(0)),
+                today: i == 6,
+            }
+        })
+    }
+}
+
+/// The weekday of a stats day key ("2026-12-04"), short: "Fri"; `None` if the text isn't a
+/// day of the Gregorian calendar (the Mac's `Format.weekday`).
+pub fn weekday_short(day: &str) -> Option<&'static str> {
+    let mut parts = day.split('-');
+    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || y.len() != 4 || m.len() != 2 || d.len() != 2 {
+        return None;
+    }
+    let day = local_day(y.parse().ok()?, m.parse().ok()?, d.parse().ok()?)?;
+    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        .get(day.weekday() as usize - 1)
+        .copied()
+}
+
+/// A count with its thousands grouped by commas: 8020 → "8,020" (the Mac's `Format.count`).
+pub fn format_count(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
+    if n < 0 {
+        out.push('-');
+    }
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A typing speed, rounded; "—" when there is none or it isn't above 0 (`Format.wpm`).
+pub fn format_wpm(wpm: Option<f64>) -> String {
+    match wpm {
+        Some(v) if v.is_finite() && v > 0.0 => format!("{}", v.round() as i64),
+        _ => "—".to_string(),
+    }
+}
+
+/// The Monday recap's line: "8,020 keys · +12% · 41 wpm"; the change only with a week before
+/// it, the speed only with samples (the Mac's `RecapCard`).
+pub fn recap_line(r: &WeeklyRecap) -> String {
+    let mut line = format!("{} keys", format_count(r.keys));
+    if r.previous_week_keys > 0 {
+        let change = (r.keys - r.previous_week_keys) as f64 / r.previous_week_keys as f64;
+        let sign = if change >= 0.0 { "+" } else { "−" };
+        line.push_str(&format!(" · {sign}{:.0}%", (change * 100.0).abs()));
+    }
+    if let Some(wpm) = r.average_wpm {
+        line.push_str(&format!(" · {} wpm", wpm.round() as i64));
+    }
+    line
+}
+
 /// A stats book and the typing speed. Not thread-safe: the shell's lock serializes the calls.
 #[derive(Debug, Default)]
 pub struct StatsTracker {
