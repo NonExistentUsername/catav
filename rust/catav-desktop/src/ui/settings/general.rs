@@ -81,14 +81,8 @@ impl GeneralTab {
         heading(ui, "Cat");
         group(ui, |ui| {
             row(ui, "Size", |ui, label| {
-                // Right to left: the largest last on screen, first here.
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for size in CatSize::ALL.into_iter().rev() {
-                    let on = model.prefs.size == size;
-                    let response = ui.selectable_label(on, size.title()).labelled_by(label);
-                    if response.clicked() && !on {
-                        actions.push(Action::Change(Change::Size(size)));
-                    }
+                if let Some(size) = size_picker(ui, model.prefs.size, label) {
+                    actions.push(Action::Change(Change::Size(size)));
                 }
             });
             divider(ui);
@@ -129,6 +123,21 @@ impl GeneralTab {
             ui.label(RichText::new(error).small().color(WARNING));
         }
     }
+}
+
+/// The size choices, in a row's right-to-left layout (the largest last on screen, first here):
+/// the size the person picked other than `current`, if they did. Labelled by `label`.
+pub fn size_picker(ui: &mut egui::Ui, current: CatSize, label: egui::Id) -> Option<CatSize> {
+    ui.spacing_mut().item_spacing.x = 2.0;
+    let mut picked = None;
+    for size in CatSize::ALL.into_iter().rev() {
+        let on = current == size;
+        let response = ui.selectable_label(on, size.title()).labelled_by(label);
+        if response.clicked() && !on {
+            picked = Some(size);
+        }
+    }
+    picked
 }
 
 /// A note's colour.

@@ -11,7 +11,8 @@
 //!   the Cat tab's demo); [`fonts`]: the text's faces (the system's UI font over the bundled
 //!   Noto subsets).
 //! - [`settings`]: the Settings window's view, its tabs generated from the core's catalog;
-//! - [`stats`]: the statistics window, the Mac's menu bar popover.
+//! - [`stats`]: the statistics window, the Mac's menu bar popover;
+//! - [`welcome`]: the first-run window, four steps.
 //!
 //! The views, the painter, the raster and the fonts build and test on every OS; the host is
 //! Windows' and Linux's.
@@ -33,6 +34,7 @@ pub mod pane;
 pub mod raster;
 pub mod settings;
 pub mod stats;
+pub mod welcome;
 
 /// Which of the app's windows: at most one of each is open.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -40,7 +42,7 @@ pub enum Surface {
     Settings,
     /// The statistics, a popover (the tray's left click).
     Stats,
-    /// The first run (Task 8).
+    /// The first run.
     Welcome,
 }
 

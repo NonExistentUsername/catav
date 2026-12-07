@@ -88,7 +88,7 @@ impl PrivacyTab {
 }
 
 /// A line with a coloured dot before it: green when all is well, orange when not.
-fn status(ui: &mut Ui, ok: bool, text: &str) {
+pub fn status(ui: &mut Ui, ok: bool, text: &str) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
         let colour = if ok {
@@ -101,14 +101,20 @@ fn status(ui: &mut Ui, ok: bool, text: &str) {
     });
 }
 
-/// What the keyboard reader can do, and on Linux how to let it.
-fn keyboard(ui: &mut Ui, model: &Model) {
-    let (ok, text) = match model.keyboard {
+/// Whether the keyboard can be read and what to say of it, from the reader's state (`None`:
+/// it hasn't looked yet).
+pub fn access_line(access: Option<KeyboardAccess>) -> (bool, &'static str) {
+    match access {
         Some(KeyboardAccess::Ok) => (true, "Catav can read the keyboard"),
         Some(KeyboardAccess::NoDevices) => (false, "No keyboard found"),
         Some(KeyboardAccess::Denied) => (false, "Catav can't read the keyboard"),
         None => (false, "Looking for the keyboard…"),
-    };
+    }
+}
+
+/// What the keyboard reader can do, and on Linux how to let it.
+fn keyboard(ui: &mut Ui, model: &Model) {
+    let (ok, text) = access_line(model.keyboard);
     status(ui, ok, text);
     if ok {
         return;

@@ -19,20 +19,20 @@ To check a download: `shasum -a 256 -c Catav-<version>.dmg.sha256` next to the D
 
 ## Windows and Linux preview
 
-A preview of the same cat for Windows and Linux. It sits in a corner of the screen and types along, but it has no Settings window or statistics yet. **It hasn't been tried on a real Windows PC yet**, and on Linux it was tested only on a virtual display, so expect rough edges.
+A preview of the same cat for Windows and Linux. It sits in a corner of the screen and types along, and it has Settings, statistics and a shortcut to hide it. **It hasn't been tried on a real Windows PC yet**, and on Linux it was tested only on a virtual display, so expect rough edges.
 
 **Get it.** There's no release yet: every push builds the preview on GitHub Actions, and each build is kept for 30 days.
 
 1. In the repository's **Actions** tab, open the latest green **CI** run and scroll to **Artifacts**. You need to be signed in to GitHub to download them.
 2. Download `catav-desktop-windows-x86_64.zip` or `catav-desktop-linux-x86_64.tar.gz`. Each has the app, its license, the bundled font's license and `THIRD-PARTY-NOTICES.txt`. The Linux one also has the keyboard rule (below).
 3. **Windows 10 or 11:** unzip it and run `catav-desktop.exe`. The app isn't signed, so SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
-4. **Linux (x86-64):** run `tar -xzf catav-desktop-linux-x86_64.tar.gz`, then `catav-desktop/catav-desktop`. It runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all have, and it needs libxkbcommon-x11, which they normally have installed. Then set up keyboard access (below).
+4. **Linux (x86-64):** run `tar -xzf catav-desktop-linux-x86_64.tar.gz`, then `catav-desktop/catav-desktop`. It runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all have, and it needs libxkbcommon-x11, which they normally have installed. Then set up keyboard access (below). The first time Catav starts it shows a short window that walks through this.
 
 To build it yourself, run `cd rust && cargo build --release -p catav-desktop` on Windows or Linux. Linux also needs `pkg-config`, `libxkbcommon-dev` and `libxkbcommon-x11-dev`.
 
-**Using it.** Hold **Alt** and drag the cat to move it; it remembers its corner. The tray icon's menu has **Show Cat**, **Pause Typing Along** and **Quit Catav**. Starting the app again brings a hidden cat back rather than adding a second one. It keeps its settings and daily key counts in `%APPDATA%\Catav` (Windows) or `~/.config/catav` (Linux). Nothing typed is stored, logged or sent, and the app never goes online.
+**Using it.** Hold **Alt** and drag the cat to move it; it remembers its corner. Stroke its head to pet it. A left click on the tray icon opens the **statistics** (keys today, speed, the streak, the week, and Nap Now, Settings… and Quit Catav); a right click opens its menu, which also has **Show Cat** and **Pause Typing Along**. Starting the app again brings a hidden cat back and opens Settings, so it also works where the desktop has no tray. **Ctrl+Alt+Win+C** (**Ctrl+Alt+Super+C** on Linux) hides and shows the cat; **Settings › General** has **Open at login** and the shortcut's recorder, and the cat's size. The rest of **Settings** (Cat, Behavior, Privacy and About) is the Mac's: the cat's fur, eyes and accessory, each feature's switch and options with a ▶ preview, and where your typing stays. The keycaps follow your keyboard's layout. The **first-run window** shows at start until you press **Start** on its last step: it says what the cat reads and keeps (nothing typed is saved or sent), shows how to let the cat read the keyboard on Linux (the commands below, with a Copy button) or the SmartScreen warning on Windows, lets you pick a size and gives three tips. Closing it early shows it again at the next launch. The app keeps its settings and daily key counts in `%APPDATA%\Catav` (Windows) or `~/.config/catav` (Linux). Nothing typed is stored, logged or sent, and the app never goes online.
 
-**Key pop-ups are off.** The Mac shows a little pop-up of each key you type. Windows and Linux can't always tell when you're typing into a password field (below), so the pop-ups are off there, and the preview has no switch for them yet.
+**Key pop-ups are off.** The Mac shows a little pop-up of each key you type. Windows and Linux can't always tell when you're typing into a password field (below), so the pop-ups are off there; **Settings › General** has the switch if you want them.
 
 **Linux: let the cat see the keyboard.** The cat reads key presses from the keyboard devices (`/dev/input/event*`): on Wayland that's the only way an app can see keys typed into other apps. Only root (and the `input` group) can read them by default. Until the cat can, the tray menu says **Keyboard not readable — see README**, and the cat doesn't type along (it still breathes, naps and can be petted). The download's `70-catav-input.rules` gives the person at the computer that access:
 
@@ -53,7 +53,7 @@ On Windows the cat needs no permission; if the tray still says the keyboard isn'
 
 If the tray menu says **Password fields: detection unavailable**, Catav couldn't reach that interface (on Linux, the session's accessibility bus, which GNOME, KDE Plasma, Cinnamon and Xfce start at login). Keys typed into password fields then reach the cat like any others. Choose **Pause Typing Along** while you type a password, or quit the cat.
 
-**Not there yet:** Settings, the statistics, a shortcut to hide the cat, starting at login, and the keycaps in your keyboard's own layout (they show US labels). Battery, headphones, music, the keyboard backlight and the popcorn bucket are Mac-only for now.
+**Not there yet:** music, the keyboard backlight and the popcorn bucket are Mac-only for now (Settings says "Not available on this system"), and the purr has no sound yet.
 
 ## Build from source
 

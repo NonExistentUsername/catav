@@ -64,6 +64,7 @@ use crate::ui::host::{
 use crate::ui::painter::Counts;
 use crate::ui::settings::SettingsView;
 use crate::ui::stats::StatsView;
+use crate::ui::welcome::{self, WelcomeView};
 use crate::ui::{Action, Model, ShortcutUi, StatsData, Surface};
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::stimulus::{DragBegan, DragEnded, NapRequested};
@@ -325,8 +326,10 @@ impl App {
                 }
             }
             Surface::Stats => Box::new(StatsView::new(&model)),
-            // Task 8.
-            Surface::Welcome => return,
+            Surface::Welcome => Box::new(WelcomeView::new(
+                cat.desktop.clone(),
+                Some(cat.fonts.clone()),
+            )),
         };
         let (near, fonts) = (cat.display(), cat.ui_font.clone());
         let at = (surface == Surface::Stats)
@@ -418,7 +421,13 @@ impl ApplicationHandler<UserEvent> for App {
                     cat.apply(Change::Visible(true), Instant::now());
                 }
                 let open = cat.probe.as_ref().and_then(|p| p.args.open);
+                // The first run: until Start says it is done, the window shows at each launch
+                // (the probe never shows it unasked).
+                let first_run = welcome::due(&cat.prefs, cat.probe.is_some());
                 self.cat = Some(cat);
+                if first_run {
+                    self.open(event_loop, Surface::Welcome, None, None);
+                }
                 if settings {
                     self.open(event_loop, Surface::Settings, None, None);
                 }
@@ -498,11 +507,15 @@ impl ApplicationHandler<UserEvent> for App {
         let now = Instant::now();
         match event {
             UserEvent::Keys(message) => {
-                let shown = cat.shortcut_ui();
+                let (shown, access) = (cat.shortcut_ui(), cat.keys.access);
                 cat.reader_message(message, now);
                 // A chord the recorder took (or refused) shows in Settings without input to it.
                 if cat.shortcut_ui() != shown {
                     self.windows.wake(Surface::Settings);
+                }
+                // The first-run window says what the keyboard reader can do, live.
+                if cat.keys.access != access {
+                    self.windows.wake(Surface::Welcome);
                 }
             }
             UserEvent::Hotkey => cat.toggle_visible(now),

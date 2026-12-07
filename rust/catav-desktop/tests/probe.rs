@@ -73,6 +73,18 @@ fn the_command_line() {
             preview: None,
         }))
     );
+    // The first-run window, the same way (and kept open for the measurement).
+    assert_eq!(
+        parse(&["--probe", "idle", "--open", "welcome", "--keep-open"]),
+        Ok(Command::Probe(ProbeArgs {
+            preset: Preset::Idle,
+            seconds: MEASURE,
+            screenshot: None,
+            open: Some(Surface::Welcome),
+            keep_open: true,
+            preview: None,
+        }))
+    );
     for bad in [
         &["--probe"][..],
         &["--probe", "nap"],

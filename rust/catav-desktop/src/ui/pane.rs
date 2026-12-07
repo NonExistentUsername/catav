@@ -15,8 +15,10 @@
 
 use super::raster::{self, Frame};
 use crate::keys::Labels;
+use catav_core::behavior::activity::Activity;
 use catav_core::behavior::module::ModuleID;
 use catav_core::behavior::module_settings::ModuleSettings;
+use catav_core::behavior::senses::stimulus::ActivityRequested;
 use catav_core::behavior::settings_storage::MemoryStorage;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::modules::sleep::sleep_module::SleepModule;
@@ -143,6 +145,52 @@ impl CatPane {
         fonts: CatFonts,
         width: f64,
     ) -> CatPane {
+        CatPane::typing(desktop, prefs, layout, fonts, width, DEMO_TEXT)
+    }
+
+    /// A demo cat typing `text` on a loop (the first-run window's "hi"): [`CatPane::demo`]'s
+    /// cat with another text.
+    pub fn typing(
+        desktop: &Desktop,
+        prefs: &AppPrefs,
+        layout: PhysicalLayout,
+        fonts: CatFonts,
+        width: f64,
+        text: &str,
+    ) -> CatPane {
+        let driver = CatPane::live_driver(desktop, prefs, layout, fonts);
+        let mut demo = DemoTyper::new(SEED);
+        demo.set_text(Some(text), 0.0);
+        CatPane::with(driver, Some(demo), width)
+    }
+
+    /// A cat that waves once as it appears (the Mac's `CatPreview(activity: .wave)`, the
+    /// first-run window's hello), then goes on as a cat does.
+    pub fn wave(
+        desktop: &Desktop,
+        prefs: &AppPrefs,
+        layout: PhysicalLayout,
+        fonts: CatFonts,
+        width: f64,
+    ) -> CatPane {
+        let mut driver = CatPane::live_driver(desktop, prefs, layout, fonts);
+        driver.receive(
+            &ActivityRequested {
+                activity: Activity::wave(),
+            },
+            0.0,
+        );
+        CatPane::with(driver, None, width)
+    }
+
+    /// The person's cat, as a pane shows it: their look and pop-ups switch on the default
+    /// settings, falling asleep only after [`DEMO_SLEEP_DELAY`].
+    fn live_driver(
+        desktop: &Desktop,
+        prefs: &AppPrefs,
+        layout: PhysicalLayout,
+        fonts: CatFonts,
+    ) -> CatDriver {
         let mut modules = desktop.load_settings(&MemoryStorage::new());
         modules.set(SleepModule::FALL_ASLEEP_AFTER, DEMO_SLEEP_DELAY);
         // Typing along paused stops the person's cat, not this one.
@@ -150,10 +198,15 @@ impl CatPane {
             mirroring_paused: false,
             ..*prefs
         };
-        let driver = desktop.driver(&prefs, modules, layout, SEED, fonts);
-        let mut demo = DemoTyper::new(SEED);
-        demo.set_text(Some(DEMO_TEXT), 0.0);
-        CatPane::with(driver, Some(demo), width)
+        desktop.driver(&prefs, modules, layout, SEED, fonts)
+    }
+
+    /// The cat's width in points, from the next layout on: the pane is made anew then.
+    pub fn set_width(&mut self, width: f64) {
+        if self.width != width {
+            self.width = width;
+            self.place = None;
+        }
     }
 
     fn with(driver: CatDriver, demo: Option<DemoTyper>, width: f64) -> CatPane {

@@ -20,6 +20,11 @@
 # (no tray here to put it by), shown and saved to <out>-stats.png, closed as the measurement
 # starts; the cat goes on at 20 fps after it.
 #
+# Then the first-run window, twice: `--open welcome` as the probe's window (shown, saved to
+# <out>-welcome.png, closed as the measurement starts; the cat goes on at 20 fps), and the app
+# itself on an empty config folder: the window "Welcome to Catav" comes up, and, quit without
+# Start, comes up again at the next launch with nothing saved.
+#
 #   xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh <catav-desktop> [out.png] [preset]
 set -euo pipefail
 
@@ -171,3 +176,68 @@ if [ "$(head -c 8 "$STATS_PNG" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0
   exit 1
 fi
 echo "OK: the statistics window opened and closed; the cat at $FPS fps after it; $STATS_PNG"
+
+# The first-run window, opened and closed under the cat.
+WELCOME_PNG="${OUT%.png}-welcome.png"
+"$BIN" --probe idle --seconds 3 --screenshot "$OUT" --open welcome >"$LOG2" 2>&1 &
+PID=$!
+WID=""
+for _ in $(seq 1 100); do
+  WID=$(sed -n 's/^PROBE welcome window \(0x[0-9a-f]*\),.*/\1/p' "$LOG2" | head -n 1)
+  [ -n "$WID" ] && break
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 0.1
+done
+if [ -z "$WID" ]; then
+  cat "$LOG2"
+  echo "FAIL: the first-run window didn't open"
+  exit 1
+fi
+sleep 1
+WINFO=$(xwininfo -id "$WID")
+echo "$WINFO" | grep -E "Map State|Width|Height"
+echo "$WINFO" | grep -q "Map State: IsViewable" || { echo "FAIL: the first-run window isn't shown"; exit 1; }
+rc=0
+wait "$PID" || rc=$?
+cat "$LOG2"
+[ "$rc" = 0 ] || { echo "FAIL: catav-desktop exited with $rc after the first-run window"; exit 1; }
+grep -q "^PROBE welcome closed, " "$LOG2" || { echo "FAIL: the first-run window wasn't closed"; exit 1; }
+grep -q "present failures 0," "$LOG2" || { echo "FAIL: frames failed to show after the first-run window"; exit 1; }
+FPS=$(sed -n 's/^PROBE idle frames [0-9]* (\([0-9.]*\) fps).*/\1/p' "$LOG2")
+awk -v f="${FPS:-0}" 'BEGIN { exit !(f >= 19 && f <= 21) }' || { echo "FAIL: the cat at ${FPS:-no} fps after the first-run window, not 20"; exit 1; }
+grep -q "^SCREENSHOT $WELCOME_PNG [0-9]*x[0-9]*, welcome$" "$LOG2" || { echo "FAIL: no first-run screenshot"; exit 1; }
+if [ "$(head -c 8 "$WELCOME_PNG" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+  echo "FAIL: $WELCOME_PNG isn't a PNG"
+  exit 1
+fi
+echo "OK: the first-run window opened and closed; the cat at $FPS fps after it; $WELCOME_PNG"
+
+# The app on an empty config folder: the first run shows the window, and quit before Start it
+# shows again at the next launch.
+CONFIG=$(mktemp -d)
+trap 'rm -f "$LOG" "$LOG2"; rm -rf "$CONFIG"' EXIT
+for LAUNCH in 1 2; do
+  XDG_CONFIG_HOME="$CONFIG" "$BIN" >"$LOG2" 2>&1 &
+  PID=$!
+  FIRST=""
+  for _ in $(seq 1 100); do
+    FIRST=$(xdotool search --onlyvisible --name '^Welcome to Catav$' 2>/dev/null | head -n 1 || true)
+    [ -n "$FIRST" ] && break
+    kill -0 "$PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  if [ -z "$FIRST" ]; then
+    kill "$PID" 2>/dev/null || true
+    cat "$LOG2"
+    echo "FAIL: launch $LAUNCH: the first-run window didn't show on an empty config folder"
+    exit 1
+  fi
+  kill -0 "$PID" 2>/dev/null || { cat "$LOG2"; echo "FAIL: the app quit with its first-run window"; exit 1; }
+  kill "$PID"
+  wait "$PID" 2>/dev/null || true
+done
+if grep -q '"catav.onboardingDone" *: *true' "$CONFIG"/catav/prefs.json 2>/dev/null; then
+  echo "FAIL: the first run was marked done without Start"
+  exit 1
+fi
+echo "OK: the first run shows the window at each launch until Start"

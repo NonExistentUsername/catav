@@ -25,7 +25,7 @@
 //! `a-settings.png` before it closes. Its window's id and the process's resident memory before,
 //! during and after are printed (`PROBE settings …`). `--open stats` opens the statistics window
 //! the same way (beside the cat, as with no tray position), saves its frame to `a-stats.png` and
-//! closes it as the measurement starts.
+//! closes it as the measurement starts. `--open welcome` does the same with the first-run window.
 //!
 //! `--keep-open` keeps it open and untouched (on General) through the measurement instead, and
 //! `--preview <feature>` opens it on Behavior with the feature's first ▶ scene playing, kept open:
@@ -162,7 +162,7 @@ impl PageTour {
 
 pub const USAGE: &str = "\
 usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] [--screenshot <file.png>]
-                     [--open settings|stats [--keep-open] | --preview <feature>]]
+                     [--open settings|stats|welcome [--keep-open] | --preview <feature>]]
 
   (no arguments)   the cat in the bottom-right corner of the screen
   --probe PRESET   measure the app's CPU: 10 s warm-up, then N seconds (default 30); prints
@@ -170,7 +170,7 @@ usage: catav-desktop [--probe <idle|asleep|idle-christmas|typing> [--seconds N] 
   --seconds N      the measurement's length, 0-3600 s
   --screenshot F   save the cat's window, as the OS holds it, to the PNG file F
   --open settings  Settings open through the warm-up, each tab shown in turn, closed as the
-                   measurement starts (--open stats: the statistics window, shown once)
+                   measurement starts (--open stats, --open welcome: that window, shown once)
   --keep-open      ... or kept open, untouched, through the measurement
   --preview F      Settings open on Behavior, the feature F's first scene playing (sleep,
                    reactions, ...), through the measurement
@@ -208,10 +208,12 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
             "--screenshot" => screenshot = Some(PathBuf::from(value("--screenshot")?)),
             "--open" => {
                 let name = value("--open")?;
-                let surface = [Surface::Settings, Surface::Stats]
+                let surface = [Surface::Settings, Surface::Stats, Surface::Welcome]
                     .into_iter()
                     .find(|s| s.name() == name)
-                    .ok_or(format!("--open takes settings or stats, not {name:?}"))?;
+                    .ok_or(format!(
+                        "--open takes settings, stats or welcome, not {name:?}"
+                    ))?;
                 open = Some(surface);
             }
             "--keep-open" => keep_open = true,

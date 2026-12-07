@@ -582,3 +582,41 @@ typing every run.
 
 No change beyond noise: the shortcut is one comparison per key down in the flow, Windows registers
 it with the OS, and no thread or timer was added.
+
+## Task 8: the first-run window
+
+Sizes (release, `--locked`): Linux x86-64 **9,846,664 B** (budget 10,485,760; +295,496 B on Task 7's
+9,551,168), Windows **6,503,093 B** (budget 8,388,608; +65,624 B on 6,437,469), Linux arm64
+8,797,808 B (8,534,592 B at 29cc6de).
+
+**The Copy button's clipboard.** egui-winit's `clipboard` feature (arboard's X11 side, plus
+smithay-clipboard and `image` it brings; Linux only, so Windows ships none of it): measured alone, before
+the window's code existed, at **+229,904 B** on Linux x86-64 (9,551,168 to 9,781,072 B), under the
+0.3 MB (314,573 B) limit; the window's own code is the rest (arm64: 6,216 B without the feature,
+263,216 B with it). Kept. Wake-ups, arm64 release, `--probe idle --open welcome --keep-open`, 10 s,
+three rounds alternated, with and without the feature: 810, 813, 807 against 809, 808, 813; no
+thread of its own appears while the window is open (the counts, 10 to 12, jump by one between runs
+with or without it). The cat's own loop never creates egui-winit's `State`, so with the window closed
+the clipboard isn't even opened.
+
+Wake-ups and CPU: `--probe idle|typing`, 10 s after the 10 s warm-up, arm64 release, Large cat,
+29cc6de (base) against this head, alternated in one Docker session (Xvfb, openbox), the window
+closed (CPU on this VM is noisy: 7.5 to 12 % for the same binary; compare the wake-ups):
+
+| Run | Base wake-ups | Head wake-ups | Head, window open (`--open welcome --keep-open`) |
+|---|---|---|---|
+| idle, round 1 | 402 | 405 | 815 |
+| idle, round 2 | 421 | 407 | 808 |
+| typing, round 1 | 600 | 605 | 861 |
+| typing, round 2 | 600 | 601 | 947 |
+
+Frames were 20.0 fps idle and 30.0 fps typing every run. Closed: no change. Open and untouched: no
+pass at all (`0 passes`), only the waving or typing pane's 200 frames redrawn in its own rectangle,
+which is the other ~400 wake-ups (the cat's frame and the pane's, as with Settings' ▶ preview); the
+typing rows add the pane's typing frames on top (the pane's own pacer, 30 fps while it types).
+Opening the window costs about 8.5 MB resident and two threads (egui, the X connection), all gone
+when it closes (rss 20.7 to 15.7 MB after).
+
+Wine: `ui_welcome` (10), `probe` (5) and `ui_settings` (15) pass under Wine 10 (the goldens match
+on Windows too). `ui_stats` hangs under Wine in this image (a popover test; the file is unchanged
+by Task 8) and was not run to the end.

@@ -38,6 +38,10 @@ egui-winit = { version = "0.35.0", default-features = false }
 # watchers' threads; atspi's proxies and events only (its connection feature would also open a
 # connection to every accessible application).
 [target.'cfg(target_os = "linux")'.dependencies]
+# The clipboard, for the first-run window's Copy button (the udev commands): arboard's X11 side
+# (x11rb is already here). Linux only: Windows has no commands to copy, and its clipboard crate
+# (clipboard-win) is BSL-1.0, which the project's license list doesn't allow.
+egui-winit = { version = "0.35.0", default-features = false, features = ["clipboard"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
 x11rb = { version = "0.13", features = ["shape", "screensaver", "xkb", "allow-unsafe-code", "dl-libxcb"] }
 libc = "0.2"
