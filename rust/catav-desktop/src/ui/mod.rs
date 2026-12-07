@@ -12,7 +12,8 @@
 //!   Noto subsets).
 //! - [`settings`]: the Settings window's view, its tabs generated from the core's catalog;
 //! - [`stats`]: the statistics window, the Mac's menu bar popover;
-//! - [`welcome`]: the first-run window, four steps.
+//! - [`welcome`]: the first-run window, four steps;
+//! - [`style`]: their look: the type scale, the 8-pt grid, both themes' colours.
 //!
 //! The views, the painter, the raster and the fonts build and test on every OS; the host is
 //! Windows' and Linux's.
@@ -34,6 +35,7 @@ pub mod pane;
 pub mod raster;
 pub mod settings;
 pub mod stats;
+pub mod style;
 pub mod welcome;
 
 /// Which of the app's windows: at most one of each is open.

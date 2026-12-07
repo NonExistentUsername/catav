@@ -7,6 +7,7 @@
 use super::{caption, group, heading, row};
 use crate::keys::KeyboardAccess;
 use crate::secure::Detection;
+use crate::ui::style::{self, GAP, GRID, HALF};
 use crate::ui::{Action, Model, System};
 use egui::{Color32, RichText, Sense, Ui, vec2};
 
@@ -40,9 +41,8 @@ impl PrivacyTab {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                ui.add_space(4.0);
                 group(ui, |ui| {
-                    ui.label(RichText::new(PROMISE).strong().size(15.0));
+                    ui.label(RichText::new(PROMISE).strong().size(style::TITLE));
                     ui.label(RichText::new(PROMISE_DETAIL).weak());
                 });
 
@@ -52,7 +52,7 @@ impl PrivacyTab {
                 heading(ui, "Password Fields");
                 group(ui, |ui| password_fields(ui, model));
 
-                ui.add_space(8.0);
+                style::gap(ui, GAP);
                 group(ui, |ui| {
                     if !self.confirming {
                         row(ui, "Statistics", |ui, _| {
@@ -64,12 +64,11 @@ impl PrivacyTab {
                     }
                     ui.label(RichText::new(RESET_QUESTION).strong());
                     ui.label(RichText::new(RESET_DETAIL).weak());
-                    ui.add_space(4.0);
+                    ui.add_space(HALF);
                     ui.horizontal(|ui| {
-                        let reset =
-                            egui::Button::new(RichText::new(RESET_CONFIRM).color(Color32::WHITE))
-                                .fill(Color32::from_rgb(0xD7, 0x3A, 0x31));
-                        if ui.add(reset).clicked() {
+                        let danger = style::colours(ui).danger;
+                        let size = egui::Vec2::ZERO;
+                        if style::filled_button(ui, RESET_CONFIRM, danger, size).clicked() {
                             self.confirming = false;
                             actions.push(Action::ResetStats);
                         }
@@ -78,6 +77,7 @@ impl PrivacyTab {
                         }
                     });
                 });
+                style::follow_focus(ui);
             });
         // The question shown or gone at the next pass.
         if self.confirming != asking {
@@ -90,14 +90,14 @@ impl PrivacyTab {
 /// A line with a coloured dot before it: green when all is well, orange when not.
 pub fn status(ui: &mut Ui, ok: bool, text: &str) {
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(GRID, GRID), Sense::hover());
         let colour = if ok {
             Color32::from_rgb(0x34, 0xC7, 0x59)
         } else {
             Color32::from_rgb(0xFF, 0x9F, 0x0A)
         };
         ui.painter().circle_filled(rect.center(), 4.5, colour);
-        ui.label(text);
+        ui.add(egui::Label::new(text).wrap());
     });
 }
 

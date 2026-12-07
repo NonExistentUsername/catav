@@ -20,11 +20,14 @@ pub mod privacy;
 
 use super::pane::{CatFonts, CatPane};
 use super::{Action, Model, View};
+use crate::ui::style::{self, GRID, MARGIN, ROW, SECTION};
 use catav_core::behavior::module::ModuleID;
 use catav_core::keyboard::keyboard_geometry::PhysicalLayout;
 use catav_shell::app::Desktop;
 use catav_shell::prefs::AppPrefs;
-use egui::{Align, Color32, Id, Layout, Response, RichText, Sense, Ui, WidgetInfo, WidgetType};
+use egui::{Align, Color32, Id, Layout, RichText, Ui};
+
+pub use crate::ui::style::switch;
 
 pub use about::{COPYRIGHT, NOTICES, TAGLINE};
 
@@ -145,22 +148,17 @@ impl View for SettingsView {
 
     fn ui(&mut self, ui: &mut Ui, model: &Model) -> Vec<Action> {
         let mut tab = self.tab;
-        egui::Panel::top("tabs").show(ui, |ui| {
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                // Centred: the bar's own width, half of what's left before it.
-                let width: f32 = Tab::ALL
-                    .iter()
-                    .map(|t| tab_width(ui, t.title()))
-                    .sum::<f32>()
-                    + ui.spacing().item_spacing.x * (Tab::ALL.len() - 1) as f32;
-                let room = ui.available_width() - width;
-                ui.add_space(if room > 0.0 { room / 2.0 } else { 0.0 });
-                for t in Tab::ALL {
-                    ui.selectable_value(&mut tab, t, t.title());
+        let bar = egui::Frame::new()
+            .fill(ui.visuals().panel_fill)
+            .inner_margin(egui::Margin::symmetric(MARGIN as i8, GRID as i8));
+        egui::Panel::top("tabs").frame(bar).show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                let titles = Tab::ALL.map(Tab::title);
+                let at = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
+                if let Some(i) = style::segmented(ui, &titles, at, None) {
+                    tab = Tab::ALL[i];
                 }
             });
-            ui.add_space(6.0);
         });
         // Leaving General while the recorder listens stops it: no chord typed elsewhere may become
         // the shortcut.
@@ -170,6 +168,7 @@ impl View for SettingsView {
             fonts: &self.fonts,
         };
         let actions = egui::CentralPanel::default()
+            .frame(page(ui))
             .show(ui, |ui| match self.tab {
                 Tab::General => self.general.ui(ui, model),
                 Tab::Cat => self.cat.ui(ui, &making, model),
@@ -214,16 +213,6 @@ impl View for SettingsView {
     }
 }
 
-/// A tab button's width: its title and the button's padding.
-fn tab_width(ui: &Ui, title: &str) -> f32 {
-    let galley = ui.painter().layout_no_wrap(
-        title.to_string(),
-        egui::TextStyle::Button.resolve(ui.style()),
-        Color32::PLACEHOLDER,
-    );
-    galley.size().x + 2.0 * ui.spacing().button_padding.x
-}
-
 /// The keyboard's shape the person's cat has (an ISO one, once learned), for the tabs' cats.
 fn keyboard(prefs: &AppPrefs) -> PhysicalLayout {
     crate::keys::layout_of(prefs)
@@ -231,23 +220,27 @@ fn keyboard(prefs: &AppPrefs) -> PhysicalLayout {
 
 // MARK: - The form's pieces (the Mac's grouped form, in egui)
 
-/// A group's fill: lighter than the window in light mode, darker in dark.
-pub fn group_fill(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode {
-        Color32::from_gray(38)
-    } else {
-        Color32::from_gray(255)
-    }
+/// A page's frame: the window's fill, [`MARGIN`] from its edges.
+pub fn page(ui: &Ui) -> egui::Frame {
+    egui::Frame::new()
+        .fill(ui.visuals().panel_fill)
+        .inner_margin(MARGIN as i8)
 }
 
-/// A group of rows in a rounded box, as wide as there is room.
+/// A group's fill: lighter than the window in light mode, lighter still in dark.
+pub fn group_fill(ui: &Ui) -> Color32 {
+    style::colours(ui).group
+}
+
+/// A group of rows in a rounded box, as wide as there is room: [`MARGIN`] at its sides, a
+/// [`GRID`] step above and below.
 pub fn group<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+    let p = style::colours(ui);
     egui::Frame::new()
-        .fill(group_fill(ui))
-        .stroke(stroke)
-        .corner_radius(8.0)
-        .inner_margin(egui::Margin::symmetric(12, 8))
+        .fill(p.group)
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(style::GROUP_RADIUS)
+        .inner_margin(egui::Margin::symmetric(MARGIN as i8, GRID as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui)
@@ -255,11 +248,17 @@ pub fn group<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
-/// A group's heading, above it.
+/// A group's heading, [`SECTION`] below the group before it and a [`GRID`] step above its own.
 pub fn heading(ui: &mut Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.label(RichText::new(text).strong());
-    ui.add_space(2.0);
+    style::gap(ui, SECTION);
+    ui.label(RichText::new(text).size(style::TITLE).strong());
+    style::gap(ui, GRID);
+}
+
+/// A caption under a group, [`GRID`] below it.
+pub fn footer(ui: &mut Ui, text: &str) {
+    style::gap(ui, GRID);
+    caption(ui, text);
 }
 
 /// A line of small grey text that wraps (a footer, a footnote).
@@ -267,11 +266,11 @@ pub fn caption(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).small().weak());
 }
 
-/// A row of a group: `label` on the left, `control` on the right, given the label's id for the
-/// control to be labelled by it (screen readers, the tests).
+/// A row of a group, [`ROW`] high: `label` on the left, `control` on the right, given the
+/// label's id for the control to be labelled by it (screen readers, the tests).
 pub fn row<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui, Id) -> R) -> R {
     ui.horizontal(|ui| {
-        ui.set_min_height(24.0);
+        ui.set_min_height(ROW);
         let label = ui.label(label);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             control(ui, label.id)
@@ -281,48 +280,8 @@ pub fn row<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui, Id) -> R) 
     .inner
 }
 
-/// A thin line between two rows of a group.
+/// A hairline between two rows of a group, taking no room of its own (the rows' spacing is
+/// their gap).
 pub fn divider(ui: &mut Ui) {
-    ui.add(egui::Separator::default().spacing(6.0));
-}
-
-/// A switch (the Mac's `.toggleStyle(.switch)`), `label` for screen readers and the tests:
-/// clicked, the value it asks for.
-pub fn switch(ui: &mut Ui, on: bool, label: &str) -> (Response, Option<bool>) {
-    let size = egui::vec2(2.0, 1.1) * ui.spacing().interact_size.y;
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let enabled = ui.is_enabled();
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, on, label));
-    let asked = response.clicked().then_some(!on);
-    if ui.is_rect_visible(rect) {
-        let how = ui.ctx().animate_bool_responsive(response.id, on);
-        let visuals = ui.style().interact_selectable(&response, on);
-        let rect = rect.expand(visuals.expansion);
-        let radius = 0.5 * rect.height();
-        let fill = if on {
-            ui.visuals().selection.bg_fill
-        } else {
-            visuals.bg_fill
-        };
-        ui.painter().rect(
-            rect,
-            radius,
-            fill,
-            visuals.bg_stroke,
-            egui::StrokeKind::Inside,
-        );
-        let x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), how);
-        let knob = if on {
-            Color32::WHITE
-        } else {
-            visuals.fg_stroke.color
-        };
-        ui.painter().circle(
-            egui::pos2(x, rect.center().y),
-            0.75 * radius,
-            knob,
-            egui::Stroke::NONE,
-        );
-    }
-    (response, asked)
+    ui.add(egui::Separator::default().spacing(0.0));
 }

@@ -21,14 +21,14 @@
 use super::pane::{CatFonts, CatPane};
 use super::settings::general::{MOVE_HINT, size_picker};
 use super::settings::privacy::{access_line, linux_help, status};
-use super::settings::{caption, group, row};
-use super::stats::gold;
+use super::settings::{caption, group, page, row};
+use super::style::{self, GAP, GRID, MARGIN, SECTION};
 use super::{Action, Model, System, View};
 use catav_draw::theme::CatTheme;
 use catav_shell::app::Desktop;
 use catav_shell::form::Change;
 use catav_shell::prefs::AppPrefs;
-use egui::{Align, Color32, CornerRadius, Layout, RichText, Sense, Ui, vec2};
+use egui::{Align, CornerRadius, Layout, RichText, Sense, Ui, vec2};
 
 pub const TITLE: &str = "Welcome to Catav";
 /// The window's size in points: the Mac's 560 × 500, a little more room for the Linux keys.
@@ -61,8 +61,13 @@ pub const CONTINUE: &str = "Continue";
 pub const START: &str = "Start";
 
 /// The stage of the cat's panes, in points, and how wide the text runs.
-const STAGE: f32 = 220.0;
-const TEXT_WIDTH: f32 = 460.0;
+const STAGE: f32 = 224.0;
+const TEXT_WIDTH: f32 = 464.0;
+/// The footer's buttons: their height, and the primary one's width at least.
+const BUTTON: f32 = 32.0;
+const PRIMARY_WIDTH: f32 = 96.0;
+/// How wide the Size step's picker runs.
+const SIZE_WIDTH: f32 = 304.0;
 /// The most a cat is drawn wide on the Size step (the Mac's), and its scale up from the size.
 const SIZE_MAX: f64 = 248.0;
 const SIZE_SCALE: f64 = 1.25;
@@ -216,18 +221,18 @@ impl View for WelcomeView {
         let mut actions = vec![];
         let mut go = None;
         let was_copied = self.copied;
-        egui::Panel::bottom("footer").show(ui, |ui| {
-            ui.add_space(12.0);
+        let footer = egui::Frame::new()
+            .fill(ui.visuals().panel_fill)
+            .inner_margin(MARGIN as i8);
+        egui::Panel::bottom("footer").frame(footer).show(ui, |ui| {
             ui.horizontal(|ui| {
                 dots(ui, self.step);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let last = self.step.next().is_none();
-                    let primary = egui::Button::new(
-                        RichText::new(if last { START } else { CONTINUE }).color(Color32::WHITE),
-                    )
-                    .fill(accent(ui))
-                    .min_size(vec2(84.0, 28.0));
-                    if ui.add(primary).clicked() {
+                    let words = if last { START } else { CONTINUE };
+                    let accent = style::colours(ui).accent;
+                    let size = vec2(PRIMARY_WIDTH, BUTTON);
+                    if style::filled_button(ui, words, accent, size).clicked() {
                         match self.step.next() {
                             Some(next) => go = Some(next),
                             None => {
@@ -238,22 +243,22 @@ impl View for WelcomeView {
                     }
                     if let Some(back) = self.step.back()
                         && ui
-                            .add(egui::Button::new(BACK).min_size(vec2(72.0, 28.0)))
+                            .add(egui::Button::new(BACK).min_size(vec2(PRIMARY_WIDTH, BUTTON)))
                             .clicked()
                     {
                         go = Some(back);
                     }
                 });
             });
-            ui.add_space(12.0);
         });
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 10.0;
-            ui.vertical_centered(|ui| {
-                ui.add_space(12.0);
-                match self.step {
+        egui::CentralPanel::default()
+            .frame(page(ui))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = GRID;
+                ui.vertical_centered(|ui| match self.step {
                     Step::Hello => {
                         self.stage(ui, model);
+                        style::gap(ui, SECTION);
                         text(ui, HELLO, HELLO_TEXT);
                     }
                     Step::Keys => {
@@ -261,7 +266,9 @@ impl View for WelcomeView {
                             System::Linux => KEYS_LINUX,
                             System::Windows => KEYS_WINDOWS,
                         };
+                        style::gap(ui, GRID);
                         text(ui, KEYS, intro);
+                        style::gap(ui, GAP);
                         ui.scope(|ui| {
                             ui.set_max_width(TEXT_WIDTH);
                             group(ui, |ui| {
@@ -272,6 +279,7 @@ impl View for WelcomeView {
                                     });
                                 }
                             });
+                            style::gap(ui, GRID);
                             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                                 self.keys_access(ui, model);
                             });
@@ -279,9 +287,11 @@ impl View for WelcomeView {
                     }
                     Step::Size => {
                         self.stage(ui, model);
+                        style::gap(ui, SECTION);
                         text(ui, SIZE_HEADING, SIZE_TEXT);
+                        style::gap(ui, GAP);
                         ui.scope(|ui| {
-                            ui.set_max_width(300.0);
+                            ui.set_max_width(SIZE_WIDTH);
                             group(ui, |ui| {
                                 row(ui, "Size", |ui, label| {
                                     if let Some(size) = size_picker(ui, model.prefs.size, label) {
@@ -292,7 +302,9 @@ impl View for WelcomeView {
                         });
                     }
                     Step::Tips => {
+                        style::gap(ui, GRID);
                         text(ui, TIPS, TIPS_TEXT);
+                        style::gap(ui, GAP);
                         ui.scope(|ui| {
                             ui.set_max_width(TEXT_WIDTH);
                             group(ui, |ui| {
@@ -305,9 +317,8 @@ impl View for WelcomeView {
                             });
                         });
                     }
-                }
+                });
             });
-        });
         if let Some(step) = go {
             self.go(step);
         }
@@ -323,20 +334,9 @@ impl View for WelcomeView {
     }
 }
 
-/// The primary button's fill: egui's selection colour where white text reads on it (dark), its
-/// darker stroke colour where the fill is pale (light).
-fn accent(ui: &Ui) -> Color32 {
-    let selection = ui.visuals().selection;
-    if ui.visuals().dark_mode {
-        selection.bg_fill
-    } else {
-        selection.stroke.color
-    }
-}
-
 /// A step's heading and its text, centred.
 fn text(ui: &mut Ui, title: &str, message: &str) {
-    ui.label(RichText::new(title).size(24.0).strong());
+    ui.label(RichText::new(title).size(style::DISPLAY).strong());
     ui.scope(|ui| {
         ui.set_max_width(TEXT_WIDTH);
         ui.label(RichText::new(message).weak());
@@ -345,8 +345,11 @@ fn text(ui: &mut Ui, title: &str, message: &str) {
 
 /// A gold dot before a promise or tip.
 fn bullet(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
-    let gold = gold(ui.visuals().dark_mode);
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(GRID, ui.text_style_height(&egui::TextStyle::Body)),
+        Sense::hover(),
+    );
+    let gold = style::colours(ui).gold;
     ui.painter().circle_filled(rect.center(), 3.5, gold);
 }
 
@@ -363,7 +366,7 @@ fn tip(ui: &mut Ui, title: &str, detail: Option<&str>) {
 
 /// The step's dots: the current one a longer capsule.
 fn dots(ui: &mut Ui, at: Step) {
-    let (rect, response) = ui.allocate_exact_size(vec2(16.0 + 3.0 * 14.0, 28.0), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(16.0 + 3.0 * 14.0, BUTTON), Sense::hover());
     let ink = ui.visuals().text_color();
     let mut x = rect.left();
     for step in Step::ALL {

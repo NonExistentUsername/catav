@@ -9,13 +9,14 @@
 //!   the result in the model (`Model::shortcut`), with a note if the chord isn't one or another
 //!   app has it.
 
-use super::{caption, divider, group, heading, row, switch};
+use super::{divider, footer, group, heading, row, switch};
 use crate::autostart::LoginItem;
+use crate::ui::style;
 use crate::ui::{Action, Model, System};
 use catav_shell::form::Change;
 use catav_shell::prefs::CatSize;
 use catav_shell::shortcut::Os;
-use egui::{Color32, RichText};
+use egui::RichText;
 
 /// How to move the cat (the Mac's "Hold ⌥ Option and drag…").
 pub const MOVE_HINT: &str = "Hold Alt and drag the cat to move it";
@@ -74,7 +75,6 @@ impl GeneralTab {
             self.on = login.is_enabled();
             self.read = true;
         }
-        ui.add_space(4.0);
         if self.login.is_some() {
             group(ui, |ui| self.login_row(ui));
         }
@@ -95,8 +95,7 @@ impl GeneralTab {
                 }
             });
         });
-        ui.add_space(4.0);
-        caption(ui, MOVE_HINT);
+        footer(ui, MOVE_HINT);
         heading(ui, "Visibility");
         group(ui, |ui| shortcut_row(ui, model, &mut actions));
         actions
@@ -120,28 +119,22 @@ impl GeneralTab {
             }
         });
         if let Some(error) = &self.error {
-            ui.label(RichText::new(error).small().color(WARNING));
+            ui.label(
+                RichText::new(error)
+                    .small()
+                    .color(style::colours(ui).warning),
+            );
         }
     }
 }
 
-/// The size choices, in a row's right-to-left layout (the largest last on screen, first here):
-/// the size the person picked other than `current`, if they did. Labelled by `label`.
+/// The size choices, a segmented picker (smallest first): the size the person picked other than
+/// `current`, if they did. Labelled by `label`.
 pub fn size_picker(ui: &mut egui::Ui, current: CatSize, label: egui::Id) -> Option<CatSize> {
-    ui.spacing_mut().item_spacing.x = 2.0;
-    let mut picked = None;
-    for size in CatSize::ALL.into_iter().rev() {
-        let on = current == size;
-        let response = ui.selectable_label(on, size.title()).labelled_by(label);
-        if response.clicked() && !on {
-            picked = Some(size);
-        }
-    }
-    picked
+    let titles = CatSize::ALL.map(CatSize::title);
+    let at = CatSize::ALL.iter().position(|s| *s == current).unwrap_or(0);
+    style::segmented(ui, &titles, at, Some(label)).map(|i| CatSize::ALL[i])
 }
-
-/// A note's colour.
-const WARNING: Color32 = Color32::from_rgb(0xD7, 0x3A, 0x31);
 
 /// The recorder: the shortcut, [Record] (while recording, [Cancel]) and [Clear].
 fn shortcut_row(ui: &mut egui::Ui, model: &Model, actions: &mut Vec<Action>) {
@@ -149,7 +142,6 @@ fn shortcut_row(ui: &mut egui::Ui, model: &Model, actions: &mut Vec<Action>) {
     let os = os_of(model.system);
     row(ui, SHORTCUT, |ui, label| {
         // Right to left: Clear, Record, then the shortcut.
-        ui.spacing_mut().item_spacing.x = 6.0;
         let set = model.prefs.hide_shortcut.is_some();
         let clear = ui.add_enabled(set, egui::Button::new("Clear"));
         if clear.clicked() {
@@ -173,6 +165,10 @@ fn shortcut_row(ui: &mut egui::Ui, model: &Model, actions: &mut Vec<Action>) {
         let _ = ui.label(text).labelled_by(label);
     });
     if let Some(note) = state.note {
-        ui.label(RichText::new(note.text(os)).small().color(WARNING));
+        ui.label(
+            RichText::new(note.text(os))
+                .small()
+                .color(style::colours(ui).warning),
+        );
     }
 }

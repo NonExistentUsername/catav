@@ -1,8 +1,10 @@
 # On every push and pull request: the Rust workspace's tests on macOS, Linux and Windows (the portable
-# core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves), clippy and the
-# whole workspace on macOS, the desktop app built on Linux and Windows (its preview packages uploaded
-# for 30 days, a smoke run under Xvfb on Linux, a probe run and its loop wake-up gate on Windows),
-# cargo-deny on Linux, and a non-gating render-cost bench on Linux and Windows.
+# core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves; the desktop
+# windows' golden PNGs as a step of their own on all three), clippy and the whole workspace on macOS,
+# the desktop app built on Linux and Windows (its preview packages uploaded for 30 days, a smoke run
+# under Xvfb on Linux with screenshots of the cat, Settings, the statistics and the first-run window,
+# a probe run and its loop wake-up gate on Windows), cargo-deny on Linux, and a non-gating
+# render-cost bench on Linux and Windows.
 name: CI
 
 on:
@@ -74,6 +76,23 @@ jobs:
         working-directory: rust
         run: cargo clippy --all-targets --locked -- -D warnings
 
+      # The desktop windows' pixels on every OS, before the rest: the CPU raster's scene
+      # (raster_matches_golden) and each window's golden PNGs (Settings' tabs, the statistics, the
+      # first-run steps; tabs_match_golden, the_window_matches_golden, steps_match_golden), painted
+      # with the bundled fonts, so the same PNGs hold on macOS, Linux and Windows. A frame that
+      # doesn't match is kept in rust/target/tmp/ui-actual/ and uploaded below.
+      - name: UI goldens
+        working-directory: rust
+        run: cargo test --locked -p catav-desktop --test ui_raster --test ui_settings --test ui_stats --test ui_welcome -- golden
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ui-actual-${{ matrix.os }}
+          path: rust/target/tmp/ui-actual/
+          retention-days: 30
+          if-no-files-found: ignore
+
       # macOS: the whole workspace, with the exact golden traces and the CoreText-referenced tests.
       - name: Test (macOS, the whole workspace)
         if: runner.os == 'macOS'
@@ -93,8 +112,9 @@ jobs:
   # the keyboard's udev rule too; README.md's "Windows and Linux preview" says how to run them), on
   # Linux a smoke run under Xvfb: the CPU probe for 5 s, a 32-bit ARGB window, the key reader's
   # report, and a screenshot read back from the X server that shows the cat; then Settings opened,
-  # each tab screenshot, and closed under the cat, which must go on at 20 fps; on Windows the probe for 3 s
-  # and a gate on its loop's wake-ups.
+  # each tab screenshot, and closed under the cat, which must go on at 20 fps; the statistics and the
+  # first-run window the same way (each screenshot uploaded); on Windows the probe for 3 s and a gate
+  # on its loop's wake-ups.
   desktop:
     name: desktop (${{ matrix.os }})
     strategy:
@@ -223,6 +243,25 @@ jobs:
         with:
           name: desktop-smoke-settings-tabs
           path: desktop-smoke-settings-*.png
+          retention-days: 30
+          if-no-files-found: warn
+
+      # The statistics popover and the first-run window as the smoke run showed them.
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: desktop-smoke-stats.png
+          path: desktop-smoke-stats.png
+          archive: false
+          retention-days: 30
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: desktop-smoke-welcome.png
+          path: desktop-smoke-welcome.png
+          archive: false
           retention-days: 30
           if-no-files-found: warn
 

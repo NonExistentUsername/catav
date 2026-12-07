@@ -10,15 +10,18 @@ use catav_core::stats::{DayStats, WeeklyRecap};
 use catav_desktop::keys::KeyboardAccess;
 use catav_desktop::ui::painter::{Painted, Painter};
 use catav_desktop::ui::stats::{REFRESH, StatsView, WIDTH, gold, hover_label};
+use catav_desktop::ui::style;
 use catav_desktop::ui::{Action, Model, StatsData, System, View, fonts};
 use catav_shell::form::Change;
 use catav_shell::stats::{Bar, Report};
 use egui::{Pos2, RawInput, Rect, ViewportId, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tiny_skia::{IntSize, Pixmap};
+
+#[path = "support/golden.rs"]
+mod goldens;
 
 fn day(key: &str, keys: i64, wpm: Option<f64>) -> DayStats {
     DayStats {
@@ -98,6 +101,7 @@ fn form(model: Model) -> Harness<'static, Form> {
             |ui, f: &mut Form| {
                 if !f.fonts {
                     ui.ctx().set_fonts(fonts::definitions(None));
+                    style::install(ui.ctx());
                     f.fonts = true;
                 }
                 let frame = ui.ctx().cumulative_frame_nr();
@@ -172,7 +176,8 @@ fn the_figures_are_in_the_macs_words() {
     assert!(form(model(d)).query_by_label("—").is_some());
 }
 
-/// A bar says "Tue · 1,234 keys"; today's is gold, in the Mac's two golds.
+/// A bar says "Tue · 1,234 keys"; today's is gold: the Mac's in dark mode, a deeper one in light
+/// (the Mac's #E0A800 reads at 2.0:1 on the window, under the 3:1 a mark needs: `ui_style`).
 #[test]
 fn a_bar_says_its_day_and_today_is_gold() {
     let bar = Bar {
@@ -181,7 +186,7 @@ fn a_bar_says_its_day_and_today_is_gold() {
         today: false,
     };
     assert_eq!(hover_label(&bar), "Tue · 1,234 keys");
-    assert_eq!(gold(false), egui::Color32::from_rgb(0xE0, 0xA8, 0x00));
+    assert_eq!(gold(false), egui::Color32::from_rgb(0xB0, 0x7F, 0x00));
     assert_eq!(gold(true), egui::Color32::from_rgb(0xE9, 0xD8, 0x5A));
 }
 
@@ -267,10 +272,16 @@ fn the_window_follows_its_notices() {
     denied.keyboard = Some(KeyboardAccess::Denied);
     h.state_mut().model = denied.clone();
     h.run();
-    // A notice (and no recap, as the Mac hides it): the keyboard card's height less the recap's.
-    assert!(h.state().view.size().1 > height - 63.0);
+    // A notice in the recap's place (the Mac hides the recap then): a card for a card.
     assert_eq!(h.state().view.size().1, StatsView::new(&denied).size().1);
-    assert_ne!(h.state().view.size().1, height);
+    assert_eq!(h.state().view.size().1, height);
+    // A closed gate besides: one card more.
+    let mut gated = denied;
+    gated.stats.as_mut().unwrap().gated = true;
+    h.state_mut().model = gated.clone();
+    h.run();
+    assert_eq!(h.state().view.size().1, StatsView::new(&gated).size().1);
+    assert!(h.state().view.size().1 > height);
 }
 
 /// Escape closes it, as a popover is dismissed.
@@ -364,19 +375,12 @@ fn golden_model(theme: egui::Theme, access: KeyboardAccess, gated: bool) -> Mode
     m
 }
 
-fn golden(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/ui")
-        .join(name)
-}
-
 /// The window at 1×, light and dark, with last week's recap on a Monday, and light with the
 /// keyboard unreadable and the gate shut (dimmed figures, two notices), painted as the window
 /// paints, against golden PNGs: within 1/255 a channel on 99.9 % of the pixels, as
 /// `ui_settings`'s.
 #[test]
 fn the_window_matches_golden() {
-    let record = std::env::var("CATAV_RECORD_UI").is_ok_and(|v| v == "1");
     for (name, m) in [
         (
             "stats-light.png",
@@ -400,39 +404,78 @@ fn the_window_matches_golden() {
             painter.paint(raw(size), pixels(size), &m, now);
         }
         let frame = painter.frame();
-        assert!(
-            frame.data().chunks_exact(4).all(|p| p[3] == 255),
-            "{name}: the frame isn't opaque"
-        );
         let shot_size = IntSize::from_wh(frame.width(), frame.height()).unwrap();
         let shot = Pixmap::from_vec(frame.data().to_vec(), shot_size).unwrap();
-        let path = golden(name);
-        if record {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            shot.save_png(&path).unwrap();
-            continue;
+        goldens::check(name, &shot);
+    }
+}
+
+/// The window's shapes: with the recap (a Monday), with both notices (no recap then), with
+/// neither, and without Nap Now (Sleep off).
+fn shapes() -> Vec<(&'static str, Model)> {
+    let mut plain = data();
+    plain.report.as_mut().unwrap().recap = None;
+    let mut no_naps = golden_model(egui::Theme::Light, KeyboardAccess::Ok, false);
+    no_naps
+        .modules
+        .set_on(catav_core::behavior::module::ModuleID::SLEEP, false);
+    vec![
+        (
+            "recap",
+            golden_model(egui::Theme::Light, KeyboardAccess::Ok, false),
+        ),
+        (
+            "notices",
+            golden_model(egui::Theme::Light, KeyboardAccess::Denied, true),
+        ),
+        ("plain", model(plain)),
+        ("no naps", no_naps),
+    ]
+}
+
+/// The window is as tall as what it shows. The height it opens at is what the bundled fonts lay
+/// out, so opening doesn't resize it, in each of its shapes; in a window taller than that it asks
+/// to shrink back; and text set taller than the bundled fonts (a larger system face) makes it
+/// taller after its first pass, its last rows still in it, rather than clipped.
+#[test]
+fn the_window_is_as_tall_as_what_it_shows() {
+    let mut resized = vec![];
+    for (name, m) in shapes() {
+        let view = StatsView::new(&m);
+        let opens = view.size();
+        let mut painter = Painter::new(Box::new(view), fonts::definitions(None));
+        painter.paint(raw(opens), pixels(opens), &m, Instant::now());
+        let laid_out = painter.view_mut().size().1;
+        if (laid_out - opens.1).abs() >= 1.0 {
+            resized.push(format!(
+                "{name}: opens {} pt tall, lays out {laid_out}",
+                opens.1
+            ));
         }
-        let want = Pixmap::load_png(&path)
-            .unwrap_or_else(|e| panic!("{}: {e} (record with CATAV_RECORD_UI=1)", path.display()));
-        assert_eq!(
-            (shot.width(), shot.height()),
-            (want.width(), want.height()),
-            "{name}"
-        );
-        let total = want.data().len() / 4;
-        let (mut off, mut worst) = (0, 0);
-        for (a, b) in shot.data().chunks_exact(4).zip(want.data().chunks_exact(4)) {
-            let d = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
-            worst = worst.max(d);
-            if d > 1 {
-                off += 1;
+        // In a window taller than it needs (a notice gone since): what it shows, not the window.
+        let roomy = (opens.0, opens.1 + 100.0);
+        painter.paint(raw(roomy), pixels(roomy), &m, Instant::now());
+        let shrunk = painter.view_mut().size().1;
+        if (shrunk - opens.1).abs() >= 1.0 {
+            resized.push(format!("{name}: {shrunk} pt in a window 100 pt taller"));
+        }
+
+        let view = StatsView::new(&m);
+        let mut painter = Painter::new(Box::new(view), fonts::definitions(None));
+        painter.ctx().all_styles_mut(|s| {
+            for font in s.text_styles.values_mut() {
+                font.size *= 1.25;
             }
-        }
+        });
+        painter.paint(raw(opens), pixels(opens), &m, Instant::now());
+        let taller = painter.view_mut().size().1;
         assert!(
-            off * 1000 <= total,
-            "{name}: {off} of {total} pixels differ by more than 1/255 (worst {worst}/255)"
+            taller > opens.1 + 1.0,
+            "{name}: {taller} pt with taller text, {} with the bundled fonts",
+            opens.1
         );
     }
+    assert!(resized.is_empty(), "{resized:#?}");
 }
 
 #[cfg(any(windows, target_os = "linux"))]

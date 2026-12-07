@@ -461,12 +461,12 @@ dependencies. Release builds, stripped, as cargo writes them:
 | Target | Binary | Budget | Headroom |
 |---|---|---|---|
 | Linux x86-64 (cross-built, gcc) | **9.37 MB** (9,367,440 B) | 10,485,760 B | 1.12 MB |
-| Windows x86-64 (cross-built, mingw) | **6.06 MB** (6,358,922 B) | 8,388,608 B | 2.03 MB |
+| Windows x86-64 (cross-built, mingw) | **6.36 MB** (6,358,922 B) | 8,388,608 B | 2.03 MB |
 
 (Task 3: 9,285,688 B and 6,272,620 B: +81,752 B and +86,302 B.) The Linux arm64 build was
 8,372,968 B in the smoke run before the last small edits (not re-measured).
 
-CPU: not re-measured. The statistics window is open only from a tray click. While open it wakes
+CPU: measured in the fix below. The statistics window is open only from a tray click. While open it wakes
 every 2 s, makes the model, and compares it with the last one: a pass, raster and present run only
 if a figure changed (`View::changed`). The probe's `--open stats` (smoke) opens and closes it; the
 cat stays at 20.0 fps after it.
@@ -494,7 +494,7 @@ don't change.
 ## Phase 4b, Task 5: battery and headphones
 
 Task 5 added `senses::{battery, headphones}` and the `SenseLoop` the desktop's `Senses` now owns.
-No new crates; five `windows` features on Windows (`Win32_System_Power` for
+No new crates; six `windows` features on Windows (`Win32_System_Power` for
 `GetSystemPowerStatus`; `Win32_Media_Audio`, `Win32_UI_Shell_PropertiesSystem`,
 `Win32_Devices_FunctionDiscovery` and `Win32_System_Variant` for the default endpoint's form
 factor, enumerator and name; `Win32_System_Com_StructuredStorage` for PROPVARIANT's readers).
@@ -620,3 +620,55 @@ when it closes (rss 20.7 to 15.7 MB after).
 Wine: `ui_welcome` (10), `probe` (5) and `ui_settings` (15) pass under Wine 10 (the goldens match
 on Windows too). `ui_stats` hangs under Wine in this image (a popover test; the file is unchanged
 by Task 8) and was not run to the end.
+
+## Phase 4b's end (Task 9: the design pass)
+
+Task 9 gave the three windows one look (`ui::style`: the type scale, the 8-pt grid, colours
+chosen for contrast, focus rings) and re-recorded their goldens. No new crate or feature.
+
+**Sizes** (release, `--locked`, stripped, cross-built in Docker as Tasks 8–11 measured them):
+
+| Target | Binary | gzip -9 | Budget | Headroom | Change (Task 8's end) | Change (phase 4a's end) |
+|---|---|---|---|---|---|---|
+| Linux x86-64 (cross-built, gcc) | **9.86 MB** (9,864,768 B) | 4.17 MB | 10,485,760 B | **0.62 MB** | +18,104 B | +3.85 MB |
+| Windows x86-64 (cross-built, mingw) | **6.52 MB** (6,517,803 B) | 2.87 MB | 8,388,608 B | 1.87 MB | +14,710 B | +3.50 MB |
+| Linux arm64 (Docker) | 8.80 MB (8,799,968 B) | 3.80 MB | | | +1,408 B (vs 8,798,560 B at 70c76d0, built in the same session) | +3.17 MB |
+
+`NEEDED` is unchanged on Linux (libxkbcommon, libxkbcommon-x11, libgcc_s, libm, libc). The Linux
+x86-64 binary sits 0.62 MB under its 10 MB budget; the plan expected about 9.3 MB, and the first
+run's clipboard (+0.23 MB, Task 8), the senses, labels, hotkey and autostart (Tasks 5–7,
++0.18 MB) and the statistics (+0.08 MB, Task 4) are most of the difference. The artifacts CI
+builds are MSVC's on Windows (±10 % of mingw's).
+
+**CPU.** Docker `catav-t9`, Xvfb + openbox, arm64 release, Large cat at 1×, 10 s measured after
+the 10 s warm-up, one session: 70c76d0 (base, built in the same session) and this head
+alternated, then the windows open; the busy VM is three busy loops on the other vCPUs (closest to
+the render bench), the quiet VM the probe alone (4–5× the busy figures, noisy). "Settings open"
+is `--probe idle --open settings --keep-open` (General, untouched); "preview" is `--probe idle
+--preview reactions` (Behavior, Reactions' "In the zone": the preview's cat types throughout).
+
+| Run | Busy VM: CPU (round 1, 2) | Busy: wake-ups / 10 s | Quiet VM: CPU | Quiet: wake-ups | Settings painted while measured |
+|---|---|---|---|---|---|
+| Settings closed, idle — base | 1.86 %, 1.74 % | 230, 232 | 7.10 %, 7.83 % | 404, 411 | — |
+| Settings closed, idle — head | 1.89 %, 1.85 % | 228, 229 | 6.72 %, 5.49 % | 404, 403 | — |
+| typing — base | 3.62 %, 3.43 % | 338, 319 | 9.54 %, 12.76 % | 606, 606 | — |
+| typing — head | 3.65 %, 3.45 % | 327, 319 | 10.60 %, 12.29 % | 604, 612 | — |
+| Settings open, untouched — head | 1.90 %, 1.81 % | 238, 232 | 7.15 %, 7.54 % | 420, 420 | 0 passes, 0 pane frames |
+| a ▶ preview playing — head | 5.75 %, 5.42 % | 528, 441 | 15.32 %, 19.70 % | 964, 921 | 0 passes, 300–301 pane frames |
+
+Every run kept 20.0 fps idle and 30.0 fps typing (20.1 and 30.1 in a few: one frame more in the
+window), every frame presented.
+
+- **Settings closed: unchanged.** Base and head are the same within noise in both VMs, the
+  wake-ups the same (the design pass touches only what runs while a window is open).
+- **Settings open and untouched: the cat's idle.** No pass and no pane frame while measured, CPU
+  within noise of idle; the loop wakes about 1.6 times a second more (420 against 404 in 10 s),
+  the X events Task 3 measured (no paint behind them).
+- **A preview playing: 1.57× the cat's typing** on the busy VM (5.59 % against 3.55 %), under the
+  plan's ≤ 2×; egui doesn't run, the pane is stepped and presented alone at 30 fps.
+- **Typing:** 3.45–3.65 % busy, the 4a figure (3.40 %).
+
+On a typical x86 laptop phase 4a's estimate stands (the M4's figures ×2–4: idle 3.0–7.6 %, asleep
+1.5–3.9 %, typing 6.1–15 % against 3 / 1.5 / 10 %); a preview adds about one more typing cat while
+it plays. Under Wine the Windows build's CPU and wake-up figures still don't count ("Wine's figures
+don't count" above).

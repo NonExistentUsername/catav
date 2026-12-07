@@ -11,6 +11,7 @@ use catav_desktop::store::Store;
 use catav_desktop::ui::painter::Painter;
 use catav_desktop::ui::pane;
 use catav_desktop::ui::settings::privacy::UDEV_COMMANDS;
+use catav_desktop::ui::style;
 use catav_desktop::ui::welcome::{self, Step, WelcomeView};
 use catav_desktop::ui::{Action, Model, System, View, fonts};
 use catav_draw::fonts::BundledFonts;
@@ -20,11 +21,14 @@ use catav_shell::form::{self, Change};
 use catav_shell::prefs::{AppPrefs, CatSize};
 use egui::{Pos2, RawInput, Rect, ViewportId, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_skia::{IntSize, Pixmap};
+
+#[path = "support/golden.rs"]
+mod goldens;
 
 const SIZE: (f32, f32) = welcome::SIZE;
 
@@ -72,6 +76,7 @@ fn form(view: WelcomeView, model: Model) -> Harness<'static, Form> {
             |ui, f: &mut Form| {
                 if !f.fonts {
                     ui.ctx().set_fonts(fonts::definitions(None));
+                    style::install(ui.ctx());
                     f.fonts = true;
                 }
                 let frame = ui.ctx().cumulative_frame_nr();
@@ -417,6 +422,79 @@ fn the_size_steps_cat_follows_the_size() {
     assert_ne!(crop(&painter), large, "the cat didn't change with the size");
 }
 
+/// What runs past `limit` (a window's content area, in points at 1×): the widgets AccessKit
+/// knows, each with its name and edges.
+fn overflow(h: &Harness<'static, Form>, limit: Rect) -> Vec<String> {
+    h.root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().children().next().is_none())
+        .filter_map(|n| {
+            let node = n.accesskit_node();
+            let b = node.bounding_box()?;
+            let inside = b.x0 >= f64::from(limit.left()) - 0.5
+                && b.x1 <= f64::from(limit.right()) + 0.5
+                && b.y0 >= f64::from(limit.top()) - 0.5
+                && b.y1 <= f64::from(limit.bottom()) + 0.5;
+            let name = node.label().or(node.value()).unwrap_or_default();
+            (!inside).then(|| format!("{name:?} at {b:?}"))
+        })
+        .collect()
+}
+
+/// Every step fits its window at 1× with the bundled fonts, on both OSes and whatever the
+/// keyboard's access (Linux's Keys step with the commands is the longest): nothing runs past the
+/// page's margins or under the footer's line.
+#[test]
+fn every_step_fits_its_window() {
+    let mut out = vec![];
+    for step in Step::ALL {
+        for system in [System::Linux, System::Windows] {
+            for access in [
+                KeyboardAccess::Denied,
+                KeyboardAccess::NoDevices,
+                KeyboardAccess::Ok,
+            ] {
+                let mut h = form(view(step), model(system, Some(access)));
+                h.run();
+                let seen = overflow(&h, Rect::NOTHING).len();
+                assert!(seen >= 4, "{step:?}: only {seen} widgets to look at");
+                let last = if step == Step::Tips {
+                    "Start"
+                } else {
+                    "Continue"
+                };
+                let button = h
+                    .get_by_label(last)
+                    .accesskit_node()
+                    .bounding_box()
+                    .unwrap();
+                // The footer: its line a margin above the buttons.
+                let footer = button.y0 as f32 - style::MARGIN;
+                let content = Rect::from_min_max(
+                    Pos2::new(style::MARGIN, style::MARGIN),
+                    Pos2::new(SIZE.0 - style::MARGIN, footer),
+                );
+                let footer_area = Rect::from_min_max(
+                    Pos2::new(style::MARGIN, footer),
+                    Pos2::new(SIZE.0 - style::MARGIN, SIZE.1 - style::MARGIN),
+                );
+                for past in overflow(&h, content) {
+                    // The footer's own widgets sit in its area.
+                    if !overflow_one(&h, &past, footer_area) {
+                        out.push(format!("{step:?} on {system:?}, {access:?}: {past}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(out.is_empty(), "past the window's content: {out:#?}");
+}
+
+/// Whether the widget `past` (as [`overflow`] names it) lies inside `area`.
+fn overflow_one(h: &Harness<'static, Form>, past: &str, area: Rect) -> bool {
+    !overflow(h, area).iter().any(|o| o == past)
+}
+
 /// egui's input for a window of the first-run size at 1×, at egui time 0.
 fn raw() -> RawInput {
     let mut raw = RawInput {
@@ -435,12 +513,6 @@ fn pixels() -> [u32; 2] {
     [SIZE.0 as u32, SIZE.1 as u32]
 }
 
-fn golden(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/ui")
-        .join(name)
-}
-
 /// How long a step's cat has played in the goldens: the wave is under way, "hi" typed.
 const FROZEN: Duration = Duration::from_millis(1000);
 
@@ -450,7 +522,6 @@ const FROZEN: Duration = Duration::from_millis(1000);
 /// the pixels, as `ui_raster`'s.
 #[test]
 fn steps_match_golden() {
-    let record = std::env::var("CATAV_RECORD_UI").is_ok_and(|v| v == "1");
     let t0 = Instant::now();
     for (step, name) in [
         (Step::Hello, "hello"),
@@ -475,39 +546,9 @@ fn steps_match_golden() {
                     painter.paint(raw(), pixels(), &m, t0 + FROZEN);
                 }
                 let frame = painter.frame();
-                assert!(
-                    frame.data().chunks_exact(4).all(|p| p[3] == 255),
-                    "{file}: the frame isn't opaque"
-                );
                 let size = IntSize::from_wh(frame.width(), frame.height()).unwrap();
                 let shot = Pixmap::from_vec(frame.data().to_vec(), size).unwrap();
-                let path = golden(&file);
-                if record {
-                    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                    shot.save_png(&path).unwrap();
-                    continue;
-                }
-                let want = Pixmap::load_png(&path).unwrap_or_else(|e| {
-                    panic!("{}: {e} (record with CATAV_RECORD_UI=1)", path.display())
-                });
-                assert_eq!(
-                    (shot.width(), shot.height()),
-                    (want.width(), want.height()),
-                    "{file}"
-                );
-                let total = want.data().len() / 4;
-                let (mut off, mut worst) = (0, 0);
-                for (a, b) in shot.data().chunks_exact(4).zip(want.data().chunks_exact(4)) {
-                    let d = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
-                    worst = worst.max(d);
-                    if d > 1 {
-                        off += 1;
-                    }
-                }
-                assert!(
-                    off * 1000 <= total,
-                    "{file}: {off} of {total} pixels differ by more than 1/255 (worst {worst}/255)"
-                );
+                goldens::check(&file, &shot);
             }
         }
     }

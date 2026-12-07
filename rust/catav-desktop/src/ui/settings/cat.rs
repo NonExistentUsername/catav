@@ -1,9 +1,12 @@
-//! Cat (the Mac's `CatSettings`): the person's cat typing "hello there" on its stage, the fur,
-//! eyes and keyboard swatches, and the accessory tiles, each a portrait of the cat's head
-//! wearing it (drawn once per open for the fur and eyes shown, map G8).
+//! Cat (the Mac's `CatSettings`): the person's cat typing "hello there" on its stage, then one
+//! group of rows, each its name on the left and its choices on the right: the fur, eyes and
+//! keyboard swatches, and the accessory tiles, each a portrait of the cat's head wearing it
+//! (drawn once per open for the fur and eyes shown, map G8). The Mac heads the accessories as a
+//! section of their own; here they are a row, so the tab fits the window.
 
-use super::{Making, group, group_fill, heading, keyboard};
+use super::{Making, group, group_fill, keyboard};
 use crate::ui::pane::{self, CatPane, Look};
+use crate::ui::style::{self, GAP, GRID, HALF, ROW};
 use crate::ui::{Action, Model};
 use catav_draw::color::RGBA;
 use catav_draw::theme::{Accessory, CatTheme, EyeColor, FurColor, KeyboardFinish};
@@ -18,6 +21,10 @@ pub const DEMO_WIDTH: f64 = 240.0;
 /// A swatch's diameter, and an accessory tile's portrait side, in points (the Mac's).
 const SWATCH: f32 = 22.0;
 const TILE: f32 = 52.0;
+/// An accessory's tile: its portrait and its name under it.
+const TILE_SIZE: egui::Vec2 = vec2(TILE + 12.0, TILE + 20.0);
+/// The accessories' row.
+pub const ACCESSORY: &str = "Accessory";
 
 /// The Cat tab's cat and portraits, while the tab is open.
 #[derive(Default)]
@@ -71,8 +78,9 @@ impl CatTab {
         demo.give_labels(&model.labels);
         let behind = ui.visuals().panel_fill;
         demo.place(ui, (CatPane::height_for(DEMO_WIDTH) + 16.0) as f32, behind);
-        ui.add_space(8.0);
+        style::gap(ui, GAP);
 
+        let tiles = self.portraits(ui, making, theme);
         let mut pick = |t: CatTheme| {
             if t != theme {
                 actions.push(Action::Change(Change::Theme(t)));
@@ -125,23 +133,21 @@ impl CatTab {
             if let Some(keyboard) = keyboard {
                 pick(CatTheme { keyboard, ..theme });
             }
-        });
-
-        heading(ui, "Accessory");
-        let tiles = self.portraits(ui, making, theme);
-        group(ui, |ui| {
+            super::divider(ui);
             ui.horizontal(|ui| {
-                let n = Accessory::ALL.len() as f32;
-                let spacing = 10.0;
-                ui.spacing_mut().item_spacing.x = spacing;
-                let room = ui.available_width() - n * (TILE + 12.0) - (n - 1.0) * spacing;
-                ui.add_space(if room > 0.0 { room / 2.0 } else { 0.0 });
-                for (i, accessory) in Accessory::ALL.into_iter().enumerate() {
-                    let on = theme.accessory == accessory;
-                    if tile(ui, tiles.get(i), accessory.display_name(), on) && !on {
-                        pick(CatTheme { accessory, ..theme });
-                    }
-                }
+                // Its height first: the name centred on the tiles.
+                ui.set_min_height(TILE_SIZE.y);
+                ui.label(ACCESSORY);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    strip(ui, Accessory::ALL.len(), TILE_SIZE, |ui| {
+                        for (i, accessory) in Accessory::ALL.into_iter().enumerate() {
+                            let on = theme.accessory == accessory;
+                            if tile(ui, tiles.get(i), accessory.display_name(), on) && !on {
+                                pick(CatTheme { accessory, ..theme });
+                            }
+                        }
+                    });
+                });
             });
         });
         actions
@@ -179,6 +185,21 @@ impl CatTab {
     }
 }
 
+/// `n` things of `size` side by side, [`GRID`] apart, left to right (the Tab key's order too),
+/// at the right of a right-to-left row.
+fn strip(ui: &mut Ui, n: usize, size: egui::Vec2, add: impl FnOnce(&mut Ui)) {
+    let n = n as f32;
+    let width = n * size.x + (n - 1.0) * GRID;
+    ui.allocate_ui_with_layout(
+        vec2(width, size.y),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = GRID;
+            add(ui);
+        },
+    );
+}
+
 /// A row of swatches: the name, the chosen one's name in grey, then a round swatch for each
 /// option, the chosen one ringed. The option clicked, if any.
 fn swatches<T: Copy + PartialEq>(
@@ -191,40 +212,42 @@ fn swatches<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut clicked = None;
     ui.horizontal(|ui| {
-        ui.set_min_height(30.0);
+        ui.set_min_height(ROW);
         ui.label(name);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            for option in options.iter().rev() {
-                let on = *option == chosen;
-                let size = vec2(SWATCH + 6.0, SWATCH + 6.0);
-                let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-                let label = title(option);
-                response
-                    .widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, label));
-                draw(ui, rect.shrink(3.0), option);
-                let edge = ui
-                    .visuals()
-                    .widgets
-                    .noninteractive
-                    .fg_stroke
-                    .color
-                    .gamma_multiply(0.3);
-                ui.painter()
-                    .circle_stroke(rect.center(), SWATCH / 2.0, Stroke::new(1.0, edge));
-                if on {
-                    let accent = ui.visuals().selection.bg_fill;
-                    ui.painter().circle_stroke(
-                        rect.center(),
-                        SWATCH / 2.0 + 2.5,
-                        Stroke::new(2.0, accent),
-                    );
+            let size = vec2(SWATCH + 6.0, SWATCH + 6.0);
+            strip(ui, options.len(), size, |ui| {
+                for option in options {
+                    let on = *option == chosen;
+                    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+                    let label = title(option);
+                    response.widget_info(|| {
+                        WidgetInfo::selected(WidgetType::RadioButton, true, on, label)
+                    });
+                    draw(ui, rect.shrink(3.0), option);
+                    let edge = ui
+                        .visuals()
+                        .widgets
+                        .noninteractive
+                        .fg_stroke
+                        .color
+                        .gamma_multiply(0.3);
+                    ui.painter()
+                        .circle_stroke(rect.center(), SWATCH / 2.0, Stroke::new(1.0, edge));
+                    if on {
+                        ui.painter().circle_stroke(
+                            rect.center(),
+                            SWATCH / 2.0 + 2.5,
+                            Stroke::new(2.0, style::colours(ui).accent),
+                        );
+                    }
+                    style::focus_ring(ui, &response, rect, rect.width() / 2.0);
+                    if response.on_hover_text(label).clicked() {
+                        clicked = Some(*option);
+                    }
                 }
-                if response.on_hover_text(label).clicked() {
-                    clicked = Some(*option);
-                }
-            }
-            ui.add_space(4.0);
+            });
+            ui.add_space(HALF);
             ui.label(RichText::new(title(&chosen)).weak());
         });
     });
@@ -256,11 +279,10 @@ fn fur_swatch(ui: &Ui, rect: Rect, fur: FurColor) {
 /// An accessory's tile: its portrait on the stage, ringed when chosen, its name under it.
 /// Whether it was clicked.
 fn tile(ui: &mut Ui, picture: Option<&TextureHandle>, name: &str, on: bool) -> bool {
-    let size = vec2(TILE + 12.0, TILE + 22.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let (rect, response) = ui.allocate_exact_size(TILE_SIZE, Sense::click());
     response.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, name));
     let face = Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.top() + TILE / 2.0 + 2.0),
+        egui::pos2(rect.center().x, rect.top() + TILE / 2.0),
         vec2(TILE, TILE),
     );
     if let Some(picture) = picture {
@@ -272,7 +294,7 @@ fn tile(ui: &mut Ui, picture: Option<&TextureHandle>, name: &str, on: bool) -> b
         );
     }
     let stroke = if on {
-        Stroke::new(2.0, ui.visuals().selection.bg_fill)
+        Stroke::new(2.0, style::colours(ui).accent)
     } else {
         Stroke::new(
             0.5,
@@ -286,6 +308,7 @@ fn tile(ui: &mut Ui, picture: Option<&TextureHandle>, name: &str, on: bool) -> b
     };
     ui.painter()
         .rect_stroke(face, 10.0, stroke, StrokeKind::Inside);
+    style::focus_ring(ui, &response, rect, 10.0);
     let text = if on {
         RichText::new(name).small()
     } else {

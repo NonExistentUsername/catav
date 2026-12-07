@@ -6,15 +6,18 @@
 //! - "This Week": seven bars, today's in gold, the others in the text colour; hovering one says
 //!   "Tue · 1,234 keys";
 //! - on Mondays, last week's recap;
-//! - rows: Pause Typing Along, Nap Now (only while Sleep is on, and the cat shows), Settings…,
-//!   Quit Catav.
+//! - rows, in the Mac's two groups: Pause Typing Along and Nap Now (only while Sleep is on, and
+//!   the cat shows); Settings… and Quit Catav.
 //!
 //! The figures come with the [`Model`] (`Model::stats`) each pass. The window repaints every 2 s
 //! (the Mac's `sampleTyping` refresh), and only if the model changed, so a quiet window costs a
 //! comparison every 2 s and nothing else. It is a popover: the host gives it no frame, opens it
-//! next to the tray icon and closes it when it loses the focus; Escape closes it too.
+//! next to the tray icon and closes it when it loses the focus; Escape closes it too. Its height
+//! is what it shows, as laid out: `height_for`'s estimate opens it, each pass measures it (a
+//! taller system font, a notice that wraps), and the host follows.
 
 use super::settings::{group_fill, switch};
+use super::style::{self, CAPTION, DISPLAY, GAP, GRID, HALF, MARGIN, ROW};
 use super::{Action, Model, StatsData, View};
 use crate::keys::KeyboardAccess;
 use crate::tray::KEYBOARD_NOTICE;
@@ -34,20 +37,18 @@ pub const NOT_LOOKING: &str = "Not looking — a password field has focus";
 pub const SHOW_HELP: &str = "Show or hide the cat";
 
 /// The padding around the content.
-const PAD: f32 = 14.0;
-/// The chart's bars' height at most, and its weekday labels' row.
-const BARS: f32 = 46.0;
+const PAD: f32 = MARGIN;
+/// The header's height ("Catav" and what the cat is doing), a tile's, a notice's with one line
+/// under its title, the chart's bars' at most and its weekday labels' row.
+const HEADER: f32 = 40.0;
+const TILE: f32 = 64.0;
+const CARD: f32 = 56.0;
+const BARS: f32 = 48.0;
 const LABELS: f32 = 16.0;
-/// A row of the list's height.
-const ROW: f32 = 30.0;
 
-/// The gold of today's bar (the Mac's `catavGoldFill`).
+/// The gold of today's bar (the Mac's `catavGoldFill`, deeper in light mode: `style`).
 pub fn gold(dark: bool) -> Color32 {
-    if dark {
-        Color32::from_rgb(0xE9, 0xD8, 0x5A)
-    } else {
-        Color32::from_rgb(0xE0, 0xA8, 0x00)
-    }
+    style::palette(dark).gold
 }
 
 /// What hovering a bar says: "Tue · 1,234 keys".
@@ -78,7 +79,8 @@ pub struct StatsView {
     look_at: Instant,
 }
 
-/// The window's height in points for what `model` shows (its notices, the recap, Nap Now).
+/// The window's height in points for what `model` shows (its notices, the recap, Nap Now), as
+/// the bundled fonts lay it out: the size it opens at, before a pass has measured it.
 fn height_for(model: &Model) -> f32 {
     let data = model.stats.as_ref();
     // The Mac hides the recap while the keyboard can't be read.
@@ -86,17 +88,20 @@ fn height_for(model: &Model) -> f32 {
         && data
             .and_then(|s| s.report.as_ref())
             .is_some_and(|r| r.recap.is_some());
+    let cards = usize::from(needs_access(model))
+        + usize::from(data.is_some_and(|s| s.gated))
+        + usize::from(recap);
     let rows = 3 + usize::from(naps(model));
     2.0 * PAD
-        + 36.0 // the header
-        + 10.0
-        + if needs_access(model) { 64.0 } else { 0.0 }
-        + if data.is_some_and(|s| s.gated) { 48.0 } else { 0.0 }
-        + 58.0 + 10.0 // the tiles
-        + 14.0 + BARS + LABELS + 10.0 // the chart
-        + if recap { 62.0 } else { 0.0 }
-        + 2.0 + rows as f32 * ROW + 10.0
+        + HEADER + GAP
+        + cards as f32 * (CARD + GAP)
+        + TILE + GAP
+        + CAPTION_ROW + HALF + BARS + LABELS + GAP // the chart
+        + 3.0 * HALF + rows as f32 * ROW // the rows, a line between their two groups
 }
+
+/// The "This Week" caption's line, as the bundled fonts set it.
+const CAPTION_ROW: f32 = 15.0;
 
 impl StatsView {
     /// The window for `model`.
@@ -129,35 +134,45 @@ impl View for StatsView {
         }
         if self.shown.as_ref() != Some(model) {
             self.shown = Some(model.clone());
-            // A notice or the recap came or went: the host sizes the window again.
-            self.height = height_for(model);
         }
         self.look_at = Instant::now() + REFRESH;
         let frame = egui::Frame::new()
             .fill(ui.visuals().panel_fill)
             .inner_margin(PAD as i8);
-        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
-            let empty = StatsData::default();
-            let data = model.stats.as_ref().unwrap_or(&empty);
-            actions.extend(header(ui, model, data));
-            notices(ui, model, data);
-            let dim = needs_access(model);
-            ui.scope(|ui| {
-                if dim {
-                    ui.multiply_opacity(0.45);
-                }
-                tiles(ui, data);
-                chart(ui, data);
-            });
-            if let Some(recap) = data.report.as_ref().and_then(|r| r.recap.as_ref())
-                && !dim
-            {
-                card(ui, "Last week", &recap_line(recap));
-            }
-            ui.separator();
-            actions.extend(rows(ui, model));
-        });
+        let content = egui::CentralPanel::default()
+            .frame(frame)
+            .show(ui, |ui| {
+                // In a column of its own: the panel fills the window, the column only what it
+                // holds.
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(GRID, GAP);
+                    let empty = StatsData::default();
+                    let data = model.stats.as_ref().unwrap_or(&empty);
+                    actions.extend(header(ui, model, data));
+                    notices(ui, model, data);
+                    let dim = needs_access(model);
+                    ui.scope(|ui| {
+                        if dim {
+                            ui.multiply_opacity(0.45);
+                        }
+                        tiles(ui, data);
+                        chart(ui, data);
+                    });
+                    if let Some(recap) = data.report.as_ref().and_then(|r| r.recap.as_ref())
+                        && !dim
+                    {
+                        card(ui, "Last week", &recap_line(recap));
+                    }
+                    actions.extend(rows(ui, model));
+                })
+                .response
+                .rect
+                .height()
+            })
+            .inner;
+        // A notice or the recap came or went, or the text set taller than the bundled fonts: the
+        // host sizes the window again.
+        self.height = (content + 2.0 * PAD).ceil();
         actions
     }
 
@@ -175,9 +190,10 @@ impl View for StatsView {
 fn header(ui: &mut Ui, model: &Model, data: &StatsData) -> Vec<Action> {
     let mut actions = vec![];
     ui.horizontal(|ui| {
+        ui.set_min_height(HEADER);
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.label(RichText::new(TITLE).strong().size(16.0));
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.label(RichText::new(TITLE).strong().size(style::TITLE));
             let status = if model.prefs.cat_visible {
                 data.status.as_str()
             } else {
@@ -206,17 +222,18 @@ fn notices(ui: &mut Ui, model: &Model, data: &StatsData) {
     }
 }
 
-/// A rounded box with a title and a line under it.
+/// A rounded box with a title and a line under it, at least [`CARD`] high.
 fn card(ui: &mut Ui, title: &str, line: &str) {
-    let width = ui.available_width();
     egui::Frame::new()
         .fill(group_fill(ui))
         .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(10.0)
-        .inner_margin(egui::Margin::symmetric(10, 8))
+        .corner_radius(style::GROUP_RADIUS)
+        .inner_margin(egui::Margin::symmetric(MARGIN as i8 - 4, GRID as i8))
         .show(ui, |ui| {
-            ui.set_width(width - 22.0);
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.set_width(ui.available_width());
+            // Its edge is a point outside the margin, above and below.
+            ui.set_min_height(CARD - 2.0 * GRID - 2.0);
+            ui.spacing_mut().item_spacing.y = HALF;
             ui.label(RichText::new(title).strong());
             if !line.is_empty() {
                 ui.label(RichText::new(line).small().weak());
@@ -236,7 +253,7 @@ fn tiles(ui: &mut Ui, data: &StatsData) {
         ("WPM", format_wpm(data.wpm.or(average)), avg),
         ("Day Streak", streak.to_string(), None),
     ];
-    let gap = 8.0;
+    let gap = GRID;
     let width = (ui.available_width() - 2.0 * gap) / 3.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -247,40 +264,36 @@ fn tiles(ui: &mut Ui, data: &StatsData) {
 }
 
 fn tile(ui: &mut Ui, width: f32, label: &str, value: &str, detail: Option<&str>) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 58.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, TILE), Sense::hover());
     let fill = group_fill(ui);
     let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+    let radius = f32::from(style::GROUP_RADIUS);
     ui.painter()
-        .rect(rect, 10.0, fill, stroke, egui::StrokeKind::Inside);
+        .rect(rect, radius, fill, stroke, egui::StrokeKind::Inside);
     let weak = ui.visuals().weak_text_color();
     let mut inner = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink2(vec2(10.0, 7.0)))
+            .max_rect(rect.shrink2(vec2(GRID, GRID)))
             .layout(Layout::top_down(Align::Min)),
     );
     inner.spacing_mut().item_spacing.y = 0.0;
     inner.horizontal(|ui| {
-        ui.label(RichText::new(label).size(11.0).color(weak));
+        ui.label(RichText::new(label).size(CAPTION).color(weak));
         if let Some(detail) = detail {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                ui.label(
-                    RichText::new(detail)
-                        .size(10.0)
-                        .color(weak.gamma_multiply(0.8)),
-                );
+                ui.label(RichText::new(detail).size(CAPTION).color(weak));
             });
         }
     });
-    inner.label(RichText::new(value).size(22.0));
+    inner.label(RichText::new(value).size(DISPLAY));
 }
 
 /// "This Week": a bar a day, oldest first.
 fn chart(ui: &mut Ui, data: &StatsData) {
-    ui.spacing_mut().item_spacing.y = 6.0;
+    ui.spacing_mut().item_spacing.y = HALF;
     ui.label(
         RichText::new("This Week")
             .small()
-            .strong()
             .color(ui.visuals().weak_text_color()),
     );
     let bars = data.report.as_ref().map(|r| r.bars());
@@ -289,9 +302,8 @@ fn chart(ui: &mut Ui, data: &StatsData) {
     let Some(bars) = bars else {
         return;
     };
-    let dark = ui.visuals().dark_mode;
+    let p = style::colours(ui);
     let text = ui.visuals().text_color();
-    let others = text.gamma_multiply(if dark { 0.28 } else { 0.22 });
     let weak = ui.visuals().weak_text_color();
     let most = bars.iter().map(|b| b.keys).max().unwrap_or(0).max(1) as f32;
     let column = rect.width() / 7.0;
@@ -311,13 +323,13 @@ fn chart(ui: &mut Ui, data: &StatsData) {
         painter.rect_filled(
             body,
             CornerRadius::same(3),
-            if bar.today { gold(dark) } else { others },
+            if bar.today { p.gold } else { p.bar },
         );
         painter.text(
             egui::pos2(slot.center().x, rect.bottom()),
             egui::Align2::CENTER_BOTTOM,
             bar.label,
-            FontId::proportional(10.0),
+            FontId::proportional(CAPTION),
             if bar.today { text } else { weak },
         );
         let id = ui.id().with(("bar", i));
@@ -326,10 +338,16 @@ fn chart(ui: &mut Ui, data: &StatsData) {
     }
 }
 
-/// The list: Pause Typing Along, Nap Now, Settings…, Quit Catav.
+/// The list, a line above each of its two groups: Pause Typing Along and Nap Now; Settings… and
+/// Quit Catav.
 fn rows(ui: &mut Ui, model: &Model) -> Vec<Action> {
     let mut actions = vec![];
     ui.spacing_mut().item_spacing.y = 0.0;
+    let line = |ui: &mut Ui| {
+        ui.add(egui::Separator::default().spacing(0.0));
+        ui.add_space(HALF);
+    };
+    line(ui);
     let paused = model.prefs.mirroring_paused;
     let (_, asked) = list_row(ui, "Pause Typing Along", true, Some(paused));
     if let Some(on) = asked {
@@ -342,6 +360,8 @@ fn rows(ui: &mut Ui, model: &Model) -> Vec<Action> {
     {
         actions.push(Action::Nap);
     }
+    ui.add_space(HALF);
+    line(ui);
     if list_row(ui, "Settings…", true, None).0.clicked() {
         actions.push(Action::OpenSettings);
     }
@@ -371,6 +391,8 @@ fn list_row(
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
     }
     let hovered = enabled && response.hovered();
+    let radius = f32::from(style::CONTROL_RADIUS);
+    style::focus_ring(ui, &response, rect, radius);
     let color = if enabled {
         ui.visuals().text_color()
     } else {
@@ -379,22 +401,22 @@ fn list_row(
     if hovered {
         ui.painter().rect_filled(
             rect,
-            CornerRadius::same(6),
+            CornerRadius::same(style::CONTROL_RADIUS),
             ui.visuals().widgets.hovered.weak_bg_fill,
         );
     }
     ui.painter().text(
-        rect.left_center() + vec2(6.0, 0.0),
+        rect.left_center() + vec2(GRID, 0.0),
         egui::Align2::LEFT_CENTER,
         label,
-        FontId::proportional(14.0),
+        FontId::proportional(style::BODY),
         color,
     );
     let mut asked = None;
     if let Some(on) = on {
         let mut inner = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(rect.shrink2(vec2(6.0, 0.0)))
+                .max_rect(rect.shrink2(vec2(GRID, 0.0)))
                 .layout(Layout::right_to_left(Align::Center)),
         );
         let (_, toggled) = switch(&mut inner, on, label);

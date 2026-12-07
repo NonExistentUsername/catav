@@ -13,6 +13,7 @@
 
 use super::{Making, caption, divider, group, group_fill, keyboard, row, switch};
 use crate::ui::pane::CatPane;
+use crate::ui::style::{self, CONTROL, GAP, GRID, HALF};
 use crate::ui::{Action, Model};
 use catav_core::behavior::module::ModuleID;
 use catav_core::behavior::module_settings::{
@@ -84,13 +85,15 @@ impl BehaviorTab {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                ui.add_space(4.0);
-                for section in &model.sections {
+                for (i, section) in model.sections.iter().enumerate() {
+                    if i > 0 {
+                        style::gap(ui, GAP);
+                    }
                     if let Some(ask) = self.section(ui, making, model, section, &mut actions) {
                         asked = Some((section.id, ask));
                     }
-                    ui.add_space(10.0);
                 }
+                style::follow_focus(ui);
             });
         match asked {
             Some((id, StageAsk::Open)) => self.open(id, None),
@@ -122,23 +125,10 @@ impl BehaviorTab {
         let mut asked = None;
         group(ui, |ui| {
             ui.add_enabled_ui(section.available, |ui| {
+                // The title, its ▶ and its switch on one line (the Mac's), the summary under it.
                 ui.horizontal(|ui| {
-                    let controls = 76.0;
-                    let width = ui.available_width() - controls;
-                    let title = ui
-                        .allocate_ui_with_layout(
-                            vec2(width, 0.0),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                let title = ui.label(RichText::new(section.title).strong());
-                                ui.label(RichText::new(section.summary).small().weak());
-                                if !section.available {
-                                    ui.label(RichText::new(UNAVAILABLE).small());
-                                }
-                                title.id
-                            },
-                        )
-                        .inner;
+                    ui.set_min_height(CONTROL);
+                    let title = ui.label(RichText::new(section.title).strong()).id;
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (response, on) = switch(ui, section.on, section.title);
                         let _ = response.labelled_by(title);
@@ -163,6 +153,10 @@ impl BehaviorTab {
                         }
                     });
                 });
+                caption(ui, section.summary);
+                if !section.available {
+                    ui.label(RichText::new(UNAVAILABLE).small());
+                }
                 if open && let Some(stage) = &mut self.stage {
                     asked = stage.ui(ui, making, model, section).or(asked.take());
                 }
@@ -221,7 +215,7 @@ impl Stage {
         if let Some(pane) = &mut self.pane {
             pane.give_labels(&model.labels);
         }
-        ui.add_space(6.0);
+        style::gap(ui, GRID);
         let height = (CatPane::height_for(STAGE_WIDTH) + 16.0) as f32;
         let response = match &mut self.pane {
             Some(pane) => pane.place(ui, height, group_fill(ui)),
@@ -248,7 +242,6 @@ impl Stage {
             });
         });
         caption(ui, scene.when);
-        ui.add_space(2.0);
         asked
     }
 }
@@ -263,12 +256,9 @@ fn scene_picker(ui: &mut Ui, section: &Section, scene: &PreviewRef) -> Option<&'
             ui.label(RichText::new(scene.title).strong());
         }
         2..=4 => {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for p in previews {
-                if ui.selectable_label(p.id == scene.id, p.title).clicked() && p.id != scene.id {
-                    picked = Some(p.id);
-                }
-            }
+            let titles: Vec<&str> = previews.iter().map(|p| p.title).collect();
+            let at = previews.iter().position(|p| p.id == scene.id).unwrap_or(0);
+            picked = style::segmented(ui, &titles, at, None).map(|i| previews[i].id);
         }
         _ => {
             egui::ComboBox::from_id_salt(("scene", section.id.name()))
@@ -299,12 +289,14 @@ fn control(ui: &mut Ui, model: &Model, spec: &SettingSpec, actions: &mut Vec<Act
         }));
     };
     match &spec.kind {
-        SettingKind::Toggle => {
-            let mut on = value == SettingValue::Bool(true);
-            if ui.checkbox(&mut on, spec.title).changed() {
+        SettingKind::Toggle => row(ui, spec.title, |ui, label| {
+            let on = value == SettingValue::Bool(true);
+            let (response, asked) = switch(ui, on, spec.title);
+            let _ = response.labelled_by(label);
+            if let Some(on) = asked {
                 set(SettingValue::Bool(on));
             }
-        }
+        }),
         SettingKind::Choice(choices) => row(ui, spec.title, |ui, label| {
             let n = number(value);
             let text = choices.iter().find(|(_, v)| *v == n).map_or_else(
@@ -334,7 +326,7 @@ fn control(ui: &mut Ui, model: &Model, spec: &SettingSpec, actions: &mut Vec<Act
             let minutes = (number(value).round() as i64).rem_euclid(24 * 60);
             let (mut hour, mut minute) = (minutes / 60, minutes % 60);
             let two = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:02}", v as i64);
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = HALF;
             let m = ui.add(
                 egui::DragValue::new(&mut minute)
                     .range(0..=59)
@@ -445,15 +437,17 @@ enum Icon {
     Close,
 }
 
-/// A small round button with `icon`, `label` for screen readers and the tests.
+/// A small round button with `icon`, a control's height, `label` for screen readers and the
+/// tests.
 fn icon(ui: &mut Ui, icon: Icon, label: &str) -> Response {
-    let side = ui.spacing().interact_size.y + 2.0;
+    let side = CONTROL;
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
     if !ui.is_rect_visible(rect) {
         return response;
     }
+    style::focus_ring(ui, &response, rect, 0.5 * side);
     let colour = ui.style().interact(&response).fg_stroke.color;
     let stroke = Stroke::new(1.4, colour);
     let painter = ui.painter();

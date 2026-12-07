@@ -10,8 +10,10 @@ use catav_desktop::ui::fonts;
 use catav_desktop::ui::raster::{Frame, Textures, blit, paint};
 use catav_draw::raster::PixelRect;
 use egui::{Color32, Pos2, RawInput, Rect, ViewportId, vec2};
-use std::path::PathBuf;
 use tiny_skia::{IntSize, Pixmap};
+
+#[path = "support/golden.rs"]
+mod goldens;
 
 /// The scene's size in points.
 const SIZE: (f32, f32) = (360.0, 280.0);
@@ -83,12 +85,6 @@ fn render(ppp: f32) -> Frame {
     frame
 }
 
-fn golden(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/ui")
-        .join(name)
-}
-
 fn to_pixmap(frame: &Frame) -> Pixmap {
     let size = IntSize::from_wh(frame.width(), frame.height()).unwrap();
     Pixmap::from_vec(frame.data().to_vec(), size).unwrap()
@@ -98,48 +94,14 @@ fn to_pixmap(frame: &Frame) -> Pixmap {
 /// (GL and the CPU raster differ by at most that, spike §1); the frame is opaque.
 #[test]
 fn raster_matches_golden() {
-    let record = std::env::var("CATAV_RECORD_UI").is_ok_and(|v| v == "1");
     for (ppp, name) in [
         (1.0, "scene-100.png"),
         (1.5, "scene-150.png"),
         (2.0, "scene-200.png"),
     ] {
         let frame = render(ppp);
-        assert!(
-            frame.data().chunks_exact(4).all(|p| p[3] == 255),
-            "{name}: the frame isn't opaque"
-        );
-        let path = golden(name);
-        if record {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            to_pixmap(&frame).save_png(&path).unwrap();
-            continue;
-        }
-        let want = Pixmap::load_png(&path)
-            .unwrap_or_else(|e| panic!("{}: {e} (record with CATAV_RECORD_UI=1)", path.display()));
-        assert_eq!(
-            (frame.width(), frame.height()),
-            (want.width(), want.height()),
-            "{name}"
-        );
-        let pixels = want.data().len() / 4;
-        let mut off = 0;
-        let mut worst = 0;
-        for (a, b) in frame
-            .data()
-            .chunks_exact(4)
-            .zip(want.data().chunks_exact(4))
-        {
-            let d = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
-            worst = worst.max(d);
-            if d > 1 {
-                off += 1;
-            }
-        }
-        assert!(
-            off * 1000 <= pixels,
-            "{name}: {off} of {pixels} pixels differ by more than 1/255 (worst {worst}/255)"
-        );
+        goldens::check(name, &to_pixmap(&frame));
+        let pixels = frame.data().len() / 4;
         // Text was drawn: the scene isn't just the panel's colour (a lost font atlas would be).
         let clear = frame.data()[..4].to_vec();
         let inked = frame

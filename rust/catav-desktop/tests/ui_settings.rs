@@ -17,6 +17,7 @@ use catav_desktop::secure::Detection;
 use catav_desktop::store::Store;
 use catav_desktop::ui::painter::{Painted, Painter};
 use catav_desktop::ui::settings::{SettingsView, Tab};
+use catav_desktop::ui::style;
 use catav_desktop::ui::{Action, Model, ShortcutUi, System, View, fonts};
 use catav_draw::fonts::BundledFonts;
 use catav_draw::raster::Fonts;
@@ -34,6 +35,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_skia::{IntSize, Pixmap};
+
+#[path = "support/golden.rs"]
+mod goldens;
 
 /// The window's size in points.
 const SIZE: (f32, f32) = catav_desktop::ui::settings::SIZE;
@@ -113,6 +117,7 @@ fn form(view: SettingsView, model: Model, height: f32) -> Harness<'static, Form>
             |ui, f: &mut Form| {
                 if !f.fonts {
                     ui.ctx().set_fonts(fonts::definitions(None));
+                    style::install(ui.ctx());
                     f.fonts = true;
                 }
                 let frame = ui.ctx().cumulative_frame_nr();
@@ -527,6 +532,52 @@ fn location_is_estimated_from_the_time_zone() {
     );
 }
 
+/// The widgets AccessKit knows that run past `limit` (in points at 1×), each with its name and
+/// edges; `x_only`: only past its sides (a page that scrolls).
+fn overflow(h: &Harness<'static, Form>, limit: Rect, x_only: bool) -> Vec<String> {
+    h.root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().children().next().is_none())
+        .filter_map(|n| {
+            let node = n.accesskit_node();
+            let b = node.bounding_box()?;
+            let across =
+                b.x0 >= f64::from(limit.left()) - 0.5 && b.x1 <= f64::from(limit.right()) + 0.5;
+            let down =
+                b.y0 >= f64::from(limit.top()) - 0.5 && b.y1 <= f64::from(limit.bottom()) + 0.5;
+            let name = node.label().or(node.value()).unwrap_or_default();
+            (!(across && (x_only || down))).then(|| format!("{name:?} at {b:?}"))
+        })
+        .collect()
+}
+
+/// Every tab fits the window at 1× with the bundled fonts, on both OSes: nothing runs past the
+/// page's margins; on the tabs that scroll (Behavior, Privacy), nothing past its sides.
+#[test]
+fn every_tab_fits_the_window() {
+    let desktop = Desktop::new();
+    let mut out = vec![];
+    for system in [System::Linux, System::Windows] {
+        for tab in Tab::ALL {
+            let mut m = golden_model(&desktop, egui::Theme::Light);
+            m.system = system;
+            let mut h = form(view(&desktop).on(tab), m, SIZE.1);
+            h.run();
+            let seen = overflow(&h, Rect::NOTHING, false).len();
+            assert!(seen >= 5, "{tab:?}: only {seen} widgets to look at");
+            let page = Rect::from_min_max(
+                Pos2::new(style::MARGIN, 0.0),
+                Pos2::new(SIZE.0 - style::MARGIN, SIZE.1 - style::MARGIN),
+            );
+            let scrolls = matches!(tab, Tab::Behavior | Tab::Privacy);
+            for past in overflow(&h, page, scrolls) {
+                out.push(format!("{tab:?} on {system:?}: {past}"));
+            }
+        }
+    }
+    assert!(out.is_empty(), "past the window's page: {out:#?}");
+}
+
 /// egui's input for a window of the Settings size at `ppp`, at egui time 0.
 fn raw(ppp: f32) -> RawInput {
     let mut raw = RawInput {
@@ -742,18 +793,11 @@ fn golden_model(desktop: &Desktop, theme: egui::Theme) -> Model {
     m
 }
 
-fn golden(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/ui")
-        .join(name)
-}
-
 /// Every tab at 1×, light and dark, painted as the window paints it (the Cat tab's demo cat and
 /// the accessory portraits included), against golden PNGs: within 1/255 a channel on 99.9 % of
 /// the pixels, as `ui_raster`'s.
 #[test]
 fn tabs_match_golden() {
-    let record = std::env::var("CATAV_RECORD_UI").is_ok_and(|v| v == "1");
     let desktop = Desktop::new();
     let now = Instant::now();
     for tab in Tab::ALL {
@@ -766,40 +810,9 @@ fn tabs_match_golden() {
                 painter.paint(raw(1.0), pixels(1.0), &m, now);
             }
             let frame = painter.frame();
-            assert!(
-                frame.data().chunks_exact(4).all(|p| p[3] == 255),
-                "{name}: the frame isn't opaque"
-            );
             let size = IntSize::from_wh(frame.width(), frame.height()).unwrap();
             let shot = Pixmap::from_vec(frame.data().to_vec(), size).unwrap();
-            let path = golden(&name);
-            if record {
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                shot.save_png(&path).unwrap();
-                continue;
-            }
-            let want = Pixmap::load_png(&path).unwrap_or_else(|e| {
-                panic!("{}: {e} (record with CATAV_RECORD_UI=1)", path.display())
-            });
-            assert_eq!(
-                (shot.width(), shot.height()),
-                (want.width(), want.height()),
-                "{name}"
-            );
-            let total = want.data().len() / 4;
-            let mut off = 0;
-            let mut worst = 0;
-            for (a, b) in shot.data().chunks_exact(4).zip(want.data().chunks_exact(4)) {
-                let d = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
-                worst = worst.max(d);
-                if d > 1 {
-                    off += 1;
-                }
-            }
-            assert!(
-                off * 1000 <= total,
-                "{name}: {off} of {total} pixels differ by more than 1/255 (worst {worst}/255)"
-            );
+            goldens::check(&name, &shot);
         }
     }
 }

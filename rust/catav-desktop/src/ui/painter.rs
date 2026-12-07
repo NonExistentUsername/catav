@@ -84,6 +84,7 @@ impl Painter {
     pub fn new(view: Box<dyn View>, fonts: FontDefinitions) -> Painter {
         let ctx = egui::Context::default();
         ctx.set_fonts(fonts);
+        super::style::install(&ctx);
         Painter {
             view,
             ctx,
