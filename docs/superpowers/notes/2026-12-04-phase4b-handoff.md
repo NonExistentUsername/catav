@@ -412,3 +412,11 @@ Every task review's minor findings that were not fixed, verbatim from the ledger
 - Task 9: minor (deferred): spacing_is_on_the_grid misses button_padding.y = 2.0 (style.rs apply); style::gap would add negative space if item spacing exceeded the gap
 - Final: minor (deferred): on Linux the hide shortcut and recorder silently do nothing until the keyboard is readable; General has no caption (general.rs:140)
 - Final: minor (deferred): the headphones availability check could detect an old pactl offline via --help/--version (headphones.rs:76); Ubuntu 22.04's 15.99.1 very likely has --format=json — check at the Linux try
+
+After the final fix wave's re-review (the last ledger lines):
+
+- Final: parked — R16 read literally turns off a Bluetooth endpoint Windows reports as UnknownFormFactor (10) — Ruling: real, deferred to the Windows try (check what real Bluetooth headsets report; if they report 10, treat 10 as "no form factor") — cost if wrong: such headsets show no headphones on Windows
+- Final: parked — R15: a laptop charging only over USB-C (a `type = USB` supply online) whose ACPI Mains supply reads offline counts as not charging — Ruling: real, deferred to the Linux try (most laptops' ACPI AC reports online on USB-C too) — cost if wrong: the cat may act low-battery while charging on such laptops
+- Final: minor (deferred): the paste filter is a superset of egui-winit's (Shift+Insert too), so a DragValue in edit mode can't take a paste
+- Final: minor (deferred): the FW2/FW4 real-window tests and the FW3 token test need X or a session bus (Docker) and skip on CI's display-less job; on Windows the paste filter and the resting pane are covered by code review and the portable tests only — check both on the Windows try
+- Final: minor (deferred): previews and the first-run cat pause while their window is unfocused; a window opened without the focus shows a still cat until it is focused (the FW4 rule, as designed)
