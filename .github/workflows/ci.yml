@@ -120,14 +120,14 @@ jobs:
           git log -1 --format='%H %s'
 
       # winit, softbuffer and x11rb load the X libraries at run time; the app links libxkbcommon and
-      # libxkbcommon-x11 (the keys' text, the X server's keymap). Xvfb and xwininfo are for the
-      # smoke run.
+      # libxkbcommon-x11 (the keys' text, the X server's keymap). Xvfb, xwininfo, xprop and xdotool
+      # are for the smoke run.
       - name: Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
-            xvfb xauth x11-utils libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
+            xvfb xauth x11-utils xdotool libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
 
       - name: Rust
         run: |

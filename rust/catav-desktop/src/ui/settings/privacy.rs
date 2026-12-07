@@ -101,6 +101,34 @@ pub fn status(ui: &mut Ui, ok: bool, text: &str) {
     });
 }
 
+/// Above the commands: what they do.
+pub const UDEV_NOTE: &str = "Let the person at this computer read the keyboards with the rule that comes with Catav, \
+     then log out and back in:";
+/// Below them: what they grant (the README's "Be aware what that grants").
+pub const UDEV_WARNING: &str =
+    "Every program you run can then read and type keys, not only Catav. The README says more.";
+pub const COPY: &str = "Copy";
+pub const COPIED: &str = "Copied";
+
+/// How to let the cat read the keyboards on Linux, for every place that says so: the note, the
+/// README's commands as selectable text, a Copy button if `copied` is given (it says whether the
+/// commands were copied since), and the warning of what they grant.
+pub fn linux_help(ui: &mut Ui, copied: Option<&mut bool>) {
+    caption(ui, UDEV_NOTE);
+    ui.add(egui::Label::new(RichText::new(UDEV_COMMANDS).monospace().small()).selectable(true));
+    if let Some(copied) = copied {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(if *copied { COPIED } else { COPY }).clicked() {
+                    ui.ctx().copy_text(UDEV_COMMANDS.to_string());
+                    *copied = true;
+                }
+            });
+        });
+    }
+    caption(ui, UDEV_WARNING);
+}
+
 /// Whether the keyboard can be read and what to say of it, from the reader's state (`None`:
 /// it hasn't looked yet).
 pub fn access_line(access: Option<KeyboardAccess>) -> (bool, &'static str) {
@@ -120,19 +148,7 @@ fn keyboard(ui: &mut Ui, model: &Model) {
         return;
     }
     match model.system {
-        System::Linux => {
-            caption(
-                ui,
-                "Let the person at this computer read the keyboards with the rule that comes with \
-                 Catav, then log out and back in:",
-            );
-            ui.label(RichText::new(UDEV_COMMANDS).monospace().small());
-            caption(
-                ui,
-                "Every program you run can then read and type keys, not only Catav. The README \
-                 says more.",
-            );
-        }
+        System::Linux => linux_help(ui, None),
         System::Windows => {
             if model.keyboard == Some(KeyboardAccess::Denied) {
                 caption(ui, "Quit Catav and start it again.");

@@ -252,6 +252,30 @@ fn keys_step_follows_access_state() {
     );
 }
 
+/// The commands never come without the warning of what they grant, in the Privacy tab's and the
+/// README's words: the Keys step shows it with them, and only then.
+#[test]
+fn the_commands_carry_the_warning() {
+    const WARNING: &str =
+        "Every program you run can then read and type keys, not only Catav. The README says more.";
+    for access in [KeyboardAccess::Denied, KeyboardAccess::NoDevices] {
+        let h = form(view(Step::Keys), model(System::Linux, Some(access)));
+        assert!(h.query_by_label(WARNING).is_some(), "{access:?}");
+    }
+    let h = form(
+        view(Step::Keys),
+        model(System::Linux, Some(KeyboardAccess::Ok)),
+    );
+    assert!(h.query_by_label(WARNING).is_none());
+    let readme =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../README.md"))
+            .unwrap();
+    assert!(
+        readme.contains("every program you run"),
+        "the README's warning moved"
+    );
+}
+
 /// Copy puts the README's commands on the clipboard, and says so.
 #[test]
 fn copy_puts_the_commands_on_the_clipboard() {

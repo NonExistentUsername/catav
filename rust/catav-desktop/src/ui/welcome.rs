@@ -20,7 +20,7 @@
 
 use super::pane::{CatFonts, CatPane};
 use super::settings::general::{MOVE_HINT, size_picker};
-use super::settings::privacy::{UDEV_COMMANDS, access_line, status};
+use super::settings::privacy::{access_line, linux_help, status};
 use super::settings::{caption, group, row};
 use super::stats::gold;
 use super::{Action, Model, System, View};
@@ -48,7 +48,6 @@ pub const PROMISES: [&str; 3] = [
 ];
 pub const SMARTSCREEN: &str = "Windows may warn that Catav is from an unknown publisher (SmartScreen): choose More info → Run anyway.";
 pub const BEST_EFFORT: &str = "Password fields are detected on a best-effort basis, so typed letters don't pop up by default.";
-pub const README_NOTE: &str = "Let the person at this computer read the keyboards with the rule that comes with Catav, then log out and back in:";
 pub const SIZE_HEADING: &str = "Pick a size";
 pub const SIZE_TEXT: &str = "You can change this any time in Settings.";
 pub const TIPS: &str = "You're all set";
@@ -57,8 +56,6 @@ pub const TIP_STROKE: &str = "Stroke its head";
 pub const TIP_STROKE_DETAIL: &str = "to pet it.";
 pub const TIP_TRAY: &str = "The tray icon has stats, naps and Settings";
 pub const TIP_NO_TRAY: &str = "No tray? Launch Catav again to open Settings.";
-pub const COPY: &str = "Copy";
-pub const COPIED: &str = "Copied";
 pub const BACK: &str = "Back";
 pub const CONTINUE: &str = "Continue";
 pub const START: &str = "Start";
@@ -197,23 +194,7 @@ impl WelcomeView {
                             | crate::keys::KeyboardAccess::NoDevices
                     )
                 ) {
-                    caption(ui, README_NOTE);
-                    group(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(UDEV_COMMANDS).monospace().small())
-                                .selectable(true),
-                        );
-                        let label = if self.copied { COPIED } else { COPY };
-                        // One row's height, not all that is left.
-                        ui.horizontal(|ui| {
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.button(label).clicked() {
-                                    ui.ctx().copy_text(UDEV_COMMANDS.to_string());
-                                    self.copied = true;
-                                }
-                            });
-                        });
-                    });
+                    linux_help(ui, Some(&mut self.copied));
                 }
             }
             System::Windows => caption(ui, SMARTSCREEN),
