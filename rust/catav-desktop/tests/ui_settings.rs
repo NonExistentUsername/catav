@@ -706,6 +706,67 @@ fn a_preview_redraws_only_its_rect() {
     assert_eq!(pass.painted, Painted::Whole);
 }
 
+/// FW4: a preview in a window that lost the focus or is covered rests: it holds its frame and
+/// asks for none (nothing is due, a pass the window needs draws the same cat), and goes on when
+/// the window has the focus again.
+#[test]
+fn a_resting_preview_holds_its_frame() {
+    let desktop = Desktop::new();
+    let m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    let t0 = Instant::now();
+    let mut painter = settled(view(&desktop).previewing(ModuleID::REACTIONS), &m, t0);
+    let pane = painter.pane().and_then(|p| p.rect()).expect("the pane");
+    let pane_pixels = |painter: &Painter| {
+        let frame = painter.frame();
+        let width = frame.width() as i32;
+        let mut out = vec![];
+        for y in pane.y0..pane.y1 {
+            let row = (y * width) as usize * 4;
+            out.extend_from_slice(
+                &frame.data()[row + pane.x0 as usize * 4..row + pane.x1 as usize * 4],
+            );
+        }
+        out
+    };
+    // A few frames, then the window loses the focus.
+    let mut now = t0;
+    for _ in 0..3 {
+        now = painter.pane_due().expect("the preview plays").max(now);
+        painter.paint_if_due(now, || raw(1.0), pixels(1.0), || m.clone());
+    }
+    let frames = painter.counts().pane_frames;
+    painter.rest(true, now);
+    assert_eq!(painter.pane_due(), None, "a resting pane asks for a frame");
+    assert_eq!(
+        painter.due(now),
+        None,
+        "something is due in a resting window"
+    );
+    let held = pane_pixels(&painter);
+
+    // Minutes later: nothing to paint at the loop's turn.
+    let later = now + Duration::from_secs(120);
+    let pass = painter.paint_if_due(later, || raw(1.0), pixels(1.0), || m.clone());
+    assert_eq!(pass.painted, Painted::Nothing);
+    // A pass the window needs (the OS lost its pixels, the pointer moved over it) draws the cat
+    // as it was, and asks for no frame after.
+    painter.wake(later);
+    let pass = painter.paint_if_due(later, || raw(1.0), pixels(1.0), || m.clone());
+    assert_eq!(pass.painted, Painted::Whole);
+    assert_eq!(pane_pixels(&painter), held, "the resting cat moved");
+    assert_eq!(painter.pane_due(), None);
+    assert_eq!(painter.counts().pane_frames, frames);
+
+    // The focus back: the preview's next frame is due at once, and it plays on.
+    let back = later + Duration::from_secs(1);
+    painter.rest(false, back);
+    let due = painter.pane_due().expect("the preview plays again");
+    assert!(due <= back, "{due:?} after {back:?}");
+    painter.paint_if_due(back, || raw(1.0), pixels(1.0), || m.clone());
+    assert_eq!(painter.counts().pane_frames, frames + 1);
+    assert!(painter.pane_due().is_some_and(|at| at > back));
+}
+
 /// Review Focus 5: Settings closed in the middle of a ▶ preview leaves nothing behind: the
 /// windows have nothing due, and no pane is alive.
 #[cfg(any(windows, target_os = "linux"))]

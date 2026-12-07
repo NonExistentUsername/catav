@@ -240,6 +240,50 @@ fn opening_a_window_sends_no_key() {
     }
 }
 
+/// FW2: the paste chords egui-winit would read the clipboard for (Ctrl+V on the logical key, or
+/// on the physical one where the layout has no Latin letter; Shift+Insert; the Paste key) are
+/// told, and nothing else: typing, Ctrl+C, Ctrl+V's key on Dvorak (a K).
+#[test]
+fn paste_chords_are_told() {
+    use catav_desktop::ui::host::is_paste;
+    use egui::Modifiers;
+    use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    let ch = |s: &str| Key::Character(s.into());
+    let code = PhysicalKey::Code;
+    let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+    let shift = Modifiers::SHIFT;
+    let none = Modifiers::NONE;
+    // Pasted: Ctrl+V on QWERTY and on a Cyrillic layout (the V key types "м"), Shift+Insert,
+    // the Paste key, Ctrl+Shift+V.
+    assert!(is_paste(ctrl, &ch("v"), code(KeyCode::KeyV)));
+    assert!(is_paste(ctrl, &ch("V"), code(KeyCode::KeyV)));
+    assert!(is_paste(ctrl, &ch("м"), code(KeyCode::KeyV)));
+    assert!(is_paste(ctrl | shift, &ch("V"), code(KeyCode::KeyV)));
+    assert!(is_paste(
+        shift,
+        &Key::Named(NamedKey::Insert),
+        code(KeyCode::Insert)
+    ));
+    assert!(is_paste(
+        none,
+        &Key::Named(NamedKey::Paste),
+        code(KeyCode::Paste)
+    ));
+    // Dvorak's V (on the period's key).
+    assert!(is_paste(ctrl, &ch("v"), code(KeyCode::Period)));
+    // Not: a V typed, Ctrl+C, Insert alone, Ctrl+V's key on Dvorak (a K), Alt+V.
+    assert!(!is_paste(none, &ch("v"), code(KeyCode::KeyV)));
+    assert!(!is_paste(shift, &ch("V"), code(KeyCode::KeyV)));
+    assert!(!is_paste(ctrl, &ch("c"), code(KeyCode::KeyC)));
+    assert!(!is_paste(
+        none,
+        &Key::Named(NamedKey::Insert),
+        code(KeyCode::Insert)
+    ));
+    assert!(!is_paste(ctrl, &ch("k"), code(KeyCode::KeyV)));
+    assert!(!is_paste(Modifiers::ALT, &ch("v"), code(KeyCode::KeyV)));
+}
+
 /// A window opens centred on the cat's display's work area, at its size in points times the
 /// display's scale.
 #[test]
@@ -260,11 +304,15 @@ fn a_window_opens_centred_on_the_cats_display() {
 /// Settings closed costs nothing: with no window open there is no egui context (no fonts, no
 /// textures) and nothing is due, so the loop wakes only for the cat. Where there is a display
 /// (Xvfb, Wine), a real Settings window is opened with a ▶ preview playing, painted and closed:
-/// while it is open it lives, its preview's frames are due, and it was raised through the seam;
-/// minimized, the OS's raise (`OsRaise`: the tray's Settings… or a second launch while it is
-/// open) brings it back (where a window manager takes the minimize: openbox, Wine); closed in
-/// the middle of the preview, nothing is left (no context, no pane, nothing due: Review Focus
-/// 5), and its late events (the X server's `Destroyed`) reach nobody.
+/// - while it is open it lives, its preview's frames are due, and it was raised through the seam;
+/// - unfocused, then covered (the events the OS sends, routed as the app routes them), its
+///   preview rests: no frame while it rests, and it plays on when the window is back (FW4);
+/// - on Linux, Ctrl+V typed into it reads no clipboard (FW2: the X selection's owner, the test,
+///   is asked nothing);
+/// - minimized, the OS's raise (`OsRaise`: the tray's Settings… or a second launch while it is
+///   open) brings it back (where a window manager takes the minimize: openbox, Wine);
+/// - closed in the middle of the preview, nothing is left (no context, no pane, nothing due:
+///   Review Focus 5), and its late events (the X server's `Destroyed`) reach nobody.
 #[test]
 fn settings_closed_costs_nothing() {
     let windows = Windows::<UiWindow>::new();
@@ -284,6 +332,70 @@ mod real {
     use catav_shell::app::Desktop;
     use catav_shell::prefs::AppPrefs;
 
+    /// The X clipboard's owner, for a test to see whether anyone reads it: a window of its own
+    /// that holds the CLIPBOARD selection and counts the requests for its contents (answering
+    /// none).
+    #[cfg(target_os = "linux")]
+    mod clipboard {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::Event;
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
+        use x11rb::rust_connection::RustConnection;
+
+        pub struct Owner {
+            conn: RustConnection,
+            reads: usize,
+        }
+
+        impl Owner {
+            /// The CLIPBOARD selection taken; `None` without an X server.
+            pub fn take() -> Option<Owner> {
+                let (conn, screen) = x11rb::connect(None).ok()?;
+                let root = conn.setup().roots[screen].root;
+                let window = conn.generate_id().ok()?;
+                conn.create_window(
+                    0,
+                    window,
+                    root,
+                    0,
+                    0,
+                    1,
+                    1,
+                    0,
+                    WindowClass::INPUT_ONLY,
+                    0,
+                    &CreateWindowAux::new(),
+                )
+                .ok()?;
+                let clipboard = conn
+                    .intern_atom(false, b"CLIPBOARD")
+                    .ok()?
+                    .reply()
+                    .ok()?
+                    .atom;
+                conn.set_selection_owner(window, clipboard, x11rb::CURRENT_TIME)
+                    .ok()?;
+                let owner = conn
+                    .get_selection_owner(clipboard)
+                    .ok()?
+                    .reply()
+                    .ok()?
+                    .owner;
+                (owner == window).then_some(Owner { conn, reads: 0 })
+            }
+
+            /// How many times the clipboard's contents were asked for.
+            pub fn reads(&mut self) -> usize {
+                while let Ok(Some(event)) = self.conn.poll_for_event() {
+                    if let Event::SelectionRequest(_) = event {
+                        self.reads += 1;
+                    }
+                }
+                self.reads
+            }
+        }
+    }
+
     /// The app's model on the defaults: the Behavior tab's sections and all.
     fn model() -> Model {
         let desktop = Desktop::new();
@@ -302,6 +414,30 @@ mod real {
     /// For the preview's own frames to start, after egui's first passes (its scroll to the
     /// stage is animated, and an emulated debug build under Wine paints a pass slowly).
     const PLAY: Duration = Duration::from_secs(5);
+    /// How long the preview is watched while it rests (at 20 to 30 fps, a dozen frames or more if
+    /// it didn't), from its held frame on (the pass the event asked for comes first).
+    const REST: Duration = Duration::from_millis(600);
+    const HOLD: Duration = Duration::from_millis(100);
+    /// For a clipboard read after Ctrl+V (a slow one holds the loop up to 4 s first).
+    #[cfg(target_os = "linux")]
+    const PASTE: Duration = Duration::from_millis(1500);
+
+    /// Why the window's preview rests: the window lost the focus, or is covered.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Away {
+        Unfocused,
+        Covered,
+    }
+
+    impl Away {
+        /// The OS's event that sends the window away, or back.
+        fn event(self, away: bool) -> WindowEvent {
+            match self {
+                Away::Unfocused => WindowEvent::Focused(!away),
+                Away::Covered => WindowEvent::Occluded(away),
+            }
+        }
+    }
 
     /// Where the round trip is, and since when.
     #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -309,6 +445,16 @@ mod real {
         #[default]
         Start,
         Opened(Instant),
+        /// Away since then, the preview's frames then.
+        Resting(Away, Instant, u64),
+        /// Back since then, the preview's frames then.
+        Back(Away, Instant, u64),
+        /// The X focus asked for the window, for the Ctrl+V that follows.
+        #[cfg(target_os = "linux")]
+        Focusing(Instant),
+        /// Ctrl+V typed into it.
+        #[cfg(target_os = "linux")]
+        Pasted(Instant),
         Minimizing(Instant),
         Raising(Instant),
         Closed(Instant),
@@ -328,11 +474,71 @@ mod real {
         /// closed.
         passes: u64,
         pane_frames: u64,
+        /// The preview's frames while the window was away, each way, and whether the window's
+        /// pixels stayed the same; and whether it played on when back.
+        rested: Vec<(Away, u64, bool)>,
+        resumed: Vec<(Away, bool)>,
+        /// The window's pixels once away.
+        held: Option<Vec<u8>>,
+        /// Linux: the clipboard's owner while Ctrl+V is typed; Ctrl held, and the Ctrl+V presses
+        /// that reached the window; then those presses and the clipboard reads they made.
+        #[cfg(target_os = "linux")]
+        owner: Option<clipboard::Owner>,
+        #[cfg(target_os = "linux")]
+        ctrl: bool,
+        #[cfg(target_os = "linux")]
+        chords: usize,
+        #[cfg(target_os = "linux")]
+        paste: Option<(usize, usize)>,
     }
 
     impl App {
         fn window(&self) -> &UiWindow {
             self.windows.get(Surface::Settings).expect("Settings open")
+        }
+
+        fn frames(&self) -> u64 {
+            self.window().counts().pane_frames
+        }
+
+        /// The OS's `event` for the window, routed as the app routes it.
+        fn send(&mut self, event: WindowEvent) {
+            let id = self.window().id();
+            let routed = route_event(&mut self.windows, None, id, &event, &model);
+            assert!(
+                matches!(routed, Routed::Ui(Surface::Settings, _)),
+                "{routed:?}"
+            );
+        }
+
+        /// Linux: the clipboard taken, the window given the X focus, for Ctrl+V; else (no
+        /// xdotool, no selection) straight on.
+        #[cfg(target_os = "linux")]
+        fn paste(&mut self, now: Instant) -> Instant {
+            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let id = match self.window().window().window_handle().map(|h| h.as_raw()) {
+                Ok(RawWindowHandle::Xlib(h)) => h.window.to_string(),
+                Ok(RawWindowHandle::Xcb(h)) => h.window.get().to_string(),
+                _ => "0".to_string(),
+            };
+            self.owner = clipboard::Owner::take();
+            let focus = std::process::Command::new("xdotool")
+                .args(["windowfocus", &id])
+                .status();
+            if self.owner.is_none() || !focus.is_ok_and(|s| s.success()) {
+                eprintln!("no clipboard to own or no xdotool: Ctrl+V unchecked");
+                self.owner = None;
+                return self.minimize(now);
+            }
+            self.step = Step::Focusing(now);
+            now + Duration::from_millis(50)
+        }
+
+        /// The window minimized (Settings… again comes next).
+        fn minimize(&mut self, now: Instant) -> Instant {
+            self.window().window().set_minimized(true);
+            self.step = Step::Minimizing(now);
+            now + Duration::from_millis(50)
         }
 
         fn close(&mut self, now: Instant) {
@@ -378,10 +584,34 @@ mod real {
             assert_eq!(pane::alive(), 1, "the preview plays");
             assert!(self.windows.due().is_some(), "the preview's frames are due");
             assert_eq!(self.raise.raised, [self.window().id()]);
+            // The test is the window manager: the window has the focus (Xvfb alone gives none).
+            self.send(WindowEvent::Focused(true));
             self.step = Step::Opened(Instant::now());
         }
 
         fn window_event(&mut self, _: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+            // The window's focus and cover are the test's (above): the server's own, which
+            // depend on a window manager, aren't routed.
+            if matches!(event, WindowEvent::Focused(_) | WindowEvent::Occluded(_)) {
+                return;
+            }
+            // The Ctrl+V presses that reach the window, as winit gives them.
+            #[cfg(target_os = "linux")]
+            {
+                use winit::event::ElementState;
+                use winit::keyboard::{KeyCode, PhysicalKey};
+                match &event {
+                    WindowEvent::ModifiersChanged(m) => self.ctrl = m.state().control_key(),
+                    WindowEvent::KeyboardInput { event: key, .. }
+                        if self.ctrl
+                            && key.state == ElementState::Pressed
+                            && key.physical_key == PhysicalKey::Code(KeyCode::KeyV) =>
+                    {
+                        self.chords += 1;
+                    }
+                    _ => {}
+                }
+            }
             let mut cat = FakeCat {
                 id: WindowId::from(u64::MAX),
                 events: vec![],
@@ -402,13 +632,61 @@ mod real {
             let minimized = || self.window().window().is_minimized() == Some(true);
             let next = match self.step {
                 Step::Start | Step::Done => return,
+                // The preview's own frames come once egui's passes are over (its scroll to the
+                // stage).
                 Step::Opened(at)
-                    if now >= at + SETTLE
-                        && (self.window().counts().pane_frames > 0 || now >= at + PLAY) =>
+                    if now >= at + SETTLE && (self.frames() >= 3 || now >= at + PLAY) =>
                 {
-                    self.window().window().set_minimized(true);
-                    self.step = Step::Minimizing(now);
+                    // Another window takes the focus.
+                    self.send(Away::Unfocused.event(true));
+                    self.step = Step::Resting(Away::Unfocused, now, self.frames());
+                    now + HOLD
+                }
+                Step::Resting(_, at, _) if self.held.is_none() && now >= at + HOLD => {
+                    self.held = Some(self.window().screenshot().rgba);
+                    at + HOLD + REST
+                }
+                Step::Resting(away, at, before) if now >= at + HOLD + REST => {
+                    let same = self.held.take() == Some(self.window().screenshot().rgba);
+                    self.rested.push((away, self.frames() - before, same));
+                    self.send(away.event(false));
+                    self.step = Step::Back(away, now, self.frames());
                     now + Duration::from_millis(50)
+                }
+                Step::Back(away, at, before) if self.frames() > before || now >= at + PLAY => {
+                    self.resumed.push((away, self.frames() > before));
+                    match away {
+                        // Then another window covers it whole.
+                        Away::Unfocused => {
+                            self.send(Away::Covered.event(true));
+                            self.step = Step::Resting(Away::Covered, now, self.frames());
+                            now + HOLD
+                        }
+                        #[cfg(target_os = "linux")]
+                        Away::Covered => self.paste(now),
+                        #[cfg(not(target_os = "linux"))]
+                        Away::Covered => self.minimize(now),
+                    }
+                }
+                #[cfg(target_os = "linux")]
+                Step::Focusing(_) if self.window().window().has_focus() => {
+                    let _ = std::process::Command::new("xdotool")
+                        .args(["key", "ctrl+v"])
+                        .status();
+                    self.step = Step::Pasted(now);
+                    now + PASTE
+                }
+                #[cfg(target_os = "linux")]
+                Step::Focusing(at) if now >= at + PATIENCE => {
+                    eprintln!("the window never had the X focus: Ctrl+V unchecked");
+                    self.owner = None;
+                    self.minimize(now)
+                }
+                #[cfg(target_os = "linux")]
+                Step::Pasted(at) if now >= at + PASTE => {
+                    let reads = self.owner.take().map_or(0, |mut o| o.reads());
+                    self.paste = Some((self.chords, reads));
+                    self.minimize(now)
                 }
                 Step::Minimizing(_) if minimized() => {
                     // Settings… again (or a second launch) while it is minimized.
@@ -443,7 +721,15 @@ mod real {
                     return;
                 }
                 Step::Opened(at) => (at + SETTLE).max(now + Duration::from_millis(50)),
-                Step::Minimizing(_) | Step::Raising(_) => now + Duration::from_millis(50),
+                Step::Resting(_, at, _) if self.held.is_none() => at + HOLD,
+                Step::Resting(_, at, _) => at + HOLD + REST,
+                #[cfg(target_os = "linux")]
+                Step::Pasted(at) => at + PASTE,
+                #[cfg(target_os = "linux")]
+                Step::Focusing(_) => now + Duration::from_millis(50),
+                Step::Back(..) | Step::Minimizing(_) | Step::Raising(_) => {
+                    now + Duration::from_millis(50)
+                }
                 Step::Closed(at) => at + LATE,
             };
             let next = self.windows.due().map_or(next, |due| next.min(due));
@@ -492,6 +778,25 @@ mod real {
             "no preview frame was presented as its damage ({} passes)",
             app.passes
         );
+        assert_eq!(
+            app.rested,
+            [(Away::Unfocused, 0, true), (Away::Covered, 0, true)],
+            "the preview played on while its window was away (its frames, the same pixels)"
+        );
+        assert_eq!(
+            app.resumed,
+            [(Away::Unfocused, true), (Away::Covered, true)],
+            "the preview didn't play on when its window was back"
+        );
+        #[cfg(target_os = "linux")]
+        match app.paste {
+            Some((chords, reads)) => {
+                assert!(chords > 0, "Ctrl+V never reached the window");
+                assert_eq!(reads, 0, "Ctrl+V in the window read the clipboard");
+                eprintln!("Ctrl+V reached the window {chords} time(s), no clipboard read");
+            }
+            None => eprintln!("Ctrl+V unchecked"),
+        }
         eprintln!(
             "{} preview frames presented as their damage, {} passes",
             app.pane_frames, app.passes

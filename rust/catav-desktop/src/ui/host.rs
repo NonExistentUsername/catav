@@ -25,6 +25,10 @@
 //! - **A popover** (a view's [`View::popover`], the statistics): no frame, always on top, not in
 //!   the taskbar; opened at the place given ([`popover_origin`]: next to the tray icon, in the
 //!   work area), and closed when it loses the focus ([`Blur`]), as a popover is.
+//! - **Away** (unfocused, or covered whole where the OS says: X11): the window's cat pane rests,
+//!   holding its frame, until the window is back ([`Painter::rest`]).
+//! - **Paste chords** ([`is_paste`]: Ctrl+V, Shift+Insert, the Paste key) never reach
+//!   egui-winit, which would read the clipboard for them: nothing in these windows takes a paste.
 //! - **Look:** the [`Model`]'s theme ([`system_theme`]: Windows' setting; on Linux the XDG
 //!   portal's `color-scheme`, else light). Linux: `WM_CLASS` ("catav", "Catav") and the tray's
 //!   glyph as the icon, as the cat's window; a tray click's XDG activation token, if any, lets
@@ -144,6 +148,52 @@ impl Raise<UiWindow> for OsRaise {
     }
 }
 
+/// Whether a key event is a paste chord as egui-winit reads one (its `is_paste_command`, on the
+/// key egui names from the logical key, else from the physical one, as for a layout without
+/// Latin letters): the Paste key, Ctrl+V, Shift+Insert (egui-winit's on Windows; dropped on
+/// Linux too, where it has none). `modifiers`: egui's, as the window's events left them.
+/// egui-winit would read the clipboard for it, and nothing in these windows takes a paste.
+pub fn is_paste(
+    modifiers: egui::Modifiers,
+    logical: &winit::keyboard::Key,
+    physical: winit::keyboard::PhysicalKey,
+) -> bool {
+    use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    #[derive(PartialEq)]
+    enum Which {
+        Paste,
+        Insert,
+        V,
+        Other,
+    }
+    // egui-winit's key: the logical one where egui has a name for it (any named key but Paste
+    // and Insert falls back here: dropping more can't read the clipboard).
+    let logical = match logical {
+        Key::Named(NamedKey::Paste) => Some(Which::Paste),
+        Key::Named(NamedKey::Insert) => Some(Which::Insert),
+        Key::Character(text) => egui::Key::from_name(text).map(|k| {
+            if k == egui::Key::V {
+                Which::V
+            } else {
+                Which::Other
+            }
+        }),
+        _ => None,
+    };
+    let key = logical.or(match physical {
+        PhysicalKey::Code(KeyCode::Paste) => Some(Which::Paste),
+        PhysicalKey::Code(KeyCode::Insert) => Some(Which::Insert),
+        PhysicalKey::Code(KeyCode::KeyV) => Some(Which::V),
+        _ => None,
+    });
+    match key {
+        Some(Which::Paste) => true,
+        Some(Which::V) => modifiers.command,
+        Some(Which::Insert) => modifiers.shift,
+        _ => false,
+    }
+}
+
 /// A popover's focus: it closes when it loses it, but not before it has had it (a window
 /// manager may say "unfocused" while the window is still opening, and the window may never get
 /// the focus at all).
@@ -206,6 +256,10 @@ pub struct UiWindow {
     blur: Option<Blur>,
     /// The size in points the window was asked to have (its view's).
     points: (f32, f32),
+    /// Whether the window has the focus, and is covered whole (where the OS says: X11), as its
+    /// last events said: a cat pane rests while it hasn't, or is.
+    focused: bool,
+    occluded: bool,
 }
 
 impl UiWindow {
@@ -299,11 +353,17 @@ impl UiWindow {
             failed: false,
             blur: popover.then(Blur::default),
             points: (w, h),
+            focused: true,
+            occluded: false,
         };
         // Nothing to act on yet: no input has come.
         let _ = ui.paint(model);
         ui.window.set_visible(true);
         ui.window.request_redraw();
+        // Shown without the focus (Windows refused it the foreground; X11 hands it at the map,
+        // where winit says it again), its cat rests from its first frame until it has it.
+        ui.focused = ui.window.has_focus();
+        ui.painter.rest(!ui.focused, Instant::now());
         Ok(ui)
     }
 
@@ -482,6 +542,30 @@ impl Host for UiWindow {
         }
         if self.blur.as_mut().is_some_and(|b| b.lost(event)) {
             return (vec![], Outcome::Close);
+        }
+        // A paste chord never reaches egui-winit, which would read the clipboard for it (on
+        // Linux the X selection, on this thread: up to 4 s if its owner is slow), what's there
+        // the person's (a password, perhaps); nothing in these windows takes a paste. The cat's
+        // keys don't come from here (Raw Input, evdev).
+        if let WindowEvent::KeyboardInput { event: key, .. } = event
+            && is_paste(
+                self.state.egui_input().modifiers,
+                &key.logical_key,
+                key.physical_key,
+            )
+        {
+            return (vec![], Outcome::Keep);
+        }
+        // Unfocused or covered, a cat pane rests (holds its frame, asks for none); back, it
+        // plays on.
+        match *event {
+            WindowEvent::Focused(focused) => self.focused = focused,
+            WindowEvent::Occluded(occluded) => self.occluded = occluded,
+            _ => {}
+        }
+        if matches!(event, WindowEvent::Focused(_) | WindowEvent::Occluded(_)) {
+            self.painter
+                .rest(!self.focused || self.occluded, Instant::now());
         }
         if self.state.on_window_event(&self.window, event).repaint {
             self.painter.wake(Instant::now());

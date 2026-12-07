@@ -100,6 +100,8 @@ pub struct CatPane {
     next_frame: Option<Instant>,
     /// The keycap labels it was last given.
     labels: Option<Labels>,
+    /// Since when its clock is held ([`CatPane::hold`]).
+    held: Option<Instant>,
 }
 
 impl CatPane {
@@ -224,6 +226,7 @@ impl CatPane {
             start: None,
             next_frame: None,
             labels: None,
+            held: None,
         }
     }
 
@@ -329,12 +332,35 @@ impl CatPane {
         self.next_frame.is_none_or(|at| at <= now)
     }
 
-    /// One frame at `now`, on the pane's clock (from its first step), at the desktop pacer's
-    /// rate for the cat's mode: the demo's keys due, the cat's step, its damage redrawn and
-    /// composed over the stage. The window pixels that changed, if any of them shows.
+    /// Holds its clock from `now` on (its window unfocused or covered): a frame stepped while
+    /// held shows that moment.
+    pub fn hold(&mut self, now: Instant) {
+        self.held.get_or_insert(now);
+    }
+
+    /// Its clock goes on at `now` from where it was held (the cat as it was, a scene where it
+    /// stopped, the demo's next key not all at once), its next frame due at once.
+    pub fn resume(&mut self, now: Instant) {
+        let Some(at) = self.held.take() else {
+            return;
+        };
+        if let Some(start) = &mut self.start {
+            *start += now.saturating_duration_since(at);
+        }
+        self.next_frame = None;
+    }
+
+    /// One frame at `now`, on the pane's clock (from its first step, less the time it was held;
+    /// while held, the moment it was held), at the desktop pacer's rate for the cat's mode: the
+    /// demo's keys due, the cat's step, its damage redrawn and composed over the stage. The
+    /// window pixels that changed, if any of them shows.
     pub fn step(&mut self, now: Instant) -> Option<PixelRect> {
         let start = *self.start.get_or_insert(now);
-        let t = now.saturating_duration_since(start).as_secs_f64();
+        let t = self
+            .held
+            .unwrap_or(now)
+            .saturating_duration_since(start)
+            .as_secs_f64();
         if let Some(demo) = &mut self.demo
             && demo.press_due(t, &mut self.driver) > 0
         {

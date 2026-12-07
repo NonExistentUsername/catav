@@ -11,6 +11,9 @@
 //!   playing, nothing is due ([`Painter::due`] is `None`).
 //! - **Minimized** (a zero size): passes run (egui's textures follow) without pixels, and the
 //!   pane rests until the window shows again (its next pass).
+//! - **Unfocused or covered** ([`Painter::rest`], the host's `Focused` and `Occluded`): the pane
+//!   holds its frame and its clock, and asks for none; passes draw the same cat. With the focus
+//!   back it plays on from where it was.
 //! - **Popups** (a combo's list, a tooltip) stay over the pane: its pixels skip what they cover.
 
 use super::pane::CatPane;
@@ -77,6 +80,8 @@ pub struct Painter {
     /// What egui's popups and tooltips cover, in pixels, as of the last pass.
     covered: Vec<PixelRect>,
     counts: Counts,
+    /// The window is unfocused or covered: the pane rests ([`Painter::rest`]).
+    resting: bool,
 }
 
 impl Painter {
@@ -96,6 +101,7 @@ impl Painter {
             pane_at: None,
             covered: vec![],
             counts: Counts::default(),
+            resting: false,
         }
     }
 
@@ -124,6 +130,24 @@ impl Painter {
     /// Input came at `now` (or the view changed): a pass is due at the loop's turn.
     pub fn wake(&mut self, now: Instant) {
         self.repaint_at = Some(self.repaint_at.map_or(now, |at| at.min(now)));
+    }
+
+    /// The window lost the focus or is covered whole (`true`), or is back (`false`), at `now`:
+    /// at rest, the pane holds its frame and its clock and asks for no frame (a pass draws the
+    /// same cat); back, it plays on from there, its next frame due at once.
+    pub fn rest(&mut self, resting: bool, now: Instant) {
+        if self.resting == resting {
+            return;
+        }
+        self.resting = resting;
+        if let Some(pane) = self.view.pane() {
+            if resting {
+                pane.hold(now);
+            } else {
+                pane.resume(now);
+            }
+        }
+        self.pane_at = if resting { None } else { self.pane_next(now) };
     }
 
     /// When egui's next pass is due, as it asked (input: at once); `None`: only on input.
@@ -207,7 +231,12 @@ impl Painter {
                     .collect()
             });
             if let Some(pane) = self.view.pane() {
-                if pane.is_due(now) {
+                // At rest only a pane with no frame yet draws one (made, or placed anew): the
+                // still cat it holds.
+                if self.resting {
+                    pane.hold(now);
+                }
+                if pane.is_due(now) && (!self.resting || pane.next_frame().is_none()) {
                     pane.step(now);
                 }
                 if let Some(rect) = pane.rect() {
@@ -221,8 +250,13 @@ impl Painter {
             Painted::Nothing
         };
         self.textures.free(&out.textures_delta);
-        // A pane rests while its window is minimized: its next pass wakes it.
-        self.pane_at = if shown { self.pane_next(now) } else { None };
+        // A pane rests while its window is minimized (its next pass wakes it), unfocused or
+        // covered ([`Painter::rest`]).
+        self.pane_at = if shown && !self.resting {
+            self.pane_next(now)
+        } else {
+            None
+        };
         Pass {
             actions,
             platform: Some(out.platform_output),
