@@ -30,7 +30,8 @@ machines can settle.
 | `f7eb878`, `1867972` | Task 6: keycap labels in the active layout, the ISO keyboard remembered; the XKB group switch tested against a real X server |
 | `d4613fc`, `29cc6de` | Task 7: the hide shortcut and launch at login; review fix (recording ends when Settings closes, blurs or leaves General) |
 | `7d7b3a7`, `9965538`, `70c76d0` | Task 8: the first-run window; R13's serde_json bump; review fix (the Keys step's warning, xdotool in CI) |
-| Task 9 | the design pass, the UI screenshots and goldens in CI, this note |
+| `5a85895` | Task 9: the design pass, the UI screenshots and goldens in CI, this note |
+| `a5595f9`, `32df9fb`, `48bb193`, `e81c882`, `0fbf950`, and this note's update | The final fix wave (FW1–FW7): a Bluetooth speaker isn't headphones on Windows (R16); a dual-battery laptop's charger from the Mains supply (R15); "Not available on this system" at full contrast; the tray icon's click carries the activation token; a window's cat rests while the window is away (the first-run window's CPU measured); no clipboard read on paste; these corrections |
 
 **What runs where** (phase 4a's table still holds for the cat; this is what 4b added):
 
@@ -38,18 +39,22 @@ machines can settle.
 |---|---|---|
 | Settings, statistics, first run | winit windows on the app's one loop; egui laid out, painted by `ui::raster` into softbuffer (GDI) | the same; softbuffer's X11 SHM put |
 | A ▶ preview | its cat stepped and drawn without egui, only its damage presented (`present_with_damage`) | the same |
+| A window's cat (a preview, the Cat tab's, the first run's) | rests, a still frame, while its window is unfocused, and plays on when it's back | the same, and while the window is covered whole (X11's visibility, where a compositor doesn't hide it) |
 | Light or dark | the app mode (winit's system theme) | the XDG portal's `color-scheme`, read as a window opens (light without a portal) |
 | Coming to the front | from the tray, with the foreground rights the click gives; no injected Alt reaches the cat (Review Focus 2) | the tray click's XDG activation token (ksni), or the launch's |
 | The statistics | a popover next to the tray icon on a left click; Statistics… in the menu opens it at the display's top right | a popover by the tray on a left click (the Show Cat switch moved into it) |
-| Battery | `GetSystemPowerStatus` | `/sys/class/power_supply/BAT*` (R4, R5) |
-| Headphones | the default render endpoint, read every 2 s on a thread | `pactl subscribe` with `LC_ALL=C` (R6) |
+| Battery | `GetSystemPowerStatus` | `/sys/class/power_supply/*`: on the charger from a Mains supply's `online`, the level from the first system battery (R4, R15) |
+| Headphones | the default render endpoint, read every 2 s on a thread (R16) | `pactl subscribe` with `LC_ALL=C` (R6) |
 | Keycap labels | `ToUnicodeEx` with the foreground layout, looked at on the 2 s tick | the X server's XKB keymap and group (XKB notifications) |
 | The hide shortcut | `RegisterHotKey`, Ctrl+Alt+Win+C (not at the lock screen: R12) | matched in the key flow from evdev, Ctrl+Alt+Super+C (first press only: R9) |
 | Open at login | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Catav` | `~/.config/autostart/catav.desktop` |
-| The first run's Copy | none (no commands to copy) | arboard's X11 clipboard (egui-winit's `clipboard` feature, Linux only) |
+| The first run's Copy | none (no commands to copy) | arboard's X11 clipboard (egui-winit's `clipboard` feature, Linux only); a paste chord in any Catav window never reaches egui-winit, so the clipboard is never read |
 | Files | `%APPDATA%\Catav\prefs.json`, `settings.json` | `~/.config/catav/prefs.json`, `settings.json` |
 
-**What was verified, and how** (Task 9's final runs, on its commit's tree):
+**What was verified, and how** (Task 9's final runs, at 5a85895. Several predate Task 9's last two
+edits, the `follow_focus` change and `height_for` made private: the five-package Linux run, and
+the Wine, release-size, smoke and CPU binaries. Only `catav-desktop` in Docker, clippy and the
+Mac's `make test` ran on 5a85895's tree. The final fix wave's runs follow the table.):
 
 | Check | How | Result |
 |---|---|---|
@@ -64,6 +69,19 @@ machines can settle.
 | CPU | `--probe` in Docker, base and head in one session (below) | Settings closed unchanged; open and untouched paints nothing; a preview 1.57× typing |
 | CI | never ran (nothing pushed); the workflow parses (Ruby's YAML), its smoke script passes shellcheck, the new goldens step's command run on the Mac | unverified until a push |
 
+**The final fix wave's runs** (FW1–FW7, on its final tree unless said):
+
+| Check | Result |
+|---|---|
+| The Mac: `make test`, clippy (`catav-desktop`, all targets), `cargo deny check` | 75 Swift and 1019 Rust tests passed (`snap_hashes.txt` and the golden traces unchanged); clippy clean; deny ok |
+| Docker `catav-t9`: the `catav-desktop` suite (`dbus-run-session -- xvfb-run`, `--privileged`) | 162 passed, 1 ignored, the same 2 uinput keys tests failed (no evdev devices). Run before three clippy-only rewrites (an expression in `battery.rs`; a `min` and a cast in the tests); the tests they touch (`senses_power_audio`, `ui_style`, `ui_host`) passed again after them |
+| `ui_host`'s real round trip, bare Xvfb and Xvfb + openbox | the preview rests unfocused and covered (no frame, the same pixels) and plays on when back; Ctrl+V typed into the window (XTEST) reaches it and reads no clipboard (the test owns the X selection and is asked nothing); openbox's minimize and `OsRaise` as before |
+| Clippy `-D warnings`, Linux arm64 and `x86_64-pc-windows-gnu` | clean |
+| The smoke run (Docker, Xvfb) | OK: the cat at 20.0 fps after Settings and the first-run window, 20.3 after the statistics; the first run shown again until Start |
+| Wine 10: the touched test executables (`--test-threads=1`, the repo mounted for the goldens) | `senses_power_audio` 13, `tray` 6, `ui_host` 5, `ui_settings` 17 (goldens match), `ui_style` 4, `ui_welcome` 12, `ui_stats` 13 pass; skipped as before: `ui_style`'s focus sweep, `ui_stats`' popover test and `ui_host`'s round trip (it still panics at winit's `window.rs:1194`, E_NOINTERFACE, then hangs: this image's) |
+| CPU | the first-run window's rows in the CPU section |
+| Sizes | Linux x86-64 9,865,344 B, Windows 6,519,559 B (the sizes section) |
+
 ## Sizes against 10 / 8 MB
 
 Release binaries as cargo writes them (`strip = true`), cross-built in Docker at the end of Task 9
@@ -75,6 +93,9 @@ Windows.
 | Linux x86-64 (cross gcc) | **9.86 MB** (9,864,768 B) | 4.17 MB | 10 MB (10,485,760 B) | **0.62 MB** | 6.01 MB |
 | Windows x86-64 (mingw; CI builds MSVC, ±10 %) | **6.52 MB** (6,517,803 B) | 2.87 MB | 8 MB (8,388,608 B) | 1.87 MB | 3.02 MB |
 | Linux arm64 | 8.80 MB (8,799,968 B) | 3.80 MB | — | — | 5.63 MB |
+
+After the final fix wave: Linux x86-64 **9,865,344 B** (+576 B), Windows **6,519,559 B** (+1,756 B),
+Linux arm64 8,800,616 B; the headroom stays 0.62 MB.
 
 The plan expected about 9.3 MB on Linux x86-64; the first run's clipboard (+0.23 MB, Linux only),
 the senses, labels, hotkey and autostart (+0.18 MB) and the statistics (+0.08 MB) make the rest.
@@ -96,6 +117,15 @@ base 70c76d0 and the final head alternated in one session, 10 s after the 10 s w
 | typing (base → head) | 3.62, 3.43 % → **3.65, 3.45 %** | 9.54, 12.76 % → 10.60, 12.29 % | — |
 | Settings open and untouched | **1.90, 1.81 %** | 7.15, 7.54 % | 0 passes, 0 pane frames |
 | a ▶ preview playing | **5.75, 5.42 %** (1.57× typing; target ≤ 2×) | 15.32, 19.70 % | 0 passes, 300–301 pane frames |
+| first-run window open, focused (final fix wave; base 5a85895 → head) | 3.92, 4.02 % → 3.92, 5.21 % | 12.99, 11.38 % → 12.85, 12.73 % | 200 pane frames each |
+| first-run window open, another window focused (base → head) | 4.35, 4.12 % → **2.02, 2.06 %** | 12.46, 12.83 % → 7.29, 6.66 % | 200 → **0** pane frames |
+| first-run window closed, the same session (base → head) | 1.93, 2.11 % → 1.98, 2.29 % | 7.77, 7.04 % → 7.27, 6.75 % | — |
+
+The first-run window rows are the final fix wave's (`desktop-cpu.md`, "The final fix wave"): its
+waving cat cost a second idle cat whether or not the window had the focus; now a window's cat
+pane rests while the window is unfocused or covered whole, so the window left open behind others
+costs what it does closed (the same wake-ups, 235–240 against 223–240 busy), and focused it is
+recorded as it is (about 2× idle while the person looks at it).
 
 Settings closed costs what phase 4a's cat does (the same wake-ups: 404 against 404–411 in 10 s on
 the quiet VM). Open and untouched, it paints nothing; the loop wakes about 1.6 times a second
@@ -125,7 +155,12 @@ window's egui context gets (`style::install`, from the painter):
   11.4:1; the warning red was 3.3:1 on dark and is 5.4:1; today's gold bar was 2.0:1 in light (the
   Mac's #E0A800) and is 3.4:1 (#B07F00), dark unchanged at 11.8:1; the other days' bars were
   1.4 / 1.5:1 and are 3.2 / 3.1:1; a switch that is on was 1.65 / 2.05:1 against its group and is
-  6.3 / 3.1:1.
+  6.3 / 3.1:1. "Not available on this system" was drawn inside its section's disabled scope,
+  which egui fades to half (3.1 / 4.0:1); since the final fix wave it is drawn outside it in the
+  secondary colour, 5.1 / 5.4:1 on its group, and `text_reads_at_4_5_to_1` measures it as egui
+  hands it to the raster. The one text under 4.5:1 left is an unavailable feature's own title
+  (about 3.1 / 4.0:1) and summary (2.0 / 2.4:1), faded with its switch as a disabled control
+  (WCAG's exception for inactive components).
 - **Focus rings:** the swatches, the accessory tiles and the popover's rows showed no keyboard
   focus at all, the ▶ buttons and switches only egui's 1-pt outline; every control now shows a
   2-pt ring in the focus blue (outside a filled button, where egui's would sit on the fill), and
@@ -156,6 +191,8 @@ same PC, with the CI artifact, add:
   elsewhere or Escape closes it; Tray › Statistics… opens it at the display's top right.
 - [ ] Close Settings (✕, Alt+F4), the statistics and the first-run window: only that window goes,
   the cat keeps running.
+- [ ] Click another app over the first-run window, or over Settings with a ▶ preview playing: the
+  window's cat stops on a still frame and plays on from there when the window is clicked again.
 - [ ] First run (an empty `%APPDATA%\Catav`): the window comes; closing it early brings it back at
   the next launch; Start doesn't. SmartScreen's warning, if it shows, matches the Keys step.
 - [ ] Windows' app mode dark (Settings › Personalization › Colors): the windows open dark.
@@ -182,8 +219,11 @@ same PC, with the CI artifact, add:
 **Headphones on real endpoints**
 - [ ] With Headphones on: wired headphones in the jack, a USB headset, Bluetooth headphones, and
   switching the default output in the sound flyout: the cat puts its headphones on within about
-  2 s and takes them off for speakers. A Bluetooth speaker shouldn't count (the endpoint's form
-  factor, and `PKEY_Device_EnumeratorName` read through `IMMDevice`, which Wine couldn't show).
+  2 s and takes them off for speakers. A Bluetooth speaker doesn't count when Windows gives its
+  endpoint a form factor other than Headphones or Headset, and Bluetooth headphones that Windows
+  calls Speakers don't either (R16, Linux's R6); a Bluetooth endpoint with no form factor counts,
+  as on the Mac. Note what each device's endpoint says (its form factor and
+  `PKEY_Device_EnumeratorName`, read through `IMMDevice`, which Wine couldn't show).
 
 **The layout-switch labels**
 - [ ] Settings › Cat's cat and a ▶ preview in your layout; switch layouts (Win+Space: US, German,
@@ -203,9 +243,9 @@ The 4a table (the cat on GNOME, KDE Plasma 6, Cinnamon, Xfce) stands. For 4b, on
 
 | Desktop | Check |
 |---|---|
-| All | Settings from the tray menu and from a second launch comes to the front with the focus; the statistics from a left click on the tray, closed by a click elsewhere or Escape; the first-run window at the first launch (an empty `~/.config/catav`); Copy then paste the commands in a terminal (without a clipboard manager, Copy then Start loses them: a deferred minor); Open at login writes `~/.config/autostart/catav.desktop` and the cat starts at the next login; Headphones through `pactl` (PulseAudio, or PipeWire's pulse server; a `pactl` without `--format=json`, PulseAudio before 16 — check Ubuntu 22.04's 15.99 — counts as available but never answers: a deferred minor); Battery from `BAT*`. |
+| All | Settings from the tray menu and from a second launch comes to the front with the focus; the statistics from a left click on the tray, closed by a click elsewhere or Escape; the first-run window at the first launch (an empty `~/.config/catav`); Copy then paste the commands in a terminal (without a clipboard manager, Copy then Start loses them: a deferred minor); the first-run window's cat on a still frame while another window has the focus, playing on when it's clicked; Open at login writes `~/.config/autostart/catav.desktop` and the cat starts at the next login; Headphones through `pactl` (PulseAudio, or PipeWire's pulse server; a `pactl` without `--format=json`, PulseAudio before 16 — check Ubuntu 22.04's 15.99 — counts as available but never answers: a deferred minor); Battery from the power supplies (R15: a dual-battery ThinkPad on and off the charger; a non-`BAT*` battery). |
 | GNOME (Wayland, XWayland) | **Focus through the activation token**: Settings from the AppIndicator menu should come forward, not as a "Catav is ready" notice. **The portal's dark mode** (Settings › Appearance › Dark): the windows open dark (read as each opens; no live follow). GNOME's own layout switcher isn't seen through XWayland (the labels stay in the first layout). Whether GNOME takes Ctrl+Alt+Super+C. |
-| KDE Plasma 6 (Wayland, XWayland) | **Focus through the activation token** (KWin's focus-stealing prevention set to its default and to High). **The portal's dark mode** (a dark global theme, through xdg-desktop-portal-kde). The popover closing on a click elsewhere. Layout switching (X11 or XWayland: the XKB group). |
+| KDE Plasma 6 (Wayland, XWayland) | **Focus through the activation token** (KWin's focus-stealing prevention set to its default and to High), the tray icon's left click too: the statistics take the focus, and close on a click elsewhere. **The portal's dark mode** (a dark global theme, through xdg-desktop-portal-kde). The popover closing on a click elsewhere. Layout switching (X11 or XWayland: the XKB group). |
 | Cinnamon, Xfce (X11) | The XKB group switch from the desktop's own layout applet relabels the keys (tested against Xvfb's XKB, not a real desktop's switcher). No portal: light only. |
 
 ## Carries into phase 5
@@ -223,6 +263,8 @@ The 4a table (the cat on GNOME, KDE Plasma 6, Cinnamon, Xfce) stands. For 4b, on
   on the real macOS, Linux and Windows runners (any frame that misses is uploaded as
   `ui-actual-<os>`); drop `continue-on-error` from the Windows smoke step once it's green.
 - **CPU on real hardware**, and d-CPU only with the user's OK (phase 4a's handoff, CPU).
+- **R8's screenshot of a real German layout:** Task 9 didn't try `setxkbmap de` on CI's Ubuntu
+  runner; try it there, or on one of the Linux desktops, for the de symbols screenshot R8 put off.
 - **Optional:** a bold face for headings (a Noto Sans Bold subset); R3's 320 pt preview; R14's
   monospace commands (a fontconfig `monospace` lookup).
 
@@ -248,13 +290,30 @@ Made during execution, verbatim from the ledger (which is gitignored):
 - Ruling R5: Linux "Not charging" counts as on the charger — the brief's rule is "counts as on AC" and a laptop held at a charge limit is plugged in (the Mac reports AC power then) — cost if wrong: one word in battery.rs.
 - Ruling R6: a Linux Bluetooth sink counts as headphones when its device.form_factor is headphone, headset or hands-free, OR when it has no form factor (the Mac's rule: Bluetooth always, since it can't tell); an explicit other form factor (speaker, car, hifi, portable…) is off — the brief chose form factors but many sinks lack one, and the spec says "as on the Mac" — cost if wrong: a Bluetooth speaker with no form factor counts as headphones, exactly as on the Mac.
 - Ruling R7: the remembered ISO keyboard is already wired (Task 2: app.rs:1184-1188 learns it via Change::IsoKeyboard; app.rs:1434 starts PcIso) — Task 6 adds iso_is_remembered (may pass on first run; recorded as a test of Task 2's untested glue, not a TDD breach) and the relabel on an ISO switch — cost if wrong: none, the test pins it either way
-- Ruling R8: accept the core-remap group-2 smoke screenshot in place of the brief's "setxkbmap de" screenshot — Xvfb recompiles plain US after setxkbmap/xkbcomp (wrapper logs in task-6-report) — cost if wrong: no screenshot of a real de symbols layout; CI's Ubuntu runner may manage it in Task 9.
+- Ruling R8: accept the core-remap group-2 smoke screenshot in place of the brief's "setxkbmap de" screenshot — Xvfb recompiles plain US after setxkbmap/xkbcomp (wrapper logs in task-6-report) — cost if wrong: no screenshot of a real de symbols layout; CI's Ubuntu runner may manage it in Task 9. [Final fix wave: Task 9 didn't try it; carried into phase 5, "Carries into phase 5".]
 - Ruling R9: the Linux hide shortcut matches only a key's first press (evdev value 1, not autorepeat 2), so holding the chord toggles once — the brief says "each key-down" — cost if wrong: none visible; a held chord flickering the cat would be the alternative
 - Ruling R10: if RegisterHotKey fails (another app owns the chord), the General tab shows "Another app uses this shortcut" next to the recorder and the shortcut stays saved — the brief is silent; the Mac's recorder warns too — cost if wrong: one string
 - Ruling R11: the recorder takes chords only from keys that passed the gate (Settings is never a password field); an unreadable catav.hideShortcut value falls back to DEFAULT (Review Focus 3) — cost if wrong: none
 - Ruling R12: on Windows the hide shortcut isn't delivered at the lock screen (RegisterHotKey doesn't reach the secure desktop); Review Focus 4's "at the lock screen" holds on Linux only — the cat isn't drawn on the secure desktop, so there's nothing to hide — cost if wrong: none visible.
 - Ruling R13: bump serde_json to ≥ 1.0.157 for RUSTSEC-2026-0649/0650 in its own commit on this branch, not a deny.toml ignore — CI's cargo deny must be green and the patch release is semver-compatible; prefs are local files so exposure is low, but an ignore would hide a real advisory — cost if wrong: one Cargo.lock line to revert
 - Ruling R14: the Keys step's udev commands render in the proportional face, not monospace as the brief says — fonts.rs maps Monospace to the same faces because egui's built-in fonts are off (Global Constraints) and a system monospace lookup would mean a new catav-draw font-loader path; the text stays selectable and Copy carries it exactly — cost if wrong: commands read less like code (l/1, quotes); a fontconfig `monospace` lookup can be added later
+- Ruling R15 (revises R5, with R4): "on the charger" = any power supply with type Mains and online 1; only when no Mains supply exists, fall back to the battery status rule (Charging/Full/Not charging); batteries = type Battery and scope ≠ Device (also covers non-BAT* names); level stays the first such battery's — why: a dual-battery idle pack reports "Not charging" while the other discharges — cost if wrong: a laptop whose AC adapter isn't exposed as Mains falls back to the old rule
+- Ruling R16 (extends R6 to Windows): a Bluetooth endpoint with an explicit form factor other than Headphones (3) / Headset (5) is off; no form factor → the Mac rule (on) — why: one rule on both OSes, and Windows has the form factor — cost if wrong: a BT headset reporting Speakers shows no headphones
+
+The final whole-branch review's rulings, verbatim from the ledger (its re-grade made the final fix
+wave, FW1–FW7; R15 and R16 above are that wave's):
+
+- Final: Ruling: re-graded by effect into the fix wave (FW1–FW7): FW1 Windows counts a Bluetooth speaker as headphones (cat wears headphones over a speaker; handoff says otherwise) → Windows mirrors R6; FW2 Ctrl+V in a Catav window reads the clipboard (possibly a password) for no purpose and can freeze the cat up to 4 s → drop paste chords before egui-winit; FW3 tray left click sends no activation token → on KDE the popover may never focus and never close on blur; FW4 the first-run window's live cat keeps playing when covered (est. ~2× idle CPU, over the ≤3 % target) and was never measured → measure, rest panes while unfocused/occluded; FW5 dual-battery laptops look plugged in (R4+R5) → charger from Mains `online`; FW6 "Not available on this system" faded to ~3.1:1 → draw outside the disabled scope; FW7 handoff corrections — why: each is something a person using the app would see or a record that would mislead the Windows/Linux try; fixes are small — cost if wrong: a few extra commits and goldens
+- Final: Ruling: declined-to-judge "first-run window reappears at every launch until Start" — stands: plan-specified and mirrors the Mac; product call surfaced to the user — cost if wrong: a needy window
+- Final: Ruling: declined-to-judge "no AccessKit" — stands (planning ruling, flagged at plan review; 0.62 MB Linux headroom now) — cost if wrong: screen readers can't read Settings
+- Final: Ruling: declined-to-judge "R3 240 pt preview vs the Mac's 320 pt" — stands, surfaced to the user
+- Final: Ruling: declined-to-judge "design departures (gold #B07F00, darker other-day bars, accessory row, regular headings)" — stand, surfaced to the user as taste calls
+- Final: Ruling: declined-to-judge "Escape doesn't close Settings or the first-run window" — stands: spec silent, platform conventions differ — cost if wrong: one keystroke more
+- Final: Ruling: declined-to-judge "keys typed into Catav's windows reach the cat and stats" — stands (planning ruling, mirrors the Mac's global tap)
+- Final: Ruling: declined-to-judge "Settings' position not remembered" — stands: plan says centred — cost if wrong: re-placing the window each open
+- Final: Ruling: declined-to-judge "real-machine behaviour (focus stealing, DPI moves, real audio endpoints, MSVC goldens, runner GUI sessions)" — carried on the try checklists and the first CI run
+- Final: Ruling: declined-to-judge "phase 4a code untouched by this branch (Raw Input vs the spec's hook, evdev, presenters)" — out of scope; stands as merged in 4a
+- Final: Ruling: declined-to-judge "10 MB Linux budget with 0.62 MB headroom" — the user's decision; surfaced
 
 Other decisions the ledger records: the golden PNGs are recorded by the app's own raster
 (regression pins, no GL reference: accepted at the pre-flight); Task 7's review accepted "Open at
@@ -271,7 +330,8 @@ loaded); the popover sizes itself to its laid-out content each pass.
 ## Deferred minor findings
 
 Every task review's minor findings that were not fixed, verbatim from the ledger ("minor
-(deferred)" lines, its carries and its note for the final review); Task 9's fixes are marked.
+(deferred)" lines, its carries and its note for the final review), then the final review's; Task
+9's and the final fix wave's fixes are marked.
 
 - Task 1: minor (deferred): portal theme read can block the loop ~0.6–0.9 s if the portal hangs (ReadOne→Read fallback on timeout, new connection per open) — read once off-thread / fall back only on UnknownMethod
 - Task 1: minor (deferred): tests/ui_host.rs:381 late-event check vacuous if no late event arrives; real round trip closes via windows.close() not a routed CloseRequested (RF1 end-to-end path unexercised)
@@ -310,7 +370,7 @@ Every task review's minor findings that were not fixed, verbatim from the ledger
 - Task 5: minor (deferred): headphones.rs:76-84 a pactl without --format=json (PulseAudio < 16; check Ubuntu 22.04 / Mint 21's 15.99.1) counts as available but never answers — dead switch on Settings; making a failed first read "unavailable" would misfire when the sound server starts after the app at login — re-grade at final review
 - Task 5: minor (deferred): headphones.rs:247-262 a read() child is not tracked, so quit can wait on a hung pactl
 - Task 5: minor (deferred): doc lines >100 cols at headphones.rs:12, 88-89; desktop-cpu.md:497 says five windows features, six listed [Task 9: the desktop-cpu.md count fixed; the long doc lines stand]
-- Task 5: minor (deferred): battery.rs:28 batteries not named BAT* (CMB0, macsmc-battery) read as none — filter type==Battery && scope!=Device
+- Task 5: minor (deferred): battery.rs:28 batteries not named BAT* (CMB0, macsmc-battery) read as none — filter type==Battery && scope!=Device [Final fix wave: fixed — R15]
 - Task 5: minor (deferred): Wine run prints ALSA warnings
 - Task 5: minor (deferred): the probe image has no battery, so the probe's SenseLoop poll exercises little of the battery read
 - Task 6: minor (deferred): Settings' preview panes keep the shape they were created with when ISO is learned while Settings is open
@@ -342,3 +402,13 @@ Every task review's minor findings that were not fixed, verbatim from the ledger
 - Task 8: minor (deferred): README "Using it" (README.md:70) is one ~1,300-char paragraph
 - Task 8: note for final review: the Keys step shows the commands only for Denied/NoDevices, while Privacy shows them for any non-OK state (a difference in when, not what)
 - Task 8: fix round 1/5 (2 addressed, 0 open — I1 CI xdotool, I2 Keys-step warning; commits 7d7b3a7..70c76d0, incl. R13 9965538); re-review sonnet: all addressed, no new breakage; minor (deferred): the_commands_carry_the_warning also reads ../../README.md (same as the earlier README-path minor)
+- Task 9: minor (deferred) [re-grade at final: hit on every popover open]: the popover measures its height each pass and resizes right after opening on non-Noto faces, but the host doesn't re-place it (stats.rs:175, host.rs:385-391, popover_origin host.rs:694) — above a bottom taskbar it can grow under it; one-frame jump at open
+- Task 9: minor (deferred) [re-grade at final]: "Not available on this system" is drawn inside the disabled scope, faded to ~3.1:1 light / 4.0:1 dark, under the design pass's 4.5:1 (behavior.rs:127,158) [Final fix wave: fixed — drawn outside it in the secondary colour, 5.1 / 5.4:1]
+- Task 9: minor (deferred): every_focus_stop_shows_a_ring takes 75–115 s debug on M4 (slower on CI runners); welcome stop count unasserted (ui_style.rs:415-421), stops with no rect skipped silently (:345-346), `now` shadowed thrice
+- Task 9: minor (deferred): ci.yml runs UI goldens before Test (ci.yml:84 vs 97/104) — a golden mismatch skips that OS's other tests; the four tests run twice
+- Task 9: minor (deferred): fit tests read AccessKit nodes only — painter-drawn text (accessory names, popover row labels, chart day labels) and overlaps (Behavior's section title vs ▶/switch, behavior.rs:130-131) are unchecked
+- Task 9: minor (deferred): `overflow` helper duplicated (ui_settings.rs:537, ui_welcome.rs:427); overflow_one recomputes the list per item
+- Task 9: minor (deferred): handoff overclaims — handoff:52 "on its commit's tree" though several runs predate the last two edits; R8 (handoff:251) says CI's runner "may manage it in Task 9" without saying Task 9 didn't try or carrying it [Final fix wave: fixed — the verified table says which runs predate the last two edits; R8 carried]
+- Task 9: minor (deferred): spacing_is_on_the_grid misses button_padding.y = 2.0 (style.rs apply); style::gap would add negative space if item spacing exceeded the gap
+- Final: minor (deferred): on Linux the hide shortcut and recorder silently do nothing until the keyboard is readable; General has no caption (general.rs:140)
+- Final: minor (deferred): the headphones availability check could detect an old pactl offline via --help/--version (headphones.rs:76); Ubuntu 22.04's 15.99.1 very likely has --format=json — check at the Linux try

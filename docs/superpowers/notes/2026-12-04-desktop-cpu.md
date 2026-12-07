@@ -672,3 +672,50 @@ On a typical x86 laptop phase 4a's estimate stands (the M4's figures ×2–4: id
 1.5–3.9 %, typing 6.1–15 % against 3 / 1.5 / 10 %); a preview adds about one more typing cat while
 it plays. Under Wine the Windows build's CPU and wake-up figures still don't count ("Wine's figures
 don't count" above).
+
+## The final fix wave: the first-run window's cat, and a pane that rests
+
+The final review found that a window's cat pane rested only while its window was minimized, so
+the first-run window (shown at every launch until Start, its cat waving or typing) cost a second
+cat for as long as it stayed open behind other windows, and that no CPU figure had it open. The
+fix (FW4): a pane rests, holding its frame and its clock, while its window is unfocused or covered
+whole (winit's `Focused(false)`, and `Occluded(true)` where X11 reports it), and plays on from
+there when the window is back; every pane (Settings' previews and Cat tab too), not the desktop cat.
+
+Docker `catav-t9`, Xvfb + openbox, arm64 release, Large cat at 1×, `--probe idle --seconds 10`
+after the 10 s warm-up; "open" is `--open welcome --keep-open` (its Hello step, the waving cat);
+"unfocused" is the same with `xmessage` started 4 s in, which openbox gives the focus (checked with
+`xdotool getwindowfocus`: "xmessage"; "Welcome to Catav" when focused). Base 5a85895 and this head
+alternated in one session, two rounds, the quiet VM then the busy one (three busy loops on the
+other vCPUs). Pane frames are those the window painted while measured; every run kept 20.0 fps
+(20.1 in two closed runs), every frame presented.
+
+| Run | Busy VM: CPU | Busy: wake-ups / 10 s | Quiet VM: CPU | Quiet: wake-ups | Pane frames |
+|---|---|---|---|---|---|
+| first-run window closed — base | 1.93 %, 2.11 % | 234, 231 | 7.77 %, 7.04 % | 405, 409 | — |
+| first-run window closed — head | 1.98 %, 2.29 % | 223, 240 | 7.27 %, 6.75 % | 407, 410 | — |
+| open, focused — base | 3.92 %, 4.02 % | 460, 444 | 12.99 %, 11.38 % | 813, 420 | 200, 200 |
+| open, focused — head | 3.92 %, 5.21 % | 442, 444 | 12.85 %, 12.73 % | 754, 805 | 200, 200 |
+| open, unfocused — base | 4.35 %, 4.12 % | 445, 456 | 12.46 %, 12.83 % | 418, 821 | 200, 200 |
+| **open, unfocused — head** | **2.02 %, 2.06 %** | **235, 240** | **7.29 %, 6.66 %** | **420, 421** | **0, 0** |
+
+An earlier session the same day, base only, measured the same: closed 1.98 / 2.12 % busy (222,
+233 wake-ups), open and focused 4.18 / 4.05 %, open and unfocused 4.06 / 4.17 % with 200 pane
+frames.
+
+- **Before:** the first-run window open costs about a second idle cat whether it has the focus or
+  not: 2.0× the CPU (busy 4.0–4.4 % against 1.9–2.1 %), 200 pane frames in 10 s. On a typical x86
+  laptop (×2–4) that is 8–18 % for as long as the window is left open behind other windows.
+- **After, unfocused:** within noise of the window closed (busy 2.02 / 2.06 % against 1.98 /
+  2.29 %, the same wake-ups), no pane frame. **Focused:** unchanged, as the brief asked (the cat
+  the person is looking at plays: 3.9–5.2 % busy).
+- The wake-ups alone don't tell the pane's frames: when its 20 fps falls in step with the cat's,
+  one wake-up serves both (base's 418 and 420 with 200 pane frames). The pane frames are the
+  measure.
+
+**Sizes** (release, `--locked`, stripped, cross-built in Docker as before): Linux x86-64
+**9,865,344 B** (budget 10,485,760 B; headroom 620,416 B = 0.59 MiB / 0.62 MB; +576 B on Task 9's
+9,864,768), gzip -9 4,167,191 B; Windows x86-64 (mingw) **6,519,559 B** (budget 8,388,608 B; +1,756
+B on 6,517,803), gzip -9 2,871,650 B; Linux arm64 8,800,616 B (the measured head, before a
+clippy-only rewrite of one expression; +648 B on base 5a85895's 8,799,968, built in the same
+session). No crate or feature added.
