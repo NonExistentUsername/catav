@@ -17,13 +17,34 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
-fn battery(root: &Path, name: &str, capacity: Option<&str>, status: &str) {
+/// A power supply as the kernel shows it: its directory's files (`type`, `capacity`, `status`,
+/// `online`, `scope`), each a line.
+fn supply(root: &Path, name: &str, files: &[(&str, &str)]) {
     let dir = root.join(name);
     fs::create_dir_all(&dir).unwrap();
-    if let Some(capacity) = capacity {
-        fs::write(dir.join("capacity"), format!("{capacity}\n")).unwrap();
+    for (file, value) in files {
+        fs::write(dir.join(file), format!("{value}\n")).unwrap();
     }
-    fs::write(dir.join("status"), format!("{status}\n")).unwrap();
+}
+
+/// A system battery: `type` Battery, its `capacity` (none: no readable one) and `status`.
+fn battery(root: &Path, name: &str, capacity: Option<&str>, status: &str) {
+    let _ = fs::remove_file(root.join(name).join("capacity"));
+    let mut files = vec![("type", "Battery"), ("status", status)];
+    files.extend(capacity.map(|c| ("capacity", c)));
+    supply(root, name, &files);
+}
+
+/// The charger: `type` Mains, `online` 1 when plugged in.
+fn mains(root: &Path, name: &str, online: bool) {
+    supply(
+        root,
+        name,
+        &[
+            ("type", "Mains"),
+            ("online", if online { "1" } else { "0" }),
+        ],
+    );
 }
 
 fn temp(name: &str) -> std::path::PathBuf {
@@ -37,14 +58,24 @@ fn temp(name: &str) -> std::path::PathBuf {
 fn battery_reads_sysfs() {
     let root = temp("sysfs");
     battery(&root, "BAT0", Some("57"), "Discharging");
-    // Not batteries: the mains and a mouse.
-    battery(&root, "AC", None, "Online");
-    battery(&root, "hidpp_battery_0", Some("90"), "Discharging");
+    // Not batteries: the mains, and a mouse's battery (scope Device).
+    mains(&root, "AC", false);
+    supply(
+        &root,
+        "hidpp_battery_0",
+        &[
+            ("type", "Battery"),
+            ("scope", "Device"),
+            ("capacity", "90"),
+            ("status", "Discharging"),
+        ],
+    );
     let r = read_sysfs(&root);
     assert_eq!(r.level, Some(0.57));
     assert!(!r.charging);
 
-    // The charger in, and full: on AC.
+    // The charger in: on AC, whatever the battery says.
+    mains(&root, "AC", true);
     battery(&root, "BAT0", Some("100"), "Full");
     assert_eq!(
         read_sysfs(&root),
@@ -53,13 +84,92 @@ fn battery_reads_sysfs() {
             charging: true
         }
     );
-    battery(&root, "BAT0", Some("20"), "Charging");
-    assert!(read_sysfs(&root).charging);
-    // Held at a charge limit on the charger: still on AC.
     battery(&root, "BAT0", Some("80"), "Not charging");
     assert!(read_sysfs(&root).charging);
-    battery(&root, "BAT0", Some("80"), "Unknown");
-    assert!(!read_sysfs(&root).charging);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+/// R15: a ThinkPad's two batteries, the idle one "Not charging" while the other discharges: the
+/// charger is the mains supply's `online`, not a battery's word.
+#[test]
+fn dual_batteries_take_the_charger_from_the_mains() {
+    let root = temp("dual");
+    battery(&root, "BAT0", Some("80"), "Not charging");
+    battery(&root, "BAT1", Some("40"), "Discharging");
+    mains(&root, "AC", false);
+    let r = read_sysfs(&root);
+    assert_eq!((r.level, r.charging), (Some(0.8), false));
+    mains(&root, "AC", true);
+    let r = read_sysfs(&root);
+    assert_eq!((r.level, r.charging), (Some(0.8), true));
+    // Any mains supply online counts (a dock's adapter and the laptop's own).
+    mains(&root, "AC", false);
+    mains(&root, "ADP1", true);
+    assert!(read_sysfs(&root).charging);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+/// Without a mains supply the batteries' status says (R5): charging, full, or held at a charge
+/// limit on the charger ("Not charging") count as on AC.
+#[test]
+fn without_a_mains_supply_the_status_says() {
+    let root = temp("status");
+    for (status, charging) in [
+        ("Charging", true),
+        ("Full", true),
+        ("Not charging", true),
+        ("Discharging", false),
+        ("Unknown", false),
+    ] {
+        battery(&root, "BAT0", Some("80"), status);
+        assert_eq!(read_sysfs(&root).charging, charging, "{status}");
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+
+/// A battery is any supply of `type` Battery but a device's (`scope` Device: a mouse, a
+/// keyboard, a game pad), whatever its name.
+#[test]
+fn batteries_are_told_by_type_not_name() {
+    let root = temp("names");
+    supply(
+        &root,
+        "hid-00:11:22-battery",
+        &[
+            ("type", "Battery"),
+            ("scope", "Device"),
+            ("capacity", "30"),
+            ("status", "Discharging"),
+        ],
+    );
+    assert_eq!(
+        read_sysfs(&root).level,
+        None,
+        "a mouse's battery isn't the computer's"
+    );
+    battery(&root, "CMB0", Some("66"), "Discharging");
+    assert_eq!(read_sysfs(&root).level, Some(0.66));
+    supply(
+        &root,
+        "macsmc-battery",
+        &[
+            ("type", "Battery"),
+            ("scope", "System"),
+            ("capacity", "12"),
+            ("status", "Discharging"),
+        ],
+    );
+    // The first in name order: CMB0.
+    assert_eq!(read_sysfs(&root).level, Some(0.66));
+    fs::remove_dir_all(root.join("CMB0")).unwrap();
+    assert_eq!(read_sysfs(&root).level, Some(0.12));
+    // A USB charger port isn't a battery either.
+    supply(
+        &root,
+        "ucsi-source-psy-USBC000:001",
+        &[("type", "USB"), ("online", "0")],
+    );
+    assert_eq!(read_sysfs(&root).level, Some(0.12));
     fs::remove_dir_all(&root).unwrap();
 }
 
@@ -89,7 +199,7 @@ fn no_battery_reads_none() {
     };
     let root = temp("none");
     assert_eq!(read_sysfs(&root), none);
-    battery(&root, "AC", None, "Online");
+    mains(&root, "AC", true);
     assert_eq!(read_sysfs(&root), none);
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(read_sysfs(&root.join("missing")), none);

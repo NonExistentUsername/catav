@@ -1,9 +1,12 @@
 //! The battery for the cat's `BatteryChanged` (the Mac's `BatterySensor`: the internal battery's
 //! charge, and whether the computer is on the charger; no battery reads "no level"):
 //! - **Windows:** `GetSystemPowerStatus`, a plain call on the loop's thread.
-//! - **Linux:** `/sys/class/power_supply/BAT*/{capacity,status}`: of several batteries, the first
-//!   in name order whose `capacity` reads; `Charging`, `Full` and
-//!   `Not charging` (held at a charge limit on the charger) count as on the charger.
+//! - **Linux:** `/sys/class/power_supply/*` (R15): the batteries are the supplies of `type`
+//!   Battery but a device's (`scope` Device: a mouse, a game pad), whatever their names; the level
+//!   is the first in name order whose `capacity` reads. On the charger: a supply of `type` Mains
+//!   is `online` (a dual-battery laptop's idle pack says "Not charging" while the other
+//!   discharges); only where there is no Mains supply, the battery's `status`: `Charging`, `Full`
+//!   and `Not charging` (held at a charge limit on the charger) count as on the charger.
 //!
 //! The loop's `SenseLoop` reads it every 30 s while the Battery switch is on
 //! (`catav_shell::senses::battery_sense`); the sensor only reads.
@@ -17,33 +20,48 @@ const NONE: BatteryReading = BatteryReading {
     charging: false,
 };
 
-/// The battery under a `power_supply` directory (`/sys/class/power_supply`): no `BAT*` with a
-/// readable capacity (a whole percent, 0 to 100) reads as no battery.
+/// The battery under a `power_supply` directory (`/sys/class/power_supply`): no system battery
+/// with a readable capacity (a whole percent, 0 to 100) reads as no battery.
 pub fn read_sysfs(root: &Path) -> BatteryReading {
     let Ok(entries) = fs::read_dir(root) else {
         return NONE;
     };
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.starts_with("BAT"))
         .collect();
     names.sort();
-    for name in names {
-        let dir = root.join(&name);
-        let Some(percent) = fs::read_to_string(dir.join("capacity"))
-            .ok()
-            .and_then(|s| s.trim().parse::<u32>().ok())
-            .filter(|p| *p <= 100)
-        else {
-            continue;
-        };
-        let status = fs::read_to_string(dir.join("status")).unwrap_or_default();
-        return BatteryReading {
-            level: Some(f64::from(percent) / 100.0),
-            charging: matches!(status.trim(), "Charging" | "Full" | "Not charging"),
-        };
+    let word = |name: &str, file: &str| {
+        fs::read_to_string(root.join(name).join(file))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    let mut mains = None;
+    let mut battery = None;
+    for name in &names {
+        match word(name, "type").as_str() {
+            "Mains" => {
+                mains = Some(mains.unwrap_or(false) || word(name, "online") == "1");
+            }
+            "Battery" if battery.is_none() && word(name, "scope") != "Device" => {
+                battery = word(name, "capacity")
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|p| *p <= 100)
+                    .map(|percent| (percent, word(name, "status")));
+            }
+            _ => {}
+        }
     }
-    NONE
+    let Some((percent, status)) = battery else {
+        return NONE;
+    };
+    BatteryReading {
+        level: Some(f64::from(percent) / 100.0),
+        charging: mains.unwrap_or(matches!(
+            status.as_str(),
+            "Charging" | "Full" | "Not charging"
+        )),
+    }
 }
 
 /// `SYSTEM_POWER_STATUS` as a reading: `ac` is `ACLineStatus` (1: on the charger), `flag` is
