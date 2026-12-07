@@ -3,8 +3,9 @@
 //! on). Only yes or no leaves a reader: a device's name is read, compared and dropped, never kept,
 //! logged or sent.
 //! - **Windows:** a thread (COM, multithreaded) reads the default render endpoint every 2 s: its
-//!   form factor (`PKEY_AudioEndpoint_FormFactor`: Headphones or Headset), or, for a Bluetooth
-//!   or USB endpoint, the shell's rule on its friendly name ([`endpoint_on`]).
+//!   form factor (`PKEY_AudioEndpoint_FormFactor`: Headphones or Headset); a Bluetooth endpoint
+//!   with no form factor by the Mac's rule (always), with another not; a USB endpoint by the
+//!   shell's rule on its friendly name ([`endpoint_on`]).
 //! - **Linux:** `pactl subscribe` on a thread (every `pactl` runs with `LC_ALL=C`: it translates
 //!   its event words and its port types): it blocks on the sound server's events, and on
 //!   each sink or server event re-reads the default sink from `pactl --format=json list sinks`
@@ -140,13 +141,17 @@ pub fn pactl_on(sinks_json: &str, default: &str) -> bool {
 }
 
 /// Windows: whether an endpoint is headphones, from its form factor (3: Headphones, 5: Headset),
-/// its enumerator (`BTHENUM`, `USB`, `HDAUDIO`, ...) and its friendly name.
+/// its enumerator (`BTHENUM`, `USB`, `HDAUDIO`, ...) and its friendly name. Bluetooth as on Linux
+/// ([`pactl_on`]): another form factor (a speaker, a car kit) is off; none, the Mac's rule.
 pub fn endpoint_on(form_factor: Option<u32>, enumerator: &str, name: &str) -> bool {
     if matches!(form_factor, Some(3 | 5)) {
         return true;
     }
     let enumerator = enumerator.to_ascii_uppercase();
     let transport = if enumerator.starts_with("BTH") {
+        if form_factor.is_some() {
+            return false;
+        }
         Transport::Bluetooth
     } else if enumerator.starts_with("USB") {
         Transport::Usb

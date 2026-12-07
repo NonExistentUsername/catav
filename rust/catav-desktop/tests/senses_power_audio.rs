@@ -280,8 +280,15 @@ fn windows_endpoints_map_to_headphones() {
             "{form}"
         );
     }
-    // Bluetooth endpoints count, by the rule; USB ones by name.
-    assert!(endpoint_on(Some(1), "BTHENUM", "JBL Flip"));
+    // Bluetooth (R16, Linux's R6): a form factor other than Headphones or Headset is off (a
+    // speaker, a car kit); with none, the Mac's rule (Bluetooth counts). USB ones by name.
+    assert!(!endpoint_on(Some(1), "BTHENUM", "JBL Flip"));
+    for form in [0, 1, 2, 4, 6, 8, 9, 10] {
+        assert!(!endpoint_on(Some(form), "BTHENUM", "Headphones"), "{form}");
+    }
+    assert!(endpoint_on(Some(3), "BTHENUM", "WH-1000XM4"));
+    assert!(endpoint_on(Some(5), "BTHHFENUM", "Hands-Free"));
+    assert!(endpoint_on(None, "BTHENUM", "JBL Flip"));
     assert!(endpoint_on(None, "BTHHFENUM", "Hands-Free"));
     assert!(endpoint_on(
         Some(1),
