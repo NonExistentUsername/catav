@@ -16,8 +16,9 @@ use catav_desktop::ui::{Model, StatsData, System, View, fonts};
 use catav_draw::fonts::BundledFonts;
 use catav_draw::raster::Fonts;
 use catav_shell::app::Desktop;
+use catav_shell::form::UNAVAILABLE;
 use catav_shell::prefs::AppPrefs;
-use egui::{Color32, Event, Key, Modifiers, Pos2, RawInput, Rect, ViewportId, vec2};
+use egui::{Color32, Event, Key, Modifiers, Pos2, RawInput, Rect, Shape, ViewportId, vec2};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -69,7 +70,8 @@ fn installed(theme: egui::Theme) -> egui::Style {
 
 /// Body text, secondary text, a warning and the words on the accent and on a button read at
 /// 4.5:1 or more on every fill they sit on, in both themes; and the windows' egui context uses
-/// these colours.
+/// these colours. "Not available on this system" too, as Behavior draws it (not inside its
+/// section's disabled scope, which egui fades to half).
 #[test]
 fn text_reads_at_4_5_to_1() {
     let mut low = vec![];
@@ -104,7 +106,18 @@ fn text_reads_at_4_5_to_1() {
                 v.selection.bg_fill,
             ),
         ];
-        for (what, fg, bg) in pairs {
+        // Drawn, not chosen: "Not available on this system" as the Behavior tab hands it to the
+        // raster (a disabled scope halves what's in it), on its group.
+        let unavailable = unavailable_ink(dark);
+        assert_eq!(
+            unavailable.len(),
+            3,
+            "{name}: the unavailable features' lines"
+        );
+        let drawn = unavailable
+            .into_iter()
+            .map(|ink| ("\"Not available on this system\" on a group", ink, p.group));
+        for (what, fg, bg) in pairs.into_iter().chain(drawn) {
             let ratio = contrast(fg, bg);
             println!("{name}: {what}: {ratio:.2}:1");
             if ratio < 4.5 {
@@ -113,6 +126,56 @@ fn text_reads_at_4_5_to_1() {
         }
     }
     assert!(low.is_empty(), "below 4.5:1: {low:#?}");
+}
+
+/// The colours "Not available on this system" is drawn in on the Behavior tab, one a line (a
+/// feature this computer can't serve), as egui hands them to the raster: its glyphs' colour
+/// times the opacity of the scope it is in.
+fn unavailable_ink(dark: bool) -> Vec<Color32> {
+    fn walk(shape: &Shape, inks: &mut Vec<Color32>) {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, inks)),
+            Shape::Text(t) if t.galley.text() == UNAVAILABLE => {
+                for section in &t.galley.job.sections {
+                    let ink = match (t.override_text_color, section.format.color) {
+                        (Some(ink), _) => ink,
+                        (None, Color32::PLACEHOLDER) => t.fallback_color,
+                        (None, ink) => ink,
+                    };
+                    // As epaint's tessellator applies it.
+                    let faded = t.opacity_factor < 1.0;
+                    inks.push(if faded {
+                        ink.gamma_multiply(t.opacity_factor)
+                    } else {
+                        ink
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    let m = model(dark);
+    let ctx = egui::Context::default();
+    ctx.set_fonts(fonts::definitions(None));
+    style::install(&ctx);
+    ctx.set_theme(m.theme);
+    let mut view = SettingsView::new(Desktop::new(), cat_fonts())
+        .with_login(Box::new(Login))
+        .on(Tab::Behavior);
+    // Tall enough for every section to show: egui doesn't paint what is scrolled out of sight.
+    let size = (view.size().0, 4000.0);
+    let mut inks = vec![];
+    // The second pass, once egui has settled the layout.
+    for _ in 0..2 {
+        inks.clear();
+        let out = ctx.run_ui(input(size, 0), |ui| {
+            view.ui(ui, &m);
+        });
+        for clipped in &out.shapes {
+            walk(&clipped.shape, &mut inks);
+        }
+    }
+    inks
 }
 
 /// The marks and controls that carry a state stand out at 3:1 or more from what's behind them:

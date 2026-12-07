@@ -8,8 +8,8 @@
 //!    list), a slider, hour and minute, or the place (Night eyes: estimated from the time zone;
 //!    "Use My Location" is the Mac's only), then its footnote.
 //!
-//! A feature this computer can't serve is greyed out with [`UNAVAILABLE`]: its switch disabled
-//! (a stored switch is kept in the file, `form`), no ▶, no options.
+//! A feature this computer can't serve is greyed out: its switch disabled (a stored switch is
+//! kept in the file, `form`), no ▶, no options; [`UNAVAILABLE`] under it at full contrast.
 
 use super::{Making, caption, divider, group, group_fill, keyboard, row, switch};
 use crate::ui::pane::CatPane;
@@ -154,9 +154,6 @@ impl BehaviorTab {
                     });
                 });
                 caption(ui, section.summary);
-                if !section.available {
-                    ui.label(RichText::new(UNAVAILABLE).small());
-                }
                 if open && let Some(stage) = &mut self.stage {
                     asked = stage.ui(ui, making, model, section).or(asked.take());
                 }
@@ -169,6 +166,12 @@ impl BehaviorTab {
                     }
                 }
             });
+            // Under the summary (an unavailable feature has no ▶ and no options), outside the
+            // disabled scope, which egui draws at half opacity: the secondary text's full
+            // contrast.
+            if !section.available {
+                caption(ui, UNAVAILABLE);
+            }
         });
         asked
     }
