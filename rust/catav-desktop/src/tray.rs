@@ -18,9 +18,10 @@
 //! On Windows the tray is `tray-icon`'s own (`Shell_NotifyIcon`, a muda popup menu), on winit's
 //! thread; on Linux its StatusNotifierItem backend (ksni, on zbus; its own thread), with no GTK.
 //! GNOME shows no tray without the AppIndicator extension (Ubuntu has it): there, launching the
-//! app again opens Settings and shows the cat (`instance`). The menu's commands come to the loop
-//! as user events ([`Tray::new`]'s `send`), on Linux with the panel's XDG activation token when
-//! it gave one (a window opened for the command may take the focus with it).
+//! app again opens Settings and shows the cat (`instance`). The menu's commands and the icon's
+//! click come to the loop as user events ([`Tray::new`]'s `send`), on Linux with the panel's XDG
+//! activation token when it gave one (a window opened for the command may take the focus with
+//! it).
 
 use crate::keys::KeyboardAccess;
 use crate::secure::Detection;
@@ -270,9 +271,9 @@ mod os {
     impl Tray {
         /// The tray, showing `state`; the menu's commands and the icon's left click go to `send`
         /// (from the tray's thread on Linux, the loop's on Windows), each with the panel's XDG
-        /// activation token for it if it gave one (Linux; none for a click on the icon), and a
-        /// click's place. An error if the OS has no tray to offer (Linux: no session bus);
-        /// a panel that comes later finds the icon (ksni waits for it).
+        /// activation token for it if it gave one (Linux), and a click's place. An error if the
+        /// OS has no tray to offer (Linux: no session bus); a panel that comes later finds the
+        /// icon (ksni waits for it).
         pub fn new(
             state: &TrayState,
             send: impl Fn(TrayCommand, Option<String>, Option<Anchor>) + Send + Sync + 'static,
@@ -309,8 +310,9 @@ mod os {
                         (rect.size.width, rect.size.height),
                     );
                     let anchor = anchor_of(rect, (position.x, position.y));
+                    // The token is read here, inside ksni's `Activate` (Linux), as for the menu.
                     if let (Some(command), Ok(send)) = (command, send.lock()) {
-                        send(command, None, anchor);
+                        send(command, activation_token(), anchor);
                     }
                 }
             }));
@@ -376,8 +378,9 @@ mod os {
         }
     }
 
-    /// The panel's XDG activation token for the menu click being handled (ksni's, read inside
-    /// its callback; best effort: the token can come after the click, or never).
+    /// The panel's XDG activation token for the click being handled, on the menu or the icon
+    /// (ksni's, read inside its callback; best effort: the token can come after the click, or
+    /// never).
     #[cfg(target_os = "linux")]
     fn activation_token() -> Option<String> {
         ksni::current_xdg_activation_token()

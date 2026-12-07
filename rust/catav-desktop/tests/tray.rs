@@ -186,3 +186,64 @@ fn the_click_says_where_to_open() {
     assert_eq!(anchor_of(((0.0, 0.0), (0, 0)), (0.0, 0.0)), None);
     assert_eq!(anchor_of(((f64::NAN, 0.0), (32, 32)), (0.0, 0.0)), None);
 }
+
+/// FW3: a left click on the icon carries the panel's XDG activation token, as a menu click does
+/// (on KDE the statistics window takes the focus with it, and so closes when it loses it): on a
+/// session bus (Docker's `dbus-run-session`), a panel's calls on the icon's StatusNotifierItem,
+/// `ProvideXdgActivationToken` then `Activate`, reach the app as Statistics with that token.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_icon_click_carries_the_activation_token() {
+    use catav_desktop::tray::Tray;
+    use std::sync::mpsc;
+    use std::time::Duration;
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+        eprintln!("no session bus: the panel's calls are skipped");
+        return;
+    }
+    let (sent, clicks) = mpsc::channel();
+    let tray = match Tray::new(&state(), move |command, token, _| {
+        let _ = sent.send((command, token));
+    }) {
+        Ok(tray) => tray,
+        Err(e) => {
+            eprintln!("no tray ({e}): the panel's calls are skipped");
+            return;
+        }
+    };
+    let bus = zbus::blocking::Connection::session().expect("the session bus");
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&bus).expect("the bus's own object");
+    // The icon's item: org.kde.StatusNotifierItem-<pid>-<n>, once ksni's thread has it.
+    let prefix = format!("org.kde.StatusNotifierItem-{}-", std::process::id());
+    let item = (0..50)
+        .find_map(|_| {
+            let found = dbus
+                .list_names()
+                .ok()?
+                .into_iter()
+                .find(|n| n.as_str().starts_with(&prefix));
+            if found.is_none() {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            found
+        })
+        .expect("the icon's item on the bus");
+    let item = item.as_str();
+    let (path, interface) = ("/StatusNotifierItem", Some("org.kde.StatusNotifierItem"));
+    bus.call_method(
+        Some(item),
+        path,
+        interface,
+        "ProvideXdgActivationToken",
+        &("catav-test-token",),
+    )
+    .expect("ProvideXdgActivationToken");
+    bus.call_method(Some(item), path, interface, "Activate", &(10i32, 20i32))
+        .expect("Activate");
+    let (command, token) = clicks
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the click's command");
+    assert_eq!(command, TrayCommand::OpenStats);
+    assert_eq!(token.as_deref(), Some("catav-test-token"));
+    drop(tray);
+}
