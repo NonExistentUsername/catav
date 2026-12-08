@@ -147,6 +147,12 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends git ca-certificates
 
+      # The container runs as root, the workspace folder is mounted from the runner's user: git
+      # refuses it ("dubious ownership") unless it is marked safe, for the checkout and every git
+      # command after it.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Check out the commit
         env:
           TOKEN: ${{ github.token }}
@@ -351,6 +357,12 @@ jobs:
         if: matrix.kind == 'rpm'
         run: dnf install -y git ca-certificates
 
+      # The container runs as root, the workspace folder is mounted from the runner's user: git
+      # refuses it ("dubious ownership") unless it is marked safe, for the checkout and every git
+      # command after it.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Check out the commit
         env:
           TOKEN: ${{ github.token }}
@@ -390,6 +402,12 @@ jobs:
     steps:
       - name: Git
         run: pacman -Syu --noconfirm --needed git
+
+      # The container runs as root, the workspace folder is mounted from the runner's user: git
+      # refuses it ("dubious ownership") unless it is marked safe, for the checkout and every git
+      # command after it.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Check out the commit
         env:
