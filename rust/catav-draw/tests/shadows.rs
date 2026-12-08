@@ -335,6 +335,9 @@ fn popup(k: f64, with_path: bool) -> Vec<Node> {
 
 #[cfg(target_os = "macos")]
 fn check_popup(k: f64, with_path: bool) {
+    if !support::recorded_fonts_present("popup shadow") {
+        return;
+    }
     let fonts = MacFonts::load().expect("SF fonts");
     let nodes = popup(k, with_path);
     let rects = canvas(nodes.clone()).text_rects(base(k));

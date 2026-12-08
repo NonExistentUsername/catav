@@ -1,0 +1,6 @@
+# The system fonts the references in this folder (text_metrics.txt, text/, shadow/popup_*) were
+# recorded from: each file's name table, ID 3 (unique font identifier: name, version, date).
+# tests/text.rs and tests/shadows.rs compare against them only where this Mac has the same fonts
+# (a newer or older macOS ships other SF versions: same glyph shapes, other advances).
+SFNS.ttf .SF NS; 22.0d5e1; 2026-07-17
+SFNSRounded.ttf .SF NS Rounded; 22.0d3e2; 2026-05-08

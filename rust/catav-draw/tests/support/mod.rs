@@ -138,3 +138,31 @@ pub fn path_to(node: &Node, id: NodeId) -> Option<Vec<&Node>> {
     }
     None
 }
+
+/// Whether this Mac's SF and SF Rounded are the fonts the references were recorded from
+/// (`cg/system_fonts.txt`: their unique identifiers). The advances, ink and shadows of text
+/// depend on the font's exact version, which differs between macOS releases (and so between a
+/// developer's Mac and a CI runner's). Where it differs, the test says so and returns.
+#[cfg(target_os = "macos")]
+pub fn recorded_fonts_present(test: &str) -> bool {
+    let recorded = std::fs::read_to_string(data("system_fonts.txt")).expect("cg/system_fonts.txt");
+    for line in recorded.lines().filter(|l| !l.starts_with('#')) {
+        let (file, want) = line.split_once(' ').expect("`<file> <identifier>`");
+        let have = std::fs::read(format!("/System/Library/Fonts/{file}"))
+            .ok()
+            .and_then(|bytes| {
+                let face = ttf_parser::Face::parse(&bytes, 0).ok()?;
+                face.names()
+                    .into_iter()
+                    .find(|n| n.name_id == 3)
+                    .and_then(|n| n.to_string())
+            });
+        if have.as_deref() != Some(want) {
+            println!(
+                "{test}: skipped: the references come from {file} {want:?}, this Mac has {have:?}"
+            );
+            return false;
+        }
+    }
+    true
+}

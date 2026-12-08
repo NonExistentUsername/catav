@@ -163,6 +163,9 @@ fn weights_and_optical_sizes_match_core_text() {
 #[test]
 #[cfg(target_os = "macos")]
 fn advances_match_core_text() {
+    if !support::recorded_fonts_present("advances_match_core_text") {
+        return;
+    }
     let fonts = mac();
     let m = metrics();
     let mut worst: f64 = 0.0;
@@ -324,6 +327,9 @@ fn every_label_reference_has_a_case() {
 #[test]
 #[cfg(target_os = "macos")]
 fn centered_upright_labels_land_where_core_text_puts_them() {
+    if !support::recorded_fonts_present("centered_upright_labels_land_where_core_text_puts_them") {
+        return;
+    }
     let fonts = mac();
     for (name, k, r) in labels() {
         let rust = render_sized(k, 48.0, 48.0, vec![Node::Text(r)], &fonts);
