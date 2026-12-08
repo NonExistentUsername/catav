@@ -175,11 +175,8 @@ jobs:
       # The layered window on the runner's desktop: the probe for 3 s (after its 10 s warm-up) must
       # print its ENERGY line, run at about 20 fps and show every frame. The app is a
       # Windows-subsystem program; its stdout is the pipe here, which it writes to as is.
-      # Not gating until it has passed once: whether a hosted runner's session takes a layered
-      # window (an interactive desktop) is unverified. Drop continue-on-error after a green run.
       - name: Smoke run (Windows)
         if: runner.os == 'Windows'
-        continue-on-error: true
         run: |
           rust/target/release/catav-desktop.exe --probe idle --seconds 3 | tee probe.txt
           grep -Eq '^ENERGY idle catav [0-9.]+%( cycles [0-9.]+%)?$' probe.txt || { echo "FAIL: no ENERGY line"; exit 1; }
