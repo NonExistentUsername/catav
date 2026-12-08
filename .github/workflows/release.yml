@@ -139,6 +139,8 @@ jobs:
         with:
           pattern: "{catav-*,catav_*,Catav-*}"
           merge-multiple: true
+          # Every asset is a raw file: without this, the .zip (stored as application/zip) is unpacked.
+          skip-decompress: true
           path: assets
 
       - name: The assets are exactly the release's, and within their budgets
@@ -158,10 +160,14 @@ jobs:
           LC_ALL=C sort expected.txt | diff - found.txt || { echo "FAIL: the downloaded assets are not the expected ones"; exit 1; }
           # The DMG's app was measured in the mac job; the DMG and its checksum have no budget of their own.
           cd assets
-          ../scripts/check-sizes.sh ./Catav-*.msi ./Catav-*.zip ./catav-*
+          ../scripts/check-sizes.sh ./Catav-*.msi ./Catav-*.zip ./catav-* ./catav_*
 
       - name: SHA256SUMS.txt
-        run: (cd assets && sha256sum ./* | sed 's|  \./|  |' > SHA256SUMS.txt) && cat assets/SHA256SUMS.txt
+        run: |
+          # Written outside assets/ first: the glob must not see (or race) the file being created.
+          (cd assets && sha256sum ./* | sed 's|  \./|  |') > SHA256SUMS.txt
+          mv SHA256SUMS.txt assets/SHA256SUMS.txt
+          cat assets/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         with:

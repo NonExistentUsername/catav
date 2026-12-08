@@ -43,7 +43,10 @@ for p in "$@"; do
     *) echo "FAIL $p: no size budget for this name" >&2; failed=1; continue ;;
   esac
   [ -e "$p" ] || { echo "FAIL $p: not found" >&2; failed=1; continue; }
-  size=$(size_of "$p")
+  size=$(size_of "$p") || size=
+  case "$size" in
+    "" | *[!0-9]*) echo "FAIL $p: could not measure its size (got '$size')" >&2; failed=1; continue ;;
+  esac
   if [ "$size" -gt "$max" ]; then
     echo "FAIL $p: $size bytes, over its budget of $max" >&2
     failed=1

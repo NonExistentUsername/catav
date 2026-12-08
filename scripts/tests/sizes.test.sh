@@ -50,3 +50,16 @@ test_the_mac_app_is_summed() {
   sparse "$W/Catav.app/Contents/Resources/data" 1000
   "$SCRIPTS/check-sizes.sh" "$W/Catav.app"
 }
+
+# A size that can't be measured is a failure, not a pass: a stub python3 that prints nothing.
+test_a_size_that_cannot_be_read_fails() {
+  W=$(mktemp -d)
+  mkdir "$W/bin" "$W/Catav.app"
+  printf '#!/bin/sh\nexit 0\n' >"$W/bin/python3"
+  chmod +x "$W/bin/python3"
+  rc=0
+  out=$(PATH="$W/bin:$PATH" "$SCRIPTS/check-sizes.sh" "$W/Catav.app" 2>&1) || rc=$?
+  [ "$rc" -eq 1 ]
+  case "$out" in *Catav.app*) ;; *) echo "$out"; return 1 ;; esac
+  case "$out" in *"ok "*) echo "$out"; return 1 ;; esac
+}
