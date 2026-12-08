@@ -1,7 +1,6 @@
 //! Display lists diffed into the op stream a retained-layer executor applies: the Mac's
 //! `LayerExecutor` (`MacShell/Render`) turns it into a `CALayer` tree, one stream per displayed
-//! frame. The wire format, which the executor and
-//! this crate's encoder must keep in step:
+//! frame. The wire format, which the executor and this crate's encoder must keep in step:
 //!
 //! - **Frame:** a [`FORMAT_VERSION`] byte, then ops, each `[code u8][handle u32][payload]`,
 //!   little-endian, the last one `EndFrame` (handle 0). An unchanged frame is an empty stream.

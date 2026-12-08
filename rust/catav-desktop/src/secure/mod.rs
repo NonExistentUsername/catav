@@ -22,10 +22,10 @@
 //! - The session's lock screen shuts the same gate ([`KeyRoute::set_locked`], [`lock`]): on
 //!   Linux the lock screen is in the session and evdev reads its keys.
 //!
-//! Best effort: only apps that report their password fields are covered (the limits are in
-//! `linux` and `windows`). Console prompts are never seen, and Java and custom-drawn UI mostly
-//! not. A watcher that can't tell says so
-//! ([`Detection::Unavailable`]), and keys then always reach the cat (pop-ups are off by default).
+//! Best effort: only apps that report their password fields are covered (the limits are in `linux`
+//! and `windows`). Console prompts are never seen, and Java and custom-drawn UI mostly not. A
+//! watcher that can't tell says so ([`Detection::Unavailable`]), and keys then always reach the cat
+//! (pop-ups are off by default).
 //!
 //! Privacy: only booleans cross from the watchers. No app, window or element name, and no value,
 //! is read into the app, logged or kept.

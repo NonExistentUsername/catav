@@ -612,12 +612,11 @@ impl LockSource for FakeLock {
     }
 }
 
-/// A Linux lock screen (GNOME Shell's, KDE's) runs in the session, so
-/// evdev reads the keys typed there, the unlock password among them. While the session is
-/// locked every key stops at the gate as in a password field: nothing reaches the brain, the
-/// statistics or the pop-ups, the keys held as it locks are let go, and the cat covers its eyes.
-/// A password field focused under the lock keeps the gate shut after the unlock; the unlock
-/// with no field focused opens it.
+/// A Linux lock screen (GNOME Shell's, KDE's) runs in the session, so evdev reads the keys typed
+/// there, the unlock password among them. While the session is locked every key stops at the gate
+/// as in a password field: nothing reaches the brain, the statistics or the pop-ups, the keys held
+/// as it locks are let go, and the cat covers its eyes. A password field focused under the lock
+/// keeps the gate shut after the unlock; the unlock with no field focused opens it.
 #[test]
 fn locked_screen_drops_keys() {
     let mut app = Loop::new();

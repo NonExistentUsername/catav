@@ -1,6 +1,5 @@
 //! The preview player drives a `CatSession` on its clock: `before_step` fires the scene's due
-//! steps, `on_frame` checks what the
-//! scene shows.
+//! steps, `on_frame` checks what the scene shows.
 
 use super::behavior_catalog::BehaviorCatalog;
 use super::behavior_preview::{BehaviorPreview, PreviewStep, PreviewStepEvent, PreviewTarget};
