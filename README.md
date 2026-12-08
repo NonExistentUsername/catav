@@ -8,40 +8,105 @@ A little black cat that sits in the corner of your Mac's screen and types along 
 
 ## Install
 
-Catav is free and open source (MIT). It runs on macOS 26 or newer, on Apple silicon.
+Catav is free and open source (MIT). Every release is on the Releases page, with one file per platform. Replace `<version>` below with the release's number.
+
+| You have | Download |
+|---|---|
+| A Mac (macOS 26 or newer, Apple silicon) | `Catav-<version>.dmg` |
+| Windows 10 or 11 (x86-64) | `Catav-<version>-windows-x86_64.msi`, or the portable `Catav-<version>-windows-x86_64.zip` |
+| Ubuntu, Debian or Linux Mint (x86-64) | `catav_<version>-1_amd64.deb` |
+| Fedora (x86-64) | `catav-<version>-1.x86_64.rpm` |
+| Arch Linux (x86-64) | `catav-bin` from the AUR |
+| Another Linux (x86-64) | `catav-<version>-linux-x86_64.tar.gz` |
+
+**It hasn't been tried on a real Windows PC or a real Linux machine yet.** The Windows and Linux builds are tested by CI, on a virtual display on Linux, and each package is installed and removed there, but expect rough edges.
+
+### Mac
 
 1. Download `Catav-<version>.dmg` from the Releases page and open it.
 2. Drag **Catav** to **Applications**, then open it from there.
 3. macOS will say it can't verify the app. Catav isn't notarized: that needs Apple's paid developer program, and this is a free project. Open **System Settings › Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to Catav (the button shows for about an hour after you tried to open it). You do this once for each version you download.
 4. Allow **Input Monitoring** when asked, so the cat can see which keys you press (see "Privacy, precisely" below). Every release is signed with the same certificate, so the permission stays through updates.
 
-To check a download: `shasum -a 256 -c Catav-<version>.dmg.sha256` next to the DMG.
+### Windows
 
-## Windows and Linux preview
+Either file works; neither is signed, so SmartScreen says "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
 
-A preview of the same cat for Windows and Linux. It sits in a corner of the screen and types along, and it has Settings, statistics and a shortcut to hide it. **It hasn't been tried on a real Windows PC yet**, and on Linux it was tested only on a virtual display, so expect rough edges.
+- **The installer, `Catav-<version>-windows-x86_64.msi`:** double-click it. It installs for all users into `Program Files\Catav` (Windows asks for an administrator once) and adds a Start Menu shortcut. Installing a newer release's `.msi` upgrades in place. Uninstalling it (Settings › Apps) removes the app and its **Open at login** entry. Your settings stay in `%APPDATA%\Catav`.
+- **The portable zip, `Catav-<version>-windows-x86_64.zip`:** unzip it anywhere and run `catav-desktop.exe`. Nothing is installed, and deleting the folder removes it.
 
-**Get it.** There's no release yet: every push builds the preview on GitHub Actions, and each build is kept for 30 days.
+Catav needs no permission on Windows to see the keyboard.
 
-1. In the repository's **Actions** tab, open the latest green **CI** run and scroll to **Artifacts**. You need to be signed in to GitHub to download them.
-2. Download `catav-desktop-windows-x86_64.zip` or `catav-desktop-linux-x86_64.tar.gz`. Each has the app, its license, the bundled font's license and `THIRD-PARTY-NOTICES.txt`. The Linux one also has the keyboard rule (below).
-3. **Windows 10 or 11:** unzip it and run `catav-desktop.exe`. The app isn't signed, so SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
-4. **Linux (x86-64):** run `tar -xzf catav-desktop-linux-x86_64.tar.gz`, then `catav-desktop/catav-desktop`. It runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all have, and it needs libxkbcommon-x11, which they normally have installed. Then set up keyboard access (below). The first time Catav starts it shows a short window that walks through this.
+### Ubuntu, Debian and Linux Mint
 
-To build it yourself, run `cd rust && cargo build --release -p catav-desktop` on Windows or Linux. Linux also needs `pkg-config`, `libxkbcommon-dev` and `libxkbcommon-x11-dev`.
+```sh
+sudo apt install ./catav_<version>-1_amd64.deb
+```
 
-**Using it.** Hold **Alt** and drag the cat to move it; it remembers its corner. Stroke its head to pet it. A left click on the tray icon opens the **statistics** (keys today, speed, the streak, the week, and Nap Now, Settings… and Quit Catav); a right click opens its menu, which also has **Show Cat** and **Pause Typing Along**. Starting the app again brings a hidden cat back and opens Settings, so it also works where the desktop has no tray. **Ctrl+Alt+Win+C** (**Ctrl+Alt+Super+C** on Linux) hides and shows the cat; **Settings › General** has **Open at login** and the shortcut's recorder, and the cat's size. The rest of **Settings** (Cat, Behavior, Privacy and About) is the Mac's: the cat's fur, eyes and accessory, each feature's switch and options with a ▶ preview, and where your typing stays. The keycaps follow your keyboard's layout. The **first-run window** shows at start until you press **Start** on its last step: it says what the cat reads and keeps (nothing typed is saved or sent), shows how to let the cat read the keyboard on Linux (the commands below, with a Copy button) or the SmartScreen warning on Windows, lets you pick a size and gives three tips. Closing it early shows it again at the next launch. The app keeps its settings and daily key counts in `%APPDATA%\Catav` (Windows) or `~/.config/catav` (Linux). Nothing typed is stored, logged or sent, and the app never goes online.
+Then start **Catav** from the application menu, or run `catav-desktop`. To remove it: `sudo apt remove catav`.
+
+### Fedora
+
+```sh
+sudo dnf install ./catav-<version>-1.x86_64.rpm
+```
+
+Then start **Catav** from the application menu, or run `catav-desktop`. To remove it: `sudo dnf remove catav`.
+
+### Arch Linux
+
+`catav-bin` is on the AUR. It installs the binary the release's CI built and tested, so it needs no Rust toolchain. (The release's `catav-bin-<version>-aur.tar.gz` is the package's recipe, for whoever publishes it to the AUR; you don't need it.)
+
+```sh
+yay -S catav-bin
+# or, without a helper:
+git clone https://aur.archlinux.org/catav-bin.git && cd catav-bin && makepkg -si
+```
+
+Then start **Catav** from the application menu, or run `catav-desktop`. To remove it: `sudo pacman -R catav-bin`.
+
+### Other Linux
+
+Download `catav-<version>-linux-x86_64.tar.gz`, run `tar -xzf catav-<version>-linux-x86_64.tar.gz`, then `catav-desktop/catav-desktop`. The folder has the app, its keyboard rule, `catav.desktop`, icons, the licenses and `THIRD-PARTY-NOTICES.txt`. The keyboard rule needs installing by hand (see "Linux: let the cat see the keyboard" below).
+
+### What the Linux packages and the tarball need
+
+Catav runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all have. The packages ask for the X libraries it loads at run time (libxkbcommon-x11 and the rest), so your package manager fetches them; with the tarball, install libxkbcommon-x11 yourself if your desktop doesn't have it. The Linux build is for x86-64, and for glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 38).
+
+### What the Linux packages grant
+
+Each package installs `/usr/bin/catav-desktop`, a desktop entry and an icon named `catav`, and a udev rule, `/usr/lib/udev/rules.d/70-catav-input.rules`. The package reloads udev when it is installed or removed (on Arch, pacman's own hook does it). **Be aware what that rule grants:** it gives the person at the computer read **and write** access to every keyboard: every program you run, not only Catav, every key you type in every app, and inject keystrokes as if you typed them. Catav opens the keyboards read-only, counts keys, mirrors them on the cat, and stores, logs and sends nothing typed. **Removing the package takes the access back.**
+
+If the rule hasn't taken effect when Catav starts (its tray menu says **Keyboard not readable**), run `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input`, or log out and in. Settings › Privacy and the first-run window say so too. Until the cat can read the keyboard it doesn't type along (it still breathes, naps and can be petted).
+
+### Checking a download
+
+`SHA256SUMS.txt` on the Releases page lists the checksum of every file. Put it next to the files you downloaded, then:
+
+- Linux: `sha256sum -c SHA256SUMS.txt --ignore-missing`
+- Mac: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`, or for the DMG alone `shasum -a 256 -c Catav-<version>.dmg.sha256`
+- Windows (PowerShell): `Get-FileHash .\Catav-<version>-windows-x86_64.msi -Algorithm SHA256`, and compare the hash with its line in `SHA256SUMS.txt`.
+
+### Building it yourself
+
+To build the Windows or Linux app, run `cd rust && cargo build --release -p catav-desktop`. Linux also needs `pkg-config`, `libxkbcommon-dev` and `libxkbcommon-x11-dev`. For the Mac, see "Build from source" below.
+
+### Using it on Windows and Linux
+
+It sits in a corner of the screen and types along, and it has Settings, statistics and a shortcut to hide it.
+
+Hold **Alt** and drag the cat to move it; it remembers its corner. Stroke its head to pet it. A left click on the tray icon opens the **statistics** (keys today, speed, the streak, the week, and Nap Now, Settings… and Quit Catav); a right click opens its menu, which also has **Show Cat** and **Pause Typing Along**. Starting the app again brings a hidden cat back and opens Settings, so it also works where the desktop has no tray. **Ctrl+Alt+Win+C** (**Ctrl+Alt+Super+C** on Linux) hides and shows the cat; **Settings › General** has **Open at login** and the shortcut's recorder, and the cat's size. The rest of **Settings** (Cat, Behavior, Privacy and About) is the Mac's: the cat's fur, eyes and accessory, each feature's switch and options with a ▶ preview, and where your typing stays. The keycaps follow your keyboard's layout. The **first-run window** shows at start until you press **Start** on its last step: it says what the cat reads and keeps (nothing typed is saved or sent), shows how to let the cat read the keyboard on Linux (the commands below, with a Copy button) or the SmartScreen warning on Windows, lets you pick a size and gives three tips. Closing it early shows it again at the next launch. The app keeps its settings and daily key counts in `%APPDATA%\Catav` (Windows) or `~/.config/catav` (Linux). Nothing typed is stored, logged or sent, and the app never goes online.
 
 **Key pop-ups are off.** The Mac shows a little pop-up of each key you type. Windows and Linux can't always tell when you're typing into a password field (below), so the pop-ups are off there; **Settings › General** has the switch if you want them.
 
-**Linux: let the cat see the keyboard.** The cat reads key presses from the keyboard devices (`/dev/input/event*`): on Wayland that's the only way an app can see keys typed into other apps. Only root (and the `input` group) can read them by default. Until the cat can, the tray menu says **Keyboard not readable — see README**, and the cat doesn't type along (it still breathes, naps and can be petted). The download's `70-catav-input.rules` gives the person at the computer that access:
+**Linux: let the cat see the keyboard.** The cat reads key presses from the keyboard devices (`/dev/input/event*`): on Wayland that's the only way an app can see keys typed into other apps. Only root (and the `input` group) can read them by default. The packages install the rule that changes this (above). With the tarball you install it by hand: `70-catav-input.rules` is in the `catav-desktop/` folder, and it gives the person at the computer that access:
 
 ```sh
 sudo cp catav-desktop/70-catav-input.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input
 ```
 
-Then log out and back in. The rule tags each keyboard `uaccess`. systemd-logind then gives the user of the active session read and write access to the keyboards, and takes it back while another user's session is active. **Be aware what that grants:** every program you run, not only Catav, can then read every key you type in every app, and inject keystrokes as if you typed them. Catav opens the keyboards read-only and keeps nothing typed. To take the access back, delete `/etc/udev/rules.d/70-catav-input.rules` and run the two commands again.
+Then log out and back in. The rule tags each keyboard `uaccess`. systemd-logind then gives the user of the active session read and write access to the keyboards, and takes it back while another user's session is active; what that grants is described under "What the Linux packages grant". To take the access back, delete `/etc/udev/rules.d/70-catav-input.rules` and run the two commands again.
 
 The other way is to join the `input` group (`sudo usermod -aG input $USER`, then log out and in). It grants the same access without the rule, but to every input device (mice and touchpads too), and in every session of yours, even while someone else is using the computer. The rule is the narrower choice.
 
@@ -72,13 +137,31 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 
 ## Releasing
 
-For the maintainer. A release is a signed DMG on the repository's Releases page, built by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed.
+For the maintainer. One version tag makes GitHub Actions (`.github/workflows/release.yml`) run CI, which builds and install-tests every package, build and sign the Mac DMG, and then publish them all on the repository's Releases page: `Catav-<version>.dmg` (with its `.dmg.sha256`), `Catav-<version>-windows-x86_64.msi` and `.zip`, `catav_<version>-1_amd64.deb`, `catav-<version>-1.x86_64.rpm`, `catav-<version>-linux-x86_64.tar.gz`, `catav-bin-<version>-aur.tar.gz` and `SHA256SUMS.txt`. A tag runs the whole of CI first, so expect about 45 minutes.
 
-1. Once: run `scripts/setup-release-signing.sh`. It creates the "Catav Release" signing identity (self-signed, 10 years) in your login keychain and a password-protected backup in `~/Catav-Release-Signing`, and writes the certificate's public fingerprint to `scripts/release-certificate.txt`: commit that file, and `make dmg` will refuse any release signed with another certificate. **Back the `.p12` and its password up somewhere safe.** Every release must be signed with this same identity: that's what keeps people's Input Monitoring permission across updates. Lose it, and everyone has to allow keyboard access again after the next release. (The script refuses to make a second identity.)
-2. Once: in GitHub › Settings › Secrets and variables › Actions, add `RELEASE_P12_BASE64` (the contents of `~/Catav-Release-Signing/RELEASE_P12_BASE64.txt`) and `RELEASE_P12_PASSWORD` (the password the script printed).
-3. For each release: set the new version in `project.yml` (`CFBundleShortVersionString`), commit, then tag and push the tag: `git tag v1.0.1 && git push origin v1.0.1`. The workflow checks the tag matches the version, runs the tests, builds and signs the DMG (`make dmg`) and publishes the release with its checksum and install notes (`.github/release-notes.md`).
+**Once, for the Mac:**
 
-To build the DMG on your own Mac: `make dmg` (it signs with "Catav Release" from your keychain), then find `build/Catav-<version>.dmg`.
+1. Run `scripts/setup-release-signing.sh`. It creates the "Catav Release" signing identity (self-signed, 10 years) in your login keychain and a password-protected backup in `~/Catav-Release-Signing`, and writes the certificate's public fingerprint to `scripts/release-certificate.txt`: commit that file, and `make dmg` will refuse any release signed with another certificate. **Back the `.p12` and its password up somewhere safe.** Every release must be signed with this same identity: that's what keeps people's Input Monitoring permission across updates. Lose it, and everyone has to allow keyboard access again after the next release. (The script refuses to make a second identity.)
+2. In GitHub › Settings › Secrets and variables › Actions, add `RELEASE_P12_BASE64` (the contents of `~/Catav-Release-Signing/RELEASE_P12_BASE64.txt`) and `RELEASE_P12_PASSWORD` (the password the script printed).
+
+**Once, for the AUR:** make an account on aur.archlinux.org and add an SSH public key to it.
+
+**For each release:**
+
+1. Run `scripts/set-version.sh X.Y.Z`. It writes the version into `project.yml` (`CFBundleShortVersionString`), `rust/catav-desktop/Cargo.toml` and `rust/Cargo.lock`. Commit.
+2. Optionally rehearse: push the commit to a branch named `release-test/<name>` (`git push origin HEAD:release-test/<name>`). It runs everything a release does, including the files and their `SHA256SUMS.txt`, and publishes nothing. Delete the branch afterwards (`git push origin --delete release-test/<name>`).
+3. Tag and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. `scripts/check-version.sh` stops the run if the tag and the files' versions disagree.
+4. Publish to the AUR. Download `catav-bin-<version>-aur.tar.gz` from the release, then:
+
+   ```sh
+   git clone ssh://aur@aur.archlinux.org/catav-bin.git
+   tar -xzf catav-bin-<version>-aur.tar.gz --strip-components=1 -C catav-bin
+   cd catav-bin && git add PKGBUILD .SRCINFO && git commit -m "catav-bin <version>" && git push
+   ```
+
+   The tarball holds `catav-bin/PKGBUILD` and `catav-bin/.SRCINFO`. The PKGBUILD's checksum is that of the release's own `catav-<version>-linux-x86_64.tar.gz`.
+
+To build the Mac DMG on your own Mac: `make dmg` (it signs with "Catav Release" from your keychain), then find `build/Catav-<version>.dmg`.
 
 ## Using it
 
