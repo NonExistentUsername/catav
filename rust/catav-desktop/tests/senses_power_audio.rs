@@ -132,9 +132,16 @@ fn without_a_mains_supply_the_status_says() {
 #[test]
 fn batteries_are_told_by_type_not_name() {
     let root = temp("names");
+    // The kernel names a Bluetooth device's battery after its address, colons and all; Windows
+    // can't create such a name, and the reader (pure, over a directory) is the same either way.
+    let mouse = if cfg!(windows) {
+        "hid-00-11-22-battery"
+    } else {
+        "hid-00:11:22-battery"
+    };
     supply(
         &root,
-        "hid-00:11:22-battery",
+        mouse,
         &[
             ("type", "Battery"),
             ("scope", "Device"),
