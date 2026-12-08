@@ -89,9 +89,8 @@ impl FrameReport {
     }
 }
 
-/// The known deviations at one size: frames that miss the parity metric by a margin a
-/// controller ruling accepted, each with the worst block it may show
-/// (`tests/known_deviations.txt`). Only a ruling adds a frame.
+/// The known deviations at one size: frames that miss the parity metric by a margin that
+/// was reviewed and accepted, each with the worst block it may show (`tests/known_deviations.txt`). Only a reviewed decision adds a frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Known {
     entries: Vec<(String, f64)>,

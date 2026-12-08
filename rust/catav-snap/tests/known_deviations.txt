@@ -1,5 +1,5 @@
-# Known deviations: frames that miss the parity metric by a margin a controller ruling accepted.
-# Only a ruling adds a line; the metric itself is never loosened.
+# Known deviations: frames that miss the parity metric by a margin that was reviewed and accepted.
+# Only a reviewed decision adds a line; the metric itself is never loosened.
 #
 # `catav-snap compare --known <this file> --size <pt>` (`make ca-parity` passes both) lets a
 # listed frame of that size pass as KNOWN while its worst 2×2 block stays at or under its ceiling
@@ -8,7 +8,7 @@
 #
 # <size pt> <frame, as compare names it> <ceiling: worst block, levels of 255>
 #
-# The paper clip at rest at 140 pt (a ruling): one block at the clip's 0.63-px inner corner
+# The paper clip at rest at 140 pt (an accepted deviation): one block at the clip's 0.63-px inner corner
 # measures 33.00 (32.75 in -05) against the limit 32; the zoomed crops look identical. Zoomed
 # reference | drawn | difference: build/parity/diff/140/action-batPaperClip-02.zoom.png (written by
 # every parity run that compares the frame at 140 pt).

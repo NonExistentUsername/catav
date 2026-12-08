@@ -4,7 +4,7 @@
 # raster. That reference is an emulation of Core Graphics' `CALayer.render(in:)`, frozen by
 # rust/catav-snap/tests/snap_hashes.txt, not Core Graphics itself: a pass means "agrees with that
 # emulation", which is why rust/catav-snap/tests/known_deviations.txt applies (frames where the
-# two draw differently by a ruled margin).
+# two draw differently by an accepted margin).
 #   1. catav-snap renders its scenes to PNGs into build/parity/ca/ref/<size>/ (the frozen oracle
 #      behind rust/catav-snap/tests/snap_hashes.txt);
 #   2. catav-snap writes the same frames as op streams (`--ops`: each frame's full stream, from a
@@ -29,8 +29,8 @@
 #
 # Frames that miss the metric get a reference | Core Animation | difference sheet (and a zoom on
 # the worst block) in build/parity/ca/diff/<size>/; each size's full listing is
-# build/parity/ca/compare-<size>.txt, where `compare` calls the Mac's Core Animation drawing the
-# drawn side. The failures of frames without props are printed; those of frames showing props
+# build/parity/ca/compare-<size>.txt, where `compare` calls the Core Animation (drawn) side "Rust"
+# ("no Rust frame", "reference ..., Rust ..."). The failures of frames without props are printed; those of frames showing props
 # (their FAIL lines end in `props: ...`) are counted. The summary gives every frame, then the
 # prop-free frames and those with props apart, then the known deviations. Exits 1 when any
 # frame fails, a scene fails to render or a stream fails to draw, 2 on bad arguments.
