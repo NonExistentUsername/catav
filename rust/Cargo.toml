@@ -13,6 +13,13 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
+# Build scripts and proc macros (host dylibs, run by the compiler, never shipped) inherit `strip`, and
+# Apple's strip can leave a proc-macro dylib's string pool misaligned, which newer dyld refuses to
+# load ("mis-aligned LINKEDIT string pool"): the build then fails. Leave them unstripped.
+# (build-override accepts strip since Cargo 1.59.)
+[profile.release.build-override]
+strip = false
+
 # The rasterizer runs every frame, so its crates are built for speed: at the workspace's "s" a
 # frame costs over twice as much (make draw-bench), with the same pixels.
 [profile.release.package.catav-draw]
