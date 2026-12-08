@@ -7,12 +7,14 @@ note, and on Windows CLDR's Windows zones' Unicode License: only the Windows bui
     scripts/third-party-notices.py --target x86_64-pc-windows-msvc -o THIRD-PARTY-NOTICES.txt
     scripts/third-party-notices.py --target x86_64-unknown-linux-gnu -o THIRD-PARTY-NOTICES.txt
 
-The crate list is `cargo metadata --locked --filter-platform <target>`: the package's normal
-dependencies for that target, followed to the end (build scripts' and tests' dependencies are
-left out; proc macros are kept, to be on the safe side). The texts are the files each crate's
-source ships (LICENSE*, LICENCE*, COPYING*, COPYRIGHT*, NOTICE*, UNLICENSE*), from cargo's own
-download, so nothing is fetched here. A crate that ships none stops the script: its notice
-would be missing. Same Cargo.lock, same output (no dates, sorted). Standard library only.
+The crate list is `cargo tree -e normal --target <target>`: the package's normal dependencies
+as that target really builds them (cargo's per-target feature resolution; `cargo metadata
+--filter-platform` alone also lists crates a Linux-only dependency's features switch on for
+Windows). Build scripts' and tests' dependencies are left out; proc macros are kept. The texts
+are the files each crate's source ships (LICENSE*, LICENCE*, COPYING*, COPYRIGHT*, NOTICE*,
+UNLICENSE*), from cargo's own download, so nothing is fetched here. A crate whose package ships
+none takes the files committed under scripts/licenses/<crate>/ (its own upstream ones; see the
+README there). A crate with neither stops the script: its notice would be missing. Same Cargo.lock, same output (no dates, sorted). Standard library only.
 """
 
 import argparse
@@ -37,22 +39,23 @@ def metadata(package_dir, target):
     return json.loads(out)
 
 
-def crates(meta, root_name):
-    """The third-party packages `root_name` is built from (normal dependencies, all the way)."""
-    packages = {p["id"]: p for p in meta["packages"]}
-    nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    root = next(p["id"] for p in meta["packages"] if p["name"] == root_name)
-    seen, stack = set(), [root]
-    while stack:
-        node = stack.pop()
-        if node in seen:
-            continue
-        seen.add(node)
-        for dep in nodes[node]["deps"]:
-            if any(kind["kind"] is None for kind in dep["dep_kinds"]):
-                stack.append(dep["pkg"])
+def built_from(package_dir, target, root_name):
+    """(name, version) of every package `root_name` is built from on `target` (normal dependencies)."""
+    out = subprocess.run(
+        ["cargo", "tree", "--locked", "-p", root_name, "-e", "normal", "--target", target,
+         "--prefix", "none", "--format", "{p}"],
+        cwd=package_dir,
+        check=True,
+        stdout=subprocess.PIPE,
+        universal_newlines=True,
+    ).stdout
+    return {m.groups() for m in re.finditer(r"^(\S+) v(\S+)", out, re.MULTILINE)}
+
+
+def crates(meta, built):
+    """The third-party packages of `built`, sorted."""
     # Workspace crates have no source: they're Catav's own (LICENSE).
-    third = [packages[i] for i in seen if packages[i]["source"] is not None]
+    third = [p for p in meta["packages"] if p["source"] is not None and (p["name"], p["version"]) in built]
 
     def version(p):
         return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"[.+-]", p["version"])]
@@ -81,7 +84,13 @@ def license_files(package):
     for path in found:
         if path not in unique:
             unique.append(path)
-    return [(os.path.relpath(p, folder).replace(os.sep, "/"), p) for p in unique]
+    files = [(os.path.relpath(p, folder).replace(os.sep, "/"), p) for p in unique]
+    if not files:
+        # The package ships none: the crate's own upstream files, committed here.
+        committed = os.path.join(ROOT, "scripts", "licenses", package["name"])
+        if os.path.isdir(committed):
+            files = [(f"{name} (upstream)", os.path.join(committed, name)) for name in sorted(os.listdir(committed))]
+    return files
 
 
 def comment_header(path):
@@ -103,7 +112,7 @@ def main():
 
     windows = "windows" in args.target
     meta = metadata(os.path.join(ROOT, "rust"), args.target)
-    third = crates(meta, args.package)
+    third = crates(meta, built_from(os.path.join(ROOT, "rust"), args.target, args.package))
 
     texts = {}  # whitespace-collapsed text -> [text, [(crate, file)]]
     missing = []
