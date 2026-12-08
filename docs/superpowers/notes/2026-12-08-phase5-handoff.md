@@ -92,11 +92,11 @@ packages:
 Carry it from `2026-12-04-phase4b-handoff.md`, "Linux desktops to try" (GNOME, KDE Plasma 6,
 Cinnamon, Xfce). And install each package on a real machine:
 
-- [ ] The `.deb` on Ubuntu (22.04 and a newer one) and on Linux Mint: `sudo apt install ./catav_<version>-1_amd64.deb`; Catav is in the application menu with its icon; **the keyboard works right after the install, with no re-login** (the cat types along); `sudo apt remove catav`: the menu entry and the rule are gone and the keyboard is no longer readable by the cat.
+- [ ] The `.deb` on Ubuntu (22.04 and a newer one) and on Linux Mint: `sudo apt install ./catav_<version>-1_amd64.deb`; Catav is in the application menu with its icon; **the keyboard works right after the install, with no re-login** (the cat types along); `sudo apt remove catav`: the menu entry and the rule are gone (the cat may still read the keyboard until the restart below: the access already granted stays).
 - [ ] The `.rpm` on Fedora (GNOME): `sudo dnf install ./catav-<version>-1.x86_64.rpm`; the same checks; `sudo dnf remove catav`.
 - [ ] `catav-bin` on Arch: `yay -S catav-bin` (or `git clone` and `makepkg -si`); the same checks (pacman's hook reloads udev); `sudo pacman -R catav-bin`. The first AUR publish: unpack the release's `catav-bin-<version>-aur.tar.gz` into a clone of `ssh://aur@aur.archlinux.org/catav-bin.git`, commit, push.
 - [ ] The tarball on another distribution: the rule copied by hand as the README says.
-- [ ] In every case: after the removal, `/dev/input/event*` is not readable by the user, and Settings › Privacy and the first-run window say to reload udev or log out and in when the rule hasn't taken effect.
+- [ ] In every case: right after the removal the rule file is gone (the keyboard may still be readable: `ls -l /dev/input/event*`, `getfacl`); after a restart (or unplugging and replugging the keyboard) `/dev/input/event*` is not readable by the user. For the tarball, the hand-copied rule in `/etc/udev/rules.d/` is deleted too. And Settings › Privacy and the first-run window say to reload udev or log out and in when the rule hasn't taken effect.
 
 ## Carries
 

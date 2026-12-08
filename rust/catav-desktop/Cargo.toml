@@ -138,8 +138,9 @@ keyboard "uaccess": systemd-logind then gives the active user READ AND \
 WRITE access to every keyboard, for every program that user runs, not only \
 Catav. Read access lets any of them see every key typed, in every app; \
 write access lets any of them inject keystrokes as if typed on the \
-keyboard. Catav itself only reads. Remove the package, or the rule file, \
-to take the access back."""
+keyboard. Catav itself only reads. Removing the package removes the rule; \
+access already granted ends after a restart or replugging the keyboard. A \
+rule copied by hand to /etc/udev/rules.d/ must be deleted too."""
 assets = [
     ["target/release/catav-desktop", "usr/bin/", "755"],
     ["../../packaging/linux/70-catav-input.rules", "usr/lib/udev/rules.d/", "644"],
@@ -176,8 +177,9 @@ keyboard "uaccess": systemd-logind then gives the active user READ AND \
 WRITE access to every keyboard, for every program that user runs, not only \
 Catav. Read access lets any of them see every key typed, in every app; \
 write access lets any of them inject keystrokes as if typed on the \
-keyboard. Catav itself only reads. Remove the package, or the rule file, \
-to take the access back."""
+keyboard. Catav itself only reads. Removing the package removes the rule; \
+access already granted ends after a restart or replugging the keyboard. A \
+rule copied by hand to /etc/udev/rules.d/ must be deleted too."""
 post_install_script = "../../packaging/linux/rpm/post.sh"
 post_uninstall_script = "../../packaging/linux/rpm/postun.sh"
 assets = [

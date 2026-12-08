@@ -152,7 +152,7 @@ The user deletes `release-test/packaging` on GitHub after the merge.
    - Expected:
      - the install doesn't fail;
      - the help in Settings and the first-run window says to reload the rules (or log out and in), not to copy a file the download doesn't have;
-     - removing the package takes the access back.
+     - removing the package removes the rule, and the access already granted ends after a restart or replug.
    - Task 3: `the_commands_skip_the_copy_when_a_package_installed_the_rule`, and the container install with no udev.
 
 ---

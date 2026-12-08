@@ -75,7 +75,7 @@ Catav runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all 
 
 ### What the Linux packages grant
 
-Each package installs `/usr/bin/catav-desktop`, a desktop entry and an icon named `catav`, and a udev rule, `/usr/lib/udev/rules.d/70-catav-input.rules`. The package reloads udev when it is installed or removed (on Arch, pacman's own hook does it). **Be aware what that rule grants:** it gives the person at the computer read **and write** access to every keyboard: every program you run, not only Catav, every key you type in every app, and inject keystrokes as if you typed them. Catav opens the keyboards read-only, counts keys, mirrors them on the cat, and stores, logs and sends nothing typed. **Removing the package takes the access back.**
+Each package installs `/usr/bin/catav-desktop`, a desktop entry and an icon named `catav`, and a udev rule, `/usr/lib/udev/rules.d/70-catav-input.rules`. The package reloads udev when it is installed or removed (on Arch, pacman's own hook does it). **Be aware what that rule grants:** it gives the person at the computer read **and write** access to every keyboard: every program you run, not only Catav, every key you type in every app, and inject keystrokes as if you typed them. Catav opens the keyboards read-only, counts keys, mirrors them on the cat, and stores, logs and sends nothing typed. **Removing the package removes the rule, but access already granted lasts until you restart the computer (or unplug and replug the keyboard).** If you copied the rule to `/etc/udev/rules.d/` by hand, delete that copy too: `sudo rm /etc/udev/rules.d/70-catav-input.rules`.
 
 If the rule hasn't taken effect when Catav starts (its tray menu says **Keyboard not readable**), run `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input`, or log out and in. Settings › Privacy and the first-run window say so too. Until the cat can read the keyboard it doesn't type along (it still breathes, naps and can be petted).
 
@@ -106,7 +106,7 @@ sudo cp catav-desktop/70-catav-input.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input
 ```
 
-Then log out and back in. The rule tags each keyboard `uaccess`. systemd-logind then gives the user of the active session read and write access to the keyboards, and takes it back while another user's session is active; what that grants is described under "What the Linux packages grant". To take the access back, delete `/etc/udev/rules.d/70-catav-input.rules` and run the two commands again.
+Then log out and back in. The rule tags each keyboard `uaccess`. systemd-logind then gives the user of the active session read and write access to the keyboards, and takes it back while another user's session is active; what that grants is described under "What the Linux packages grant". To take the access back, delete `/etc/udev/rules.d/70-catav-input.rules` and run the two commands again; access already granted lasts until you restart the computer (or unplug and replug the keyboard).
 
 The other way is to join the `input` group (`sudo usermod -aG input $USER`, then log out and in). It grants the same access without the rule, but to every input device (mice and touchpads too), and in every session of yours, even while someone else is using the computer. The rule is the narrower choice.
 

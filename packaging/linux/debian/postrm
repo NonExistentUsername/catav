@@ -1,5 +1,6 @@
 #!/bin/sh
-# The rule is gone: reload, so keyboards lose the tag at once.
+# The rule is gone: reload udev. An ACL already set on a keyboard stays until the device node is
+# recreated (a restart or a replug); udev has nothing that takes it back sooner.
 set -e
 case "$1" in
     remove | purge)

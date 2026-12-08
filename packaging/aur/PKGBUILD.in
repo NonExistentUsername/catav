@@ -6,7 +6,9 @@
 #
 # Keyboard access: the package installs a udev rule (70-catav-input.rules) that grants the active
 # user's programs read AND write access to every keyboard (uaccess), so the cat can notice typing.
-# The app does no networking. To undo it, remove the package or delete that rule.
+# The app does no networking. Removing the package removes the rule; access already granted ends
+# after a restart or replugging the keyboard (a copy of the rule made by hand in /etc/udev/rules.d/
+# must be deleted too).
 pkgname=catav-bin
 pkgver=@VERSION@
 pkgrel=1

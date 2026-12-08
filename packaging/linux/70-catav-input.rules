@@ -22,5 +22,6 @@
 # every program that user runs, not only Catav. Read access lets any of them see every key typed,
 # in every app; write access lets any of them inject keystrokes as if typed on the keyboard.
 # Catav only reads (it opens the keyboards read-only), counts keys and mirrors them on the cat;
-# it doesn't store, log or send what is typed. Remove this file to take the access back.
+# it doesn't store, log or send what is typed. Removing this file
+# stops granting it; access already granted lasts until a restart or a replug of the keyboard.
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"
