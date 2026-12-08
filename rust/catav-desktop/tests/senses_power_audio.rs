@@ -17,10 +17,21 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
+/// A supply's directory. The kernel names some after an address or a port (`hid-00:11:22-battery`,
+/// `ucsi-source-psy-USBC000:001`); Windows can't create a name with a colon, so there it is a
+/// dash. The reader under test only looks inside each directory, never at its name's characters.
+fn dir_of(root: &Path, name: &str) -> std::path::PathBuf {
+    root.join(if cfg!(windows) {
+        name.replace(':', "-")
+    } else {
+        name.to_string()
+    })
+}
+
 /// A power supply as the kernel shows it: its directory's files (`type`, `capacity`, `status`,
 /// `online`, `scope`), each a line.
 fn supply(root: &Path, name: &str, files: &[(&str, &str)]) {
-    let dir = root.join(name);
+    let dir = dir_of(root, name);
     fs::create_dir_all(&dir).unwrap();
     for (file, value) in files {
         fs::write(dir.join(file), format!("{value}\n")).unwrap();
@@ -29,7 +40,7 @@ fn supply(root: &Path, name: &str, files: &[(&str, &str)]) {
 
 /// A system battery: `type` Battery, its `capacity` (none: no readable one) and `status`.
 fn battery(root: &Path, name: &str, capacity: Option<&str>, status: &str) {
-    let _ = fs::remove_file(root.join(name).join("capacity"));
+    let _ = fs::remove_file(dir_of(root, name).join("capacity"));
     let mut files = vec![("type", "Battery"), ("status", status)];
     files.extend(capacity.map(|c| ("capacity", c)));
     supply(root, name, &files);
@@ -132,16 +143,9 @@ fn without_a_mains_supply_the_status_says() {
 #[test]
 fn batteries_are_told_by_type_not_name() {
     let root = temp("names");
-    // The kernel names a Bluetooth device's battery after its address, colons and all; Windows
-    // can't create such a name, and the reader (pure, over a directory) is the same either way.
-    let mouse = if cfg!(windows) {
-        "hid-00-11-22-battery"
-    } else {
-        "hid-00:11:22-battery"
-    };
     supply(
         &root,
-        mouse,
+        "hid-00:11:22-battery",
         &[
             ("type", "Battery"),
             ("scope", "Device"),
