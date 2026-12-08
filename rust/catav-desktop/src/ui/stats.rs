@@ -135,7 +135,6 @@ impl View for StatsView {
         if self.shown.as_ref() != Some(model) {
             self.shown = Some(model.clone());
         }
-        self.look_at = Instant::now() + REFRESH;
         let frame = egui::Frame::new()
             .fill(ui.visuals().panel_fill)
             .inner_margin(PAD as i8);
@@ -174,6 +173,10 @@ impl View for StatsView {
         // host sizes the window again.
         self.height = (content + 2.0 * PAD).ceil();
         actions
+    }
+
+    fn painted(&mut self, now: Instant) {
+        self.look_at = now + REFRESH;
     }
 
     fn wants_repaint(&self, _now: Instant) -> Option<Instant> {

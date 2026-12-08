@@ -311,6 +311,35 @@ fn pixels(size: (f32, f32)) -> [u32; 2] {
     [size.0.round() as u32, size.1.round() as u32]
 }
 
+/// The next look is 2 s after the pass's own time, the one the loop gave it, not after when the
+/// view happened to run: here a pass is given a time 5 s in the past.
+#[test]
+fn the_next_look_counts_from_the_time_the_pass_was_given() {
+    let m = model(data());
+    let view = StatsView::new(&m);
+    let size = view.size();
+    let mut painter = Painter::new(Box::new(view), fonts::definitions(None));
+    let t0 = Instant::now() - Duration::from_secs(5);
+    painter.paint(raw(size), pixels(size), &m, t0);
+    while painter.pass_due().is_some() {
+        // egui's own settling (its animations end).
+        let at = t0 + Duration::from_millis(50);
+        painter.paint(raw(size), pixels(size), &m, at);
+        if painter
+            .pass_due()
+            .is_none_or(|d| d > at + Duration::from_secs(1))
+        {
+            break;
+        }
+    }
+    let look = painter.due(t0).expect("a look is due");
+    assert!(
+        look.duration_since(t0) <= REFRESH + Duration::from_millis(51), // the last pass: t0 + 50 ms
+        "the look is {:?} after the pass",
+        look.duration_since(t0)
+    );
+}
+
 /// The figures are looked at every 2 s while the window is open, and only a changed one paints:
 /// the wake-up is 2 s after the last look; with the same figures the pass is skipped (nothing
 /// painted, nothing to present) and the next look is 2 s on; with a new one it paints.

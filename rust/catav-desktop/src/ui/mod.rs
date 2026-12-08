@@ -207,6 +207,10 @@ pub trait View {
         true
     }
 
+    /// A pass was laid out at `now`, the time the loop gave it (not the clock's: the view's own
+    /// timers count from it).
+    fn painted(&mut self, _now: Instant) {}
+
     /// The cat pane it shows (a playing preview, the Cat tab's demo), if any: its frames are
     /// stepped and drawn without egui (`painter`).
     fn pane(&mut self) -> Option<&mut pane::CatPane> {

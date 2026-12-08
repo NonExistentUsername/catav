@@ -193,6 +193,7 @@ impl Painter {
         let out = self.ctx.run_ui(raw, |ui| actions = view.ui(ui, model));
         self.counts.passes += 1;
         self.painted_at = Some(now);
+        self.view.painted(now);
         // `Duration::MAX`: only on input.
         self.repaint_at = out
             .viewport_output
