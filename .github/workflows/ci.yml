@@ -1,21 +1,21 @@
-# On every push and pull request: the Rust workspace's tests on macOS, Linux and Windows (the portable
-# core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves; the desktop
-# windows' golden PNGs as a step of their own on all three), clippy and the whole workspace on macOS,
-# the desktop app built on Linux (in Ubuntu 22.04: glibc 2.35, a smoke run under Xvfb with screenshots
-# of the cat, Settings, the statistics and the first-run window, the tarball and the .deb, the .deb
-# then installed and probed in clean Ubuntu 22.04 and Debian 12 images) and on Windows (its preview
-# package, a probe run and its loop wake-up gate), preview packages uploaded for 30 days, cargo-deny
-# on Linux, and a non-gating render-cost bench on Linux and Windows.
+# The checks before a release (the user's choice, 2026-12-08: not on every push): the Rust workspace's
+# tests on macOS, Linux and Windows (the portable core, drawing and snapshot tests; the Mac-only ones
+# are gated in the tests themselves; the desktop windows' golden PNGs as a step of their own on all
+# three), clippy and the whole workspace on macOS, the desktop app built on Linux (in Ubuntu 22.04:
+# glibc 2.35, a smoke run under Xvfb with screenshots of the cat, Settings, the statistics and the
+# first-run window, the tarball, the .deb and the .rpm, each installed and probed in clean Ubuntu
+# 22.04, Debian 12, Fedora and Arch images, the AUR package built there) and on Windows (a probe run
+# and its loop wake-up gate, the .msi installed, upgraded and uninstalled, the .zip), the size
+# budgets, cargo-deny on Linux, and a non-gating render-cost bench on Linux and Windows.
 name: CI
 
-# push: every branch except release-test/**, which the Release workflow runs (it calls this one,
-# workflow_call, so a rehearsal or a tag builds and tests everything once, and publishes those very
-# files). A branches filter alone never matches a tag push, so tags don't run this on their own either.
+# When it runs: inside the Release workflow (workflow_call), for a version tag and for a rehearsal
+# push to release-test/** (it builds and tests everything once and publishes those very files); and
+# by hand, from the Actions tab's "Run workflow" or `gh workflow run CI --ref <branch>`
+# (workflow_dispatch). Not on ordinary pushes or pull requests.
 on:
-  push:
-    branches-ignore: ["release-test/**"]
-  pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -1,8 +1,8 @@
 # On a version tag (v1.2.3): CI builds and tests every platform's packages (ci.yml, called), the Mac
 # job builds the signed DMG, and `publish` puts all of them on one GitHub Release. On a push to a
 # release-test/** branch it does everything except the Release: the files and their SHA256SUMS.txt
-# are listed in the run's summary and uploaded for checking. A tag or a rehearsal runs CI once, here
-# (ci.yml's own push trigger ignores release-test/** and never matches tags).
+# are listed in the run's summary and uploaded for checking. CI runs here (ci.yml has no push
+# trigger of its own; it also runs by hand, workflow_dispatch).
 # Needs two repository secrets, from scripts/setup-release-signing.sh: RELEASE_P12_BASE64 and
 # RELEASE_P12_PASSWORD.
 name: Release

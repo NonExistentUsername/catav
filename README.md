@@ -137,7 +137,7 @@ The signing identity matters: macOS ties the Input Monitoring permission to the 
 
 ## Releasing
 
-For the maintainer. One version tag makes GitHub Actions (`.github/workflows/release.yml`) run CI, which builds and install-tests every package, build and sign the Mac DMG, and then publish them all on the repository's Releases page: `Catav-<version>.dmg` (with its `.dmg.sha256`), `Catav-<version>-windows-x86_64.msi` and `.zip`, `catav_<version>-1_amd64.deb`, `catav-<version>-1.x86_64.rpm`, `catav-<version>-linux-x86_64.tar.gz`, `catav-bin-<version>-aur.tar.gz` and `SHA256SUMS.txt`. A tag runs the whole of CI first, so expect about 45 minutes.
+For the maintainer. One version tag makes GitHub Actions (`.github/workflows/release.yml`) run CI, which builds and install-tests every package, build and sign the Mac DMG, and then publish them all on the repository's Releases page: `Catav-<version>.dmg` (with its `.dmg.sha256`), `Catav-<version>-windows-x86_64.msi` and `.zip`, `catav_<version>-1_amd64.deb`, `catav-<version>-1.x86_64.rpm`, `catav-<version>-linux-x86_64.tar.gz`, `catav-bin-<version>-aur.tar.gz` and `SHA256SUMS.txt`. A tag runs the whole of CI first, so expect about 45 minutes. CI doesn't run on ordinary pushes: it runs inside a release or a rehearsal (below), or by hand (`gh workflow run CI --ref <branch>`, or **Run workflow** on the Actions tab).
 
 **Once, for the Mac:**
 
