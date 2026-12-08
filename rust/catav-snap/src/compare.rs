@@ -901,6 +901,34 @@ mod tests {
     }
 
     #[test]
+    fn the_sidecar_format_is_unchanged() {
+        let sample = Sidecar {
+            text_rects: vec![
+                Rect::new(12.0, 30.0, 96.0, 18.0),
+                Rect::new(0.5, 1.25, 33.333333333333336, 0.1 + 0.2),
+                Rect::new(-4.0, 0.0, 1e-7, 123456789.0),
+            ],
+            props: Some(vec!["santaHat".to_string(), "teaMug".into()]),
+            view: Some([390.0, 844.0, 2.625]),
+        };
+        let bytes = include_str!("../tests/data/sidecar_sample.json");
+        let path = std::env::temp_dir().join(format!("catav-snap-format-{}.json", std::process::id()));
+        write_sidecar(&path, &sample).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(written, bytes);
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(read_sidecar(&path).unwrap(), sample);
+        let _ = std::fs::remove_file(&path);
+
+        // Without props or view, and with no rects at all.
+        let bare = Sidecar::default();
+        write_sidecar(&path, &bare).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"text_rects\": []}\n");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn frames_are_numbered_pngs() {
         assert!(is_frame("idle-01"));
         assert!(is_frame("preview-sleep.wake-12"));
