@@ -223,21 +223,67 @@ fn opening_a_window_sends_no_key() {
     assert!(!windows.is_open(Surface::Stats));
     assert_eq!(raise.raised.len(), 2);
 
-    // The sources: every `.focus_window()` call in the window host and the app is the Linux
-    // raise's (X11's `_NET_ACTIVE_WINDOW`, no key injected).
-    for (file, source) in [
-        ("ui/host.rs", include_str!("../src/ui/host.rs")),
-        ("ui/mod.rs", include_str!("../src/ui/mod.rs")),
-        ("app.rs", include_str!("../src/app.rs")),
-    ] {
-        for (at, _) in source.match_indices(".focus_window(") {
-            let cfg = source[..at].rfind("#[cfg(").map(|i| &source[i..]);
-            assert!(
-                cfg.is_some_and(|c| c.starts_with("#[cfg(target_os = \"linux\")]")),
-                "{file}: focus_window outside the Linux raise"
-            );
+    // The sources: every `.focus_window()` call anywhere in the app is the Linux raise's (X11's
+    // `_NET_ACTIVE_WINDOW`, no key injected).
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let stray = focus_calls_outside_linux(&src);
+    assert!(
+        stray.is_empty(),
+        "focus_window outside the Linux raise: {stray:?}"
+    );
+}
+
+/// The `.rs` files under `dir`, found at test time so a new file or a split can't leave one out.
+fn rust_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = vec![];
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(rust_files(&path));
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            found.push(path);
         }
     }
+    found.sort();
+    found
+}
+
+/// The files under `dir` with a `.focus_window(` call whose nearest `#[cfg(` above is not the
+/// `target_os = "linux"` one, as `file:offset`; and none at all if `dir` holds no source.
+fn focus_calls_outside_linux(dir: &std::path::Path) -> Vec<String> {
+    let files = rust_files(dir);
+    assert!(!files.is_empty(), "no source under {}", dir.display());
+    let mut stray = vec![];
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        for (at, _) in source.match_indices(".focus_window(") {
+            let cfg = source[..at].rfind("#[cfg(").map(|i| &source[i..]);
+            if !cfg.is_some_and(|c| c.starts_with("#[cfg(target_os = \"linux\")]")) {
+                stray.push(format!("{}:{at}", file.display()));
+            }
+        }
+    }
+    stray
+}
+
+/// The focus guard looks in every file below `src/`, in a directory added later too: a call
+/// outside the Linux cfg is found, one under it is not.
+#[test]
+fn focus_guard_scans_every_file_below_src() {
+    let dir = std::env::temp_dir().join(format!("catav-focus-guard-{}", std::process::id()));
+    let nested = dir.join("a/b");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(
+        dir.join("lib.rs"),
+        "#[cfg(target_os = \"linux\")]\nfn r(w: W) { w.focus_window(); }\n",
+    )
+    .unwrap();
+    assert!(focus_calls_outside_linux(&dir).is_empty());
+    std::fs::write(nested.join("new.rs"), "fn r(w: W) { w.focus_window(); }\n").unwrap();
+    let stray = focus_calls_outside_linux(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(stray.len(), 1, "{stray:?}");
+    assert!(stray[0].contains("new.rs"), "{stray:?}");
 }
 
 /// FW2: the paste chords egui-winit would read the clipboard for (Ctrl+V on the logical key, or

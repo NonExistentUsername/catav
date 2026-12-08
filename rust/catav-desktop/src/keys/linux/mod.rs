@@ -94,11 +94,11 @@ pub fn press(value: i32) -> Option<Press> {
 }
 
 #[cfg(target_os = "linux")]
-mod reader;
+mod keymap;
 #[cfg(target_os = "linux")]
-mod xkb;
+mod reader;
 
 #[cfg(target_os = "linux")]
-pub use reader::*;
+pub use keymap::*;
 #[cfg(target_os = "linux")]
-pub use xkb::*;
+pub use reader::*;

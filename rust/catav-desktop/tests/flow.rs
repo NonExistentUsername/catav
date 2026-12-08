@@ -174,7 +174,7 @@ const TWO: (u16, u16) = (0x03, 0x32);
 const TAB: (u16, u16) = (0x0F, 0x09);
 
 /// The app's loop around the key flow and one cat: frames at 30 fps, the keys and the watchers'
-/// messages between them, as `app.rs` hands them on.
+/// messages between them, as `app/mod.rs` hands them on.
 struct App<T: Translator, Q: KeyQueue<T>> {
     flow: KeyFlow<T>,
     queue: Q,

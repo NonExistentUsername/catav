@@ -1,6 +1,6 @@
 //! The key flow: the OS's keys, in the order they came, through the keyboard and the password
 //! gate to the statistics and the cat, with the password and lock watchers' messages between
-//! them. [`KeyFlow`] is the app's: the loop (`app.rs`) only hands it the OS's keys and messages
+//! them. [`KeyFlow`] is the app's: the loop (`app/mod.rs`) only hands it the OS's keys and messages
 //! and the cat, and acts on what it says ([`Flowed`]), so the tests drive the same code without a
 //! window.
 //!
