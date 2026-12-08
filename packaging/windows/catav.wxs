@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows installer, WiX v4+ syntax (scripts/package-windows.sh builds it with WiX 5.0.2 and no
+     extensions, from a folder holding the files named below; -d Version=<version>). A per-machine
+     install (one UAC prompt) of catav-desktop.exe and its notices into Program Files\Catav, with a
+     Start Menu shortcut. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- The UpgradeCode ties every version of Catav together (an upgrade finds the installed one by
+       it). It was generated once and must never change. The ProductCode is new in each build. -->
+  <Package Name="Catav" Manufacturer="Catav contributors" Version="$(var.Version)" Language="1033"
+           UpgradeCode="0765EE06-9E34-4872-A18C-3425338A90AD" Scope="perMachine">
+    <!-- Any newer version, or a rebuild of the same one, replaces the installed Catav; an older one
+         stops. The old version is removed first (after InstallValidate), and Restart Manager closes a
+         running Catav before its files go (the app saves and quits on WM_QUERYENDSESSION and
+         WM_ENDSESSION). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Catav is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Apps and Features (Add or Remove Programs) shows the icon; there is nothing to modify. -->
+    <Icon Id="catav.ico" SourceFile="catav.ico" />
+    <Property Id="ARPPRODUCTICON" Value="catav.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Catav" />
+    </StandardDirectory>
+
+    <Feature Id="Catav">
+      <!-- The shortcut belongs to the exe's component: it comes and goes with it, and shows the exe's
+           own icon. -->
+      <Component Directory="INSTALLFOLDER">
+        <File Id="CatavExe" Source="catav-desktop.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Catav"
+                    WorkingDirectory="INSTALLFOLDER" />
+        </File>
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="License" Source="LICENSE.txt" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="FontLicense" Source="OFL-NotoSans.txt" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="Notices" Source="THIRD-PARTY-NOTICES.txt" />
+      </Component>
+    </Feature>
+
+    <!-- "Open at login" is the value Catav under the user's HKCU\...\Run key, which the app writes
+         itself. A full uninstall takes it away; removing the old version during an upgrade
+         (UPGRADINGPRODUCTCODE set) leaves it. Windows' own reg.exe deletes it, deferred and
+         impersonated, so as the user running the uninstall and in that user's HKCU; a missing value
+         or any other failure is ignored. A console window may flash briefly during an interactive
+         uninstall. -->
+    <CustomAction Id="ForgetOpenAtLogin" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Catav /f"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ForgetOpenAtLogin" Before="RemoveFiles"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
