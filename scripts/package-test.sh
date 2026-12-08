@@ -9,6 +9,10 @@
 #     libxcb, so the probe alone would pass without libXcursor, libXrandr or libXi);
 #   - installing only Xvfb besides, `xvfb-run -a catav-desktop --probe idle --seconds 2` prints
 #     an "ENERGY idle catav" line;
+#   - the package carries its udev scriptlets (deb: postinst and postrm mention udevadm; rpm: the
+#     post-install and post-uninstall scripts hold `udevadm control --reload`; a script path that
+#     doesn't resolve would otherwise ship the path itself as the script, which fails with 127
+#     while dnf still exits 0; arch: pacman's hook, nothing to assert);
 #   - removing the package takes the binary and the rule away.
 # aur: builds the package with makepkg as a build user, then installs it with pacman -U.
 set -euo pipefail
@@ -98,6 +102,25 @@ for f in \
   [ -e "$f" ] || fail "$f is not installed"
 done
 [ -x /usr/bin/catav-desktop ] || fail "/usr/bin/catav-desktop is not executable"
+
+echo "== udev scriptlets"
+case "$KIND" in
+  deb)
+    for f in /var/lib/dpkg/info/catav.postinst /var/lib/dpkg/info/catav.postrm; do
+      [ -f "$f" ] || fail "$f is not installed"
+      grep -q udevadm "$f" || fail "$f does not run udevadm"
+    done
+    ;;
+  rpm)
+    SCRIPTS=$(rpm -q --scripts catav)
+    for section in postinstall postuninstall; do
+      # The text from "<section> scriptlet" up to the next "... scriptlet" line.
+      body=$(printf '%s\n' "$SCRIPTS" | awk -v s="$section" '
+        $0 ~ /^[a-z]+ scriptlet/ { on = ($1 == s) ; next } on { print }')
+      printf '%s\n' "$body" | grep -q 'udevadm control --reload' || fail "the rpm's $section script does not run udevadm control --reload"
+    done
+    ;;
+esac
 
 echo "== declared dependencies"
 DEPENDS=$(pkg_depends)
