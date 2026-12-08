@@ -1,5 +1,3 @@
-//! `Modules/NightEyes/NightEyesPreviews.swift`.
-
 use super::night_eyes_module::NightEyesModule;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::cat_brain::BrainConfig;

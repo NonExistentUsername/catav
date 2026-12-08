@@ -1,5 +1,3 @@
-//! `CatKitTests/StrokeDetectorTests.swift`.
-
 use catav_core::behavior::stroke_detector::StrokeDetector;
 use catav_core::geom::Point;
 

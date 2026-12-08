@@ -1,5 +1,3 @@
-//! `Modules/BreakReminders/BreakRemindersPreviews.swift`.
-
 use super::break_reminders_module::BreakRemindersModule;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::modes::mode::Mode;

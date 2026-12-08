@@ -1,5 +1,3 @@
-//! `Behavior/Gesture.swift`.
-
 use super::modes::priority::Priority;
 use crate::animation::clips::{ClipID, ClipSpec};
 use std::fmt;
@@ -20,7 +18,7 @@ pub struct Gesture {
 }
 
 impl Gesture {
-    /// Swift's initializer with `priority: .work` defaulted (see `with_priority`).
+    /// The constructor with `priority: .work` defaulted (see `with_priority`).
     pub fn new(name: &'static str, clip: ClipSpec) -> Gesture {
         Gesture {
             name,

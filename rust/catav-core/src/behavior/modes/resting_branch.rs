@@ -1,5 +1,3 @@
-//! `Behavior/Modes/RestingBranch.swift`.
-
 use super::common_strategies::{FollowPointer, SpontaneousActivities};
 use super::mode::Mode;
 use super::mode_traits::{UsesActivities, UsesGaze};

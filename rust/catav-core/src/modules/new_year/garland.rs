@@ -1,5 +1,5 @@
-//! `Modules/NewYear/Garland.swift`: the prop's logic (`GarlandDrawing`, its route around the
-//! keyboard and its bulbs, is phase 2).
+//! The garland prop's logic; its drawing (`GarlandDrawing`, its route around the keyboard and
+//! its bulbs) belongs to the shells.
 
 use super::new_year_module::NewYearModule;
 use crate::behavior::modes::brain_facts::BrainFacts;

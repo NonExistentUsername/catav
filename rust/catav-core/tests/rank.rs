@@ -1,4 +1,4 @@
-//! `CatKitTests/RankTests.swift`: moods ranked by relation; a mood says what it beats and
+//! Moods ranked by relation; a mood says what it beats and
 //! yields to, and the tree numbers them.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;

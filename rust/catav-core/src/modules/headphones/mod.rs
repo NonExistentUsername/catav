@@ -1,5 +1,4 @@
-//! `Modules/Headphones/`. `HeadphonesDetection` (the Mac's audio devices) stays in the Mac shell
-//! (phase 3).
+//! `HeadphonesDetection` (the Mac's audio devices) stays in the Mac shell.
 
 pub mod headphones_changed;
 pub mod headphones_fact;

@@ -1,5 +1,5 @@
-//! `CatKitTests/DuckTests.swift`. The five `CatRenderer` tests (the head, mask, shadow, cut scale
-//! and Santa hat drawn while ducking) are phase 2.
+//! The duck. How the head, mask, shadow, cut scale and Santa hat are drawn while ducking belongs
+//! to the shells.
 
 mod support;
 

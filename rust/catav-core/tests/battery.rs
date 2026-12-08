@@ -1,5 +1,3 @@
-//! `CatKitTests/BatteryTests.swift`.
-
 mod support;
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -79,7 +77,6 @@ fn plugging_in_perks_up() {
 
 #[test]
 fn no_battery_no_mood() {
-    // Review Focus 3
     let mut c = cat();
     c.send(battery(None, true), 1.0);
     c.send(battery(None, false), 2.0);

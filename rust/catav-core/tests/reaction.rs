@@ -1,5 +1,3 @@
-//! `CatKitTests/ReactionTests.swift`.
-
 mod support;
 
 use catav_core::animation::animation_layer::LayerSpec;

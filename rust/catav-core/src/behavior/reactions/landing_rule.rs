@@ -1,5 +1,3 @@
-//! `Behavior/Reactions/LandingRule.swift`.
-
 use super::reaction_rule::ReactionRule;
 use crate::behavior::gesture::Gesture;
 use crate::behavior::modes::brain_facts::BrainFacts;

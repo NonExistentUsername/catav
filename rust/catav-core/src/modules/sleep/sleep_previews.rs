@@ -1,5 +1,3 @@
-//! `Modules/Sleep/SleepPreviews.swift`.
-
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::cat_brain::BrainConfig;
 use crate::behavior::gesture::Gesture;

@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/PopcornModule.swift`.
-
 use super::popcorn_bucket::PopcornBucket;
 use super::popcorn_fact::PopcornProjection;
 use super::snack_motion_layer::SnackMotionLayer;

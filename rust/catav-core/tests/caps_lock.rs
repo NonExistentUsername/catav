@@ -1,6 +1,5 @@
-//! `CatKitTests/CapsLockTests.swift`: the cat knows when Caps Lock is on, and its keyboard shows
-//! it. `theSystemFlagMapsToCapsLock` (`EventTapLogic`, the Mac shell) is phase 3;
-//! `theLightSitsOnTheCapsLockKey` (`CapsLockLight`'s drawing) is phase 2.
+//! The cat knows when Caps Lock is on, and its keyboard shows it. Reading the system flag (the
+//! Mac shell) and drawing the light belong to the shells.
 
 mod support;
 

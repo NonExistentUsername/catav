@@ -1,4 +1,4 @@
-//! `Keyboard/USKeyLabels.swift`: fallback keycap labels (US layout).
+//! Fallback keycap labels (US layout).
 
 use super::key_code::KeyCode;
 use std::collections::BTreeMap;

@@ -1,5 +1,3 @@
-//! `Modules/Dozing/DozingModule.swift`.
-
 use super::doze_bob_layer::DozeBobLayer;
 use super::doze_fact::DozeProjection;
 use crate::animation::animation_layer::LayerSpec;

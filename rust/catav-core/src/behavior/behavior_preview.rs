@@ -1,5 +1,3 @@
-//! `Behavior/BehaviorPreview.swift`.
-
 use super::activity::Activity;
 use super::cat_brain::{BrainConfig, BrainOutput};
 use super::gesture::Gesture;
@@ -42,7 +40,7 @@ impl BehaviorPreview {
     /// The longest skip a preview may ask for.
     pub const MAX_SKIP: f64 = 15.0 * 60.0;
 
-    /// Swift's initializer with no setup, `skip: 0` and no steps (see the `with_…` builders).
+    /// The constructor with no setup, `skip: 0` and no steps (see the `with_…` builders).
     pub fn new(
         id: &'static str,
         title: &'static str,
@@ -81,7 +79,7 @@ impl BehaviorPreview {
     }
 }
 
-/// What happens in one step (Swift's `PreviewStep.Event`).
+/// What happens in one step.
 #[derive(Clone, Debug)]
 pub enum PreviewStepEvent {
     Stimulus(Arc<dyn Stimulus>),
@@ -126,7 +124,7 @@ impl PreviewStep {
     }
 
     /// Types `text` (US keys), one character every `every` seconds from `from`; characters with no
-    /// key are skipped (their time still passes). Swift's `type(_:from:every:)`.
+    /// key are skipped (their time still passes).
     pub fn type_text(text: &str, from: f64, every: f64) -> Vec<PreviewStep> {
         let mut out: Vec<PreviewStep> = vec![];
         let mut t = from;

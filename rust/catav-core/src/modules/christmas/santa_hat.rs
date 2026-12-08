@@ -1,4 +1,4 @@
-//! `Modules/Christmas/SantaHat.swift`: the prop's logic (`SantaHatDrawing` is phase 2).
+//! The Santa hat prop's logic (`SantaHatDrawing` belongs to the shells).
 
 use super::christmas_fact::Christmas;
 use super::christmas_module::ChristmasModule;

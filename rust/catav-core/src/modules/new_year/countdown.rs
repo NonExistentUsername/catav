@@ -1,5 +1,5 @@
-//! `Modules/NewYear/Countdown.swift`: the prop's logic (`CountdownDrawing`, which lights the
-//! second's digit on the number row in `Countdown.color`, is phase 2).
+//! The countdown prop's logic; its drawing (`CountdownDrawing`) lights the second's digit on
+//! the number row in `Countdown.color` and belongs to the shells.
 
 use super::new_year_clock::NewYearClock;
 use crate::behavior::modes::brain_facts::BrainFacts;

@@ -1,5 +1,3 @@
-//! `Behavior/KeyMirror.swift`.
-
 use super::modes::brain_facts::BrainFacts;
 use super::paw_planner::{Paw, PawPlanner};
 use super::senses::stimulus::{

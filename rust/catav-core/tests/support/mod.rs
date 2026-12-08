@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-//! Test code shared by several test files (Swift declares these at test-module level).
+//! Test code shared by several test files.
 
 pub mod events;
 pub mod scenarios;
@@ -23,7 +23,7 @@ use catav_core::behavior::senses::stimulus::Stimulus;
 use std::sync::Arc;
 use test_cat::{Frame, TestCat};
 
-/// `ModeTreeTests.swift`'s `TestAlways`.
+/// A condition that always holds.
 pub struct TestAlways;
 
 impl Condition for TestAlways {
@@ -32,7 +32,7 @@ impl Condition for TestAlways {
     }
 }
 
-/// `ModeTreeTests.swift`'s `TestNever`.
+/// A condition that never holds.
 pub struct TestNever;
 
 impl Condition for TestNever {
@@ -41,14 +41,14 @@ impl Condition for TestNever {
     }
 }
 
-/// `CatalogTests.swift`'s `stubClip`.
+/// A stub clip.
 pub fn stub_clip(name: &'static str) -> ClipSpec {
     ClipSpec::new(name, false, |_| {
         Clip::new(1.0, vec![ClipKey::new(0.0, &[]), ClipKey::new(1.0, &[])])
     })
 }
 
-/// `ExtensibilityTests.swift`'s `PointerInRightEdge`: the pointer is near the canvas's right edge.
+/// `PointerInRightEdge`: the pointer is near the canvas's right edge.
 pub struct PointerInRightEdge;
 
 impl Condition for PointerInRightEdge {
@@ -57,7 +57,7 @@ impl Condition for PointerInRightEdge {
     }
 }
 
-/// `ExtensibilityTests.swift`'s `HeadDip`: how far the head dips in a mode.
+/// `HeadDip`: how far the head dips in a mode.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct HeadDip {
     pub amount: f64,
@@ -69,7 +69,7 @@ impl Trait for HeadDip {
     }
 }
 
-/// `ExtensibilityTests.swift`'s `HeadDipLayer`: lowers the head by the mode's `HeadDip`.
+/// `HeadDipLayer`: lowers the head by the mode's `HeadDip`.
 #[derive(Default)]
 pub struct HeadDipLayer {
     dip: f64,
@@ -90,12 +90,12 @@ impl AnimationLayer for HeadDipLayer {
     }
 }
 
-/// Whether a strategy (or any trait object with an `Any` supertrait) is a `T`: Swift's `is`.
+/// Whether a strategy (or any trait object with an `Any` supertrait) is a `T`.
 pub fn is<T: 'static>(value: &dyn std::any::Any) -> bool {
     value.is::<T>()
 }
 
-/// `AttentionBudgetTests.swift`'s `NudgeEveryTick`: asks for a gesture on every tick, at a chosen
+/// `NudgeEveryTick`: asks for a gesture on every tick, at a chosen
 /// priority.
 pub struct NudgeEveryTick {
     pub priority: Priority,
@@ -121,15 +121,14 @@ impl ReactionRule for NudgeEveryTick {
     }
 }
 
-/// `AttentionBudgetTests.swift`'s `nudgingCat`: the standard cat plus `NudgeEveryTick`. (Swift's
-/// `tracing:` parameter never reached the cat, so it is left out.)
+/// The standard cat plus `NudgeEveryTick`.
 pub fn nudging_cat(priority: Priority) -> TestCat {
     let catalog =
         BehaviorCatalog::standard().adding_reaction(NudgeEveryTick::new(priority), vec![]);
     TestCat::with(Arc::new(catalog), BrainConfig::new(), 30.0, false)
 }
 
-/// The frame nearest `t` (the first of two as near): the Swift suites' private `frame(_:at:)`.
+/// The frame nearest `t` (the first of two as near).
 pub fn frame_at(cat: &TestCat, t: f64) -> &Frame {
     cat.frames()
         .iter()
@@ -142,7 +141,7 @@ pub fn frame_at(cat: &TestCat, t: f64) -> &Frame {
         .expect("the cat has run")
 }
 
-/// `StimulusTests.swift`'s `SeenStimuli`: a module fact, the type names of the stimuli a test
+/// `SeenStimuli`: a module fact, the type names of the stimuli a test
 /// projection saw, in order.
 #[derive(Clone)]
 pub struct SeenStimuli {
@@ -155,7 +154,7 @@ impl Fact for SeenStimuli {
     }
 }
 
-/// Swift's `String(describing: type(of: stimulus))`: the type name that leads the stimulus's `Debug`.
+/// The type name that leads the stimulus's `Debug`.
 pub fn type_name(s: &dyn Stimulus) -> String {
     let debug = format!("{s:?}");
     debug
@@ -165,7 +164,7 @@ pub fn type_name(s: &dyn Stimulus) -> String {
         .to_string()
 }
 
-/// `StimulusTests.swift`'s `RecordingProjection`: records every stimulus in `SeenStimuli`.
+/// `RecordingProjection`: records every stimulus in `SeenStimuli`.
 #[derive(Clone)]
 pub struct RecordingProjection;
 

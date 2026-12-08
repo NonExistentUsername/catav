@@ -1,4 +1,4 @@
-//! `Modules/Christmas/SettledSnow.swift`: the prop's logic (`SettledSnowDrawing` is phase 2).
+//! The settled snow prop's logic (`SettledSnowDrawing` belongs to the shells).
 
 use super::christmas_fact::Christmas;
 use super::christmas_module::ChristmasModule;

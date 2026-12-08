@@ -1,5 +1,3 @@
-//! `Modules/IdleLife/`.
-
 pub mod ear_twitch_activity;
 pub mod groom_activity;
 pub mod idle_life_module;

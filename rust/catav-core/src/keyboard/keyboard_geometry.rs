@@ -1,5 +1,3 @@
-//! `Keyboard/KeyboardGeometry.swift`.
-
 use super::key_code::{KeyCode, KeyRole, ModifierKind, Side};
 use crate::geom::{Rect, Size};
 use std::collections::HashMap;
@@ -15,7 +13,7 @@ pub struct KeyCap {
     pub symbol: Option<&'static str>,
 }
 
-/// The keyboard's shape: a MacBook's ANSI, ISO or JIS, or a PC's ANSI or ISO (phase 4, appended so
+/// The keyboard's shape: a MacBook's ANSI, ISO or JIS, or a PC's ANSI or ISO (appended so
 /// the FFI's layout bytes 0–2 keep their meaning). JIS is the Mac's only.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum PhysicalLayout {

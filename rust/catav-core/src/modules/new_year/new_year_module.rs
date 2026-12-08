@@ -1,5 +1,3 @@
-//! `Modules/NewYear/NewYearModule.swift`.
-
 use super::countdown::Countdown;
 use super::fireworks::Fireworks;
 use super::garland::Garland;

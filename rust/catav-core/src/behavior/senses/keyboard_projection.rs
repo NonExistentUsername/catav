@@ -1,5 +1,3 @@
-//! `Behavior/Senses/KeyboardProjection.swift`.
-
 use super::projection::Projection;
 use super::stimulus::{KeyInput, ModifiersReported, Stimulus};
 use crate::behavior::modes::brain_facts::BrainFacts;

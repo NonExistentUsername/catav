@@ -1,5 +1,3 @@
-//! `Behavior/Modes/CoveringEyesMode.swift`.
-
 use super::common_strategies::{HoldOffActivities, LookNowhere, NeutralPose};
 use super::conditions::SecureInputWatched;
 use super::mode::Mode;

@@ -1,4 +1,4 @@
-//! `CatKitTests/TraitTests.swift` (`trait` is a Rust keyword).
+//! Trait sets (the file is `trait_set` because `trait` is a Rust keyword).
 
 mod support;
 

@@ -1,5 +1,3 @@
-//! `Modules/Petting/PettingMode.swift`.
-
 use super::petting_conditions::StrokeLingers;
 use crate::animation::animation_layer::PawPair;
 use crate::animation::clips::{Clip, ClipID, ClipKey, ClipSpec, PoseChannel::*};
@@ -27,7 +25,7 @@ impl ModeSpec {
                 UsesActivities::new(PausedActivities).into(),
                 Purrs::new(true).into(),
                 UsesPose::new(PettingPose).into(),
-                // Swift's `Breathing(scale: 1.3)`: the other fields at their defaults.
+                // `scale: 1.3`, the other fields at their defaults.
                 Breathing {
                     scale: 1.3,
                     ..Breathing::standard()

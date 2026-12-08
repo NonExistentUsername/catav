@@ -1,5 +1,3 @@
-//! `Modules/Music/MusicModule.swift`.
-
 use super::listening_modes::MusicBobLayer;
 use super::music_fact::MusicProjection;
 use crate::animation::animation_layer::LayerSpec;

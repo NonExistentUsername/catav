@@ -1,5 +1,3 @@
-//! `Animation/Layers/LandBumpLayer.swift`.
-
 use crate::animation::animation_layer::{
     AnimationContext, AnimationFrame, AnimationLayer, PawLanding, PawPair,
 };

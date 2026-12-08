@@ -1,6 +1,5 @@
-//! `CatKitTests/ReviewFixTests.swift`: regression tests for the final whole-branch review findings.
-//! `pendingCommandsAreCapped` and `pendingGesturesAreCapped` read crate-private caps, so they live
-//! beside `CatBrain` (`src/behavior/cat_brain.rs`'s tests).
+//! Regression tests for review findings. The tests of the pending-command and pending-gesture caps
+//! read crate-private caps, so they live beside `CatBrain` (`src/behavior/cat_brain.rs`'s tests).
 
 use catav_core::animation::cat_animator::CatAnimator;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;

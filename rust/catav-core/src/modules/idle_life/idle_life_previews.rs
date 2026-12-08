@@ -1,5 +1,3 @@
-//! `Modules/IdleLife/IdleLifePreviews.swift`.
-
 use crate::behavior::activity::Activity;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 

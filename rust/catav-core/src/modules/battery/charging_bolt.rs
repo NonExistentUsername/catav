@@ -1,4 +1,4 @@
-//! `Modules/Battery/ChargingBolt.swift`: the prop's logic (`ChargingBoltDrawing` is phase 2).
+//! The charging bolt prop's logic (`ChargingBoltDrawing` belongs to the shells).
 
 use super::battery_fact::Battery;
 use crate::behavior::modes::brain_facts::BrainFacts;

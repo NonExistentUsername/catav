@@ -1,4 +1,4 @@
-//! `CatKitTests/ModuleSettingsStoreTests.swift`, on an in-memory `SettingsStorage` (the Mac's
+//! Module settings on an in-memory `SettingsStorage` (the Mac's
 //! UserDefaults stays in the shell).
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -30,7 +30,6 @@ fn untyped_access_matches_typed() {
 
 #[test]
 fn legacy_values_carry_over() {
-    // Review Focus 1
     let modules = BehaviorCatalog::standard_modules();
     let mut d = MemoryStorage::new();
     d.set_number("catav.sleepDelay", 300.0);
@@ -60,7 +59,6 @@ fn legacy_values_carry_over() {
 
 #[test]
 fn migration_never_overwrites_and_keeps_old_keys() {
-    // Review Focus 1
     let mut d = MemoryStorage::new();
     d.set_number("catav.sleep.fallAsleepAfter", 60.0);
     d.set_number("catav.sleepDelay", 300.0);
@@ -71,7 +69,6 @@ fn migration_never_overwrites_and_keeps_old_keys() {
 
 #[test]
 fn save_then_load_round_trips() {
-    // Review Focus 2 and 4
     let modules = BehaviorCatalog::standard_modules();
     let mut d = MemoryStorage::new();
     let mut s = ModuleSettings::new();
@@ -85,9 +82,9 @@ fn save_then_load_round_trips() {
     assert!(!d.contains("catav.sleep.bedtime")); // untouched options aren't stored
 }
 
-/// Review Focus 4: the Mac's saved settings load through these exact strings.
+/// The Mac's saved settings load through these exact strings.
 #[test]
-fn settings_keys_match_swift() {
+fn settings_keys_are_the_saved_strings() {
     assert_eq!(
         ModuleSettingsStore::switch_key(ModuleID::SLEEP),
         "catav.sleep.on"
@@ -138,7 +135,6 @@ fn settings_keys_match_swift() {
 
 #[test]
 fn bedtime_follows_sleep_options() {
-    // Review Focus 3
     let mut s = ModuleSettings::new();
     assert!(SleepModule::is_bedtime(&s, 1410));
     assert!(SleepModule::is_bedtime(&s, 120));

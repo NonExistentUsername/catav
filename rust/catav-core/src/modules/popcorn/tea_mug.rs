@@ -1,5 +1,5 @@
-//! `Modules/Popcorn/TeaMug.swift`: the prop's logic (`TeaMugDrawing` is phase 2, except the two
-//! points `TeaTests` measures the held mug by).
+//! The tea mug prop's logic (`TeaMugDrawing` belongs to the shells, except the two points the
+//! tea tests measure the held mug by).
 
 use super::popcorn_fact::{Popcorn, Snack};
 use crate::behavior::modes::brain_facts::BrainFacts;

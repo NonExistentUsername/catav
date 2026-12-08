@@ -1,5 +1,3 @@
-//! `Behavior/Modes/TypingMode.swift`.
-
 use super::common_strategies::{HoldOffActivities, LookAtLastKey, NeutralPose};
 use super::conditions::KeyedRecently;
 use super::mode::Mode;

@@ -1,5 +1,3 @@
-//! `Modules/Dozing/DozingAtKeysMode.swift`.
-
 use super::doze_fact::Doze;
 use crate::animation::animation_layer::PawPair;
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel::*};

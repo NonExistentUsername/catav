@@ -1,5 +1,5 @@
-//! `Modules/Routines/RoutineProps.swift`: the props' logic (`FoodBowlDrawing`,
-//! `LitterPuffsDrawing` and `PaperClipDrawing`, with their particle seeds and paths, are phase 2).
+//! The routines' props' logic; their drawings (`FoodBowlDrawing`, `LitterPuffsDrawing` and
+//! `PaperClipDrawing`, with their particle seeds and paths) belong to the shells.
 
 use super::routines_fact::{Routine, Routines};
 use crate::behavior::activity::Activity;

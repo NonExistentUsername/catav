@@ -1,5 +1,5 @@
-//! `Behavior/Senses/LocalTime.swift`. `LocalTime.make(at:timeZone:region:)` reads the Mac's
-//! calendar and time-zone table, so it stays in the shell (phase 3).
+//! The local time the cat senses. Reading it from the Mac's calendar and time-zone table
+//! (`LocalTime.make(at:timeZone:region:)`) stays in the shell.
 
 use super::stimulus::Stimulus;
 
@@ -22,7 +22,7 @@ pub struct LocalTime {
 }
 
 impl LocalTime {
-    /// Swift's initializer with `utcOffset: 0, zoneLatitude: nil, zoneLongitude: nil,
+    /// The constructor with `utcOffset: 0, zoneLatitude: nil, zoneLongitude: nil,
     /// daylightSaving: false` defaulted.
     pub fn new(month: i64, day: i64, seconds_into_day: f64, southern: bool) -> LocalTime {
         LocalTime {

@@ -13,7 +13,7 @@ fn max_takes_second_on_tie() {
 }
 
 #[test]
-fn nan_handling_matches_swift() {
+fn nan_handling_is_pinned() {
     assert!(min(f64::NAN, 1.0).is_nan());
     assert!(max(f64::NAN, 1.0).is_nan());
     assert_eq!(min(1.0, f64::NAN), 1.0);

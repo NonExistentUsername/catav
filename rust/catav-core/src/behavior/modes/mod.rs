@@ -1,4 +1,4 @@
-//! `Behavior/Modes/`: the mode tree, its traits and strategies, and the core modes.
+//! The mode tree, its traits and strategies, and the core modes.
 
 pub mod attending_branch;
 pub mod awake_branch;

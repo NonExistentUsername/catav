@@ -1,5 +1,3 @@
-//! `CatKitTests/FactTests.swift`.
-
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::modes::brain_facts::{BrainFacts, Fact};
 

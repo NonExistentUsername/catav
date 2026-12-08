@@ -1,4 +1,4 @@
-//! `Behavior/Senses/`: stimuli and the projections that keep the facts current.
+//! Stimuli and the projections that keep the facts current.
 
 pub mod calendar_fact;
 pub mod keyboard_projection;

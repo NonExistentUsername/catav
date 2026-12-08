@@ -1,5 +1,3 @@
-//! `Modules/Battery/BatteryModes.swift`.
-
 use super::battery_fact::Battery;
 use crate::animation::animation_layer::PawPair;
 use crate::animation::pose::Pose;

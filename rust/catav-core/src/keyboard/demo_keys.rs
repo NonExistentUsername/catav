@@ -1,4 +1,4 @@
-//! `DemoKeys` from `View/CatView.swift`: maps characters to US key codes for demo typing.
+//! Maps characters to US key codes for demo typing.
 
 use super::key_code::KeyCode;
 use super::us_key_labels::USKeyLabels;

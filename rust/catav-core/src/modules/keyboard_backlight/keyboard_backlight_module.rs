@@ -1,5 +1,3 @@
-//! `Modules/Backlight/KeyboardBacklightModule.swift`.
-
 use super::keyboard_backlight_changed::KeyboardBacklightProjection;
 use super::keyboard_backlight_prop::KeyboardBacklightProp;
 use crate::behavior::behavior_preview::BehaviorPreview;

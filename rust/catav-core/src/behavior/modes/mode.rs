@@ -1,5 +1,3 @@
-//! `Behavior/Modes/Mode.swift`.
-
 use std::fmt;
 
 /// Names a node of the behavior tree. Leaves are what the brain reports as the cat's mode; branch

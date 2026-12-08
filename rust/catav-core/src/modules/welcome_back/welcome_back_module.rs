@@ -1,5 +1,3 @@
-//! `Modules/WelcomeBack/WelcomeBackModule.swift`.
-
 use super::welcome_back_fact::{WelcomeBackProjection, WelcomeBackRule};
 use crate::behavior::behavior_preview::BehaviorPreview;
 use crate::behavior::catalog_builder::CatalogBuilder;

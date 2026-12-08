@@ -1,4 +1,4 @@
-//! `Behavior/ModuleSettingsStore.swift`, on a `SettingsStorage` (the Mac's UserDefaults in the shell).
+//! Module settings on a `SettingsStorage` (the Mac's UserDefaults in the shell).
 
 use super::module::{BehaviorModule, ModuleID};
 use super::module_settings::{ModuleSettings, SettingKind, SettingValue};

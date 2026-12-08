@@ -1,12 +1,12 @@
-//! `View/CatView.swift`'s logic: the view's clock (`advance(by:fps:)`, `skip(_:)`, `step(to:)`),
+//! The cat view's logic: the view's clock (`advance(by:fps:)`, `skip(_:)`, `step(to:)`),
 //! its keyboard entry point with the paused and mirroring-paused rules and the key pop-up text, the
 //! pointer, bedtime, the mode's frame rate and status text, and the hooks. The drawing half (the
 //! layer host, the renderer, the display link, `snapshot`) belongs to the shells and `catav-draw`,
 //! which draw each frame this returns. `DemoKeys` is `keyboard/demo_keys.rs`. Demo typing
 //! (`demoText`, timed by the system's random numbers) and a live view's pointer polling are the Mac
-//! shell's (phase 3).
+//! shell's.
 //!
-//! The session keeps one clock, started at 0: Swift's manual clock. `advance` and `skip` run it;
+//! The session keeps one clock, started at 0 (a manual clock). `advance` and `skip` run it;
 //! `step_to` is the display link's tick, and moves it to the shell's time; `set_now` moves it there
 //! between ticks, so inputs carry the shell's time.
 
@@ -64,7 +64,7 @@ pub struct CatSession {
     cat: Cat,
     /// For the pointer's `over_cat`.
     cat_layout: CatLayout,
-    /// The clock: the brain's time (Swift's `manualTime`).
+    /// The clock: the brain's time.
     manual_time: f64,
     last_frame: Option<f64>,
     /// Text to show when a paw lands on a key, by the key the cat has, kept for at most `POPUP_TTL`
@@ -187,7 +187,7 @@ impl CatSession {
             });
             return;
         }
-        // With pop-ups off the characters are not kept at all (Swift kept them for 0.3 s
+        // With pop-ups off the characters are not kept at all (they were once kept for 0.3 s
         // regardless): nothing needs them, and password-field detection is best effort.
         if self.show_popups
             && !self.cat.brain.config().mirroring_paused
@@ -272,7 +272,7 @@ impl CatSession {
     /// (hooks included) and only the last step is drawn; it is returned. Nothing runs for a time
     /// that isn't positive and finite.
     pub fn skip(&mut self, seconds: f64) -> Option<CatFrame> {
-        // Swift's `guard seconds > 0`, and no endless skip.
+        // Only a positive, finite skip runs; an endless one would never return.
         if !seconds.is_finite() || seconds <= 0.0 {
             return None;
         }

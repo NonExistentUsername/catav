@@ -1,5 +1,3 @@
-//! `Animation/Layers/ModePoseLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::animation::pose::{Pose, ScalarChannel};
 use crate::behavior::modes::mode_traits::UsesPose;
@@ -26,7 +24,7 @@ impl Smoothing {
 }
 
 impl Trait for Smoothing {
-    /// Swift's defaults: `eyeHalfLife: 0.07, bodyHalfLife: 0.14`.
+    /// The defaults: `eyeHalfLife: 0.07, bodyHalfLife: 0.14`.
     fn standard() -> Smoothing {
         Smoothing::new(0.07, 0.14)
     }
@@ -57,7 +55,7 @@ struct Smoothed {
     is_eye: bool,
 }
 
-/// Whether `channel` is the key path `field` reads (Swift compares `WritableKeyPath`s).
+/// Whether `channel` is the key path `field` reads.
 fn is(channel: &ScalarChannel, field: fn(&Pose) -> f64) -> bool {
     const PROBE: f64 = -12_345.678;
     let mut p = Pose::sitting();

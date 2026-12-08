@@ -1,5 +1,3 @@
-//! `Modules/Music/MusicPreviews.swift`.
-
 use super::music_fact::{AudioActivity, AudioActivityChanged};
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::modes::mode::Mode;

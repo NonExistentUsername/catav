@@ -1,5 +1,3 @@
-//! `Behavior/Modes/AwakeBranch.swift`.
-
 use super::mode::Mode;
 use super::mode_tree::ModeSpec;
 

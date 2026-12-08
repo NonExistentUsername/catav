@@ -1,4 +1,4 @@
-//! `CatKitTests/ShortcutReactionsTests.swift`: reactions to shortcuts: the copy chip, the save
+//! Reactions to shortcuts: the copy chip, the save
 //! stamp, a held key's lean, Caps Lock shouting.
 
 mod support;
@@ -84,7 +84,6 @@ fn copy_then_paste_pats_the_chip() {
 
 #[test]
 fn copy_spam_picks_up_once() {
-    // Review Focus 1
     let mut c = cat(|_| {});
     for t in [1.0, 1.4, 1.8, 2.2] {
         chord(&mut c, KeyCode::C, t);
@@ -95,7 +94,6 @@ fn copy_spam_picks_up_once() {
 
 #[test]
 fn a_stale_chip_is_not_patted() {
-    // Review Focus 1
     let mut c = cat(|_| {});
     chord(&mut c, KeyCode::C, 1.0);
     chord(&mut c, KeyCode::V, 62.0);
@@ -224,7 +222,7 @@ fn each_option_silences_its_reaction() {
 
 #[test]
 fn ten_copies_pick_up_once() {
-    // Review Focus 1, as the review asked: ten over four seconds
+    // Ten copies over four seconds.
     let mut c = cat(|_| {});
     for i in 0..10 {
         chord(&mut c, KeyCode::C, 1.0 + (i as f64) * 0.4);

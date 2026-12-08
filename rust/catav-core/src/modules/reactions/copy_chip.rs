@@ -1,4 +1,4 @@
-//! `Modules/Reactions/CopyChip.swift`: the props' logic (their drawings are phase 2).
+//! The copy chip props' logic (their drawings belong to the shells).
 
 use super::shortcuts::Shortcuts;
 use crate::behavior::modes::brain_facts::BrainFacts;

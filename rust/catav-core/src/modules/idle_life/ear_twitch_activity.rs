@@ -1,5 +1,3 @@
-//! `Modules/IdleLife/EarTwitchActivity.swift`.
-
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel::*};
 use crate::behavior::activity::Activity;
 use std::sync::LazyLock;

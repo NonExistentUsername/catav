@@ -1,13 +1,12 @@
-//! `CatKitTests/ScaleBenchmark.swift`.
 //!
 //! A catalog far bigger than today's: 500 extra modes, 500 transitions to them and 500 reaction
 //! rules, none of which ever fire — so every condition and every rule is checked, and fails, on
 //! every frame. Like real ones, the rules do work every tick, and they and the conditions read a
 //! module fact that a projection keeps up to date.
 //!
-//! Runs only with `CATAV_BENCH=1`, in release (the benchmark Swift's old bench target ran):
+//! Runs only with `CATAV_BENCH=1`, in release (the scale benchmark):
 //! `CATAV_BENCH=1 cargo test --release --test scale_benchmark -- --nocapture`. Otherwise it returns
-//! at once (Swift's `.enabled(if:)`), since timing a debug build would be noise.
+//! at once, since timing a debug build would be noise.
 
 mod support;
 
@@ -163,7 +162,7 @@ fn microseconds_per_frame(
     runs: usize,
 ) -> f64 {
     let s = GoldenScenario::by_name("zone");
-    // Stable by time, as Swift's sort on (time, offset).
+    // Ordered by time, then by listed position; stable by time gives that.
     let mut events: Vec<_> = s.events.iter().collect();
     events.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut best = f64::INFINITY;

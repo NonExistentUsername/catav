@@ -1,4 +1,4 @@
-//! `Behavior/Modes/Conditions.swift`: the conditions of the core transitions; the feature modules
+//! The conditions of the core transitions; the feature modules
 //! keep their own.
 
 use super::brain_facts::BrainFacts;

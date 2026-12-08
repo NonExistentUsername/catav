@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/SnackMotionLayer.swift`.
-
 use super::popcorn_fact::Popcorn;
 use crate::animation::animation_layer::{
     AnimationContext, AnimationFrame, AnimationLayer, ClipEvent, LayerSpec,

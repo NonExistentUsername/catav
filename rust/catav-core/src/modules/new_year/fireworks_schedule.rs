@@ -1,5 +1,3 @@
-//! `Modules/NewYear/FireworksSchedule.swift`.
-
 use super::new_year_clock::NewYearClock;
 use crate::geom::Point;
 use crate::random::Random;
@@ -35,7 +33,7 @@ impl NightBuilder {
         self.rng.in_closed(low..=high)
     }
 
-    /// Swift's `add(_:big:)`: draws in argument order (center x and y, radius, sparks, palette,
+    /// Adds a firework: draws in argument order (center x and y, radius, sparks, palette,
     /// seed), then the next burst takes the other side.
     fn add(&mut self, t: f64, big: bool) {
         let center = if self.right {
@@ -85,7 +83,7 @@ impl FireworksSchedule {
     ];
 
     pub fn night(seed: u64) -> Vec<Burst> {
-        // Swift: seed &* C &+ 2026 == (seed &* C) &+ 2026
+        // (seed * C) + 2026, wrapping
         let mut n = NightBuilder {
             rng: Random::new(seed.wrapping_mul(0x2545_F491_4F6C_DD1D).wrapping_add(2026)),
             out: vec![],

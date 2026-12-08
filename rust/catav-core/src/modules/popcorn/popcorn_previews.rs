@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/PopcornPreviews.swift`.
-
 use super::popcorn_module::PopcornModule;
 use super::video_playing_changed::VideoPlayingChanged;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};

@@ -1,5 +1,3 @@
-//! `CatKitTests/MusicTests.swift`.
-
 mod support;
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -59,7 +57,6 @@ fn browser_audio_counts_without_video_or_call() {
 
 #[test]
 fn browser_audio_during_video_or_call_is_not_music() {
-    // Review Focus 4
     let mut video = cat();
     video.send(VideoPlayingChanged { on: true }, 0.5);
     video.send(audio(false, true, false), 1.0);

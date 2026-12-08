@@ -1,5 +1,3 @@
-//! `Behavior/Modes/Priority.swift`.
-
 use super::mode::Mode;
 use std::fmt;
 use std::ops::{Add, Sub};

@@ -1,5 +1,3 @@
-//! `Modules/Sleep/SleepConditions.swift`.
-
 use crate::behavior::modes::brain_facts::BrainFacts;
 use crate::behavior::modes::strategies::Condition;
 use crate::math::min;

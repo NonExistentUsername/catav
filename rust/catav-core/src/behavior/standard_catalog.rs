@@ -1,5 +1,3 @@
-//! `Behavior/StandardCatalog.swift`.
-
 use super::behavior_catalog::BehaviorCatalog;
 use super::catalog_builder::CatalogBuilder;
 use super::core_module::CoreModule;
@@ -37,7 +35,7 @@ impl BehaviorCatalog {
         STANDARD.clone()
     }
 
-    /// The cat as it ships on `platform`, which can serve `availability` (phase 4: Windows and
+    /// The cat as it ships on `platform`, which can serve `availability` (Windows and
     /// Linux). The Mac with everything is `standard()`; any other is built anew, once per shell.
     pub fn standard_on(platform: Platform, availability: Availability) -> Arc<BehaviorCatalog> {
         if platform == Platform::Mac && availability == Availability::all() {
@@ -50,7 +48,8 @@ impl BehaviorCatalog {
         ))
     }
 
-    /// The modules the cat ships with, core first, in Swift's order: activities are picked,
+    /// The modules the cat ships with, core first, in an order the golden traces pin: activities
+    /// are picked,
     /// layers placed and props reported in this order (`tests/standard_catalog.rs` pins it).
     pub fn standard_modules() -> Vec<Arc<dyn BehaviorModule>> {
         vec![
@@ -91,7 +90,8 @@ impl BehaviorCatalog {
             .filter(|m| m.switchable())
             .cloned()
             .collect();
-        // Swift sorts by `(rank, offset)`; a stable sort by rank is the same order.
+        // Ordered by rank, then by module offset; a stable sort by rank gives that order, and the
+        // golden traces pin it.
         features.sort_by_key(rank);
         features
     }

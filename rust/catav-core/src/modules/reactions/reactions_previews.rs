@@ -1,5 +1,3 @@
-//! `Modules/Reactions/ReactionsPreviews.swift`.
-
 use super::reactions_module::ReactionsModule;
 use crate::behavior::behavior_preview::{
     BehaviorPreview, PreviewStep, PreviewStepEvent, PreviewTarget,

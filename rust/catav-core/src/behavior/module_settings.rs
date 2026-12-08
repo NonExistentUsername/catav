@@ -1,5 +1,3 @@
-//! `Behavior/ModuleSettings.swift`.
-
 use super::module::{BehaviorModule, ModuleID};
 use crate::platform::Availability;
 use std::collections::BTreeMap;
@@ -193,7 +191,7 @@ impl SettingSpec {
 /// The module switches and option values the person chose. Anything not set is at its default, so
 /// an empty one is the cat as it ships. Any value is kept, not just a declared choice.
 ///
-/// With them, which features this computer can serve (phase 4): one it can't reads as off,
+/// With them, which features this computer can serve: one it can't reads as off,
 /// however it is switched, and the switch is kept for a computer that can.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct ModuleSettings {
@@ -209,8 +207,8 @@ impl ModuleSettings {
         ModuleSettings::default()
     }
 
-    /// Swift's `isOn(_:default:)`; off, whatever the switch, for a feature this computer can't
-    /// serve.
+    /// Whether the feature is on (its default if unset); off, whatever the switch, for a feature
+    /// this computer can't serve.
     pub fn is_on_id(&self, id: ModuleID, default: bool) -> bool {
         if !self.availability.is_available(id) {
             return false;
@@ -235,13 +233,13 @@ impl ModuleSettings {
         self.availability = availability;
     }
 
-    /// Swift's `set(_:on:)`.
+    /// Switches the feature on or off.
     pub fn set_on(&mut self, id: ModuleID, on: bool) {
         self.values
             .insert(id.name().to_string(), SettingValue::Bool(on));
     }
 
-    /// An option's value, else its default (Swift's `self[key]`).
+    /// An option's value, else its default.
     pub fn get<V: SettingType>(&self, key: SettingKey<V>) -> V {
         self.stored(key.module, key.name)
             .and_then(|v| V::from_value(*v))
@@ -265,7 +263,7 @@ impl ModuleSettings {
         self.values.get(key)
     }
 
-    /// Sets an option (Swift's `self[key] = value`).
+    /// Sets an option.
     pub fn set<V: SettingType>(&mut self, key: SettingKey<V>, value: V) {
         self.values.insert(key.storage_key(), value.into_value());
     }

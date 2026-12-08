@@ -110,8 +110,8 @@ fn target_frame_falls_back_to_default_and_lowest_display() {
 }
 
 #[test]
-fn json_matches_swifts_codable() {
-    // Swift: CGVector encodes as [dx, dy]; displayID keeps its capitalisation; enum is its name.
+fn json_matches_the_saved_format() {
+    // The saved format: a vector is [dx, dy]; displayID keeps its capitalisation; enum is its name.
     let a = CornerAnchor {
         display_id: 2,
         corner: ScreenCorner::TopLeft,

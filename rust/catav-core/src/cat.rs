@@ -1,5 +1,3 @@
-//! `Cat.swift`.
-
 use crate::animation::cat_animator::CatAnimator;
 use crate::animation::pose::Pose;
 use crate::behavior::behavior_catalog::BehaviorCatalog;
@@ -27,7 +25,7 @@ pub struct Cat {
 }
 
 impl Cat {
-    /// Swift's initializer with `layout: .standard`.
+    /// The constructor with `layout: .standard`.
     pub fn new(
         geometry: KeyboardGeometry,
         config: BrainConfig,

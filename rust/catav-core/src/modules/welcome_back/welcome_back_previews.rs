@@ -1,5 +1,3 @@
-//! `Modules/WelcomeBack/WelcomeBackPreviews.swift`.
-
 use super::welcome_back_module::WelcomeBackModule;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::gesture::Gesture;

@@ -1,5 +1,3 @@
-//! `Modules/Dozing/DozingPreviews.swift`.
-
 use super::dozing_module::DozingModule;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::cat_brain::BrainConfig;

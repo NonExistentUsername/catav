@@ -1,5 +1,3 @@
-//! `Modules/Headphones/HeadphonesMotionLayer.swift`.
-
 use crate::animation::animation_layer::{
     AnimationContext, AnimationFrame, AnimationLayer, ClipEvent,
 };

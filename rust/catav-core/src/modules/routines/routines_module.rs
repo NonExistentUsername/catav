@@ -1,5 +1,3 @@
-//! `Modules/Routines/RoutinesModule.swift`.
-
 use super::routine_props::{FoodBowl, LitterPuffs, PaperClip};
 use super::routines_fact::RoutinesProjection;
 use crate::behavior::activity::Activity;

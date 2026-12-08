@@ -1,5 +1,3 @@
-//! `Rig/TwoBoneIK.swift`.
-
 use crate::behavior::paw_planner::Paw;
 use crate::geom::{Point, clamp};
 use crate::math::{max, min};

@@ -1,9 +1,10 @@
-//! Swift-identical randomness: SplitMix64 plus the standard library's
-//! `Double.random(in:using:)` and `Bool.random(using:)` algorithms.
+//! Deterministic randomness: SplitMix64 plus Lemire's multiply-shift for bounded draws, the
+//! range and bit-17 `bool` algorithms the golden traces were recorded with. The golden traces pin
+//! it.
 
 use std::ops::{Range, RangeInclusive};
 
-/// SplitMix64 (from `CatKit/Behavior/ActivityPicker.swift`) with Swift's draw algorithms.
+/// SplitMix64 with the draw algorithms below.
 #[derive(Clone, Debug)]
 pub struct Random {
     state: u64,
@@ -25,7 +26,7 @@ impl Random {
         z ^ (z >> 31)
     }
 
-    /// Swift's `RandomNumberGenerator.next(upperBound:)` (Lemire's multiply-shift).
+    /// A draw below `upper_bound` by Lemire's multiply-shift.
     fn next_below(&mut self, upper_bound: u64) -> u64 {
         let mut m = u128::from(self.next_u64()) * u128::from(upper_bound);
         if (m as u64) < upper_bound {
@@ -37,7 +38,7 @@ impl Random {
         (m >> 64) as u64
     }
 
-    /// Swift `Double.random(in: a...b, using:)`.
+    /// A float in `a...b`.
     pub fn in_closed(&mut self, r: RangeInclusive<f64>) -> f64 {
         let (lower, upper) = (*r.start(), *r.end());
         let delta = upper - lower;
@@ -46,7 +47,7 @@ impl Random {
         delta * unit + lower
     }
 
-    /// Swift `Double.random(in: a..<b, using:)`.
+    /// A float in `a..<b`.
     pub fn in_half_open(&mut self, r: Range<f64>) -> f64 {
         let delta = r.end - r.start;
         let rand = self.next_u64() & ((1u64 << 53) - 1);
@@ -54,8 +55,7 @@ impl Random {
         delta * unit + r.start
     }
 
-    /// Swift `Bool.random(using:)`: one `next()` per draw, true when bit 17 is clear
-    /// (the bit the toolchain's stdlib uses; pinned by the oracle, not by memory).
+    /// One `next()` per draw, true when bit 17 is clear (the bit the golden traces pin).
     pub fn bool(&mut self) -> bool {
         ((self.next_u64() >> 17) & 1) == 0
     }
@@ -67,7 +67,7 @@ pub fn module_draw(seed: u64, module: &str, draw: u64, r: RangeInclusive<f64>) -
     for byte in module.bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
     }
-    // Swift: seed ^ hash &+ draw &* C  ==  (seed ^ hash) &+ (draw &* C)
+    // (seed ^ hash) + (draw * C), wrapping
     let stream = (seed ^ hash).wrapping_add(draw.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     Random::new(stream).in_closed(r)
 }

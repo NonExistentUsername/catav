@@ -1,5 +1,3 @@
-//! `Behavior/Senses/PointerProjection.swift`.
-
 use super::projection::Projection;
 use super::stimulus::{PointerMoved, Stimulus};
 use crate::behavior::cat_brain::CatBrain;

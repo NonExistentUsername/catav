@@ -1,5 +1,3 @@
-//! `Behavior/Senses/SystemProjection.swift`.
-
 use super::projection::Projection;
 use super::stimulus::{ActivityReport, BedtimeChanged, SecureInputChanged, Stimulus};
 use crate::behavior::modes::brain_facts::BrainFacts;

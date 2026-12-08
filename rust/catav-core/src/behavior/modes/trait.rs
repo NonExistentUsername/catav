@@ -1,5 +1,3 @@
-//! `Behavior/Modes/Trait.swift`.
-
 use super::strategies::bare_type_name;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
@@ -16,7 +14,7 @@ pub trait Trait: Clone + Send + Sync + 'static {
     fn standard() -> Self;
 }
 
-/// One trait of any type (Swift's `any Trait`), as a mode lists it.
+/// One trait of any type, as a mode lists it.
 #[derive(Clone)]
 pub struct AnyTrait {
     id: TypeId,
@@ -42,7 +40,7 @@ impl AnyTrait {
         self.id
     }
 
-    /// The trait, if it is a `T` (Swift's `as? T`).
+    /// The trait, if it is a `T`.
     pub fn get<T: Trait>(&self) -> Option<&T> {
         self.value.downcast_ref::<T>()
     }

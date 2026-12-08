@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/VideoPlayingChanged.swift`.
-
 use super::popcorn_module::PopcornModule;
 use crate::behavior::module_settings::ModuleSettings;
 use crate::behavior::senses::stimulus::Stimulus;

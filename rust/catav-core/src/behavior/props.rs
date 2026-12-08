@@ -1,5 +1,5 @@
-//! `Behavior/Props.swift`: the logic of props. Their drawing (`PropScene`, `PropAnchor`,
-//! `SceneLight`, `KeyboardLighting` and `makeDrawing`) is phase 2.
+//! The logic of props. Their drawing (`PropScene`, `PropAnchor`, `SceneLight`,
+//! `KeyboardLighting` and `makeDrawing`) belongs to the shells.
 
 use super::modes::brain_facts::BrainFacts;
 use std::fmt;
@@ -34,7 +34,7 @@ pub struct PropState {
 }
 
 impl PropState {
-    /// Swift's initializer with `variant: 0` defaulted.
+    /// The constructor with `variant: 0` defaulted.
     pub fn new(id: PropID, fill: f64) -> PropState {
         PropState {
             id,

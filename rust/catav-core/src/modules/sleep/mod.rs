@@ -1,5 +1,3 @@
-//! `Modules/Sleep/`.
-
 pub mod asleep_mode;
 pub mod drowsy_mode;
 pub mod gentle_wake_gesture;

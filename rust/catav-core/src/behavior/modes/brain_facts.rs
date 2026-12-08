@@ -1,5 +1,3 @@
-//! `Behavior/Modes/BrainFacts.swift`.
-
 use crate::behavior::cat_brain::{BrainConfig, CatBrain};
 use crate::behavior::module::ModuleID;
 use crate::behavior::reactions::attention_budget::AttentionBudget;

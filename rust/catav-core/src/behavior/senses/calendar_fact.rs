@@ -1,5 +1,3 @@
-//! `Behavior/Senses/CalendarFact.swift`.
-
 use super::local_time::LocalTime;
 use super::projection::Projection;
 use super::stimulus::Stimulus;
@@ -42,7 +40,7 @@ impl Fact for CalendarDay {
 
 impl CalendarDay {
     /// Seconds into the day at brain time `t`, running on from the last report (past 86400 when a
-    /// report of the new day hasn't come yet). Swift's `secondsIntoDay(at:)`.
+    /// report of the new day hasn't come yet).
     pub fn seconds_into_day_at(&self, t: f64) -> f64 {
         self.seconds_into_day + max(0.0, t - self.reported_at)
     }

@@ -1,5 +1,3 @@
-//! `Behavior/Senses/Projection.swift`.
-
 use super::stimulus::Stimulus;
 use crate::behavior::modes::brain_facts::BrainFacts;
 use crate::behavior::modes::strategies::bare_type_name;
@@ -14,7 +12,7 @@ pub trait Projection: Send + Sync {
     /// the same stimulus; a module that needs the value from before the stimulus reads it in a rule.
     fn receive(&mut self, _stimulus: &dyn Stimulus, _facts: &mut BrainFacts, _t: f64) {}
     fn tick(&mut self, _facts: &mut BrainFacts, _t: f64) {}
-    /// The projection's type name (Swift's `String(describing: type(of: projection))`).
+    /// The projection's type name.
     fn name(&self) -> &'static str {
         bare_type_name::<Self>()
     }

@@ -1,5 +1,3 @@
-//! `Modules/Dozing/DozeBobLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::behavior::modes::mode::Mode;
 use crate::behavior::modes::mode_tree::ResolvedMode;

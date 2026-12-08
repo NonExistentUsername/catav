@@ -176,7 +176,7 @@ pub fn trace(s: &GoldenScenario) -> String {
         0.0,
         BehaviorCatalog::standard(),
     );
-    // Stable by time, as Swift's sort on (time, index).
+    // Ordered by time, then by index; stable by time gives that.
     let mut events: Vec<_> = s.events.iter().collect();
     events.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut next = 0;

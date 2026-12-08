@@ -1,7 +1,5 @@
-//! `CatKitTests/PreviewTests.swift`: `PreviewTests`, `PreviewPlayerTests` and
-//! `PreviewOptionFollowUpTests`. Swift's player drives a `CatView`; the Rust `PreviewPlayer` does
-//! the view's part itself (its manual clock, `skip(_:)` and `advance(by:fps:)`), so the view's
-//! skip is checked on the player.
+//! Previews and the preview player. The `PreviewPlayer` does the view's part itself (its manual
+//! clock, `skip(_:)` and `advance(by:fps:)`), so the view's skip is checked on the player.
 
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -76,7 +74,7 @@ fn skip_advances_the_brain_by_seconds() {
     assert_eq!(pl.cat().brain.mode(), Mode::ASLEEP);
 }
 
-/// Swift's seeded live view replaying itself: here the player's fixed seed, at the skip's 10 fps.
+/// A seeded live view replaying itself: the player's fixed seed, at the skip's 10 fps.
 #[test]
 fn a_fixed_seed_plays_the_same() {
     fn run() -> Vec<&'static str> {
@@ -262,7 +260,7 @@ fn an_option_can_take_away_what_the_scene_shows() {
     let mut options = ModuleSettings::new();
     options.set(NewYearModule::GARLANDS, false);
     pl.set_options(options);
-    // Swift's `onFrame` hook kept the last frame's answer; `advance` returns the last frame.
+    // `advance` returns the last frame.
     let d = 5.0 - pl.scene_time();
     let last = pl.advance(d, 30.0).expect("the scene ran on");
     let last_has_garland = last.output.props.iter().any(|p| p.id == PropID::GARLAND);

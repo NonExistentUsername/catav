@@ -1,5 +1,3 @@
-//! `CatKitTests/TypingMetricsTests.swift`.
-
 use catav_core::behavior::senses::stimulus::KeyInput;
 use catav_core::behavior::typing_metrics::TypingMetrics;
 use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};

@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/PopcornActivities.swift`.
-
 use crate::animation::clips::{
     Clip, ClipKey, ClipMarker, ClipSpec, PoseChannel, PoseChannel::*, merging,
 };

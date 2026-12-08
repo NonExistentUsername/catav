@@ -1,5 +1,5 @@
-//! `Behavior/PreviewPlayer.swift`. As Swift's player drives a `CatView`, this one drives a
-//! `CatSession` on its clock: `before_step` fires the scene's due steps, `on_frame` checks what the
+//! The preview player drives a `CatSession` on its clock: `before_step` fires the scene's due
+//! steps, `on_frame` checks what the
 //! scene shows.
 
 use super::behavior_catalog::BehaviorCatalog;
@@ -17,7 +17,7 @@ use std::sync::atomic::{self, AtomicUsize};
 
 /// Plays one `BehaviorPreview` on a cat of its own: a sandbox that runs only the previewed feature,
 /// with the person's options for it and the scene's setup on top, and that senses nothing but the
-/// scene's scripted steps. Settings shows it live; `catsnap` and the contract test run it on a
+/// scene's scripted steps. Settings shows it live; the contract test runs it on a
 /// manual clock.
 pub struct PreviewPlayer {
     preview: BehaviorPreview,
@@ -43,7 +43,7 @@ impl PreviewPlayer {
         catalog: Arc<BehaviorCatalog>,
     ) -> PreviewPlayer {
         let mut steps = preview.steps.clone();
-        // Swift sorts by `(at, offset)`; a stable sort by `at` is the same order.
+        // Ordered by time, then by listed position; a stable sort by `at` gives that order.
         steps.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(Ordering::Equal));
         let config = Self::config(&preview, module, &options, &catalog);
         let mut session = CatSession::new(geometry, config, Some(Self::SEED), catalog.clone());
@@ -91,18 +91,18 @@ impl PreviewPlayer {
         &self.preview
     }
 
-    /// The session the scene plays on (Swift's `view`).
+    /// The session the scene plays on.
     pub fn session(&self) -> &CatSession {
         &self.session
     }
 
-    /// The session, for what a shell sets on any view (Swift's `view.geometry`, `isPaused`,
-    /// `showPopups`). The scene's hooks are the player's: leave `before_step` and `on_frame` be.
+    /// The session, for what a shell sets on any view (geometry, paused, pop-ups). The scene's
+    /// hooks are the player's: leave `before_step` and `on_frame` be.
     pub fn session_mut(&mut self) -> &mut CatSession {
         &mut self.session
     }
 
-    /// The preview's cat (Swift's `view.brain` and friends).
+    /// The preview's cat.
     pub fn cat(&self) -> &Cat {
         self.session.cat()
     }
@@ -121,7 +121,7 @@ impl PreviewPlayer {
         self.session.now() - self.origin
     }
 
-    /// Reduce Motion follows the system, as for the desktop cat (Swift's `reduceMotion:`).
+    /// Reduce Motion follows the system, as for the desktop cat.
     pub fn reduce_motion(&self) -> bool {
         self.session.cat().reduce_motion()
     }
@@ -136,7 +136,7 @@ impl PreviewPlayer {
         self.session.cat_mut().brain.set_config(config);
     }
 
-    /// Runs the skip (Swift's `start()`): `preview.skip` seconds at once, stepped at 10 fps. Call
+    /// Runs the skip: `preview.skip` seconds at once, stepped at 10 fps. Call
     /// once, before the scene is shown. Returns the frame the skip draws (its last step), if any.
     pub fn skip(&mut self) -> Option<CatFrame> {
         self.session.skip(self.preview.skip)

@@ -1,4 +1,4 @@
-//! Virtual key codes (`Keyboard/KeyCode.swift`). Values equal Carbon's `kVK_*` constants.
+//! Virtual key codes. Values equal Carbon's `kVK_*` constants.
 
 /// A macOS virtual key code (the physical key, independent of the input source).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]

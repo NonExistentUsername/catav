@@ -1,4 +1,4 @@
-//! Which computer the cat lives on (phase 4: not in Swift), and what that computer can serve. The
+//! Which computer the cat lives on and what that computer can serve. The
 //! core stays free of platform code: a shell says which it is, and the core words its Settings,
 //! picks the shortcut modifier and reads AltGr text by it.
 
@@ -37,7 +37,7 @@ impl Platform {
 }
 
 /// Which switchable features this computer can serve. A feature whose sense the shell can't
-/// read (the desktop has no keyboard backlight, video or music sense in phase 4) is
+/// read (the desktop has no keyboard backlight, video or music sense) is
 /// unavailable: it reads as off however it is switched (`ModuleSettings::is_on`), and Settings
 /// says it isn't available on this system. Everything is available on the Mac.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]

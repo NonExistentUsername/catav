@@ -1,5 +1,3 @@
-//! `Modules/BreakReminders/BreakRemindersModule.swift`.
-
 use crate::animation::clips::ClipSpec;
 use crate::behavior::behavior_preview::BehaviorPreview;
 use crate::behavior::catalog_builder::CatalogBuilder;

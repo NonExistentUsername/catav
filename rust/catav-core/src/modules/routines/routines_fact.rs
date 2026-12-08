@@ -1,5 +1,3 @@
-//! `Modules/Routines/RoutinesFact.swift`.
-
 use super::routines_module::RoutinesModule;
 use crate::behavior::activity::Activity;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
@@ -21,7 +19,7 @@ pub enum Routine {
 }
 
 impl Routine {
-    /// Every routine, in declaration order (Swift's `allCases`).
+    /// Every routine, in declaration order.
     pub const ALL: [Routine; 4] = [
         Routine::Eat,
         Routine::Wash,

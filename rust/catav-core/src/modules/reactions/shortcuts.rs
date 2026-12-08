@@ -1,5 +1,3 @@
-//! `Modules/Reactions/Shortcuts.swift`.
-
 use super::reactions_module::ReactionsModule;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::senses::projection::Projection;

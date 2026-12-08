@@ -1,5 +1,3 @@
-//! `Modules/Headphones/PutOnHeadphones.swift`.
-
 use super::headphones_changed::HeadphonesChanged;
 use super::headphones_fact::HeadphonesWorn;
 use crate::animation::clips::{

@@ -1,4 +1,4 @@
-//! `Behavior/`: the behavior engine (brain side).
+//! The behavior engine (brain side).
 
 pub mod activities;
 pub mod activity;

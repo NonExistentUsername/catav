@@ -1,5 +1,5 @@
-//! `CatKitTests/SunTests.swift`: sunrise and sunset from the date and a place (NOAA). The time
-//! zone's own city (`zoneCoordinates`) is looked up by the Mac shell (phase 3).
+//! Sunrise and sunset from the date and a place (NOAA). The time zone's own city
+//! (`zoneCoordinates`) is looked up by the Mac shell.
 
 use catav_core::behavior::senses::sun::{Sun, SunDay};
 
@@ -22,7 +22,6 @@ fn sydney_midwinter() {
 
 #[test]
 fn polar_day_and_night() {
-    // Review Focus 2
     assert_eq!(Sun::day(6, 21, 7200.0, 69.65, 18.96), SunDay::PolarDay);
     assert_eq!(Sun::day(12, 21, 3600.0, 69.65, 18.96), SunDay::PolarNight);
 }

@@ -1,5 +1,3 @@
-//! `Modules/Music/ListeningModes.swift`.
-
 use super::music_fact::Music;
 use crate::animation::animation_layer::{
     AnimationContext, AnimationFrame, AnimationLayer, PawPair,

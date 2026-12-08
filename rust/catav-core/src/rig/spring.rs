@@ -1,5 +1,3 @@
-//! `Rig/Spring.swift`.
-
 use crate::geom::Point;
 use crate::math::max;
 use std::f64::consts::LN_2;

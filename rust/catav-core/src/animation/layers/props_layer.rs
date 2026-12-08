@@ -1,5 +1,3 @@
-//! `Animation/Layers/PropsLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::behavior::cat_brain::BrainOutput;
 use crate::behavior::props::{PropID, PropState};
@@ -26,7 +24,7 @@ pub struct PropPose {
 }
 
 impl PropPose {
-    /// Swift's initializer with `holding: false, leaving: 0, clock: 0, variant: 0` defaulted.
+    /// The constructor with `holding: false, leaving: 0, clock: 0, variant: 0` defaulted.
     pub fn new(id: PropID, fill: f64, shown: f64, drop: f64) -> PropPose {
         PropPose {
             id,

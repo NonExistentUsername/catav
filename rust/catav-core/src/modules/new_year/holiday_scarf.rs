@@ -1,4 +1,4 @@
-//! `Modules/NewYear/HolidayScarf.swift`: the prop's logic (`HolidayScarfDrawing` is phase 2).
+//! The holiday scarf prop's logic (`HolidayScarfDrawing` belongs to the shells).
 
 use super::new_year_module::NewYearModule;
 use crate::behavior::modes::brain_facts::BrainFacts;

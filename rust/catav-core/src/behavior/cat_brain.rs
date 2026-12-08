@@ -1,5 +1,3 @@
-//! `Behavior/CatBrain.swift`.
-
 use super::activity::Activity;
 use super::activity_engine::ActivityEngine;
 use super::behavior_catalog::BehaviorCatalog;
@@ -82,7 +80,7 @@ impl BrainConfig {
         self.modules.set(SleepModule::FALL_ASLEEP_AFTER, v);
     }
 
-    /// The Reactions switch (Swift's `isOn(ReactionsModule())`).
+    /// The Reactions switch.
     pub fn reactions_enabled(&self) -> bool {
         self.modules.is_on(&ReactionsModule)
     }
@@ -91,8 +89,8 @@ impl BrainConfig {
         self.modules.set_on(ModuleID::REACTIONS, on);
     }
 
-    /// Continuous typing before a break nudge; `None` = off. The Break reminders switch (Swift's
-    /// `isOn(BreakRemindersModule())`) and its "Every".
+    /// Continuous typing before a break nudge; `None` = off. The Break reminders switch and its
+    /// "Every".
     pub fn break_reminder(&self) -> Option<f64> {
         if self.modules.is_on(&BreakRemindersModule) {
             Some(self.modules.get(BreakRemindersModule::EVERY))
@@ -488,7 +486,7 @@ impl CatBrain {
     }
 }
 
-/// `ReviewFixTests.swift`'s two backstop tests (C2): they read the crate-private caps.
+/// Two backstop tests that read the crate-private caps.
 #[cfg(test)]
 mod tests {
     use super::*;

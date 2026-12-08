@@ -1,5 +1,3 @@
-//! `Behavior/PawPlanner.swift`.
-
 use crate::animation::animation_layer::PawPair;
 use crate::geom::Point;
 use crate::keyboard::key_code::{KeyCode, KeyRole, ModifierKind, Side};
@@ -12,7 +10,7 @@ pub enum Paw {
 }
 
 impl Paw {
-    /// Swift's `CaseIterable.allCases`.
+    /// Every paw.
     pub const ALL: [Paw; 2] = [Paw::Left, Paw::Right];
 
     pub fn other(self) -> Paw {
@@ -57,7 +55,7 @@ impl PawPlanner {
         &self.geometry
     }
 
-    /// The modifier each paw holds (Swift's `[Paw: KeyCode]`).
+    /// The modifier each paw holds.
     pub fn held(&self) -> PawPair<Option<KeyCode>> {
         self.held
     }

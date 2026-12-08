@@ -1,5 +1,3 @@
-//! `Behavior/Reactions/ReactionRule.swift`.
-
 use crate::behavior::gesture::Gesture;
 use crate::behavior::modes::brain_facts::BrainFacts;
 use crate::behavior::modes::strategies::bare_type_name;
@@ -19,8 +17,7 @@ pub trait ReactionRule: Send + Sync {
     fn tick(&self, _facts: &BrainFacts, _t: f64) -> Option<Gesture> {
         None
     }
-    /// The rule's type name, as decision traces and catalog problems name it
-    /// (Swift's `String(describing: type(of: rule))`).
+    /// The rule's type name, as decision traces and catalog problems name it.
     fn name(&self) -> &'static str {
         bare_type_name::<Self>()
     }

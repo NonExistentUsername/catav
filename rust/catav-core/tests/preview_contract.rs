@@ -1,4 +1,4 @@
-//! `CatKitTests/PreviewContractTests.swift`: every feature's Settings previews, held to what they
+//! Every feature's Settings previews, held to what they
 //! say they show.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -34,7 +34,7 @@ fn play(
     player
 }
 
-/// Swift's `"\(player.reached) of \(preview.shows)"`.
+/// "`reached` of `shows`".
 fn reached(player: &PreviewPlayer) -> String {
     let shows: Vec<String> = player
         .preview()
@@ -107,7 +107,7 @@ fn every_feature_in_settings_has_a_preview() {
     }
 }
 
-/// The person's own long timings don't stall the scenes that stage a wait (Review Focus 3).
+/// The person's own long timings don't stall the scenes that stage a wait.
 #[test]
 fn scenes_stage_their_own_timings() {
     let mut options = ModuleSettings::new();
@@ -179,7 +179,7 @@ fn every_preview_shows_what_it_promises_with_reduced_motion() {
 }
 
 /// Plays every preview as the stage would (default options, the fixed seed) at a display rate.
-/// Swift's `@Test(arguments: [30.0, 60.0])`.
+/// Run at 30 and at 60 fps.
 #[test]
 fn every_preview_shows_what_it_promises() {
     for fps in [30.0, 60.0] {

@@ -1,6 +1,5 @@
-//! `CatKitTests/BehaviorGolden/GoldenScenarios.swift`'s events: `GoldenEvent`, the event helpers
-//! of `GoldenScenarios` and `GoldenRunner.apply`. The scenarios and the trace format come with
-//! the golden traces.
+//! The golden scenarios' events: `GoldenEvent`, the event helpers and how an event is applied.
+//! The scenarios and the trace format come with the golden traces.
 
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::cat_brain::BrainConfig;
@@ -43,7 +42,7 @@ pub enum GoldenEvent {
     Config(BrainConfig),
 }
 
-/// Swift's `[(t: Double, e: GoldenEvent)]`.
+/// Timed events, `(t, event)`.
 pub type Timed = (f64, GoldenEvent);
 
 /// `GoldenScenarios`' event helpers.

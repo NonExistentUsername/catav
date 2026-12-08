@@ -1,4 +1,4 @@
-//! `Modules/NightEyes/`. The dimming itself (`NightLightDrawing`, `SceneLight`) is phase 2.
+//! The dimming itself (`NightLightDrawing`, `SceneLight`) belongs to the shells.
 
 pub mod night_eyes_module;
 mod night_eyes_previews;

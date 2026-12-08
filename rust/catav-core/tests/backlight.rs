@@ -1,5 +1,5 @@
-//! `CatKitTests/BacklightTests.swift`. `lightingFollowsTheLevelSmoothly`, `lightingSettlesAtZero`
-//! and `lightingFadesWithThePropsPopInAndLeave` (`KeyboardBacklightDrawing`) are phase 2.
+//! The keyboard backlight's logic; how the lighting eases (`KeyboardBacklightDrawing`) belongs to
+//! the shells.
 
 mod support;
 
@@ -16,7 +16,7 @@ use catav_core::modules::keyboard_backlight::keyboard_backlight_prop::KeyboardBa
 use support::frame_at;
 use support::test_cat::TestCat;
 
-/// Swift's `facts(mode:brightness:reported:)`; `reported` is `Double??` (`None`: nothing reported).
+/// Facts for a mode and brightness; `reported` is `Double??` (`None`: nothing reported).
 fn facts(mode: f64, brightness: f64, reported: Option<Option<f64>>) -> BrainFacts {
     let mut c = BrainConfig::new();
     c.modules.set(KeyboardBacklightModule::MODE, mode);
@@ -29,7 +29,7 @@ fn facts(mode: f64, brightness: f64, reported: Option<Option<f64>>) -> BrainFact
     f
 }
 
-/// `facts()` with Swift's defaults: Sync, 0.6, and `reported` as given.
+/// `facts()` with the defaults: Sync, 0.6, and `reported` as given.
 fn sync(reported: Option<Option<f64>>) -> BrainFacts {
     facts(0.0, 0.6, reported)
 }

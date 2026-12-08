@@ -1,5 +1,3 @@
-//! `CatKitTests/ForelegTests.swift`.
-
 use catav_core::animation::clips::ClipSpec;
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::paw_planner::Paw;

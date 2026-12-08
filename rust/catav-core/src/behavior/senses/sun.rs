@@ -1,5 +1,5 @@
-//! `Behavior/Senses/Sun.swift`. `ZoneCoordinates` reads the Mac's `zone.tab` for
-//! `LocalTime.make`, so it stays in the shell (phase 3).
+//! Sunrise and sunset from the date and a place. `ZoneCoordinates` reads the Mac's `zone.tab`
+//! for `LocalTime.make`, so it stays in the shell.
 
 use std::f64::consts::PI;
 

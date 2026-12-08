@@ -1,5 +1,3 @@
-//! `Modules/Backlight/KeyboardBacklightChanged.swift`.
-
 use super::keyboard_backlight_module::KeyboardBacklightModule;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::senses::projection::Projection;

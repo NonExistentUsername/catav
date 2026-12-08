@@ -1,6 +1,5 @@
-//! `CatKitTests/StimulusTests.swift`. Its `SeenStimuli` and `RecordingProjection` are in
-//! `support` (`tests/session.rs` uses them too); `theViewSendsBedtimeChangedOnlyOnAChange` is in
-//! `tests/session.rs`.
+//! Stimuli. `SeenStimuli` and `RecordingProjection` are in `support` (`tests/session.rs` uses
+//! them too); the bedtime-changed stimulus test is in `tests/session.rs`.
 
 mod support;
 
@@ -48,8 +47,7 @@ fn key_event(
     e
 }
 
-/// Review Focus 5. Swift reflects each stimulus for `String` fields; here a `String` (or `&str`)
-/// field would show up quoted in the stimulus's `Debug`, and a `char` field in single quotes.
+/// No stimulus carries text: a `String` (or `&str`) field would show up quoted in the stimulus's `Debug`, and a `char` field in single quotes.
 #[test]
 fn stimuli_carry_no_text() {
     let samples: Vec<Box<dyn Stimulus>> = vec![
@@ -110,7 +108,6 @@ fn key_input_knows_whether_it_types_text() {
 
 #[test]
 fn landing_only_after_a_real_drag() {
-    // Review Focus 2
     let mut b = brain(BehaviorCatalog::standard());
     b.tick(1.0);
     b.receive(&DragEnded, 1.1);
@@ -129,7 +126,6 @@ fn landing_only_after_a_real_drag() {
 
 #[test]
 fn secure_input_releases_holds_only_on_the_rising_edge() {
-    // Review Focus 2
     let mut b = brain(BehaviorCatalog::standard());
     let shift_down = KeyInput::from_event(&key_event(
         KeyEventKind::FlagsChanged { is_down: true },

@@ -1,7 +1,5 @@
-//! `CatKitTests/ChristmasTests.swift`: `ChristmasTests` and `ChristmasMotionTests`.
-//! `hatDrawsOverHeadphones` and `hatStaysOverHeadphonesPutOnLater` (`CatRenderer`), `snowFalls`
-//! and `nearFlakesNeverReachTheKeyboard` (`FallingSnowDrawing`), `settledSnowGrows` and
-//! `settledSnowFadesInWithTheOthers` (`SettledSnowDrawing`) are phase 2.
+//! The Christmas hat and snow, and their motion. How the hat, the falling snow and the settled
+//! snow are drawn belongs to the shells.
 
 mod support;
 
@@ -19,7 +17,7 @@ fn has(f: &Frame, id: PropID) -> bool {
     f.output.props.iter().any(|p| p.id == id)
 }
 
-/// Swift's `config(when:hat:snow:on:)`.
+/// A Christmas config for the given date, hat and snow.
 fn config(when: f64, hat: bool, snow: bool, on: bool) -> BrainConfig {
     let mut c = BrainConfig::new();
     c.modules.set(ChristmasModule::WHEN, when);
@@ -29,12 +27,12 @@ fn config(when: f64, hat: bool, snow: bool, on: bool) -> BrainConfig {
     c
 }
 
-/// `config()` with Swift's defaults.
+/// `config()` with the defaults.
 fn standard_config() -> BrainConfig {
     config(0.0, true, true, true)
 }
 
-/// Swift's `cat(_:month:day:fps:)`: a date (if any) reported at noon at time 0.
+/// A cat with a date (if any) reported at noon at time 0.
 fn cat(c: BrainConfig, month: Option<i64>, day: i64, fps: f64) -> TestCat {
     let mut cat = TestCat::with(BehaviorCatalog::standard(), c, fps, false);
     if let Some(month) = month {
@@ -50,7 +48,6 @@ fn eve_cat(c: BrainConfig) -> TestCat {
 
 #[test]
 fn window_and_switches_show_and_hide() {
-    // Review Focus 1
     let mut eve = eve_cat(BrainConfig::new());
     eve.run(1.0);
     let f = frame_at(&eve, 0.5);
@@ -92,7 +89,6 @@ fn season_choices() {
 
 #[test]
 fn always_needs_no_date() {
-    // Review Focus 2
     let mut always = cat(config(2.0, true, true, true), None, 24, 10.0);
     always.run(1.0);
     assert!(has(frame_at(&always, 0.5), PropID::SANTA_HAT));
@@ -148,7 +144,6 @@ fn tilt_difference(typing: bool, type_from: f64, groom_at: Option<f64>) -> Vec<(
 
 #[test]
 fn shake_off_only_when_resting() {
-    // Review Focus 4
     let resting: Vec<_> = tilt_difference(false, 595.0, None)
         .into_iter()
         .filter(|(t, _)| *t >= 600.0 && *t <= 600.7)

@@ -1,4 +1,4 @@
-//! Plain geometry (CoreGraphics' CGPoint/CGVector/CGSize/CGRect) and `Rig/Geometry.swift`'s helpers.
+//! Plain geometry (points, vectors, sizes and rects, as in CoreGraphics) and its helpers.
 
 use crate::math::{max, min};
 use std::ops::{Add, Mul, Sub};
@@ -242,7 +242,7 @@ pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
 }
 
-/// Swift's generic `clamp`, `min(max(v, lo), hi)`, for `f64`.
+/// `min(max(v, lo), hi)` for `f64`, in this order of operations.
 pub fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     min(max(v, lo), hi)
 }

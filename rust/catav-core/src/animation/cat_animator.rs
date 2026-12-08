@@ -1,5 +1,3 @@
-//! `Animation/CatAnimator.swift`.
-
 use super::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use super::pose::Pose;
 use crate::behavior::behavior_catalog::BehaviorCatalog;
@@ -32,7 +30,7 @@ pub struct CatAnimator {
     pose: Pose,
 
     layers: Vec<Box<dyn AnimationLayer>>,
-    /// Also holds the geometry: Swift copies its `geometry` into the context at each step; here the
+    /// Also holds the geometry: the `geometry` is copied into the context at each step; here the
     /// setter writes it there at once (only `step` reads it).
     ctx: AnimationContext,
     mode: Mode,

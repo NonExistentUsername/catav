@@ -1,4 +1,4 @@
-//! `Render/CatLayout.swift`, plus `CatView.isOverCat`.
+//! Where the cat sits in its window, and whether a point is over the cat.
 
 use crate::behavior::paw_planner::Paw;
 use crate::geom::{Point, Rect, Size};

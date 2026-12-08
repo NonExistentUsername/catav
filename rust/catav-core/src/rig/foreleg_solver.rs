@@ -1,5 +1,3 @@
-//! `Rig/ForelegSolver.swift`.
-
 use super::two_bone_ik::TwoBoneIK;
 use crate::behavior::paw_planner::Paw;
 use crate::geom::{Point, clamp};

@@ -1,5 +1,3 @@
-//! `Animation/Layers/BreathingLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::behavior::modes::mode_tree::ResolvedMode;
 use crate::behavior::modes::r#trait::Trait;
@@ -24,7 +22,7 @@ impl Breathing {
 }
 
 impl Trait for Breathing {
-    /// Swift's defaults: `scale: 1, period: 3.0, sighs: false`.
+    /// The defaults: `scale: 1, period: 3.0, sighs: false`.
     fn standard() -> Breathing {
         Breathing::new(1.0, 3.0, false)
     }

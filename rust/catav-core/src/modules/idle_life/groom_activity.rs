@@ -1,5 +1,3 @@
-//! `Modules/IdleLife/GroomActivity.swift`.
-
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel, PoseChannel::*};
 use crate::behavior::activity::Activity;
 use std::sync::LazyLock;

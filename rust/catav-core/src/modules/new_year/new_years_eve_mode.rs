@@ -1,5 +1,3 @@
-//! `Modules/NewYear/NewYearsEveMode.swift`.
-
 use super::new_year_clock::NewYearClock;
 use super::new_year_fact::NewYearFact;
 use crate::animation::animation_layer::PawPair;

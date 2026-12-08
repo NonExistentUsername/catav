@@ -1,4 +1,4 @@
-//! `Modules/Headphones/HeadphonesProp.swift`: the prop's logic (`HeadphonesDrawing` is phase 2).
+//! The headphones prop's logic (`HeadphonesDrawing` belongs to the shells).
 
 use super::headphones_fact::HeadphonesWorn;
 use crate::behavior::modes::brain_facts::BrainFacts;

@@ -1,5 +1,3 @@
-//! `Behavior/Module.swift`.
-
 use super::behavior_preview::BehaviorPreview;
 use super::catalog_builder::CatalogBuilder;
 use super::module_settings::SettingSpec;

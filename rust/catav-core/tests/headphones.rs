@@ -1,6 +1,5 @@
-//! `CatKitTests/HeadphonesTests.swift`. `detectionTable` (`HeadphonesDetection`, the Mac's audio
-//! devices) is phase 3; `theThemeAccessoryUsesTheSharedArt` and `HeadphonesLookTests` (the
-//! drawing) are phase 2.
+//! The headphones' logic. The detection (`HeadphonesDetection`, the Mac's audio devices) and the
+//! drawing belong to the shells.
 
 mod support;
 
@@ -95,7 +94,6 @@ fn appears_at_the_marker() {
 
 #[test]
 fn asleep_gets_headphones_without_waking() {
-    // Review Focus 2
     let mut cat = TestCat::new();
     cat.nap(1.0);
     cat.send(headphones(true), 2.0);
@@ -107,7 +105,6 @@ fn asleep_gets_headphones_without_waking() {
 
 #[test]
 fn flapping_headphones_dont_spam_the_gesture() {
-    // Review Focus 1
     let mut cat = TestCat::new();
     for i in 0..7 {
         let t = 1.0 + i as f64 * 0.5; // stride(from: 1.0, through: 4.0, by: 0.5)
@@ -119,7 +116,6 @@ fn flapping_headphones_dont_spam_the_gesture() {
 
 #[test]
 fn switch_off_takes_them_off() {
-    // Review Focus 4
     let mut cat = TestCat::new();
     cat.send(headphones(true), 1.0);
     let mut off = BrainConfig::new();

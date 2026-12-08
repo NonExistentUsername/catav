@@ -1,5 +1,3 @@
-//! `CatKitTests/AnimatorTests.swift`.
-
 use catav_core::animation::cat_animator::CatAnimator;
 use catav_core::animation::pose::Pose;
 use catav_core::behavior::activity::Activity;

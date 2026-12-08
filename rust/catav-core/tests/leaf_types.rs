@@ -1,4 +1,4 @@
-//! Extra checks for the leaf types of Task 3 that no Swift test names directly.
+//! Extra checks for the leaf types that no other test names directly.
 
 use catav_core::animation::clips::{Clip, ClipAnchors, ClipKey, ClipSpec, PoseChannel};
 use catav_core::animation::pose::Pose;
@@ -86,7 +86,7 @@ fn looping_clip_wraps() {
 
 #[test]
 fn stretch_clip_keeps_todays_peak_point() {
-    // Swift's `waveKneadAndStretchKeepTodaysPoints` (`tests/foreleg.rs`) on the builder itself, plus
+    // The wave, knead and stretch points (`tests/foreleg.rs`) on the builder itself, plus
     // the slow-blink variant Break reminders' `bigStretch` plays.
     let a = ClipAnchors::new(&CatLayout::standard());
     let c = Clip::stretch_clip(2.8, false, &a);

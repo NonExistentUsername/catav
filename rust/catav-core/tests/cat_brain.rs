@@ -1,5 +1,3 @@
-//! `CatKitTests/CatBrainTests.swift`.
-
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::activity_picker::ActivityPicker;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;

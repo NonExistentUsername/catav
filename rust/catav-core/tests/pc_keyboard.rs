@@ -1,4 +1,4 @@
-//! The core on Windows and Linux (phase 4a): the PC keyboards, Copy, Paste and Save on Ctrl,
+//! The core on Windows and Linux (the PC keyboards, Copy, Paste and Save on Ctrl,
 //! the desktop's wording, features its senses can't serve, and AltGr text. The Mac's own
 //! behavior is the rest of the suite's (and the golden traces').
 
@@ -37,7 +37,7 @@ const MAC: [PhysicalLayout; 3] = [
     PhysicalLayout::Jis,
 ];
 
-/// What the desktop can't sense in phase 4: the keyboard backlight, a video playing, music.
+/// What the desktop can't sense: the keyboard backlight, a video playing, music.
 fn phase4_unavailable() -> Availability {
     Availability::without([
         ModuleID::KEYBOARD_BACKLIGHT,

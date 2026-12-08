@@ -1,5 +1,3 @@
-//! `Modules/Christmas/ChristmasFact.swift`.
-
 use super::christmas_module::ChristmasModule;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::senses::projection::Projection;

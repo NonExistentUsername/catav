@@ -1,5 +1,3 @@
-//! `Behavior/BehaviorCatalog.swift`.
-
 use super::activity::Activity;
 use super::modes::mode::Mode;
 use super::modes::mode_traits::UsesLifecycle;
@@ -281,7 +279,7 @@ impl BehaviorCatalog {
         c.rebuilt()
     }
 
-    /// This catalog checked and assembled again (Swift's `rebuilt`).
+    /// This catalog checked and assembled again.
     fn rebuilt(self) -> BehaviorCatalog {
         let clips = self.clip_list();
         self.rebuilt_with_clips(clips)

@@ -1,6 +1,5 @@
-//! `CatKitTests/PropsTests.swift`: the props' logic. The test props' drawings (`BoxDrawing`,
-//! `RigDrawing`, …) and the tests that check `CatRenderer` or a drawing are phase 2; the props
-//! themselves are all kept, so the catalog is Swift's.
+//! The props' logic. The test props' drawings (`BoxDrawing`, `RigDrawing`, …) belong to the
+//! shells; the props themselves are all kept, so the catalog is complete.
 
 mod support;
 
@@ -90,7 +89,7 @@ impl Prop for BoxCopy {
     }
 }
 
-/// A prop the brain never shows on its own (Swift's `Rig`, `Depths` and `NeckProp`, which only
+/// A prop the brain never shows on its own (the rig, depth and neck props, which only
 /// test their drawings).
 struct NeverShown(PropID);
 
@@ -253,7 +252,7 @@ fn props_leave_with_progress() {
         .filter(|p| p.0 > 1.0)
         .filter_map(|p| p.1.clone())
         .collect();
-    // Swift's `(leaving.map(\.leaving).max() ?? 0) > 0.9`.
+    // Some prop is more than 0.9 of the way out.
     assert!(leaving.iter().any(|p| p.leaving > 0.9));
     assert!(leaving.iter().all(|p| p.drop == 0.0)); // each drawing leaves its own way
     assert!(

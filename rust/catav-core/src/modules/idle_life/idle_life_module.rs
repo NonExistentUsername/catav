@@ -1,5 +1,3 @@
-//! `Modules/IdleLife/IdleLifeModule.swift`.
-
 use crate::behavior::activity::Activity;
 use crate::behavior::behavior_preview::BehaviorPreview;
 use crate::behavior::catalog_builder::CatalogBuilder;

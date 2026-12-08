@@ -1,5 +1,3 @@
-//! `Modules/Reactions/`.
-
 pub mod copy_chip;
 pub mod delete_spree_rule;
 pub mod ears_flat_gesture;

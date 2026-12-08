@@ -1,5 +1,3 @@
-//! `Behavior/ActivityEngine.swift`.
-
 use super::activity::Activity;
 use super::activity_picker::ActivityPicker;
 use super::modes::brain_facts::BrainFacts;

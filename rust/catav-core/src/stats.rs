@@ -1,4 +1,4 @@
-//! Local typing statistics (`Stats/StatsStore.swift`) without the file, lock, `Date` or `Calendar`.
+//! Local typing statistics, without the file, lock, `Date` or `Calendar`.
 //! The shell hands over local calendar days and seconds, and reads and writes the JSON text.
 
 use crate::math::max;
@@ -119,7 +119,7 @@ impl fmt::Display for StatsError {
 
 impl std::error::Error for StatsError {}
 
-/// Swift's private `File`. Every key is required when decoding, as in Swift.
+/// The stats file's shape. Every key is required when decoding, as the 1.0.0 app wrote them.
 #[derive(Serialize, Deserialize)]
 struct File {
     version: i64,
@@ -138,7 +138,7 @@ impl StatsBook {
     pub const STREAK_THRESHOLD: i64 = 500;
     pub const ACTIVE_GAP: f64 = 2.0;
     /// The version [`StatsBook::to_json`] writes: 2, the days Gregorian dates ([`LocalDay`]).
-    /// CatKit 1.0.0 wrote 1, naming each day in the person's calendar; a shell takes a file of an
+    /// Catav 1.0.0 wrote 1, naming each day in the person's calendar; a shell takes a file of an
     /// earlier version for one of those (MacShell re-keys it once on a calendar that isn't
     /// Gregorian), so a new version must keep Gregorian days or say how to read them.
     pub const FILE_VERSION: i64 = 2;
@@ -245,7 +245,7 @@ impl StatsBook {
             return None;
         }
         let prev: i64 = (8..=14).filter_map(find).map(|s| s.keys).sum();
-        // Swift's `max(by:)` keeps the first of equal elements.
+        // A tie keeps the first of the equal days (the golden traces pin it).
         let mut best: Option<&DayStats> = None;
         for s in &stats {
             if best.is_none_or(|b| b.keys < s.keys) {
@@ -274,7 +274,7 @@ impl StatsBook {
     }
 
     /// The stats file: `{"days":[...],"version":2}` ([`StatsBook::FILE_VERSION`]), days oldest
-    /// first, every object's keys sorted as CatKit's `StatsStore` wrote them.
+    /// first, every object's keys sorted as the 1.0.0 app wrote them.
     pub fn to_json(&self) -> String {
         let file = File {
             version: Self::FILE_VERSION,
@@ -286,8 +286,8 @@ impl StatsBook {
             .expect("stats serialise")
     }
 
-    /// Loads a stats file of version 1 (CatKit 1.0.0's) or 2 (this one's) alike: the version
-    /// isn't read, as CatKit's store didn't read it. Duplicate days keep the first, as Swift did.
+    /// Loads a stats file of version 1 (1.0.0's) or 2 (this one's) alike: the version
+    /// isn't read, as 1.0.0 didn't read it. Duplicate days keep the first.
     pub fn from_json(text: &str) -> Result<StatsBook, StatsError> {
         let file: File = serde_json::from_str(text).map_err(StatsError::Json)?;
         let mut days = BTreeMap::new();

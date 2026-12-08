@@ -1,5 +1,3 @@
-//! `Input/KeyEvent.swift`.
-
 use crate::keyboard::key_code::KeyCode;
 use crate::platform::Platform;
 
@@ -75,7 +73,7 @@ impl std::fmt::Debug for KeyEvent {
 }
 
 impl KeyEvent {
-    /// Swift's initializer with `isRepeat: false, characters: "", modifiers: []` defaulted.
+    /// The constructor with `isRepeat: false, characters: "", modifiers: []` defaulted.
     pub fn new(kind: KeyEventKind, code: KeyCode, time: f64) -> KeyEvent {
         KeyEvent {
             kind,

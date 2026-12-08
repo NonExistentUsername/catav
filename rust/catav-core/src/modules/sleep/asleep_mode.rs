@@ -1,5 +1,3 @@
-//! `Modules/Sleep/AsleepMode.swift`.
-
 use super::sleep_conditions::{NapInForce, SleepDue, StaysAsleep};
 use crate::animation::animation_layer::PawPair;
 use crate::animation::clips::{Clip, ClipID, ClipKey, ClipSpec, PoseChannel::*};

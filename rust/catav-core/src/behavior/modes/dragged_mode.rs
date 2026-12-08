@@ -1,5 +1,3 @@
-//! `Behavior/Modes/DraggedMode.swift`.
-
 use super::common_strategies::{HoldOffActivities, NeutralPose};
 use super::conditions::IsDragged;
 use super::mode::Mode;

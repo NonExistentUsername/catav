@@ -1,5 +1,3 @@
-//! `Modules/NewYear/GlanceUpRule.swift`.
-
 use super::new_year_fact::NewYearFact;
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel, PoseChannel::*};
 use crate::behavior::gesture::Gesture;

@@ -1,5 +1,3 @@
-//! `Behavior/Modes/CommonStrategies.swift`.
-
 use super::brain_facts::{ActivityClock, BrainFacts};
 use super::strategies::{ActivityStrategy, GazeStrategy, ModeLifecycle, PoseContext, PoseStrategy};
 use crate::animation::animation_layer::PawPair;

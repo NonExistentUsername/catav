@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/PopcornSnacking.swift`.
-
 use super::popcorn_fact::{Popcorn, Snack};
 use crate::behavior::activity::Activity;
 use crate::behavior::activity_picker::ActivityPicker;

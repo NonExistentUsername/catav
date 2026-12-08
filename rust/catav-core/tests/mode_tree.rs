@@ -1,5 +1,3 @@
-//! `CatKitTests/ModeTreeTests.swift`.
-
 mod support;
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -138,7 +136,6 @@ fn select_skips_transitions_whose_from_excludes_current_or_ancestors() {
 
 #[test]
 fn unknown_mode_resolves_to_root_defaults() {
-    // Review Focus 4
     let t = tree();
     let r = t.resolved(Mode::new("nope"));
     assert!(r.path == vec![Mode::CAT] && r.get::<StatusText>().text == "root");
@@ -146,7 +143,6 @@ fn unknown_mode_resolves_to_root_defaults() {
 
 #[test]
 fn problems_detects_malformed_trees() {
-    // Review Focus 5
     let ok = || vec![Transition::new(Mode::IDLE, TestAlways, Priority::FALLBACK)];
     assert!(ModeTree::problems(&specs(), &ok()).is_empty());
     assert!(

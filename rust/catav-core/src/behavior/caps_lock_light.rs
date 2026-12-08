@@ -1,4 +1,4 @@
-//! `Behavior/CapsLockLight.swift` (its drawing is phase 2).
+//! The Caps Lock light's logic; the shells draw it.
 
 use super::modes::brain_facts::BrainFacts;
 use super::props::{Prop, PropID};

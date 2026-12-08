@@ -1,5 +1,3 @@
-//! `Modules/Routines/RoutineMode.swift`.
-
 use super::routines_fact::{Routine, Routines};
 use crate::behavior::activity::Activity;
 use crate::behavior::activity_picker::ActivityPicker;

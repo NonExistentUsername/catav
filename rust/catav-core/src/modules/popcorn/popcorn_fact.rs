@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/PopcornFact.swift`.
-
 use super::popcorn_module::PopcornModule;
 use super::video_playing_changed::VideoPlayingChanged;
 use crate::behavior::activity::Activity;
@@ -58,7 +56,7 @@ impl Popcorn {
     /// The first bite comes this long into a session.
     pub const FIRST_BITE_AFTER: f64 = 30.0;
 
-    /// Swift's `Popcorn(draws:)`: no session, the draw counter kept.
+    /// No session, the draw counter kept.
     fn keeping_draws(draws: u64) -> Popcorn {
         Popcorn {
             draws,

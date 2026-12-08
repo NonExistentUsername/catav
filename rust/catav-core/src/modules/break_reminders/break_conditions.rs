@@ -1,5 +1,3 @@
-//! `Modules/BreakReminders/BreakConditions.swift`.
-
 use crate::behavior::modes::brain_facts::BrainFacts;
 use crate::behavior::modes::strategies::Condition;
 

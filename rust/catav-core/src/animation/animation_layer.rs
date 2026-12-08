@@ -1,5 +1,3 @@
-//! `Animation/AnimationLayer.swift`.
-
 use super::clips::ClipID;
 use super::layers::blink_layer::BlinkLayer;
 use super::layers::breathing_layer::BreathingLayer;
@@ -109,7 +107,7 @@ impl AnimationContext {
 }
 
 /// One value per paw, stored inline so filling it allocates nothing. `PawPair<Option<T>>` stands
-/// in for Swift's `[Paw: T]` (no entry is `None`).
+/// in for a paw-keyed map (no entry is `None`).
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct PawPair<T> {
     pub left: T,
@@ -144,7 +142,7 @@ impl<T> IndexMut<Paw> for PawPair<T> {
 }
 
 impl<T> PawPair<Option<T>> {
-    /// No paw has an entry (Swift's `isEmpty` on `[Paw: T]`).
+    /// No paw has an entry.
     pub fn is_empty(&self) -> bool {
         self.left.is_none() && self.right.is_none()
     }

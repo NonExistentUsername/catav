@@ -1,5 +1,3 @@
-//! `CatKitTests/SwitchesTests.swift`: `SwitchesTests` and `FrictionTests`.
-//!
 //! Module switches and options, enforced by the system: an off module's moods don't start (a cat
 //! in one leaves), its activities aren't picked, its rules are silent and its props slide away;
 //! what's already in progress finishes. Options are typed reads with defaults; the old config
@@ -105,7 +103,6 @@ fn each_module_off_stops_its_moods() {
 
 #[test]
 fn sleep_off_while_asleep_wakes_cleanly() {
-    // Review Focus 1
     let mut cat = cat_with(sleepy(), 30.0);
     cat.set(off(ModuleID::SLEEP, sleepy()), 8.0);
     cat.run(9.0);
@@ -117,7 +114,6 @@ fn sleep_off_while_asleep_wakes_cleanly() {
 
 #[test]
 fn idle_life_off_never_picks_anything() {
-    // Review Focus 2
     let mut cat = cat_with(
         off(
             ModuleID::IDLE_LIFE,
@@ -193,7 +189,6 @@ fn in_progress_things_finish() {
 
 #[test]
 fn options_accept_values_outside_their_choices() {
-    // Review Focus 5
     let mut config = BrainConfig::new();
     config.set_sleep_delay(12.0);
     assert_eq!(config.modules.get(SleepModule::FALL_ASLEEP_AFTER), 12.0);
@@ -386,8 +381,8 @@ fn a_feature_without_a_settings_place_is_reported() {
     );
 }
 
-/// Swift compares key paths; here each channel is marked with a value of its own and found in the
-/// trace's columns (`support::trace::columns` and `added`, Swift's `GoldenFormat`).
+/// Each channel is marked with a value of its own and found in the trace's columns
+/// (`support::trace::columns` and `added`).
 #[test]
 fn every_pose_channel_is_in_the_trace_format() {
     let base = Pose::sitting();

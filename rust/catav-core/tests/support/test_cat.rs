@@ -1,5 +1,3 @@
-//! `CatKitTests/Support/TestCat.swift`.
-
 use super::events::{GoldenEvent, GoldenRunner, GoldenScenarios, Timed};
 use catav_core::animation::pose::Pose;
 use catav_core::behavior::activity::Activity;
@@ -161,7 +159,7 @@ impl TestCat {
             .collect()
     }
 
-    /// Swift sorts by `(t, offset)`; a stable sort by `t` is the same order.
+    /// Ordered by time, then by listed position; a stable sort by `t` gives that order.
     fn schedule(&mut self, events: Vec<Timed>) {
         self.queue.extend(events);
         self.queue

@@ -1,5 +1,3 @@
-//! `Animation/Layers/ZzzLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::behavior::modes::mode_tree::ResolvedMode;
 use crate::behavior::modes::r#trait::Trait;

@@ -1,5 +1,3 @@
-//! `Behavior/StrokeDetector.swift`.
-
 use crate::geom::Point;
 
 /// Recognises "stroking": the pointer sweeping back and forth over the cat's head or back.
@@ -32,7 +30,7 @@ impl StrokeDetector {
         stroking
     }
 
-    /// `add`'s body after its guard (Swift's `defer` sets `last_x` once it returns).
+    /// `add`'s body after its guard (`last_x` is set once it returns).
     fn track(&mut self, point: Point, t: f64) -> bool {
         let cutoff = t - Self::WINDOW;
         self.reversals.retain(|&r| r >= cutoff);

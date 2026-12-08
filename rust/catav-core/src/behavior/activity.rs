@@ -1,5 +1,3 @@
-//! `Behavior/Activity.swift`.
-
 use crate::animation::clips::{ClipID, ClipSpec};
 use std::fmt;
 
@@ -23,7 +21,7 @@ pub struct Activity {
 }
 
 impl Activity {
-    /// Swift's initializer with `wakes: true` defaulted (see `with_wakes`).
+    /// The constructor with `wakes: true` defaulted (see `with_wakes`).
     pub fn new(name: &'static str, weight: f64, sleepy_weight: f64, clip: ClipSpec) -> Activity {
         Activity {
             name,

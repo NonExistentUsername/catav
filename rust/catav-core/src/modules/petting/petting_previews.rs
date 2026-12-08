@@ -1,5 +1,3 @@
-//! `Modules/Petting/PettingPreviews.swift`.
-
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::modes::mode::Mode;
 

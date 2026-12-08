@@ -1,5 +1,5 @@
-//! `Modules/NightEyes/NightLight.swift`: the prop's logic (`NightLightDrawing`, which dims the
-//! scene by `NightEyesModule::DIM`, is phase 2).
+//! The night light prop's logic; its drawing (`NightLightDrawing`) dims the scene by
+//! `NightEyesModule::DIM` and belongs to the shells.
 
 use super::night_fact::Night;
 use crate::behavior::modes::brain_facts::BrainFacts;

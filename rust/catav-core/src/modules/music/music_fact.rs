@@ -1,5 +1,3 @@
-//! `Modules/Music/MusicFact.swift`.
-
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::senses::projection::Projection;
 use crate::behavior::senses::stimulus::Stimulus;

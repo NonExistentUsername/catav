@@ -1,5 +1,3 @@
-//! `CatKitTests/AnimationLayerTests.swift`.
-
 mod support;
 
 use catav_core::animation::animation_layer::{
@@ -70,7 +68,7 @@ fn brain_output(mode: Mode, commands: Vec<PawCommand>) -> BrainOutput {
 }
 
 /// `BehaviorCatalog(modes:activities:clips:layers:)` from the standard catalog's parts, with
-/// Swift's defaults: the standard projections and reactions, no props.
+/// The defaults: the standard projections and reactions, no props.
 fn standard_parts_with(layers: Vec<LayerSpec>) -> Arc<BehaviorCatalog> {
     let std = BehaviorCatalog::standard();
     let clips: Vec<ClipSpec> = std.clips().values().cloned().collect();

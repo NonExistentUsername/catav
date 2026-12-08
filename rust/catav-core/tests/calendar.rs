@@ -1,5 +1,3 @@
-//! `CatKitTests/CalendarTests.swift`.
-
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::{BrainConfig, CatBrain};
 use catav_core::behavior::modes::brain_facts::{BrainFacts, Fact};
@@ -32,7 +30,6 @@ fn calendar_runs_between_reports() {
 
 #[test]
 fn unknown_date_is_not_a_season() {
-    // Review Focus 1
     let d = CalendarDay::initial();
     assert!(!d.is_winter());
     assert!(!d.within((12, 1), (1, 15)));
@@ -41,7 +38,6 @@ fn unknown_date_is_not_a_season() {
 
 #[test]
 fn winter_follows_the_hemisphere() {
-    // Review Focus 3
     assert!(day(12, 15).is_winter() && day(1, 10).is_winter() && day(2, 28).is_winter());
     assert!(!day(3, 1).is_winter() && !day(7, 10).is_winter());
     assert!(day_at(7, 10, 43200.0, true).is_winter());
@@ -74,7 +70,6 @@ fn seconds_to_midnight() {
 
 #[test]
 fn date_jumps_just_update() {
-    // Review Focus 5
     let mut brain = CatBrain::new(
         KeyboardGeometry::make(PhysicalLayout::Ansi),
         BrainConfig::new(),

@@ -1,5 +1,3 @@
-//! `Modules/NewYear/`.
-
 pub mod countdown;
 pub mod fireworks;
 pub mod fireworks_schedule;

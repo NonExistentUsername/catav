@@ -81,8 +81,9 @@ fn streak_includes_yesterday_when_today_below_threshold() {
     assert_eq!(st.streak(day(2026, 11, 6)), 0);
 }
 
-// Swift's version crossed a DST change in Europe/Kyiv. LocalDay carries no time zone (the
-// shell hands over local days), so this keeps the intent with plain consecutive days.
+// The first version of this test crossed a DST change in Europe/Kyiv. LocalDay carries no time zone
+// (the shell
+// hands over local days), so this keeps the intent with plain consecutive days.
 #[test]
 fn streak_across_dst_change() {
     let mut st = StatsBook::new();
@@ -179,10 +180,10 @@ fn stores_no_key_identities() {
 }
 
 #[test]
-fn reads_the_swift_stats_file() {
+fn reads_the_1_0_0_stats_file() {
     let text = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/stats_swift.json"
+        "/tests/data/stats_1_0_0.json"
     ))
     .unwrap();
     let st = StatsBook::from_json(&text).unwrap();
@@ -199,8 +200,8 @@ fn reads_the_swift_stats_file() {
         k
     };
     assert_eq!(keys(&json), ["days", "version"]);
-    // Swift's file is version 1; saved again it is the core's version 2 (Gregorian days), which
-    // CatKit 1.0.0 never wrote (`the_core_writes_stats_version_2`).
+    // The 1.0.0 file is version 1; saved again it is the core's version 2 (Gregorian days), which
+    // 1.0.0 never wrote (`the_core_writes_stats_version_2`).
     assert_eq!(json["version"], 2);
     assert_eq!(
         keys(&json["days"][0]),
@@ -216,7 +217,7 @@ fn reads_the_swift_stats_file() {
 }
 
 /// The file's version is the core's: 2, its days Gregorian dates (`LocalDay`), keys sorted as
-/// CatKit's `StatsStore` wrote them. CatKit 1.0.0 wrote 1, its days named in the person's
+/// 1.0.0 wrote them. 1.0.0 wrote version 1, its days named in the person's
 /// calendar; both load (MacShell re-keys a version-1 file on another calendar before it does).
 #[test]
 fn the_core_writes_stats_version_2() {
@@ -237,7 +238,7 @@ fn the_core_writes_stats_version_2() {
 
 #[test]
 fn rejects_files_missing_required_keys() {
-    // Swift's synthesized decoder requires every non-optional key.
+    // Every non-optional key is required, as 1.0.0 wrote them.
     let r = StatsBook::from_json(r#"{"days":[{"day":"2026-12-01","keys":1}],"version":1}"#);
     assert!(matches!(r, Err(StatsError::Json(_))));
     assert!(StatsBook::from_json(r#"{"days":[]}"#).is_err());

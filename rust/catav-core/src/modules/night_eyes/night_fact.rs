@@ -1,5 +1,3 @@
-//! `Modules/NightEyes/NightFact.swift`.
-
 use super::night_eyes_module::NightEyesModule;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::module_settings::ModuleSettings;

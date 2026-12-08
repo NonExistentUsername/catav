@@ -1,5 +1,3 @@
-//! `Animation/Pose.swift`.
-
 use super::layers::props_layer::PropPose;
 use crate::behavior::paw_planner::Paw;
 use crate::geom::{Point, Vector, lerp};
@@ -17,7 +15,7 @@ pub struct PawPose {
 }
 
 impl PawPose {
-    /// Swift's initializer with `press: 0` defaulted.
+    /// The constructor with `press: 0` defaulted.
     pub fn new(target: Point, shoulder: Point, elbow: Point) -> PawPose {
         PawPose {
             target,
@@ -79,7 +77,7 @@ pub struct Pose {
     pub duck: f64,
 }
 
-/// One scalar channel of a `Pose` (Swift's `WritableKeyPath<Pose, CGFloat>`).
+/// One scalar channel of a `Pose`.
 #[derive(Clone, Copy)]
 pub struct ScalarChannel {
     pub get: fn(&Pose) -> f64,

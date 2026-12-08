@@ -1,5 +1,3 @@
-//! `Modules/Battery/BatteryPreviews.swift`.
-
 use super::battery_fact::BatteryChanged;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::gesture::Gesture;

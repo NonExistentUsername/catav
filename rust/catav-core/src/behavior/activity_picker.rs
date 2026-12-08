@@ -1,4 +1,4 @@
-//! `Behavior/ActivityPicker.swift`. Its `SplitMix64` is `random::Random`.
+//! Weighted activity picking, on `random::Random`.
 
 use super::activity::Activity;
 use crate::random::Random;

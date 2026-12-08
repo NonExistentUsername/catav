@@ -1,4 +1,4 @@
-//! `Modules/Routines/RoutineActivities.swift`: the routines' clips. Weight 0: only the routine
+//! The routines' clips. Weight 0: only the routine
 //! mood plays them.
 
 use crate::animation::clips::{

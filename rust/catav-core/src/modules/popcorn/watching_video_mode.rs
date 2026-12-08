@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/WatchingVideoMode.swift`.
-
 use super::popcorn_snacking::PopcornSnacking;
 use crate::animation::animation_layer::PawPair;
 use crate::animation::pose::Pose;

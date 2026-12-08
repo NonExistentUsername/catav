@@ -5,7 +5,7 @@ fn bits(v: &[f64]) -> Vec<u64> {
 }
 
 #[test]
-fn next_u64_matches_swift() {
+fn next_u64_sequence_is_pinned() {
     let mut g = Random::new(42);
     let got: Vec<u64> = (0..4).map(|_| g.next_u64()).collect();
     assert_eq!(
@@ -20,7 +20,7 @@ fn next_u64_matches_swift() {
 }
 
 #[test]
-fn in_closed_matches_swift() {
+fn in_closed_sequence_is_pinned() {
     let mut c = Random::new(7);
     let cases: [(f64, f64, [u64; 3]); 5] = [
         (
@@ -52,7 +52,7 @@ fn in_closed_matches_swift() {
 }
 
 #[test]
-fn in_half_open_matches_swift() {
+fn in_half_open_sequence_is_pinned() {
     let mut h = Random::new(9);
     let cases: [(f64, f64, [u64; 3]); 2] = [
         (
@@ -73,14 +73,14 @@ fn in_half_open_matches_swift() {
 }
 
 #[test]
-fn bool_matches_swift() {
+fn bool_sequence_is_pinned() {
     let mut b = Random::new(11);
     let got: String = (0..16).map(|_| if b.bool() { '1' } else { '0' }).collect();
     assert_eq!(got, "1000111000110111");
 }
 
 #[test]
-fn module_draw_matches_swift() {
+fn module_draw_sequence_is_pinned() {
     let cases: [(&str, [u64; 3]); 3] = [
         (
             "dozing",

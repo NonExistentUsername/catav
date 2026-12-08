@@ -1,5 +1,3 @@
-//! `Behavior/Modes/ModeTree.swift`.
-
 use super::brain_facts::BrainFacts;
 use super::mode::Mode;
 use super::priority::{Priority, Rank};

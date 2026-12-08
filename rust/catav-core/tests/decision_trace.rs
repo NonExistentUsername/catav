@@ -1,5 +1,3 @@
-//! `CatKitTests/DecisionTraceTests.swift`.
-
 mod support;
 
 use catav_core::behavior::activity::Activity;

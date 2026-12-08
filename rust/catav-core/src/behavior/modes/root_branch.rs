@@ -1,5 +1,3 @@
-//! `Behavior/Modes/RootBranch.swift`.
-
 use super::mode::Mode;
 use super::mode_tree::ModeSpec;
 

@@ -1,5 +1,3 @@
-//! `Behavior/Senses/RequestsProjection.swift`.
-
 use super::projection::Projection;
 use super::stimulus::{ActivityRequested, DragBegan, DragEnded, NapRequested, Stimulus};
 use crate::behavior::modes::brain_facts::BrainFacts;

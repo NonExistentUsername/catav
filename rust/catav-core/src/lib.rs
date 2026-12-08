@@ -1,4 +1,4 @@
-//! Catav's engine, ported from the Swift `CatKit`. No platform code, no I/O, no threads.
+//! Catav's engine. No platform code, no I/O, no threads.
 
 pub mod animation;
 pub mod behavior;

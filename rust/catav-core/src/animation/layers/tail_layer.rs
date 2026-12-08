@@ -1,5 +1,3 @@
-//! `Animation/Layers/TailLayer.swift`.
-
 use crate::animation::animation_layer::{
     AnimationContext, AnimationFrame, AnimationLayer, PawLanding,
 };

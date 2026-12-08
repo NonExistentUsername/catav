@@ -1,5 +1,3 @@
-//! `Modules/Reactions/ShortcutRules.swift`.
-
 use super::reactions_module::ReactionsModule;
 use super::shortcuts::{Shortcut, Shortcuts};
 use crate::behavior::gesture::Gesture;

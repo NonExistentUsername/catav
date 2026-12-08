@@ -1,5 +1,3 @@
-//! `CatKitTests/CatalogBuilderTests.swift`.
-
 mod support;
 
 use catav_core::animation::animation_layer::LayerSpec;
@@ -266,7 +264,7 @@ fn gesture_clip_clashes_are_reported() {
     );
 }
 
-/// Review Focus 4: an anchor resolves once every module has registered, whatever the module order.
+/// An anchor resolves once every module has registered, whatever the module order.
 #[test]
 fn layer_anchored_to_a_later_modules_layer_resolves() {
     let a = TestModule::make("a", |c| c.add_layer_after(layer("a"), "b"));

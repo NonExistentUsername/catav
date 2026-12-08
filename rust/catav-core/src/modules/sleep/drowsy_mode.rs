@@ -1,5 +1,3 @@
-//! `Modules/Sleep/DrowsyMode.swift`.
-
 use super::sleep_conditions::IdleBeyondDrowsyDelay;
 use crate::animation::animation_layer::PawPair;
 use crate::animation::pose::Pose;

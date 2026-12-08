@@ -1,5 +1,5 @@
-//! `Modules/Backlight/KeyboardBacklightProp.swift`: the prop's logic (`KeyboardBacklightDrawing`,
-//! which eases the keyboard's lighting to the level, is phase 2).
+//! The keyboard backlight prop's logic; its drawing (`KeyboardBacklightDrawing`) eases the
+//! keyboard's lighting to the level and belongs to the shells.
 
 use super::keyboard_backlight_changed::KeyboardBacklight;
 use super::keyboard_backlight_module::KeyboardBacklightModule;

@@ -1,5 +1,3 @@
-//! `Modules/WelcomeBack/WelcomeBackFact.swift`.
-
 use super::welcome_back_module::WelcomeBackModule;
 use crate::behavior::gesture::Gesture;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
@@ -45,7 +43,7 @@ impl WelcomeBack {
     /// A return to greet as a sleeping cat wakes: one at or after it fell asleep, not yet greeted.
     pub(crate) fn greets_on_waking(&self, asleep_since: f64) -> Option<f64> {
         let r = self.returned_at?;
-        // Swift's guard as written (`r >= asleepSince`), so a NaN declines here as it does there.
+        // Written as `r >= asleepSince`, so a NaN declines (the golden traces pin it).
         if r >= asleep_since && self.greeted_at != Some(r) {
             Some(r)
         } else {

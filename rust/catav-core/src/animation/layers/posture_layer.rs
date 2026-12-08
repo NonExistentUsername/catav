@@ -1,5 +1,3 @@
-//! `Animation/Layers/PostureLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::behavior::cat_brain::BrainOutput;
 use crate::behavior::key_mirror::PawCommand;

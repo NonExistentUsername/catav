@@ -1,5 +1,3 @@
-//! `CatKitTests/PopcornTests.swift`.
-
 mod support;
 
 use catav_core::behavior::activity::Activity;
@@ -53,7 +51,6 @@ fn first_start(cat: &TestCat, a: &Activity) -> f64 {
 
 #[test]
 fn session_survives_short_gaps_and_ends_after_twenty_seconds() {
-    // Review Focus 1
     let mut cat = cat_at(10.0);
     cat.send(video(true), 1.0);
     cat.send(video(false), 10.0);
@@ -77,7 +74,6 @@ fn session_survives_short_gaps_and_ends_after_twenty_seconds() {
 
 #[test]
 fn snacking_pace_and_refill() {
-    // Review Focus 3
     let mut cat = cat_at(10.0);
     cat.send(video(true), 0.0);
     cat.run(340.0);
@@ -123,7 +119,6 @@ fn snacking_pace_and_refill() {
 
 #[test]
 fn bucket_stays_through_interruptions() {
-    // Review Focus 2
     let mut cat = cat_at(10.0);
     cat.send(video(true), 0.0);
     cat.r#type("watching", 40.0, 0.2);

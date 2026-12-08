@@ -1,5 +1,3 @@
-//! `Behavior/Modes/IdleMode.swift`.
-
 use super::conditions::Always;
 use super::mode::Mode;
 use super::mode_traits::StatusText;

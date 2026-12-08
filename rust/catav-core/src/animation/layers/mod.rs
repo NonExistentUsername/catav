@@ -1,4 +1,4 @@
-//! `Animation/Layers/`: the standard animation layers and the traits they read.
+//! The standard animation layers and the traits they read.
 
 pub mod blink_layer;
 pub mod breathing_layer;

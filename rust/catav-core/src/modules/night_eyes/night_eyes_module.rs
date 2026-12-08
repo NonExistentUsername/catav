@@ -1,5 +1,3 @@
-//! `Modules/NightEyes/NightEyesModule.swift`.
-
 use super::night_fact::NightProjection;
 use super::night_light::NightLight;
 use crate::behavior::behavior_preview::BehaviorPreview;

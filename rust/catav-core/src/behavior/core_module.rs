@@ -1,5 +1,3 @@
-//! `Behavior/CoreModule.swift`.
-
 use super::activity::Activity;
 use super::behavior_catalog::BehaviorCatalog;
 use super::caps_lock_light::CapsLockLight;

@@ -1,5 +1,3 @@
-//! `Modules/IdleLife/StretchActivity.swift`.
-
 use crate::animation::clips::{Clip, ClipSpec};
 use crate::behavior::activity::Activity;
 use std::sync::LazyLock;

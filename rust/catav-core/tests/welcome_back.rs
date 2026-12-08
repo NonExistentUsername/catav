@@ -1,4 +1,4 @@
-//! `CatKitTests/WelcomeBackTests.swift`: `WelcomeBackTests` and `WelcomeBackReviewTests`.
+//! The welcome-back greeting.
 
 mod support;
 
@@ -61,7 +61,6 @@ fn no_greeting_after_one_hour_fifty_nine() {
 
 #[test]
 fn greeting_replaces_the_wake_once() {
-    // Review Focus 5
     let mut c = cat(true, 900.0);
     c.press(KeyCode::A, 1.0);
     c.press(KeyCode::A, 7300.0);

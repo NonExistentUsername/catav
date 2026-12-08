@@ -1,5 +1,3 @@
-//! `Modules/Christmas/`.
-
 pub mod christmas_fact;
 pub mod christmas_module;
 mod christmas_previews;

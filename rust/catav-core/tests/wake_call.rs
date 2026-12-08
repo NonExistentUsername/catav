@@ -1,5 +1,3 @@
-//! `CatKitTests/WakeCallTests.swift`.
-
 mod support;
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -111,7 +109,6 @@ fn an_off_modules_wake_call_is_ignored() {
 
 #[test]
 fn nap_now_ignores_wake_calls() {
-    // Review Focus 4 (engine plan)
     let c = cat(Some(20.0));
     assert_eq!(mode(&c, 31.0), Mode::ASLEEP);
 }

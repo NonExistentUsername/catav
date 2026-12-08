@@ -1,4 +1,4 @@
-//! `Modules/`: the feature modules. Tasks 8–10 port them.
+//! The feature modules.
 
 pub mod battery;
 pub mod break_reminders;

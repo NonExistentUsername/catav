@@ -1,5 +1,3 @@
-//! `Modules/Reactions/ReactionsModule.swift`.
-
 use super::copy_chip::{CopyChip, PasteRipple};
 use super::delete_spree_rule::DeleteSpreeRule;
 use super::enter_tap_rule::EnterTapRule;

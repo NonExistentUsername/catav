@@ -1,5 +1,3 @@
-//! `Behavior/Senses/Stimulus.swift`.
-
 use crate::behavior::activity::Activity;
 use crate::geom::Point;
 use crate::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
@@ -13,7 +11,7 @@ use std::fmt::Debug;
 pub trait Stimulus: Any + Send + Sync + Debug {}
 
 impl dyn Stimulus {
-    /// The stimulus as a `T`, if it is one (Swift's `as? T`).
+    /// The stimulus as a `T`, if it is one.
     pub fn get<T: Stimulus>(&self) -> Option<&T> {
         (self as &dyn Any).downcast_ref::<T>()
     }
@@ -32,7 +30,7 @@ pub struct KeyInput {
 }
 
 impl KeyInput {
-    /// Swift's initializer with `isRepeat: false, modifiers: [], typesText: false` defaulted.
+    /// The constructor with `isRepeat: false, modifiers: [], typesText: false` defaulted.
     pub fn new(kind: KeyEventKind, code: KeyCode) -> KeyInput {
         KeyInput {
             kind,

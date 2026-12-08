@@ -1,5 +1,3 @@
-//! `Animation/Layers/LimitsLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::geom::clamp;
 use crate::math::max;

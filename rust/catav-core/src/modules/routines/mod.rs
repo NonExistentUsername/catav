@@ -1,5 +1,3 @@
-//! `Modules/Routines/`.
-
 pub mod routine_activities;
 pub mod routine_mode;
 pub mod routine_props;

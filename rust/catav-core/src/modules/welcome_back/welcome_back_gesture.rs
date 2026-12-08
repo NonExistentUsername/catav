@@ -1,5 +1,3 @@
-//! `Modules/WelcomeBack/WelcomeBackGesture.swift`.
-
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel::*};
 use crate::behavior::gesture::Gesture;
 use crate::behavior::modes::priority::Priority;

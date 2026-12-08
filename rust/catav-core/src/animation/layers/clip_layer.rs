@@ -1,5 +1,3 @@
-//! `Animation/Layers/ClipLayer.swift`.
-
 use crate::animation::animation_layer::{
     AnimationContext, AnimationFrame, AnimationLayer, ClipEvent, PawPair,
 };

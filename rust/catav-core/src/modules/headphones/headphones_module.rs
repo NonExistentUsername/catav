@@ -1,5 +1,3 @@
-//! `Modules/Headphones/HeadphonesModule.swift`.
-
 use super::headphones_fact::HeadphonesProjection;
 use super::headphones_motion_layer::HeadphonesMotionLayer;
 use super::headphones_prop::HeadphonesProp;

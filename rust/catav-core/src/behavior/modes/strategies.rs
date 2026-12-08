@@ -1,5 +1,3 @@
-//! `Behavior/Modes/Strategies.swift`.
-
 use super::brain_facts::{ActivityClock, BrainFacts};
 use super::mode::Mode;
 use crate::animation::animation_layer::PawPair;
@@ -14,7 +12,7 @@ use crate::layout::CatLayout;
 use std::any::Any;
 use std::sync::Arc;
 
-/// Swift's `String(describing: T.self)`: the type's bare name, the last path segment of
+/// The type's bare name: the last path segment of
 /// `std::any::type_name` (generic arguments dropped).
 pub fn bare_type_name<T: ?Sized>() -> &'static str {
     let full = std::any::type_name::<T>();

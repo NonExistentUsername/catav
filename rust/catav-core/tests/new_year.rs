@@ -1,7 +1,6 @@
-//! `CatKitTests/NewYearTests.swift`: `NewYearWindowTests`, `GarlandTests`, `HolidayScarfTests`,
-//! `FireworksTests` and `MidnightTests`. `garlandFollowsTheKeyboard` (`GarlandDrawing`) and
-//! `scarfStandsInForABowTie` (`CatRenderer`) are phase 2; so is the `CountdownDrawing` half of
-//! `countdownLightsZeroThenOne` (which key lights), whose prop state half is ported.
+//! The New Year window, the garland, the holiday scarf, the fireworks and midnight. What the
+//! drawings do (the garland's route, the scarf's bow tie, which key the countdown lights) belongs
+//! to the shells; the prop state is checked here.
 
 mod support;
 
@@ -28,7 +27,7 @@ use support::frame_at;
 use support::test_cat::TestCat;
 
 /// Facts on a date at a time of day (reported at brain time `at`), with New Year's options.
-/// Swift's `newYearFacts(month:day:time:at:when:configure:)`.
+/// New Year facts for a month, day and time, `at` and `when` given.
 fn new_year_facts_with(
     month: Option<i64>,
     day: i64,
@@ -55,7 +54,7 @@ fn new_year_facts_with(
     f
 }
 
-/// `newYearFacts(month:day:time:)` with Swift's other defaults (`at: 0`, `when: 0`).
+/// `newYearFacts(month:day:time:)` with `at: 0` and `when: 0`.
 fn facts_at(month: i64, day: i64, time: f64) -> BrainFacts {
     new_year_facts_with(Some(month), day, time, 0.0, 0.0, |_| {})
 }
@@ -148,7 +147,7 @@ fn b(mode: i64, bulb: i64, t: f64) -> f64 {
     GarlandLights::brightness(mode, bulb, 60, t)
 }
 
-/// Swift's `stride(from: 0.0, to: end, by: step)`: `start + k * step` while below `end`.
+/// `start + k * step` while below `end`.
 fn stride(end: f64, step: f64) -> Vec<f64> {
     (0..)
         .map(|k| k as f64 * step)
@@ -351,7 +350,6 @@ fn cat_glances_at_a_burst() {
 
 #[test]
 fn no_glance_while_typing() {
-    // Review Focus 2
     let (cat, _, at) = evening(true);
     let all = gestures_between(&cat, at - 0.05, at + 1.0, true);
     assert!(
@@ -361,7 +359,8 @@ fn no_glance_while_typing() {
 
 // MARK: MidnightTests
 
-/// The prop state half of `countdownLightsZeroThenOne` (its `CountdownDrawing` half is phase 2).
+/// The countdown's prop state: the zero and then the one light up (which key lights is the
+/// shells' `CountdownDrawing`).
 #[test]
 fn countdown_lights_zero_then_one() {
     assert_eq!(
@@ -383,7 +382,7 @@ fn night_with(before: f64, sleep_delay: f64, configure: impl Fn(&mut TestCat)) -
     cat
 }
 
-/// `night { … }` with Swift's defaults (`before: 100`, `sleepDelay: 30`).
+/// `night { … }` with the defaults `before: 100`, `sleepDelay: 30`.
 fn night(configure: impl Fn(&mut TestCat)) -> TestCat {
     night_with(100.0, 30.0, configure)
 }
@@ -402,7 +401,6 @@ fn sparkler_start(cat: &TestCat) -> Option<f64> {
 
 #[test]
 fn sleeping_cat_wakes_for_midnight() {
-    // Review Focus 1
     let cat = night(|_| {});
     assert_eq!(mode(&cat, -40.0), Mode::ASLEEP);
     assert_eq!(mode(&cat, -28.0), Mode::NEW_YEARS_EVE);
@@ -421,7 +419,6 @@ fn nap_now_sleeps_through_it() {
 
 #[test]
 fn typing_outranks_the_mood() {
-    // Review Focus 2
     // s −40 … +50ish
     let cat = night(|c| c.r#type(&"auld lang syne ".repeat(30), 60.0, 0.2));
     let typing_ends = 60.0 + (30 * 15) as f64 * 0.2 - 100.0; // seconds from midnight
@@ -488,7 +485,7 @@ fn fireworks_and_countdown_show_while_typing() {
 
 #[test]
 fn garland_never_recurses_forever() {
-    // Combination mode used to recurse forever for t < 0 (Swift's `%` keeps the dividend's sign).
+    // Combination mode used to recurse forever for t < 0 (`%` keeps the dividend's sign).
     for &t in &[-60.0, -1.0, 0.0, 1e7] {
         for bulb in 0..8 {
             let v = GarlandLights::brightness(0, bulb, 60, t);

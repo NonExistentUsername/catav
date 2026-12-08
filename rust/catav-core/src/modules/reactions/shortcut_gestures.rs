@@ -1,5 +1,3 @@
-//! `Modules/Reactions/ShortcutGestures.swift`.
-
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel::*};
 use crate::behavior::gesture::Gesture;
 use std::sync::LazyLock;

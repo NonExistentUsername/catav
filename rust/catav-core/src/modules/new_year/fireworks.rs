@@ -1,4 +1,4 @@
-//! `Modules/NewYear/Fireworks.swift`: the prop's logic (`FireworksDrawing` is phase 2).
+//! The fireworks prop's logic (`FireworksDrawing` belongs to the shells).
 
 use super::new_year_clock::NewYearClock;
 use crate::behavior::modes::brain_facts::BrainFacts;

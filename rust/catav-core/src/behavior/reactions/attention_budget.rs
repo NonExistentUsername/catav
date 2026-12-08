@@ -1,5 +1,3 @@
-//! `Behavior/Reactions/AttentionBudget.swift`.
-
 use crate::math::min;
 
 /// "Never needy", as code: ambient reactions spend from a small allowance that refills slowly.

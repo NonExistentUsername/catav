@@ -1,6 +1,5 @@
-//! `CatKitTests/TeaTests.swift`: `TeaTests`, `TeaMotionTests` and `TeaReviewFixTests`.
-//! `steamDrifts` (`TeaMugDrawing`'s steam) is phase 2; `localTimeIsGregorian` (`LocalTime.make`,
-//! the Mac shell's calendar) is phase 3.
+//! The tea break and the mug's motion. The steam's drawing (`TeaMugDrawing`) and `LocalTime.make`
+//! (the Mac shell's calendar) belong to the shells.
 
 mod support;
 
@@ -99,7 +98,6 @@ fn tea_keeps_popcorns_pace() {
 
 #[test]
 fn snack_is_fixed_for_the_session() {
-    // Review Focus 2
     let mut cat = watching(0.0, 12, 15);
     cat.send(LocalTime::new(3, 1, 0.0, false), 10.0);
     cat.set(config(1.0), 12.0);
@@ -112,7 +110,6 @@ fn snack_is_fixed_for_the_session() {
 
 #[test]
 fn unknown_date_means_popcorn() {
-    // Review Focus 1
     let mut cat = TestCat::with(BehaviorCatalog::standard(), BrainConfig::new(), 10.0, false);
     cat.send(VideoPlayingChanged { on: true }, 0.1);
     cat.run(5.0);
@@ -154,7 +151,6 @@ fn mug_is_held_during_a_sip() {
 
 #[test]
 fn a_sip_cut_short_puts_the_mug_down() {
-    // Review Focus 4
     let mut probe = tea_cat(30.0);
     probe.run(31.0);
     let start = first_start(&probe, &Activity::sip_tea());
@@ -169,7 +165,7 @@ fn a_sip_cut_short_puts_the_mug_down() {
     );
 }
 
-// MARK: - TeaReviewFixTests
+// MARK: - Regressions
 
 /// Where the mug is drawn: on the desk, or carried by the paw from its grip point.
 fn mug_center(f: &Frame) -> Point {

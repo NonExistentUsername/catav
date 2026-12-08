@@ -1,5 +1,3 @@
-//! `Behavior/TypingMetrics.swift`.
-
 use super::senses::stimulus::KeyInput;
 use crate::math::{max, min};
 

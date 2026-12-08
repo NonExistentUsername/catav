@@ -1,4 +1,4 @@
-//! `CatKitTests/CatalogTests.swift`. Its `stubClip` is `support::stub_clip`.
+//! Catalog checks. The stub clip is `support::stub_clip`.
 
 mod support;
 
@@ -28,8 +28,8 @@ fn std_catalog() -> Arc<BehaviorCatalog> {
     BehaviorCatalog::standard()
 }
 
-/// Swift's `problems(modes:activities:clips:)` with its defaults: the standard layers and
-/// reactions, no props.
+/// The catalog's problems for the given modes, activities and clips, with the standard layers
+/// and reactions and no props.
 fn problems(modes: &ModeTree, activities: &[Activity], clips: &[ClipSpec]) -> Vec<String> {
     BehaviorCatalog::problems(
         Some(modes),

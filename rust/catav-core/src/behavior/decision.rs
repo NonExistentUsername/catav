@@ -1,5 +1,3 @@
-//! `Behavior/Decision.swift`.
-
 use super::activity::Activity;
 use super::gesture::Gesture;
 use super::modes::mode::Mode;
@@ -14,7 +12,7 @@ pub enum HoldReason {
 }
 
 impl HoldReason {
-    /// Swift's `rawValue`.
+    /// The decision's name, as written in traces.
     pub fn raw_value(self) -> &'static str {
         match self {
             HoldReason::Typing => "typing",

@@ -1,4 +1,4 @@
-//! Where module settings are kept (new; replaces `UserDefaults` in `ModuleSettingsStore.swift`).
+//! Where module settings are kept (the Mac shell keeps them in UserDefaults).
 //! The Mac shell backs it with its UserDefaults; `MemoryStorage` keeps it in memory.
 
 use std::collections::HashMap;

@@ -1,5 +1,5 @@
-//! `Modules/Popcorn/PopcornBucket.swift`: the prop's logic (`PopcornBucketDrawing` is phase 2,
-//! except its `stage`, a pure helper `PopcornTests` checks).
+//! The popcorn bucket prop's logic (`PopcornBucketDrawing` belongs to the shells, except its
+//! `stage`, a pure helper the popcorn tests check).
 
 use super::popcorn_fact::{Popcorn, Snack};
 use crate::behavior::modes::brain_facts::BrainFacts;

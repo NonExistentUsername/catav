@@ -1,5 +1,3 @@
-//! `Animation/Clips.swift`.
-
 use crate::geom::{Point, lerp, smoothstep};
 use crate::layout::CatLayout;
 use crate::math::{max, min};
@@ -77,7 +75,7 @@ impl ClipKey {
     }
 }
 
-/// Swift's `values.merging(other) { $1 }` on channel values: `other`'s value wins a clash.
+/// Merges channel values: `other`'s value wins a clash.
 pub(crate) fn merging(
     values: &[(PoseChannel, f64)],
     other: &[(PoseChannel, f64)],
@@ -87,8 +85,7 @@ pub(crate) fn merging(
     merged.into_iter().collect()
 }
 
-/// Swift's `values.merging(other) { a, _ in a }` on channel values: `values`' own value wins a
-/// clash.
+/// Merges channel values: `values`' own value wins a clash.
 pub(crate) fn merging_keeping(
     values: &[(PoseChannel, f64)],
     other: &[(PoseChannel, f64)],
@@ -154,7 +151,7 @@ pub struct Clip {
 }
 
 impl Clip {
-    /// Swift's initializer with `loops: false, markers: []` defaulted.
+    /// The constructor with `loops: false, markers: []` defaulted.
     pub fn new(duration: f64, keys: Vec<ClipKey>) -> Clip {
         Clip {
             id: ClipID::new(""),

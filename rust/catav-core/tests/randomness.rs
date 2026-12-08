@@ -1,4 +1,4 @@
-//! `CatKitTests/RandomnessTests.swift`: the cat's random choices come from its seed, never from
+//! The cat's random choices come from its seed, never from
 //! its clock.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;

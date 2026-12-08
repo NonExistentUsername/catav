@@ -1,5 +1,3 @@
-//! `Modules/BreakReminders/BreakNudgeMode.swift`.
-
 use super::break_conditions::BreakDue;
 use crate::animation::animation_layer::PawPair;
 use crate::animation::clips::{Clip, ClipID, ClipSpec};

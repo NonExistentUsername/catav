@@ -1,6 +1,5 @@
-//! The golden harness: the 20 behavior traces in `tests/fixtures/golden` (recorded by Swift,
-//! `BehaviorGoldenTests.swift`) against Rust's. The comparisons are the phase 1 gate:
-//! byte-identical on macOS.
+//! The golden harness: the 20 behavior traces in `tests/fixtures/golden` (recorded on macOS
+//! by the engine's first implementation) against the core's. They are byte-identical on macOS.
 //!
 //! Recording (overwrites the fixtures; only on a known-good baseline):
 //! `CATAV_RECORD_GOLDEN=1 cargo test -p catav-core --test golden`. `CATAV_GOLDEN_OUT=<dir>`
@@ -60,7 +59,7 @@ fn every_fixture_has_a_scenario() {
     assert_eq!(stems, names);
 }
 
-/// The Swift harness's rule: tokens are equal, or both parse as numbers within 1e-9.
+/// The comparison rule: tokens are equal, or both parse as numbers within 1e-9.
 fn same(a: &str, b: &str) -> bool {
     if a == b {
         return true;

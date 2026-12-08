@@ -1,5 +1,3 @@
-//! `Modules/NewYear/NewYearFact.swift`.
-
 use super::fireworks_schedule::{Burst, FireworksSchedule};
 use super::new_year_clock::NewYearClock;
 use super::new_years_eve_mode::MidnightNear;

@@ -1,5 +1,3 @@
-//! `CatKitTests/BehaviorStrategyTests.swift`.
-
 mod support;
 
 use catav_core::animation::animation_layer::PawPair;
@@ -350,7 +348,7 @@ fn describe(s: &dyn ActivityStrategy) -> String {
     }
 }
 
-/// One row of Swift's expected table: the mode, its gaze type, its idle-action strategy, purrs,
+/// One row of the expected table: the mode, its gaze type, its idle-action strategy, purrs,
 /// focus and its lifecycle type.
 struct Expected {
     mode: Mode,
@@ -463,7 +461,7 @@ fn resolved_brain_strategies_match_today() {
     }
 }
 
-// MARK: Same-tick interactions (Review Focus 1)
+// MARK: Same-tick interactions
 
 fn standard_brain(config: BrainConfig) -> CatBrain {
     CatBrain::new(

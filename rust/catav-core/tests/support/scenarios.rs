@@ -1,5 +1,5 @@
 //! `GoldenScenarios.all`: the 20 scripted scenes, same names, order, configs, durations, fps and
-//! events as the Swift harness.
+//! events the golden traces were recorded with.
 
 use super::events::{GoldenEvent, GoldenScenarios, Timed};
 use catav_core::behavior::activity::Activity;
@@ -19,7 +19,7 @@ pub struct GoldenScenario {
 }
 
 impl GoldenScenario {
-    /// Swift's memberwise initializer with `config: BrainConfig()`, `fps: 30`, `events: []`.
+    /// The constructor with `config: BrainConfig()`, `fps: 30`, `events: []`.
     fn new(name: &'static str, duration: f64) -> GoldenScenario {
         GoldenScenario {
             name,

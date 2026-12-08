@@ -1,5 +1,3 @@
-//! `CatKitTests/DozingTests.swift`.
-
 mod support;
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -32,7 +30,7 @@ fn cat_with(
     cat
 }
 
-/// `cat(spans:until:)` with Swift's defaults: nods off after 1200 s, nothing else configured.
+/// `cat(spans:until:)` with the defaults: nods off after 1200 s, nothing else configured.
 fn cat(spans: &[RangeInclusive<f64>], end: f64) -> TestCat {
     cat_with(1200.0, spans, end, |_| {})
 }
@@ -139,7 +137,7 @@ fn a_short_pause_mid_doze_wakes_it_for_a_while() {
 
 #[test]
 fn no_jolt_into_a_password_field() {
-    // Review Focus 1: the eyes stay covered
+    // The eyes stay covered
     let c = cat_with(1200.0, &[0.0..=1230.0], 1210.0, |c| {
         c.send(SecureInputChanged { on: true }, 1206.0)
     });

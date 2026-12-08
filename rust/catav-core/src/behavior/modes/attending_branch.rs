@@ -1,5 +1,3 @@
-//! `Behavior/Modes/AttendingBranch.swift`.
-
 use super::common_strategies::LookAtUser;
 use super::mode::Mode;
 use super::mode_traits::UsesGaze;

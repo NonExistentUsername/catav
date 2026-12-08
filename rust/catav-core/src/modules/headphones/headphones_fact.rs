@@ -1,5 +1,3 @@
-//! `Modules/Headphones/HeadphonesFact.swift`.
-
 use super::headphones_changed::HeadphonesChanged;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::senses::projection::Projection;

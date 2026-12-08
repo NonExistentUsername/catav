@@ -1,8 +1,6 @@
-//! `CatView`'s logic tests, on `CatSession` (`View/CatView.swift`'s non-drawing half):
-//! `ReviewFixViewTests` (`ReviewFixTests.swift`), `theViewSendsBedtimeChangedOnlyOnAChange`
-//! (`StimulusTests.swift`), and `liveSkipContinuesFromTheSkippedTime` (its manual-clock part) and
-//! `hooksSeeEveryStep` (`PreviewTests.swift`). Swift's `renderer.activePopupCount` is
-//! `popups().len()`, and `renderer.downKeys` is the last drawn frame's `pressed_keys`.
+//! The cat view's logic, on `CatSession`: the pop-up text rules, the bedtime stimulus, a live skip
+//! on the manual clock and the step hooks. The active pop-ups are `popups().len()`, and the keys
+//! down are the last drawn frame's `pressed_keys`.
 
 mod support;
 
@@ -30,7 +28,7 @@ fn session(config: BrainConfig) -> CatSession {
     CatSession::new(ansi(), config, None, BehaviorCatalog::standard())
 }
 
-/// Swift's `KeyEvent(kind:code:characters:modifiers:time:)`.
+/// A key event of the given kind, code, characters and modifiers, at `time`.
 fn key(kind: KeyEventKind, code: KeyCode, characters: &str, modifiers: ModifierSet) -> KeyEvent {
     let mut e = KeyEvent::new(kind, code, 0.0);
     e.characters = characters.to_string();
@@ -89,7 +87,7 @@ fn popups_off_keeps_no_typed_text() {
     v.show_popups = false;
     v.advance(0.3, 60.0);
     v.handle(key(KeyEventKind::Down, KeyCode::C, "c", ModifierSet::EMPTY));
-    // Deliberately not Swift, which kept the text for 0.3 s whether or not pop-ups were on.
+    // With pop-ups off no text is kept at all, not even for 0.3 s.
     assert!(v.popups().is_empty());
     assert!(!format!("{v:?}").contains("<redacted>"), "text was kept");
     // The paw still types: it lands, and nothing pops.
@@ -109,7 +107,7 @@ fn mirroring_paused_keeps_no_popup_text() {
     c.mirroring_paused = true;
     let mut v = session(c.clone());
     v.handle(key(KeyEventKind::Down, KeyCode::C, "c", ModifierSet::EMPTY));
-    // Not in Swift, which can't see `popupText`: no text was kept at all.
+    // No text was kept at all.
     assert!(!format!("{v:?}").contains("<redacted>"));
     v.advance(0.5, 60.0);
     let mut c2 = c;
@@ -154,7 +152,7 @@ fn the_view_sends_bedtime_changed_only_on_a_change() {
 
 // MARK: - PreviewTests
 
-/// Swift's live view runs `skip`'s seconds ahead of the display; on the manual clock the session's
+/// A live view runs `skip`'s seconds ahead of the display; on the manual clock the session's
 /// time is the skipped time, and the next frames continue from there.
 #[test]
 fn live_skip_continues_from_the_skipped_time() {
@@ -188,7 +186,7 @@ fn hooks_see_every_step() {
 
 // MARK: - New
 
-/// Review Focus 4: a pop-up's text is gone once its lifetime ends, and `Debug` never shows it.
+/// A pop-up's text is gone once its lifetime ends, and `Debug` never shows it.
 #[test]
 fn popup_text_expires_and_is_redacted() {
     let mut v = session(BrainConfig::new());
@@ -293,7 +291,7 @@ fn frame_rate_and_status_text_follow_the_mode() {
     assert_eq!(v.status_text(), "Typing with you");
 }
 
-// MARK: - The live clock (phase 3)
+// MARK: - The live clock
 
 /// A live shell's clock: inputs between steps are stamped at the shell's time, not the last
 /// step's. After `step_to(1.0)` and `set_now(1.4)` the session's time is 1.4, and a key handled
@@ -309,7 +307,7 @@ fn inputs_are_stamped_at_set_now() {
     assert_eq!(v.cat().brain.facts().last_key_at, 1.4);
 }
 
-/// Review Focus 5: `skip` of an infinite time returns nothing, at once (`+∞` used to loop for
+/// `skip` of an infinite time returns nothing, at once (`+∞` used to loop for
 /// ever). Run on a thread so a hang fails the test instead of stalling the run.
 #[test]
 fn skip_rejects_infinity() {

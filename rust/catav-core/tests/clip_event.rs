@@ -1,5 +1,3 @@
-//! `CatKitTests/ClipEventTests.swift`.
-
 mod support;
 
 use catav_core::animation::animation_layer::{

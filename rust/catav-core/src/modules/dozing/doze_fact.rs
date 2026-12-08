@@ -1,5 +1,3 @@
-//! `Modules/Dozing/DozeFact.swift`.
-
 use super::dozing_module::DozingModule;
 use crate::behavior::cat_brain::CatBrain;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};

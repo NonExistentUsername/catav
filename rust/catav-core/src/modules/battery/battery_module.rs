@@ -1,5 +1,3 @@
-//! `Modules/Battery/BatteryModule.swift`.
-
 use super::battery_fact::{BatteryProjection, PlugInRule};
 use super::charging_bolt::ChargingBolt;
 use crate::behavior::behavior_preview::BehaviorPreview;

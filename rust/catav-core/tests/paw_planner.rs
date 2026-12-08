@@ -1,5 +1,3 @@
-//! `CatKitTests/PawPlannerTests.swift`.
-
 use catav_core::behavior::paw_planner::{Paw, PawPlanner};
 use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};

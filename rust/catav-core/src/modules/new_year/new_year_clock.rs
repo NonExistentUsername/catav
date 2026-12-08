@@ -1,5 +1,3 @@
-//! `Modules/NewYear/NewYearClock.swift`.
-
 use super::new_year_module::NewYearModule;
 use crate::behavior::modes::brain_facts::BrainFacts;
 use crate::behavior::module::ModuleID;

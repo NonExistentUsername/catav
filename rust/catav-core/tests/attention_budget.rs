@@ -1,4 +1,4 @@
-//! `CatKitTests/AttentionBudgetTests.swift`. `NudgeEveryTick` and `nudgingCat` are shared with
+//! The attention budget. `NudgeEveryTick` and `nudging_cat` are shared with
 //! other test files, so they live in `tests/support`.
 
 mod support;

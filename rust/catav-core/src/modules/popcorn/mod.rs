@@ -1,4 +1,4 @@
-//! `Modules/Popcorn/`. `VideoSense` (in `VideoPlayingChanged.swift`) reads Music's switch too: the
+//! `VideoSense` (in `video_playing_changed.rs`) reads Music's switch too: the
 //! app watches for video for either module.
 
 pub mod popcorn_activities;

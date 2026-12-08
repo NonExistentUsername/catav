@@ -1,4 +1,4 @@
-//! `CatKitTests/NightTests.swift`. `rendererDimsButEyesAndLitKeysStay` (`CatRenderer`) is phase 2.
+//! The night mode's logic; the dimming's drawing belongs to the shells.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::{BrainConfig, CatBrain};

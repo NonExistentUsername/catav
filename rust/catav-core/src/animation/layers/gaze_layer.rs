@@ -1,5 +1,3 @@
-//! `Animation/Layers/GazeLayer.swift`.
-
 use crate::animation::animation_layer::{AnimationContext, AnimationFrame, AnimationLayer};
 use crate::behavior::cat_brain::{BrainOutput, Gaze};
 use crate::geom::{Point, clamp};

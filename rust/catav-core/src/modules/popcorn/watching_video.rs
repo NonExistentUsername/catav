@@ -1,5 +1,3 @@
-//! `Modules/Popcorn/WatchingVideo.swift`.
-
 use super::popcorn_fact::Popcorn;
 use crate::behavior::modes::mode::Mode;
 use crate::behavior::modes::mode_tree::Entry;

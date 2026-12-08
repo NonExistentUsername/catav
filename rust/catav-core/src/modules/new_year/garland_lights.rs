@@ -1,5 +1,3 @@
-//! `Modules/NewYear/GarlandLights.swift`.
-
 use std::f64::consts::PI;
 
 /// The garland's bulbs: color sets as on real light strings, and the eight functions of a classic
@@ -133,7 +131,7 @@ impl GarlandLights {
 
     /// A fixed pseudo-random number for a bulb and a salt.
     fn hash(a: i64, b: i64) -> u64 {
-        // Swift: a &* C1 &+ b &* C2 == (a &* C1) &+ (b &* C2)
+        // (a * C1) + (b * C2), wrapping
         let mut z = (a
             .wrapping_mul(0x9E37_79B9)
             .wrapping_add(b.wrapping_mul(0x85EB_CA6B)) as u64)

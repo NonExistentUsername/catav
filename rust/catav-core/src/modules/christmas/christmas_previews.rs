@@ -1,5 +1,3 @@
-//! `Modules/Christmas/ChristmasPreviews.swift`.
-
 use super::christmas_module::ChristmasModule;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::props::PropID;

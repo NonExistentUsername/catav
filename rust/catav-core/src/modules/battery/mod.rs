@@ -1,4 +1,4 @@
-//! `Modules/Battery/`. `BatterySensor` (the Mac's power sources) stays in the Mac shell (phase 3).
+//! `BatterySensor` (the Mac's power sources) stays in the Mac shell.
 
 pub mod battery_fact;
 pub mod battery_gestures;

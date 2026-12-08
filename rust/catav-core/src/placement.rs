@@ -1,4 +1,4 @@
-//! Where the cat lives (`Placement/Placement.swift`, `Placement/FullScreen.swift`).
+//! Where the cat lives: its placement on a display, and the full-screen rule.
 
 use crate::geom::{Point, Rect, Size, Vector};
 use crate::math::{max, min};
@@ -77,7 +77,7 @@ impl Placement {
         }
     }
 
-    /// Falls back to the main display, then to the lowest display id (Swift took an arbitrary one).
+    /// Falls back to the main display, then to the lowest display id.
     pub fn frame(
         anchor: &CornerAnchor,
         size: Size,

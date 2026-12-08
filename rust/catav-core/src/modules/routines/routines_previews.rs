@@ -1,5 +1,3 @@
-//! `Modules/Routines/RoutinesPreviews.swift`.
-
 use super::routines_module::RoutinesModule;
 use crate::behavior::activity::Activity;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};

@@ -1,5 +1,3 @@
-//! `Modules/Christmas/ChristmasModule.swift`.
-
 use super::christmas_fact::ChristmasProjection;
 use super::falling_snow::FallingSnow;
 use super::santa_hat::SantaHat;

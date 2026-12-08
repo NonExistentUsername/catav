@@ -1,5 +1,3 @@
-//! `Modules/Headphones/HeadphonesPreviews.swift`.
-
 use super::headphones_changed::HeadphonesChanged;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};
 use crate::behavior::gesture::Gesture;

@@ -1,5 +1,4 @@
-//! `Modules/NewYear/Sparkler.swift`: the activity and the prop's logic (`SparklerDrawing` is
-//! phase 2).
+//! The sparkler activity and the prop's logic (`SparklerDrawing` belongs to the shells).
 
 use super::new_year_fact::NewYearFact;
 use crate::animation::clips::{Clip, ClipKey, ClipSpec, PoseChannel, PoseChannel::*};

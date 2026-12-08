@@ -1,5 +1,3 @@
-//! `Modules/Battery/BatteryFact.swift`.
-
 use crate::behavior::gesture::Gesture;
 use crate::behavior::modes::brain_facts::{BrainFacts, Fact};
 use crate::behavior::reactions::reaction_rule::ReactionRule;

@@ -1,4 +1,4 @@
-//! `Behavior/Modes/ModeTraits.swift`: brain and presentation traits. Animation traits live with
+//! Brain and presentation traits. Animation traits live with
 //! the layer that reads them (`animation/layers/`).
 
 use super::common_strategies::{HoldOffActivities, LookNowhere, NeutralPose, NoLifecycle};

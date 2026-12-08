@@ -1,5 +1,3 @@
-//! `Modules/NewYear/NewYearPreviews.swift`.
-
 use super::fireworks_schedule::FireworksSchedule;
 use super::new_year_module::NewYearModule;
 use crate::behavior::behavior_preview::{BehaviorPreview, PreviewStep, PreviewTarget};

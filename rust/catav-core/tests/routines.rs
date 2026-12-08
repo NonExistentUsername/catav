@@ -1,4 +1,4 @@
-//! `CatKitTests/RoutinesTests.swift`: `RoutinesTests` and `RoutineArtTests`.
+//! The routines.
 
 mod support;
 
@@ -20,8 +20,7 @@ use support::test_cat::{Frame, TestCat};
 
 // MARK: - RoutinesTests
 
-/// Swift's `cat(often:eats:washes:litter:paperClip:sleepDelay:fps:until:configure:)`; `Setup`'s
-/// default is Swift's defaults.
+/// A cat set up by `Setup`, whose default is the usual routine settings.
 #[derive(Clone, Copy)]
 struct Setup {
     often: f64,
@@ -153,7 +152,7 @@ fn toggles_are_honoured() {
 
 #[test]
 fn cooldowns() {
-    // Review Focus 4: a long absence
+    // A long absence
     let c = cat(
         Setup {
             often: 2.0,
@@ -227,7 +226,6 @@ fn nap_now_is_never_interrupted() {
 
 #[test]
 fn typing_ends_it_at_once() {
-    // Review Focus 1
     let probe = cat(meals(10.0), 1500.0);
     let t0 = started(&probe).first().expect("no meal").0;
     let c = cat_with(meals(10.0), t0 + 8.0, |c| c.press(KeyCode::A, t0 + 5.0));
@@ -302,7 +300,6 @@ fn first_meal() -> Option<f64> {
 
 #[test]
 fn the_pointer_ends_a_meal_at_once() {
-    // Review Focus 1
     let t0 = first_meal().expect("no meal");
     let c = cat_with(meals(10.0), t0 + 9.0, |c| {
         c.pointer(Point::new(30.0, 30.0), t0 + 4.9); // the mouse moves
@@ -344,7 +341,7 @@ fn the_pointer_brings_a_hidden_cat_back_up() {
 
 #[test]
 fn a_video_keeps_the_cat_watching() {
-    // Review Focus 5: the video's mood outranks a routine
+    // The video's mood outranks a routine
     let c = cat_with(
         Setup {
             often: 2.0,
@@ -369,7 +366,6 @@ fn day(often: f64) -> Setup {
 
 #[test]
 fn bedtime_makes_routines_rare() {
-    // Review Focus 3
     let day_count = started(&cat(day(1.0), 8.0 * 3600.0)).len();
     let night = started(&cat_with(day(1.0), 8.0 * 3600.0, |c| {
         c.send(BedtimeChanged { on: true }, 0.0)
@@ -409,7 +405,6 @@ fn no_routine_the_moment_time_jumps_while_asleep() {
 
 #[test]
 fn all_toggles_off_naps_as_before() {
-    // Review Focus 2
     let c = cat(
         Setup {
             often: 2.0,
@@ -530,7 +525,6 @@ fn nap_now_puts_the_bowl_away() {
 
 #[test]
 fn typing_during_the_litter_trip_pops_the_cat_up() {
-    // Review Focus 1
     let c = art_cat(&Activity::litter_trip(), 9.0, Some(7.0));
     assert!(frame_at(&c, 6.5).pose.duck > 0.9);
     assert!(frame_at(&c, 7.6).pose.duck < 0.05);

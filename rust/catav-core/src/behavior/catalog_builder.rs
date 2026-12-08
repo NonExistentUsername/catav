@@ -1,5 +1,3 @@
-//! `Behavior/CatalogBuilder.swift`.
-
 use super::activity::Activity;
 use super::behavior_catalog::{BehaviorCatalog, Owners};
 use super::behavior_preview::BehaviorPreview;

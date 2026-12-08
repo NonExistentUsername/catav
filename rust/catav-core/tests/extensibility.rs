@@ -1,6 +1,6 @@
-//! `CatKitTests/ExtensibilityTests.swift`: behavior in the domain's own words, and proof that a new
+//! Behavior in the domain's own words, and proof that a new
 //! behavior plugs in as one module. `PointerInRightEdge`, `HeadDip` and `HeadDipLayer` (shared
-//! with other suites in Swift) live in `support`.
+//! with other test files) live in `support`.
 
 mod support;
 
