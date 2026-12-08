@@ -44,16 +44,6 @@ public struct KeyEvent: Sendable, Equatable {
         self.modifiers = modifiers
         self.time = time
     }
-
-    /// True for a key press that types visible text (letters, digits, punctuation, space).
-    public var producesCharacter: Bool {
-        guard kind == .down, !modifiers.contains(.command), !modifiers.contains(.control),
-              let scalar = characters.unicodeScalars.first else { return false }
-        let v = scalar.value
-        if v < 0x20 || v == 0x7F { return false }          // control characters, Return, Delete
-        if (0xF700...0xF8FF).contains(v) { return false }  // AppKit function-key range (arrows, F-keys)
-        return true
-    }
 }
 
 /// Typed text never shows in a print, a log, a test failure or a `dump`.

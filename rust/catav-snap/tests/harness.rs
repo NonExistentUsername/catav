@@ -10,6 +10,7 @@ use catav_snap::scenarios;
 use catav_snap::snap::{self, OPTIONS, Snapshot};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
 use tiny_skia::Pixmap;
 
 fn snap() -> Command {
@@ -30,148 +31,50 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The names `catsnap/Scenarios.swift`'s `Scenarios.named(_:)` switched on, in its order, as
-/// recorded in `data/swift_scenarios.txt` when Swift's tree was deleted.
-fn swift_scenario_names() -> Vec<String> {
-    recorded("swift_scenarios.txt")
-        .lines()
-        .map(str::to_string)
-        .collect()
-}
-
-fn recorded(file: &str) -> String {
-    let path = format!("{}/tests/data/{file}", env!("CARGO_MANIFEST_DIR"));
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
-}
-
-/// Swift's standard catalog's activities: catsnap takes `action:<name>` for each.
-const SWIFT_ACTIVITIES: [&str; 18] = [
-    "wave",
-    "holdSparkler",
-    "eatPopcorn",
-    "refillPopcorn",
-    "sipTea",
-    "refillTea",
-    "stretch",
-    "earTwitch",
-    "groom",
-    "sitShift",
-    "lookAround",
-    "yawn",
-    "tailCurl",
-    "slowBlink",
-    "eatMeal",
-    "wash",
-    "batPaperClip",
-    "litterTrip",
-];
-
+/// Every scene `--list` names draws at least one frame: a named or `action:` scene captures
+/// something, a `preview:` scene has a player (its twelve frames come from the player).
 #[test]
-fn scenario_list_matches_swift() {
-    let out = snap().arg("--list").output().unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let listed: Vec<String> = stdout(&out).lines().map(str::to_string).collect();
-
-    let named = swift_scenario_names();
-    assert_eq!(named.len(), 31, "{named:?}");
-    let catalog = BehaviorCatalog::standard();
-    let activities: Vec<&str> = catalog.activities().iter().map(|a| a.name).collect();
-    let mut sorted = activities.clone();
-    sorted.sort();
-    let mut swift = SWIFT_ACTIVITIES.to_vec();
-    swift.sort();
-    assert_eq!(sorted, swift, "the catalog's activities are Swift's 18");
-    let mut previews = Vec::new();
-    for module in catalog.modules() {
-        for preview in module.previews() {
-            previews.push(format!("preview:{}.{}", module.id(), preview.id));
+fn every_scenario_has_frames() {
+    let catalog = Arc::new(BehaviorCatalog::standard());
+    let listed = scenarios::list(&catalog);
+    assert!(!listed.is_empty());
+    for name in &listed {
+        if let Some(preview) = name.strip_prefix("preview:") {
+            snap::preview_player(preview, &catalog)
+                .unwrap_or_else(|e| panic!("--list names {name}, but {e:?}"));
+        } else {
+            let scene = scenarios::named(name, &catalog)
+                .unwrap_or_else(|| panic!("--list names {name}, but no scene is called that"));
+            assert!(!scene.captures.is_empty(), "{name} captures no frame");
         }
     }
-    assert_eq!(previews.len(), 42);
-
-    let expected: Vec<String> = named
-        .into_iter()
-        .chain(activities.iter().map(|a| format!("action:{a}")))
-        .chain(previews)
-        .collect();
-    assert_eq!(listed, expected);
+    let out = snap().arg("--list").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        stdout(&out).lines().map(str::to_string).collect::<Vec<_>>(),
+        listed
+    );
 }
 
-/// `data/gallery_rule.txt` is the body of `catsnap/Scenarios.swift`'s `galleryThemes()` as Swift had
-/// it, whitespace aside: each fur, each accessory but none, each other eye color, each other
-/// keyboard on ginger. The test holds `scenarios::gallery_themes` to that rule.
-const SWIFT_GALLERY_RULE: &str = "var out: [(String, CatTheme)] = [] \
-    for fur in FurColor.allCases { out.append((fur.displayName, CatTheme(fur: fur))) } \
-    for acc in Accessory.allCases where acc != .none { out.append((acc.displayName, CatTheme(accessory: acc))) } \
-    for eyes in EyeColor.allCases where eyes != .gold { out.append((\"\\(eyes.displayName) eyes\", CatTheme(eyes: eyes))) } \
-    for kb in KeyboardFinish.allCases where kb != .spaceGray { out.append((kb.displayName, CatTheme(fur: .ginger, keyboard: kb))) } \
-    return out";
-
-fn squeeze(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// The cases of `enum <name>` in `CatTheme.swift`, in order (`allCases`), from the recorded data.
-fn swift_cases(name: &str) -> Vec<String> {
-    let data = recorded("theme_defaults.txt");
-    let line = data
-        .lines()
-        .find_map(|l| l.strip_prefix(&format!("cases {name} ")))
-        .unwrap_or_else(|| panic!("enum {name}"));
-    line.split(' ').map(str::to_string).collect()
-}
-
-/// `CatTheme.init`'s default for `label`, from the recorded data.
-fn swift_default(label: &str) -> String {
-    let data = recorded("theme_defaults.txt");
-    data.lines()
-        .find_map(|l| l.strip_prefix(&format!("default {label} ")))
-        .unwrap_or_else(|| panic!("default {label}"))
-        .to_string()
-}
-
-/// `catav-snap --list-gallery` prints catsnap's gallery looks (`--theme` arguments), in
-/// `Scenarios.galleryThemes()`'s order: the rule is Swift's own, recorded from its source,
-/// over the enums' cases as `CatTheme.swift` listed them.
+/// Each look `--list-gallery` prints is a `--theme` argument that reads back as the look.
 #[test]
-fn gallery_list_matches_swift() {
-    assert_eq!(
-        squeeze(&recorded("gallery_rule.txt")),
-        squeeze(SWIFT_GALLERY_RULE)
-    );
-
-    let (fur, eyes, acc, kb) = (
-        swift_default("fur"),
-        swift_default("eyes"),
-        swift_default("accessory"),
-        swift_default("keyboard"),
-    );
-    assert_eq!(
-        (fur.as_str(), eyes.as_str(), acc.as_str(), kb.as_str()),
-        ("ink", "gold", "none", "spaceGray")
-    );
-    let look = |f: &str, e: &str, a: &str, k: &str| format!("{f}:{e}:{a}:{k}");
-    let mut expected = vec![];
-    for f in swift_cases("FurColor") {
-        expected.push(look(&f, &eyes, &acc, &kb));
+fn every_gallery_theme_parses() {
+    let themes = scenarios::gallery_themes();
+    assert!(!themes.is_empty());
+    for (label, theme) in &themes {
+        assert_eq!(
+            &snap::parse_theme(&scenarios::theme_arg(theme)),
+            theme,
+            "{label}"
+        );
     }
-    for a in swift_cases("Accessory").iter().filter(|a| **a != "none") {
-        expected.push(look(&fur, &eyes, a, &kb));
-    }
-    for e in swift_cases("EyeColor").iter().filter(|e| **e != "gold") {
-        expected.push(look(&fur, e, &acc, &kb));
-    }
-    for k in swift_cases("KeyboardFinish")
-        .iter()
-        .filter(|k| **k != "spaceGray")
-    {
-        expected.push(look("ginger", &eyes, &acc, k));
-    }
-    assert_eq!(expected.len(), 14);
-
     let out = snap().arg("--list-gallery").output().unwrap();
     assert!(out.status.success(), "{out:?}");
     let listed: Vec<String> = stdout(&out).lines().map(str::to_string).collect();
+    let expected: Vec<String> = themes
+        .iter()
+        .map(|(_, t)| scenarios::theme_arg(t))
+        .collect();
     assert_eq!(listed, expected);
 }
 

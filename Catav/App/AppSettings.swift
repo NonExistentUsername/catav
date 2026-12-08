@@ -40,8 +40,6 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         func bool(_ k: String, _ d: Bool) -> Bool { defaults.object(forKey: k) as? Bool ?? d }
-        func double(_ k: String, _ d: Double) -> Double { defaults.object(forKey: k) as? Double ?? d }
-        func int(_ k: String, _ d: Int) -> Int { defaults.object(forKey: k) as? Int ?? d }
         size = CatSize(rawValue: defaults.string(forKey: "catav.size") ?? "") ?? .medium
         displayID = (defaults.object(forKey: "catav.displayID") as? Int).map { UInt32($0) }
         anchor = Self.load(defaults, "catav.anchor")

@@ -1,8 +1,0 @@
-default fur ink
-default eyes gold
-default accessory none
-default keyboard spaceGray
-cases FurColor ink smoke ginger snow calico
-cases Accessory none headphones scarf bowTie glasses
-cases EyeColor gold green blue copper
-cases KeyboardFinish spaceGray silver midnight

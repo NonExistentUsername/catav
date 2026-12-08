@@ -11,7 +11,7 @@
 use catav_core::geom::{Point, Rect};
 use catav_draw::color::RGBA;
 use catav_draw::display_list::{
-    Mask, Node, NodeId, Paint, Stroke, concat, make_rotation, make_scale, make_translation,
+    Mask, Node, NodeId, Paint, Stroke, concat, make_scale, make_translation,
 };
 use catav_draw::parity::ParityResult;
 use catav_draw::path::{self, Affine, MutablePath, PathElement, union_outline};
@@ -19,6 +19,12 @@ use std::f64::consts::PI;
 use tiny_skia::{Path, Pixmap, Transform};
 
 // MARK: - Harness
+
+/// `CATransform3DMakeRotation(angle, 0, 0, 1)`: +x turns toward +y.
+fn make_rotation(angle: f64) -> Transform {
+    let (s, c) = (angle.sin() as f32, angle.cos() as f32);
+    Transform::from_row(c, s, -s, c, 0.0, 0.0)
+}
 
 mod support;
 

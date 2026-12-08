@@ -1,6 +1,6 @@
-//! Frame pacing: the Mac hands the mode's rate to its display link (`CatView.adjustFrameRate`,
-//! only on a change, and the first key after a nap raises it at once, `CatView.handle`); the
-//! desktop runs idle 20, typing 30, asleep 10 fps, each within the mode's range.
+//! Frame pacing: the rate is handed on only on a change, and the first key after a nap raises it
+//! at once (`CatView.adjustFrameRate` and `handle`); the desktop runs idle 20, typing 30, asleep
+//! 10 fps, each within the mode's range.
 
 use catav_core::behavior::modes::strategies::FrameRatePreference;
 use catav_shell::pacer::{FramePacer, Policy};
@@ -30,15 +30,6 @@ fn desktop_policy_rates() {
     );
 }
 
-/// The Mac's link runs at the preference's preferred rate.
-#[test]
-fn mac_policy_is_the_preferred_rate() {
-    let m = Policy::Mac;
-    assert_eq!(FramePacer::target_fps(&SLEEPING, &m), 10.0);
-    assert_eq!(FramePacer::target_fps(&CALM, &m), 30.0);
-    assert_eq!(FramePacer::target_fps(&ACTIVE, &m), 60.0);
-}
-
 /// `adjustFrameRate`: the link's range changes only when the mode's does; a new pacer starts as
 /// the link does (15/60/60).
 #[test]
@@ -59,27 +50,26 @@ fn the_rate_is_handed_on_only_on_a_change() {
 /// not when the range already reaches 60.
 #[test]
 fn the_first_key_after_a_nap_raises_the_rate_at_once() {
-    for (policy, woken) in [(Policy::Desktop, 30.0), (Policy::Mac, 60.0)] {
-        let mut p = FramePacer::new(policy);
-        p.on_frame(SLEEPING);
-        assert_eq!(p.on_key(), Some(woken));
-        assert_eq!(p.current(), ACTIVE);
-        assert_eq!(p.on_key(), None, "already awake");
-        // The next frame hands on the mode's own rate again.
-        assert_eq!(
-            p.on_frame(SLEEPING),
-            Some(FramePacer::target_fps(&SLEEPING, &policy))
-        );
+    let (policy, woken) = (Policy::Desktop, 30.0);
+    let mut p = FramePacer::new(policy);
+    p.on_frame(SLEEPING);
+    assert_eq!(p.on_key(), Some(woken));
+    assert_eq!(p.current(), ACTIVE);
+    assert_eq!(p.on_key(), None, "already awake");
+    // The next frame hands on the mode's own rate again.
+    assert_eq!(
+        p.on_frame(SLEEPING),
+        Some(FramePacer::target_fps(&SLEEPING, &policy))
+    );
 
-        p.on_frame(CALM);
-        assert_eq!(p.on_key(), None, "CALM reaches 60");
+    p.on_frame(CALM);
+    assert_eq!(p.on_key(), None, "CALM reaches 60");
 
-        p.on_frame(SLEEPING);
-        p.set_paused(true);
-        assert!(p.is_paused());
-        assert_eq!(p.on_key(), None, "no frames while paused");
-        assert_eq!(p.current(), SLEEPING);
-        p.set_paused(false);
-        assert_eq!(p.on_key(), Some(woken));
-    }
+    p.on_frame(SLEEPING);
+    p.set_paused(true);
+    assert!(p.is_paused());
+    assert_eq!(p.on_key(), None, "no frames while paused");
+    assert_eq!(p.current(), SLEEPING);
+    p.set_paused(false);
+    assert_eq!(p.on_key(), Some(woken));
 }

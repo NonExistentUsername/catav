@@ -471,12 +471,6 @@ pub fn make_scale(sx: f64, sy: f64) -> Transform {
     Transform::from_scale(sx as f32, sy as f32)
 }
 
-/// `CATransform3DMakeRotation(angle, 0, 0, 1)`: +x turns toward +y.
-pub fn make_rotation(angle: f64) -> Transform {
-    let (s, c) = (angle.sin() as f32, angle.cos() as f32);
-    Transform::from_row(c, s, -s, c, 0.0, 0.0)
-}
-
 /// `CATransform3DConcat(a, b)`: `a` applies first, then `b`.
 pub fn concat(a: Transform, b: Transform) -> Transform {
     a.post_concat(b)

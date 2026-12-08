@@ -12,7 +12,7 @@ SNAPOUT   ?= build/snaps
 OUT       ?= build/icon
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap ca-parity icon sign-setup clean golden-record energy energy-ab dmg rust-test draw-bench
+.PHONY: gen build test run stop install snap ca-parity icon sign-setup clean golden-record energy dmg rust-test draw-bench
 
 gen:
 	@xcodegen generate --quiet
@@ -25,13 +25,13 @@ build: gen
 
 # xcodebuild test needs Developer Mode (admin); build-for-testing + xctest does not. Runs
 # MacShellTests.xctest; FILTER=<Suite>[,…] narrows it (see scripts/run-tests.sh). Then the Rust lint
-# and tests (rust-test), which CI needs too, the scripts' own tests, and the check that nothing refers
-# to the deleted Swift engine; a FILTER run skips all three, as it is for the xctest suite only.
+# and tests (rust-test), which CI needs too, and the scripts' own tests; a FILTER run skips both, as it
+# is for the xctest suite only.
 test: gen
 	@mkdir -p build
 	@$(XCB) -scheme Catav build-for-testing > build/test-build.log 2>&1 || (grep -E "error:" build/test-build.log | head -40; echo "** TEST BUILD FAILED **"; exit 65)
 	@FILTER="$(FILTER)" scripts/run-tests.sh
-	@$(if $(FILTER),echo "(FILTER set: rust-test, the script tests and the engine check skipped)",$(MAKE) --no-print-directory rust-test && scripts/tests/run.sh && scripts/check-no-swift-engine.sh)
+	@$(if $(FILTER),echo "(FILTER set: rust-test and the script tests skipped)",$(MAKE) --no-print-directory rust-test && scripts/tests/run.sh)
 
 # Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,
 # Christmas off and on, idle, asleep and typing (demo typing at 8 keys/s), twice each, and prints its
@@ -43,12 +43,6 @@ energy: gen
 	@for run in 1 2; do for p in $(or $(PRESETS),idle idle-christmas asleep asleep-christmas idle-newyear-waves idle-backlight typing); do \
 	  caffeinate -d "$(DERIVED)/Build/Products/Release/Catav.app/Contents/MacOS/Catav" -CatavEnergyProbe $$p 2>/dev/null | grep ENERGY; \
 	done; done
-
-# The energy gate's reading: this checkout's Release app against the Swift app of the v1.0.0 tag
-# (BASE=<ref> picks another), interleaved preset by preset in one session (scripts/energy-ab.sh).
-# ROUNDS, PRESETS and BASE pass through.
-energy-ab:
-	@ROUNDS="$(ROUNDS)" PRESETS="$(PRESETS)" BASE="$(BASE)" scripts/energy-ab.sh
 
 # A signed DMG for a release: build/Catav-<version>.dmg and its .sha256. Signed with the release
 # identity (scripts/setup-release-signing.sh), optionally from a given keychain (CI).

@@ -2,18 +2,14 @@
 //! for a frame rate (`FrameRatePreference`); the shell runs its clock at it, changes it only
 //! when the mode's changes, and wakes it at once for the first key after a nap.
 //!
-//! The Mac hands the whole range to its display link, which runs at the preferred rate
-//! ([`Policy::Mac`]). The desktop has no display link: it schedules its own timer at the user's
-//! rates (2026-12-04), idle 20, typing 30, asleep 10 fps, each clamped into the mode's range
-//! ([`Policy::Desktop`]).
+//! The desktop has no display link: it schedules its own timer at the user's rates (2026-12-04),
+//! idle 20, typing 30, asleep 10 fps, each clamped into the mode's range ([`Policy::Desktop`]).
 
 use catav_core::behavior::modes::strategies::FrameRatePreference;
 
 /// How a shell turns a mode's frame-rate preference into its clock's rate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Policy {
-    /// The preference's preferred rate (the display link's choice).
-    Mac,
     /// The desktop's rates: [`ASLEEP_FPS`] for `SLEEPING`, [`TYPING_FPS`] for `ACTIVE`
     /// (typing, covering the eyes, being dragged), [`IDLE_FPS`] for any other preference, each
     /// clamped into the preference's `[minimum, maximum]`.
@@ -53,7 +49,6 @@ impl FramePacer {
     /// The rate `policy` runs `pref` at, in frames per second.
     pub fn target_fps(pref: &FrameRatePreference, policy: &Policy) -> f32 {
         match policy {
-            Policy::Mac => pref.preferred,
             Policy::Desktop => {
                 let rate = if *pref == FrameRatePreference::SLEEPING {
                     ASLEEP_FPS
