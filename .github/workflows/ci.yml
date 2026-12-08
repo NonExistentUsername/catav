@@ -1,10 +1,11 @@
 # On every push and pull request: the Rust workspace's tests on macOS, Linux and Windows (the portable
 # core, drawing and snapshot tests; the Mac-only ones are gated in the tests themselves; the desktop
 # windows' golden PNGs as a step of their own on all three), clippy and the whole workspace on macOS,
-# the desktop app built on Linux and Windows (its preview packages uploaded for 30 days, a smoke run
-# under Xvfb on Linux with screenshots of the cat, Settings, the statistics and the first-run window,
-# a probe run and its loop wake-up gate on Windows), cargo-deny on Linux, and a non-gating
-# render-cost bench on Linux and Windows.
+# the desktop app built on Linux (in Ubuntu 22.04: glibc 2.35, a smoke run under Xvfb with screenshots
+# of the cat, Settings, the statistics and the first-run window, the tarball and the .deb, the .deb
+# then installed and probed in clean Ubuntu 22.04 and Debian 12 images) and on Windows (its preview
+# package, a probe run and its loop wake-up gate), preview packages uploaded for 30 days, cargo-deny
+# on Linux, and a non-gating render-cost bench on Linux and Windows.
 name: CI
 
 on:
@@ -121,13 +122,219 @@ jobs:
   # each tab screenshot, and closed under the cat, which must go on at 20 fps; the statistics and the
   # first-run window the same way (each screenshot uploaded); on Windows the probe for 3 s and a gate
   # on its loop's wake-ups.
-  desktop:
-    name: desktop (${{ matrix.os }})
+  # Linux in Ubuntu 22.04 (glibc 2.35, the oldest the app supports: a binary built here runs on
+  # 22.04 and everything newer): clippy, the release build, its glibc check, a smoke run under
+  # Xvfb, then the tarball and the .deb (cargo-deb, pinned), uploaded under their asset names.
+  linux:
+    name: linux
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The checkout below is git over https: git and the CA certificates first.
+      - name: Git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      # winit, softbuffer and x11rb load the X libraries at run time; the app links libxkbcommon and
+      # libxkbcommon-x11 (the keys' text, the X server's keymap). Xvfb, xwininfo, xprop and xdotool
+      # are for the smoke run; build-essential (dpkg-dev, binutils) and python3 for the build, the
+      # glibc check, the notices and cargo-deb.
+      - name: Linux packages
+        run: |
+          apt-get install -y --no-install-recommends build-essential curl pkg-config python3 \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            xvfb xauth x11-utils xdotool libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
+
+      - name: Rust
+        run: |
+          CHANNEL=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          [ -n "$CHANNEL" ] || { echo "no channel in rust/rust-toolchain.toml"; exit 1; }
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install "$CHANNEL" --profile minimal -c clippy
+          rustup default "$CHANNEL"
+          (cd rust && rustc --version && cargo clippy --version)
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Clippy (the app's OS code)
+        working-directory: rust
+        run: cargo clippy --locked -p catav-desktop --all-targets -- -D warnings
+
+      - name: Build (release)
+        working-directory: rust
+        run: cargo build --release --locked -p catav-desktop
+
+      # The newest glibc symbol version the binary asks for: 2.35 at most, or a Debian 12 or
+      # Ubuntu 22.04 system couldn't run it.
+      - name: glibc 2.35
+        run: scripts/check-glibc.sh rust/target/release/catav-desktop 2.35
+
+      - name: Smoke run under Xvfb
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh rust/target/release/catav-desktop desktop-smoke.png
+
+      # cargo-deb is a build tool (not a dependency of the app); one pinned version.
+      - name: cargo-deb
+        run: |
+          cargo deb --version 2>/dev/null | grep -q ' 3.8.0$' || cargo install cargo-deb --locked --version 3.8.0
+          cargo deb --version
+
+      # THIRD-PARTY-NOTICES.txt: every crate in this build with its license files, the fonts' and
+      # the CLDR table's notices (scripts/third-party-notices.py, from cargo's metadata for this
+      # target). dist/ holds it for the tarball and the .deb, then both of them.
+      - name: Package (tarball and .deb)
+        run: |
+          VERSION=$(scripts/check-version.sh)
+          mkdir -p dist
+          python3 scripts/third-party-notices.py --target x86_64-unknown-linux-gnu -o dist/THIRD-PARTY-NOTICES.txt
+          scripts/package-linux.sh rust/target/release/catav-desktop "$VERSION" x86_64 dist
+          (cd rust && cargo deb --no-build --locked -p catav-desktop -o ../dist/)
+          [ -f "dist/catav-$VERSION-linux-x86_64.tar.gz" ] && [ -f "dist/catav_$VERSION-1_amd64.deb" ]
+          ls -l dist
+
+      # archive: false uploads the file as it is, named after itself (upload-artifact ignores
+      # `name` then): the run's Artifacts list offers the .tar.gz and the .deb to download.
+      - name: Names of the packages
+        id: names
+        run: |
+          VERSION=$(scripts/check-version.sh)
+          echo "tarball=catav-$VERSION-linux-x86_64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "deb=catav_$VERSION-1_amd64.deb" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.names.outputs.tarball }}
+          path: dist/${{ steps.names.outputs.tarball }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.names.outputs.deb }}
+          path: dist/${{ steps.names.outputs.deb }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-smoke.png
+          path: desktop-smoke.png
+          archive: false
+          retention-days: 30
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-smoke-settings.png
+          path: desktop-smoke-settings.png
+          archive: false
+          retention-days: 30
+          if-no-files-found: warn
+
+      # Each of Settings' tabs as the smoke run showed it (general, cat, behavior, privacy, about).
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-smoke-settings-tabs
+          path: desktop-smoke-settings-*.png
+          retention-days: 30
+          if-no-files-found: warn
+
+      # The statistics popover and the first-run window as the smoke run showed them.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-smoke-stats.png
+          path: desktop-smoke-stats.png
+          archive: false
+          retention-days: 30
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-smoke-welcome.png
+          path: desktop-smoke-welcome.png
+          archive: false
+          retention-days: 30
+          if-no-files-found: warn
+
+  # The .deb in clean systems of the oldest and a current Debian family release: installed with apt
+  # (its dependencies resolve), its files and declared dependencies checked, a probe under Xvfb, and
+  # a clean removal (scripts/package-test.sh). The job runs in the image itself (container:), as root.
+  linux-packages:
+    name: linux-packages (${{ matrix.image }}, ${{ matrix.kind }})
+    needs: linux
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - image: ubuntu:22.04
+            kind: deb
+          - image: debian:12
+            kind: deb
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: catav_*.deb
+          path: packages
+          merge-multiple: true
+
+      - name: Test the package
+        run: |
+          ls -l packages
+          scripts/package-test.sh ${{ matrix.kind }} packages/catav_*.deb
+
+  windows:
+    name: windows
+    runs-on: windows-latest
     timeout-minutes: 45
     defaults:
       run:
@@ -144,16 +351,6 @@ jobs:
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-
-      # winit, softbuffer and x11rb load the X libraries at run time; the app links libxkbcommon and
-      # libxkbcommon-x11 (the keys' text, the X server's keymap). Xvfb, xwininfo, xprop and xdotool
-      # are for the smoke run.
-      - name: Linux packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
-            xvfb xauth x11-utils xdotool libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0
 
       - name: Rust
         run: |
@@ -174,15 +371,10 @@ jobs:
         working-directory: rust
         run: cargo build --release --locked -p catav-desktop
 
-      - name: Smoke run under Xvfb
-        if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" scripts/desktop-smoke.sh rust/target/release/catav-desktop desktop-smoke.png
-
       # The layered window on the runner's desktop: the probe for 3 s (after its 10 s warm-up) must
       # print its ENERGY line, run at about 20 fps and show every frame. The app is a
       # Windows-subsystem program; its stdout is the pipe here, which it writes to as is.
       - name: Smoke run (Windows)
-        if: runner.os == 'Windows'
         run: |
           rust/target/release/catav-desktop.exe --probe idle --seconds 3 | tee probe.txt
           grep -Eq '^ENERGY idle catav [0-9.]+%( cycles [0-9.]+%)?$' probe.txt || { echo "FAIL: no ENERGY line"; exit 1; }
@@ -192,8 +384,7 @@ jobs:
 
       # THIRD-PARTY-NOTICES.txt: every crate in this build with its license files, the fonts' and
       # the CLDR table's notices (scripts/third-party-notices.py, from cargo's metadata for this
-      # runner's target). Python 3 is on both runners: python3 on Linux, python on Windows (where
-      # python3 can be the Store's stub).
+      # runner's target). python3 can be the Store's stub on Windows: python.
       - name: Package
         run: |
           mkdir -p pkg/catav-desktop
@@ -202,71 +393,19 @@ jobs:
           PY=python3; python3 -c '' 2>/dev/null || PY=python
           TARGET=$(cd rust && rustc -vV | tr -d '\r' | sed -n 's/^host: //p')
           "$PY" scripts/third-party-notices.py --target "$TARGET" -o pkg/catav-desktop/THIRD-PARTY-NOTICES.txt
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp rust/target/release/catav-desktop.exe pkg/catav-desktop/
-            (cd pkg && 7z a -tzip ../catav-desktop-windows-x86_64.zip catav-desktop)
-          else
-            cp rust/target/release/catav-desktop pkg/catav-desktop/
-            cp packaging/linux/70-catav-input.rules pkg/catav-desktop/
-            tar -C pkg -czf catav-desktop-linux-x86_64.tar.gz catav-desktop
-          fi
+          cp rust/target/release/catav-desktop.exe pkg/catav-desktop/
+          (cd pkg && 7z a -tzip ../catav-desktop-windows-x86_64.zip catav-desktop)
           ls -l pkg/catav-desktop catav-desktop-*
 
       # archive: false uploads the file as it is, named after itself (upload-artifact ignores
-      # `name` then): the run's Artifacts list offers the .zip and the .tar.gz to download.
+      # `name` then): the run's Artifacts list offers the .zip to download.
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ runner.os == 'Windows' && 'catav-desktop-windows-x86_64.zip' || 'catav-desktop-linux-x86_64.tar.gz' }}
-          path: ${{ runner.os == 'Windows' && 'catav-desktop-windows-x86_64.zip' || 'catav-desktop-linux-x86_64.tar.gz' }}
+          name: catav-desktop-windows-x86_64.zip
+          path: catav-desktop-windows-x86_64.zip
           archive: false
           retention-days: 30
           if-no-files-found: error
-
-      - uses: actions/upload-artifact@v7
-        if: always() && runner.os == 'Linux'
-        with:
-          name: desktop-smoke.png
-          path: desktop-smoke.png
-          archive: false
-          retention-days: 30
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v7
-        if: always() && runner.os == 'Linux'
-        with:
-          name: desktop-smoke-settings.png
-          path: desktop-smoke-settings.png
-          archive: false
-          retention-days: 30
-          if-no-files-found: warn
-
-      # Each of Settings' tabs as the smoke run showed it (general, cat, behavior, privacy, about).
-      - uses: actions/upload-artifact@v7
-        if: always() && runner.os == 'Linux'
-        with:
-          name: desktop-smoke-settings-tabs
-          path: desktop-smoke-settings-*.png
-          retention-days: 30
-          if-no-files-found: warn
-
-      # The statistics popover and the first-run window as the smoke run showed them.
-      - uses: actions/upload-artifact@v7
-        if: always() && runner.os == 'Linux'
-        with:
-          name: desktop-smoke-stats.png
-          path: desktop-smoke-stats.png
-          archive: false
-          retention-days: 30
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v7
-        if: always() && runner.os == 'Linux'
-        with:
-          name: desktop-smoke-welcome.png
-          path: desktop-smoke-welcome.png
-          archive: false
-          retention-days: 30
-          if-no-files-found: warn
 
       # Gating, unlike the smoke run: the loop's wake-ups in its idle probe. On Windows the loop
       # wakes about once a frame (60-75 in 3 s: the frames, the senses' half-second tick, the
@@ -276,12 +415,12 @@ jobs:
       # step checks that it does. No count (the probe didn't finish) fails too. It runs after the
       # upload, so a build that fails it can still be tried.
       - name: Loop wake-ups (Windows)
-        if: runner.os == 'Windows'
         run: |
           WAKES=$(tr -d '\r' < probe.txt | sed -n 's/^PROBE idle frames .*, loop wake-ups \([0-9][0-9]*\)$/\1/p' || true)
           echo "loop wake-ups in the 3 s idle probe: ${WAKES:-none} (about 60-75 expected, 300 at most)"
           [ -n "$WAKES" ] || { echo "FAIL: the probe printed no loop wake-ups"; exit 1; }
           [ "$WAKES" -le 300 ] || { echo "FAIL: $WAKES loop wake-ups in 3 s: the event loop spins between frames"; exit 1; }
+
 
   # Licenses, duplicates, advisories and sources (rust/deny.toml). One OS is enough: the lock file is shared.
   deny:
