@@ -17,7 +17,7 @@
 //!   that builds its display list in an empty layer executor ([`SnapView::ops`]), for the Mac's
 //!   `LayerExecutor` to draw (`Catav -CatavLayerSnap`, `make ca-parity`).
 //!
-//! Not ported: `gallery` (only a contact sheet), `icon` (not the cat), the contact sheets, `--video`,
+//! Not supported: `gallery` (only a contact sheet), `icon` (not the cat), the contact sheets, `--video`,
 //! `--trace` and `--bg` (sheet backgrounds).
 
 use crate::compare;
@@ -519,7 +519,7 @@ impl Snap {
         }
         if self.scenario == "gallery" || self.scenario == "icon" {
             return Err(SnapError::Unknown(format!(
-                "{} isn't ported (it renders no frames to compare)",
+                "{} renders no frames, so there is nothing to compare",
                 self.scenario
             )));
         }

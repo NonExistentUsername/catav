@@ -1,11 +1,11 @@
 //! The rasterizer and the path construction checked against Core Graphics.
 //!
-//! The oracle script `tests/data/cg_refs` renders every case below with `CALayer.render(in:)` (64 ×
-//! 64 px, scale 2, sRGB, premultiplied, as the reference raster does) into
-//! `tests/data/cg/<case>.png`, and dumps the elements of CG's paths into `tests/data/cg/paths.txt`.
-//! Each test builds the same layers as display-list nodes, renders them at the same transform and
-//! holds them to the parity metric. The renders and diffs are written to `target/tmp/primitives/`
-//! for a look.
+//! The oracle script `tests/data/cg_refs.swift` (port-words: ok, a live script) renders every case
+//! below with `CALayer.render(in:)` (64 × 64 px, scale 2, sRGB, premultiplied, as the reference
+//! raster does) into `tests/data/cg/<case>.png`, and dumps the elements of CG's paths into
+//! `tests/data/cg/paths.txt`. Each test builds the same layers as display-list nodes, renders them
+//! at the same transform and holds them to the parity metric. The renders and diffs are written to
+//! `target/tmp/primitives/` for a look.
 //!
 //! Also pinned here: `render(in:)` honours group opacity and ignores `zPosition`.
 

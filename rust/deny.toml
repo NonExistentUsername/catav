@@ -23,7 +23,7 @@ allow = [
     "Zlib",
     "ISC",
     "Unicode-3.0",
-    # ksni (the Linux tray, phase 4a Task 10) is Unlicense. The bundled font is OFL-1.1, but it is data
+    # ksni (the Linux tray) is Unlicense. The bundled font is OFL-1.1, but it is data
     # shipped with its license file, not a crate, so OFL-1.1 isn't listed here.
     "Unlicense",
 ]
@@ -44,7 +44,7 @@ skip = [
     # png 0.18 uses miniz_oxide 0.8; another crate in the tree has moved on to 0.9. Both are tiny and
     # pure Rust; this goes when png catches up.
     { crate = "miniz_oxide@0.8.9", reason = "png 0.18 pins 0.8; the rest of the tree uses 0.9" },
-    # catav-desktop (phase 4a): winit 0.30, softbuffer 0.4 and the windows crate each pin their own
+    # catav-desktop: winit 0.30, softbuffer 0.4 and the windows crate each pin their own
     # Windows bindings. The -sys crates are declarations only, so the copies cost little in the binary.
     { crate = "windows-sys@0.52.0", reason = "winit 0.30's Windows bindings" },
     { crate = "windows-sys@0.59.0", reason = "rustix 0.38 (calloop, under winit's X11 loop) on Windows; not built there" },
@@ -53,14 +53,14 @@ skip = [
     { crate = "rustix@0.38.44", reason = "calloop 0.13, winit 0.30's X11 loop; softbuffer uses rustix 1" },
     { crate = "linux-raw-sys@0.4.15", reason = "rustix 0.38's (above)" },
     { crate = "syn@2.0.119", reason = "build-time proc macros (windows 0.101's windows-implement and windows-interface, thiserror 1's); serde_derive is on syn 3" },
-    # The tray (phase 4a Task 10): tray-icon and muda are on thiserror 2, winit's X11 loop (calloop
+    # The tray: tray-icon and muda are on thiserror 2, winit's X11 loop (calloop
     # 0.13) on thiserror 1. Small, error types only.
     { crate = "thiserror@1.0.69", reason = "calloop 0.13 (winit 0.30's X11 loop); tray-icon and muda use thiserror 2" },
     { crate = "thiserror-impl@1.0.69", reason = "thiserror 1's derive (above)" },
     # cargo-deny checks a crate's dependencies for every target above once the crate is in the graph
     # for any of them, so winit's and softbuffer's macOS dependencies show up although catav-desktop
     # only depends on them on Windows and Linux. None of these is built.
-    # The clipboard (Task 8, Linux): egui-winit's smithay-clipboard is on calloop 0.14, winit's X11 loop on 0.13.
+    # The clipboard (Linux): egui-winit's smithay-clipboard is on calloop 0.14, winit's X11 loop on 0.13.
     # smithay-clipboard serves Wayland, which the app (an X11 client) never is; arboard's X11 side is used.
     { crate = "calloop@0.13.0", reason = "winit 0.30's X11 loop; smithay-clipboard (egui-winit's clipboard feature) uses 0.14" },
     { crate = "objc2@0.5.3", reason = "winit 0.30's macOS backend; not built (catav-desktop is Windows and Linux only)" },
@@ -75,8 +75,8 @@ ignore = [
     # ttf-parser (catav-draw's glyph outlines) is archived: no fix exists and no vulnerability is
     # reported, only "unmaintained". Replacing it (skrifa is the suggested successor) is its own task.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, with no known vulnerability" },
-    # zbus 5's own companion crates (catav-desktop on Linux: AT-SPI's password fields, phase 4a Task 9;
-    # the tray's ksni in Task 10): zbus 6 merged them into itself, so the standalone crates are marked
+    # zbus 5's own companion crates (catav-desktop on Linux: AT-SPI's password fields;
+    # the tray's ksni): zbus 6 merged them into itself, so the standalone crates are marked
     # unmaintained, with no known vulnerability. atspi 0.30 and ksni 0.3, the newest of each, are both
     # on zbus 5, which still uses them. These go when those crates move to zbus 6.
     { id = "RUSTSEC-2026-0370", reason = "zvariant: zbus 5's, merged into zbus 6; no known vulnerability" },

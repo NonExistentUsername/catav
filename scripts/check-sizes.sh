@@ -4,7 +4,7 @@
 # (symlinks not followed or counted: the same as `find -type f`).
 set -u
 
-# Bytes. The Linux binary's and the packages' budgets are the plan's Global Constraints.
+# Bytes: the release's size limits for the Linux binary and the packages.
 LINUX_BIN_MAX=10485760     # 10 MiB
 WINDOWS_BIN_MAX=8388608    # 8 MiB
 PACKAGE_MAX=6291456        # 6 MiB: each .deb, .rpm, .tar.gz, .msi and .zip

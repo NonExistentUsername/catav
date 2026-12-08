@@ -9,7 +9,7 @@ const SLEEPING: FrameRatePreference = FrameRatePreference::SLEEPING;
 const CALM: FrameRatePreference = FrameRatePreference::CALM;
 const ACTIVE: FrameRatePreference = FrameRatePreference::ACTIVE;
 
-/// The user's rates (2026-12-04): asleep 10, idle 20, typing 30, each clamped into the mode's
+/// The desktop's rates: asleep 10, idle 20, typing 30, each clamped into the mode's
 /// range. SLEEPING (8/12/10) is asleep, ACTIVE (30/60/60: typing, covering the eyes, dragged)
 /// is typing, any other preference is idle.
 #[test]

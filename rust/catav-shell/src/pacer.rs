@@ -2,8 +2,8 @@
 //! at it, changes it only when the mode's changes, and wakes it at once for the first key after a
 //! nap.
 //!
-//! The desktop has no display link: it schedules its own timer at the user's rates (2026-12-04),
-//! idle 20, typing 30, asleep 10 fps, each clamped into the mode's range ([`Policy::Desktop`]).
+//! The desktop has no display link: it schedules its own timer at fixed rates (idle 20,
+//! typing 30, asleep 10 fps), each clamped into the mode's range ([`Policy::Desktop`]).
 
 use catav_core::behavior::modes::strategies::FrameRatePreference;
 

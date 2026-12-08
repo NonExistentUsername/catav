@@ -44,7 +44,7 @@ impl PropState {
     }
 }
 
-/// An object the cat can have: when it's there (from the facts). Its drawing is phase 2.
+/// An object the cat can have: when it's there (from the facts). Its drawing is a `PropArt` in catav-draw.
 pub trait Prop: Send + Sync {
     fn id(&self) -> PropID;
     /// When it's shown, how full it is (0 empty … 1 full); `None` = not shown. Pure: reads facts

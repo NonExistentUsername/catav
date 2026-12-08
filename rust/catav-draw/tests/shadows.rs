@@ -1,9 +1,9 @@
 //! Shadows checked against Core Animation's `render(in:)`.
 //!
-//! The oracle script `tests/data/cg_refs` renders every case into `tests/data/cg/shadow/<case>.png`
-//! (scale 2, sRGB, premultiplied, as the reference raster does). Each test builds the same layers
-//! as display-list nodes, renders them at the same transform and holds them to the parity metric.
-//! Renders and sheets go to `target/tmp/shadows/`.
+//! The oracle script `tests/data/cg_refs.swift` (port-words: ok, a live script) renders every case
+//! into `tests/data/cg/shadow/<case>.png` (scale 2, sRGB, premultiplied, as the reference raster
+//! does). Each test builds the same layers as display-list nodes, renders them at the same
+//! transform and holds them to the parity metric. Renders and sheets go to `target/tmp/shadows/`.
 //!
 //! What `render(in:)` does with a shadow, pinned here (and fitted in `raster::blur`):
 //! - the shadow comes from the layer's drawn content (fill and stroke), never from `shadowPath`,

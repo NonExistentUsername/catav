@@ -212,7 +212,7 @@ fn a_live_cat_steps_and_emits_ops() {
 /// An idle frame sends only what changed: the breathing's transforms and the few paths it
 /// bends, a small part of the whole tree. A layer that only moves or fades costs at most
 /// 40 bytes (one `Transform`, 29, and one `Opacity`, 9: no op is sent twice), and idle frames
-/// average under 4 KB (the study measured 2.5 KB); a blink, which swaps the eyes' layers, stays
+/// average under 4 KB (measured: 2.5 KB); a blink, which swaps the eyes' layers, stays
 /// under a quarter of the tree.
 #[test]
 fn an_idle_step_emits_few_ops() {
