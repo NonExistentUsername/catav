@@ -25,6 +25,10 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/Catav.app"
 ln -s /Applications "$STAGE/Applications"
+# The notices of everything the app is built from (the Rust crates, the fonts, the time zone table),
+# beside the app in the image. Needs cargo (its metadata for the app's target) on the PATH.
+python3 "$(cd "$(dirname "$0")" && pwd)/third-party-notices.py" --package catav-ffi --target aarch64-apple-darwin \
+  -o "$STAGE/THIRD-PARTY-NOTICES.txt"
 
 DMG="$OUT/Catav-$VERSION.dmg"
 rm -f "$DMG" "$DMG.sha256"

@@ -8,13 +8,20 @@
 # on Linux, and a non-gating render-cost bench on Linux and Windows.
 name: CI
 
+# push: every branch except release-test/**, which the Release workflow runs (it calls this one,
+# workflow_call, so a rehearsal or a tag builds and tests everything once, and publishes those very
+# files). A branches filter alone never matches a tag push, so tags don't run this on their own either.
 on:
   push:
+    branches-ignore: ["release-test/**"]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
+# Called from Release, github.workflow is "Release" and the group is ci-Release-<ref>: never the same
+# as Release's own group (release-<ref>), so the two can't cancel or wait on each other.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -218,6 +225,13 @@ jobs:
           (cd rust && cargo generate-rpm -p catav-desktop -o ../dist/)
           [ -f "dist/catav-$VERSION-linux-x86_64.tar.gz" ] && [ -f "dist/catav_$VERSION-1_amd64.deb" ] && [ -f "dist/catav-$VERSION-1.x86_64.rpm" ]
           ls -l dist
+
+      # The size budgets (scripts/check-sizes.sh), on the binary and each package, before they're uploaded.
+      - name: Sizes
+        run: |
+          VERSION=$(scripts/check-version.sh)
+          scripts/check-sizes.sh rust/target/release/catav-desktop \
+            "dist/catav-$VERSION-linux-x86_64.tar.gz" "dist/catav_$VERSION-1_amd64.deb" "dist/catav-$VERSION-1.x86_64.rpm"
 
       # archive: false uploads the file as it is, named after itself (upload-artifact ignores
       # `name` then): the run's Artifacts list offers the .tar.gz, the .deb and the .rpm to download.
@@ -504,6 +518,10 @@ jobs:
           scripts/package-windows.sh rust/target/release/catav-desktop.exe "$V" dist
           scripts/package-windows.sh rust/target/release/catav-desktop.exe "$NEXT" dist/next
           ls -l rust/target/release/catav-desktop.exe dist dist/next
+
+      # The size budgets (scripts/check-sizes.sh), on the exe and both packages.
+      - name: Sizes
+        run: scripts/check-sizes.sh rust/target/release/catav-desktop.exe "dist/Catav-${{ steps.version.outputs.v }}-windows-x86_64.msi" "dist/Catav-${{ steps.version.outputs.v }}-windows-x86_64.zip"
 
       # Gating: the packaged exe's static C runtime and version, then the .msi installed, upgraded to
       # the next version while the app runs with "Open at login" on (kept), and uninstalled while it

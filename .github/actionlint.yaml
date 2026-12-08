@@ -1,0 +1,4 @@
+# GitHub's Xcode 27 runner image is a custom label to actionlint.
+self-hosted-runner:
+  labels:
+    - xcode-27

@@ -1,4 +1,8 @@
-# On a version tag (v1.2.3): tests, builds the signed DMG and publishes a GitHub Release with it.
+# On a version tag (v1.2.3): CI builds and tests every platform's packages (ci.yml, called), the Mac
+# job builds the signed DMG, and `publish` puts all of them on one GitHub Release. On a push to a
+# release-test/** branch it does everything except the Release: the files and their SHA256SUMS.txt
+# are listed in the run's summary and uploaded for checking. A tag or a rehearsal runs CI once, here
+# (ci.yml's own push trigger ignores release-test/** and never matches tags).
 # Needs two repository secrets, from scripts/setup-release-signing.sh: RELEASE_P12_BASE64 and
 # RELEASE_P12_PASSWORD.
 name: Release
@@ -6,18 +10,33 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: ["release-test/**"]
 
+# Called, CI's github.workflow is "Release", so its group is ci-Release-<ref>; this one differs.
+# A second push of the same ref waits for the first, and a release run is never cancelled midway.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Read-only by default; `publish` alone gets write. CI's jobs need only read (a called workflow can't
+# have more than this).
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  mac:
     # GitHub's Xcode 27 image (macOS 27): Catav is built with Xcode 27; the macos-26 image only has Xcode 26.
     runs-on: xcode-27
     steps:
       # actions/checkout can't fetch from a SHA-256 repository (it fetches the commit ID into a SHA-1
-      # repo), so: a SHA-256 repo, the tag alone, the token only on that one command (never on disk).
-      - name: Check out the tag
+      # repo), so: a SHA-256 repo, the one ref alone ($GITHUB_REF: refs/tags/v... or
+      # refs/heads/release-test/...), the token only on that one command (never on disk).
+      - name: Check out the ref
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -54,8 +73,16 @@ jobs:
           rustup toolchain install "$CHANNEL" --profile minimal "${args[@]}"
           (cd rust && rustc --version && cargo --version && cargo clippy --version)
 
-      - name: The tag matches the app's version
-        run: scripts/check-version.sh "$GITHUB_REF_NAME"
+      # On a tag, the tag must name the app's version; in a rehearsal, the three files must agree.
+      - name: The version
+        id: version
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) V=$(scripts/check-version.sh "$GITHUB_REF_NAME") ;;
+            *) V=$(scripts/check-version.sh) ;;
+          esac
+          echo "version $V"
+          echo "v=$V" >> "$GITHUB_OUTPUT"
 
       - name: Signing identity
         env:
@@ -69,9 +96,100 @@ jobs:
       - name: DMG
         run: make dmg RELEASE_KEYCHAIN="$RELEASE_KEYCHAIN"
 
-      - name: Publish
+      - name: Size of Catav.app
+        run: scripts/check-sizes.sh build/DerivedData/Build/Products/Release/Catav.app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Catav-${{ steps.version.outputs.v }}.dmg
+          path: build/Catav-${{ steps.version.outputs.v }}.dmg
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Catav-${{ steps.version.outputs.v }}.dmg.sha256
+          path: build/Catav-${{ steps.version.outputs.v }}.dmg.sha256
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    needs: [ci, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the ref
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "+$GITHUB_REF:$GITHUB_REF"
+          git checkout -q "$GITHUB_REF"
+          git log -1 --format='%H %s'
+
+      # Every release asset is an artifact named after its file (archive: false); the smoke
+      # screenshots and the like are not (the patterns), and the next step checks the exact list.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{catav-*,catav_*,Catav-*}"
+          merge-multiple: true
+          path: assets
+
+      - name: The assets are exactly the release's, and within their budgets
+        run: |
+          V=$(scripts/check-version.sh)
+          cat > expected.txt <<EOF
+          Catav-$V.dmg
+          Catav-$V.dmg.sha256
+          Catav-$V-windows-x86_64.msi
+          Catav-$V-windows-x86_64.zip
+          catav-$V-1.x86_64.rpm
+          catav-$V-linux-x86_64.tar.gz
+          catav-bin-$V-aur.tar.gz
+          catav_$V-1_amd64.deb
+          EOF
+          (cd assets && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > found.txt
+          LC_ALL=C sort expected.txt | diff - found.txt || { echo "FAIL: the downloaded assets are not the expected ones"; exit 1; }
+          # The DMG's app was measured in the mac job; the DMG and its checksum have no budget of their own.
+          cd assets
+          ../scripts/check-sizes.sh ./Catav-*.msi ./Catav-*.zip ./catav-*
+
+      - name: SHA256SUMS.txt
+        run: (cd assets && sha256sum ./* | sed 's|  \./|  |' > SHA256SUMS.txt) && cat assets/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SHA256SUMS.txt
+          path: assets/SHA256SUMS.txt
+          archive: false
+          retention-days: 30
+
+      - name: Publish the release (a tag only)
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/Catav-*.dmg build/Catav-*.dmg.sha256 \
-            --title "Catav ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+          V=$(scripts/check-version.sh "$GITHUB_REF_NAME")
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --title "Catav $V" --notes-file .github/release-notes.md
+
+      - name: "Rehearsal (not a tag): what would be published"
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          {
+            echo "### Rehearsal of $GITHUB_REF: nothing published"
+            echo "Assets that a v$(scripts/check-version.sh) tag would publish:"
+            echo '```'
+            (cd assets && ls -l)
+            echo '```'
+            echo "SHA256SUMS.txt:"
+            echo '```'
+            cat assets/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
