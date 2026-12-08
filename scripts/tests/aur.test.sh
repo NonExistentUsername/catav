@@ -20,8 +20,8 @@ test_the_pkgbuild_is_filled() {
 test_no_repository_is_committed() {
   local hits
   cd "$SCRIPTS/.."
-  # Only the placeholder form may name a GitHub repository. Not searched: this test itself, and the
-  # historical notes under docs/superpowers/notes (one names a placeholder account, not ours).
-  hits=$(git grep -n "github.com/[A-Za-z0-9-]*/catav" -- . ':!scripts/tests/aur.test.sh' ':!docs/superpowers/notes' || true)
+  # Only the placeholder form may name a GitHub repository. The whole repository is searched except
+  # this file, whose own pattern would match itself.
+  hits=$(git grep -n "github.com/[A-Za-z0-9-]*/catav" -- . ':!scripts/tests/aur.test.sh' || true)
   [ -z "$hits" ] || { echo "a repository URL is committed:"; echo "$hits"; false; }
 }

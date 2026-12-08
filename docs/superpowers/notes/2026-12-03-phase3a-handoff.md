@@ -55,7 +55,7 @@ Settings and stats are read as 1.0.0 wrote them (the app is checked against CatK
 nothing needs migrating.
 
 **To go back to 1.0.0:** `make install` has replaced your installed app. Download
-`Catav-1.0.0.dmg` from https://github.com/NonExistentUsername/catav/releases/tag/v1.0.0, check it with
+`Catav-1.0.0.dmg` from the repository's Releases page (tag v1.0.0), check it with
 `shasum -a 256 -c Catav-1.0.0.dmg.sha256`, open it and drag Catav over the one in Applications (or
 `~/Applications`). macOS will ask for **Open Anyway** again (README, Install). Trying the Rust app is
 not free of traces: it rewrites the stats file as version 2 (Gregorian day keys) and copies the legacy
