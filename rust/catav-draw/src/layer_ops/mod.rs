@@ -1,7 +1,7 @@
 //! Display lists diffed into the op stream a retained-layer executor applies: the Mac's
 //! `LayerExecutor` (`MacShell/Render`) turns it into a `CALayer` tree, one stream per displayed
-//! frame. The wire format is the plan's "Op stream" contract
-//! (`docs/superpowers/plans/2026-12-03-mac-on-rust.md`):
+//! frame. The wire format, which the executor and
+//! this crate's encoder must keep in step:
 //!
 //! - **Frame:** a [`FORMAT_VERSION`] byte, then ops, each `[code u8][handle u32][payload]`,
 //!   little-endian, the last one `EndFrame` (handle 0). An unchanged frame is an empty stream.
@@ -22,8 +22,7 @@
 //!   f32 pairs; frames are standardized rects as `x y width height`; a font is 0 system,
 //!   1 rounded; an alignment 0 left, 1 center, 2 right.
 //!
-//! What the diff keeps (the "Identity" of `docs/superpowers/notes/2026-12-03-mac-backend-study.md`
-//! §4):
+//! What the diff keeps, so a layer keeps its handle from frame to frame:
 //! - a child's key is `(NodeId, occurrence among earlier siblings with that id)` within its
 //!   parent, and a mask's nodes are keyed apart from the children. Wrapper groups share their
 //!   child's id one level deeper, and repeats under one parent differ by occurrence;

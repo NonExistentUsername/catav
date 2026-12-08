@@ -11,7 +11,9 @@
 //!
 //! It never switches accessibility on for the session (`org.a11y.Status.IsEnabled`): GTK
 //! applications report their fields anyway; Qt, Chromium and Firefox only while a screen reader
-//! or the session's accessibility is on (`docs/superpowers/notes/2026-12-04-password-fields.md`).
+//! or the session's accessibility is on. Not detected: a GTK 4 plain `GtkEntry` with its text hidden
+//! (its role stays a text box; `GtkPasswordEntry` is detected), Qt on native Wayland without a
+//! screen reader, and terminal prompts (turning echo off is invisible to AT-SPI).
 //! When the registry restarts (a new owner of its name) the event is registered with it again.
 //! Without a session or accessibility bus, or once the bus closes, it says it can't tell and
 //! tries again, soon at first, then less often ([`retry_after`]). The thread blocks on the bus

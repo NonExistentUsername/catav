@@ -552,7 +552,8 @@ jobs:
       # about once a frame (60-75 in 3 s: the frames, the senses' half-second tick, the probe's end,
       # the odd tray message). Under Wine it wakes about 8,000 times a second, because Wine's server
       # leaves QS_PAINT set after winit's internal paint and every wait returns at once
-      # (docs/superpowers/notes/2026-12-04-wine-wakeups.md). Real Windows clears it; this step
+      # (a bare winit loop spins the same way, so it is Wine's, not the app's; Wine figures for CPU
+      # and wake-ups mean nothing). Real Windows clears it; this step
       # checks that it does. No count (the probe didn't finish) fails too.
       - name: Loop wake-ups (Windows)
         run: |

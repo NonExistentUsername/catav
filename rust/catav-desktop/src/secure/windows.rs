@@ -27,8 +27,8 @@
 //! ends: no field is ever focused, keys always pass.
 //!
 //! Side effect: Chromium and Edge switch their accessibility tree on when a UI Automation client
-//! listens to events, which costs the browser memory and CPU (see
-//! `docs/superpowers/notes/2026-12-04-password-fields.md`). Fields on the secure desktop (UAC,
+//! listens to events, which costs the browser memory and CPU (not measured). Console
+//! prompts, Java Swing without its access bridge and custom-drawn UI aren't reported. Fields on the secure desktop (UAC,
 //! the sign-in screen) and in elevated windows aren't seen, and their keys don't reach the app.
 
 use super::{Detection, FocusSource, Reporter, is_password_edit};

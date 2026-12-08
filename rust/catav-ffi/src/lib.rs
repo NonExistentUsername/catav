@@ -1,6 +1,6 @@
 //! Catav's C ABI: the Rust core as the Mac app calls it, declared by the hand-written
-//! `include/catav.h` (`tests/header.rs` keeps the two in step). The contract is the plan's "Bridge
-//! contracts" (`docs/superpowers/plans/2026-12-03-mac-on-rust.md`).
+//! `include/catav.h` (`tests/header.rs` keeps the two in step). The rules below hold for
+//! every function: who owns a handle, which thread uses it, and how bad input is answered.
 //!
 //! - **Handles:** a live cat or a Settings preview ([`CatavCat`]) and a stats book
 //!   ([`CatavStats`]) are pointers the caller frees; each is used from one thread at a time (a
