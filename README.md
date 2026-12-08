@@ -32,8 +32,8 @@ Catav is free and open source (MIT). Every release is on the Releases page, with
 
 Either file works; neither is signed, so SmartScreen says "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
 
-- **The installer, `Catav-<version>-windows-x86_64.msi`:** double-click it. It installs for all users into `Program Files\Catav` (Windows asks for an administrator once) and adds a Start Menu shortcut. Installing a newer release's `.msi` upgrades in place. Uninstalling it (Settings › Apps) removes the app and its **Open at login** entry. Your settings stay in `%APPDATA%\Catav`.
-- **The portable zip, `Catav-<version>-windows-x86_64.zip`:** unzip it anywhere and run `catav-desktop.exe`. Nothing is installed, and deleting the folder removes it.
+- **The installer, `Catav-<version>-windows-x86_64.msi`:** double-click it. It installs for all users into `Program Files\Catav` (Windows asks for an administrator once) and adds a Start Menu shortcut: start Catav from the Start menu when the installer finishes. Installing a newer release's `.msi` upgrades in place. Uninstalling it (Settings › Apps) removes the app and the **Open at login** entry of the user who runs the uninstall. Your settings stay in `%APPDATA%\Catav`; delete that folder if you want them gone.
+- **The portable zip, `Catav-<version>-windows-x86_64.zip`:** unzip it anywhere and run `catav-desktop.exe`. Nothing is installed. To remove it, first turn off **Open at login** in Settings (or delete the `Catav` value under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`), then delete the folder, and delete `%APPDATA%\Catav` if you want the settings gone too.
 
 Catav needs no permission on Windows to see the keyboard.
 
