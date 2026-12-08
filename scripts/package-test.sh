@@ -10,7 +10,7 @@
 #   - installing only Xvfb besides, `xvfb-run -a catav-desktop --probe idle --seconds 2` prints
 #     an "ENERGY idle catav" line;
 #   - removing the package takes the binary and the rule away.
-# The aur (Task 5) branch adds its names to the per-kind functions below.
+# aur: builds the package with makepkg as a build user, then installs it with pacman -U.
 set -euo pipefail
 KIND=${1:-}
 FILE=${2:-}
@@ -49,7 +49,34 @@ case "$KIND" in
     TOOLS_VALIDATE="desktop-file-utils"
     ;;
   aur)
-    fail "$KIND is not supported by package-test.sh yet"
+    # FILE is catav-bin-<v>-aur.tar.gz (catav-bin/PKGBUILD and .SRCINFO); the release's binary tarball
+    # catav-<v>-linux-x86_64.tar.gz lies beside it (or CATAV_TARBALL names it), so makepkg downloads
+    # nothing. makepkg refuses root: a build user builds, root installs with pacman.
+    DOC_DIR=/usr/share/licenses/catav-bin
+    BUILD=$(mktemp -d)
+    chmod 755 "$BUILD"
+    pkg_update() { pacman -Syu --noconfirm --needed base-devel; }
+    pkg_install_package() {
+      tar -xzf "$FILE" -C "$BUILD"
+      local pkgver src
+      pkgver=$(sed -n 's/^pkgver=//p' "$BUILD/catav-bin/PKGBUILD")
+      [ -n "$pkgver" ] || fail "no pkgver in the PKGBUILD"
+      src=${CATAV_TARBALL:-$(dirname "$FILE")/catav-$pkgver-linux-x86_64.tar.gz}
+      [ -f "$src" ] || fail "the binary tarball $src is not there"
+      cp "$src" "$BUILD/catav-bin/catav-$pkgver-linux-x86_64.tar.gz"
+      id catav-build >/dev/null 2>&1 || useradd -m catav-build
+      chown -R catav-build "$BUILD"
+      # --nodeps: makepkg would only look for the run-time dependencies; pacman -U below resolves them.
+      su catav-build -s /bin/bash -c 'cd "$1" && makepkg --noconfirm --nodeps' _ "$BUILD/catav-bin"
+      pacman -U --noconfirm "$BUILD"/catav-bin/catav-bin-*.pkg.tar.*
+    }
+    pkg_install_tools() { pacman -S --noconfirm --needed "$@"; }
+    pkg_remove() { pacman -R --noconfirm catav-bin; }
+    pkg_depends() { pacman -Qi catav-bin | sed -n 's/^Depends On *: *//p'; }
+    # libx11 holds libX11-xcb.so too (Arch has no separate package for it), so five names, not six.
+    REQUIRED_LIBS="libx11 libxcb libxcursor libxrandr libxi"
+    TOOLS_X="xorg-server-xvfb xorg-xauth"
+    TOOLS_VALIDATE="desktop-file-utils"
     ;;
   *)
     echo "usage: $0 <deb|rpm|aur> <file>" >&2

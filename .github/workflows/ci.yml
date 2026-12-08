@@ -361,6 +361,65 @@ jobs:
           ls -l packages
           scripts/package-test.sh ${{ matrix.kind }} packages/${{ matrix.file }}
 
+  # The AUR package catav-bin: the PKGBUILD filled for this run's tarball, built with makepkg (as a
+  # build user, the tarball beside it, nothing downloaded) and installed with pacman in a clean Arch
+  # image. Arch is rolling: its packages (base-devel, the X libraries, Xvfb) can't be pinned, only the
+  # image's tag is "latest". The image is amd64 only, like the app.
+  aur:
+    name: aur
+    needs: linux
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Git
+        run: pacman -Syu --noconfirm --needed git
+
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - name: Version
+        id: version
+        run: echo "v=$(scripts/check-version.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: catav-${{ steps.version.outputs.v }}-linux-x86_64.tar.gz
+          path: tarball
+
+      - name: Fill the PKGBUILD
+        run: |
+          V=${{ steps.version.outputs.v }}
+          pacman -S --noconfirm --needed base-devel
+          scripts/aur-files.sh "$V" "tarball/catav-$V-linux-x86_64.tar.gz" "$GITHUB_REPOSITORY" aur
+          cat aur/PKGBUILD aur/.SRCINFO
+
+      - name: Build and install the package, run the app
+        run: |
+          V=${{ steps.version.outputs.v }}
+          cp "tarball/catav-$V-linux-x86_64.tar.gz" aur/
+          scripts/package-test.sh aur "aur/catav-bin-$V-aur.tar.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: catav-bin-${{ steps.version.outputs.v }}-aur.tar.gz
+          path: aur/catav-bin-${{ steps.version.outputs.v }}-aur.tar.gz
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
   windows:
     name: windows
     runs-on: windows-latest

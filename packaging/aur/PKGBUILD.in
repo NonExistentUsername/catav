@@ -1,0 +1,39 @@
+# Maintainer: Catav contributors
+#
+# catav-bin: the desk-companion cat for X11 desktops, installed from the release's tarball (no Rust
+# toolchain needed; it is the binary CI built and tested). scripts/aur-files.sh fills in the
+# version, the tarball's checksum and the GitHub repository (owner/name).
+#
+# Keyboard access: the package installs a udev rule (70-catav-input.rules) that grants the active
+# user's programs read AND write access to every keyboard (uaccess), so the cat can notice typing.
+# The app does no networking. To undo it, remove the package or delete that rule.
+pkgname=catav-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='A desk-companion cat that reacts to your typing'
+arch=(x86_64)
+url='https://github.com/@REPOSITORY@'
+license=(MIT OFL-1.1)
+# libx11, libxcb, libxcursor, libxrandr and libxi are loaded at run time (dlopen): nothing links
+# them, so nothing would pull them in. libx11 includes libX11-xcb.
+depends=(glibc gcc-libs libxkbcommon-x11 libx11 libxcb libxcursor libxrandr libxi hicolor-icon-theme)
+provides=(catav)
+conflicts=(catav)
+options=(!strip !debug)
+source=("catav-$pkgver-linux-x86_64.tar.gz::https://github.com/@REPOSITORY@/releases/download/v$pkgver/catav-$pkgver-linux-x86_64.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+  cd "$srcdir/catav-desktop"
+  install -Dm755 catav-desktop "$pkgdir/usr/bin/catav-desktop"
+  install -Dm644 catav.desktop "$pkgdir/usr/share/applications/catav.desktop"
+  install -Dm644 70-catav-input.rules "$pkgdir/usr/lib/udev/rules.d/70-catav-input.rules"
+  local n
+  for n in 16 32 64 128 256 512; do
+    install -Dm644 "icons/hicolor/${n}x${n}/apps/catav.png" \
+      "$pkgdir/usr/share/icons/hicolor/${n}x${n}/apps/catav.png"
+  done
+  install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
+  install -Dm644 OFL-NotoSans.txt "$pkgdir/usr/share/licenses/$pkgname/OFL-NotoSans.txt"
+  install -Dm644 THIRD-PARTY-NOTICES.txt "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-NOTICES.txt"
+}
