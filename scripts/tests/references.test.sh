@@ -98,7 +98,8 @@ test_every_make_target_named_exists() {
     sed -nE 's/^([A-Za-z0-9_-]+):([^=]|$).*/\1/p' "$root/Makefile"
     sed -nE 's/^\.PHONY:(.*)/\1/p' "$root/Makefile" | tr ' ' '\n'
   )
-  for file in README.md CONTRIBUTING.md docs/ARCHITECTURE.md .github/workflows/*.yml; do
+  for file in README.md CONTRIBUTING.md docs/ARCHITECTURE.md "$root"/.github/workflows/*.yml; do
+    file=${file#"$root"/}
     [ -f "$root/$file" ] || continue
     while IFS= read -r hit; do
       checked=$((checked + 1))
@@ -129,4 +130,19 @@ test_a_missing_make_target_fails_in_every_doc() {
     rm -rf "$root"
     [ "$rc" -ne 0 ] || { echo "$doc: make nonesuch passed the check"; return 1; }
   done
+}
+
+# The workflows are read from the root, wherever the check runs from: a `make <word>` that isn't a
+# target fails the check there too, from any folder.
+test_a_missing_make_target_in_a_workflow_fails_from_another_folder() {
+  local root away rc=0
+  root=$(mktemp -d)
+  away=$(mktemp -d)
+  mkdir -p "$root/.github/workflows"
+  printf '.PHONY: test\ntest:\n\t@true\n' >"$root/Makefile"
+  printf 'Run `make test`.\n' >"$root/README.md"
+  printf 'jobs:\n  a:\n    steps:\n      - run: make nonesuch\n' >"$root/.github/workflows/ci.yml"
+  (cd "$away" && CATAV_ROOT=$root test_every_make_target_named_exists >/dev/null) || rc=$?
+  rm -rf "$root" "$away"
+  [ "$rc" -ne 0 ]
 }
