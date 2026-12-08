@@ -54,14 +54,17 @@ named_paths() {
 }
 
 test_every_named_path_exists() {
-  local root=${CATAV_ROOT:-$ROOT_DEFAULT} missing=0 entry token
+  local root=${CATAV_ROOT:-$ROOT_DEFAULT} missing=0 entry token checked=0
+  [ -n "$(scanned_files "$root")" ] || { echo "nothing to check: no file to scan under $root"; return 1; }
   while IFS= read -r entry; do
+    checked=$((checked + 1))
     token=${entry##*: }
     if [ ! -e "$root/$token" ]; then
       echo "${entry%%: *}: $token does not exist"
       missing=1
     fi
   done < <(named_paths "$root")
+  [ "$checked" -gt 0 ] || { echo "nothing to check: no path named in the files scanned under $root"; return 1; }
   [ "$missing" -eq 0 ]
 }
 
@@ -89,7 +92,7 @@ make_commands() {
 
 # Every `make <word>` the docs and workflows give as a command is a Makefile target.
 test_every_make_target_named_exists() {
-  local root=${CATAV_ROOT:-$ROOT_DEFAULT} missing=0 targets file hit line word
+  local root=${CATAV_ROOT:-$ROOT_DEFAULT} missing=0 targets file hit line word checked=0
   targets=$(
     sed -nE 's/^([A-Za-z0-9_-]+):([^=]|$).*/\1/p' "$root/Makefile"
     sed -nE 's/^\.PHONY:(.*)/\1/p' "$root/Makefile" | tr ' ' '\n'
@@ -97,6 +100,7 @@ test_every_make_target_named_exists() {
   for file in README.md CONTRIBUTING.md .github/workflows/*.yml; do
     [ -f "$root/$file" ] || continue
     while IFS= read -r hit; do
+      checked=$((checked + 1))
       line=${hit%%:*}
       word=${hit#*:}
       if ! printf '%s\n' "$targets" | grep -qxF -- "$word"; then
@@ -105,5 +109,6 @@ test_every_make_target_named_exists() {
       fi
     done < <(make_commands "$root/$file")
   done
+  [ "$checked" -gt 0 ] || { echo "nothing to check: no make command in the docs and workflows under $root"; return 1; }
   [ "$missing" -eq 0 ]
 }
