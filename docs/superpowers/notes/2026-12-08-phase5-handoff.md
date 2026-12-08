@@ -32,12 +32,16 @@ notes and this note.
 
 | What | Size | Budget | Source |
 |---|---|---|---|
-| v1.0.0's Catav.app (regular files, summed) | 5,484,428 B | 8,630,156 B (+3 MiB) | Measured from the published v1.0.0 DMG (Task 7's report) |
-| Linux x86-64 binary | about 9.87 MB (4b's end: 9,865,344 B) | 10,485,760 B | **Estimate**: Task 3 didn't re-measure it; this phase changed only the Privacy/About text, so expect a few hundred bytes more. CI's size check gives the real figure |
-| Windows exe (mingw build, with the icon) | 6,584,178 B (+66 KB for the icon over 4b's 6,517,803 B) | 8,388,608 B | Measured (Task 6); **the MSVC exe CI builds is estimated** at 6.6 to 7.2 MB (MSVC is within 10 % of mingw, and the static runtime adds roughly 0.1 to 0.2 MB) |
-| Windows .zip | 2,981,563 B with the mingw exe | 6,291,456 B | Measured with the mingw exe and the real MSVC-target notices; **MSVC's will differ slightly** |
-| Windows .msi | about 2.4 to 3.0 MB | 6,291,456 B | **Estimate** (Task 6) |
-| Linux packages | each under 6 MB | 6,291,456 B | The check in CI; exact sizes are in the rehearsal's run |
+| v1.0.0's Catav.app (regular files, summed) | 5,484,428 B | — | Measured from the published v1.0.0 DMG (Task 7's report) |
+| Catav.app 2.0.0 | 6,596,022 B (+1,111,594 B) | 8,630,156 B (v1.0.0 + 3 MiB) | The final rehearsal, run 48064196128 |
+| Catav-2.0.0.dmg | 3,074,086 B | — | The final rehearsal |
+| Linux x86-64 binary | 9,855,168 B | 10,485,760 B | The final rehearsal |
+| catav-2.0.0-linux-x86_64.tar.gz | 4,452,035 B | 6,291,456 B | The final rehearsal |
+| catav_2.0.0-1_amd64.deb | 3,338,956 B | 6,291,456 B | The final rehearsal |
+| catav-2.0.0-1.x86_64.rpm | 3,579,366 B | 6,291,456 B | The final rehearsal |
+| Windows exe (MSVC, static C runtime, icon) | 5,636,608 B | 8,388,608 B | The final rehearsal |
+| Catav-2.0.0-windows-x86_64.msi | 2,400,256 B | 6,291,456 B | The final rehearsal |
+| Catav-2.0.0-windows-x86_64.zip | 2,754,953 B | 6,291,456 B | The final rehearsal |
 
 ## The checkpoint runs
 
@@ -48,7 +52,8 @@ notes and this note.
 | A-3 | 48028086823 | Red: the stats refresh test on Ubuntu and macOS (a production bug: `StatsView::ui` timed from `Instant::now()`) |
 | A-4 | 48032411349 | **First all green** (test x3, desktop x2 with the Windows smoke and wake-up gate, deny, bench x2) |
 | B-1 | 48051800747 | The Windows job fully green on its first run (MSI build with WiX 5.0.2, the install, upgrade and uninstall test, smoke); test x3, deny, bench green. The Linux job failed at checkout (git "dubious ownership" in the container), so linux-packages and aur were skipped. Fixed in `d37797d` |
-| C (the rehearsal, `release-test/packaging`) | **TODO: the controller fills in the run id** | **TODO: the controller fills in the result** (one push serves as B-2 and C: see the ruling below) |
+| C-1 (the rehearsal, `release-test/packaging`) | 48054920403 | The whole called CI green, including every package job for the first time (linux in ubuntu:22.04, the .deb on Ubuntu 22.04 and Debian 12, the .rpm on Fedora, catav-bin on Arch) and the Windows MSI test; `publish` skipped because `mac` failed at the DMG: dyld refused a stripped proc-macro dylib (`mis-aligned LINKEDIT string pool`). Fixed in `313003c` (`[profile.release.build-override] strip = false`; it reproduced on this Mac too, so local release builds were failing the same way) |
+| C-2 (the final rehearsal) | 48064196128 | **All green**, `publish` included (rehearsal mode: no release). The nine assets downloaded and checked by hand: exact names; `shasum -a 256 -c SHA256SUMS.txt` all OK; the DMG's `.sha256` OK; the DMG holds `Catav.app` 2.0.0, signature valid, signed by the release certificate in `scripts/release-certificate.txt`, and `THIRD-PARTY-NOTICES.txt` (catav-ffi, 22 crates); the AUR tarball's PKGBUILD carries the published tarball's sha256 |
 
 ## Rulings
 
@@ -158,3 +163,50 @@ preview; R14's monospace commands; d-CPU; CPU on real hardware; R8's real German
 screenshot. The try checklists carry them. Also not here: signing the Windows files (SmartScreen
 still warns), notarizing the Mac DMG, an AppImage or Flatpak, a Linux arm64 build, and a `catav`
 source package on the AUR (P2).
+
+## After the final review
+
+The whole-branch review (b3476e3..75e8c16) said "ready to merge: with fixes", no Critical. One fix
+wave, re-reviewed (every finding ADDRESSED), then the final rehearsal C-2 above:
+
+- **F1** "Removing the package takes the access back" said more than udev and logind do: removing
+  the package removes the rule; access already granted lasts until a restart or a replug, and a
+  rule copied to `/etc/udev/rules.d/` by hand stays. Reworded everywhere (README, release notes,
+  package descriptions, PKGBUILD, maintainer-script comments, this note's checklist, the plan's
+  Review Focus 5). `289c6f7`
+- **F2** `make dmg` on the Mac now finds Homebrew's keg-only cargo for the notices step. `55d104d`
+- **F3** the AUR test's placeholder check really fails now (a `!`-negated command never trips
+  `set -e`). `39964ab`
+- **F4** `msi-test.ps1` asserts Catav quit by itself (exit code 0) after the upgrade and the
+  uninstall. `07a9e1b`
+- **F5** `package-test.sh` asserts the .deb and .rpm carry their udev scriptlets. `4c42ef2`
+- **F6** `set-version.sh` checks every file took the version before writing, and reads an unquoted
+  one. `d13e844`
+- **F7** the .rpm's licence is `MIT AND OFL-1.1`; the .deb's copyright names the OFL fonts. `92f0280`
+- **F8** the README's Windows section: start from the Start menu; removing the zip; Open at login
+  is removed for the user who uninstalls. `59b0dd3`
+
+Final: Ruling: declined-to-judge lines all stand — CFBundleVersion "1" (plan names only the short
+version; drag-replace unaffected); the `com.dmytro.catav` fixture string in MacShellTests
+(pre-existing, not a URL; the user's call); 4b preview Run/autostart leftovers (30-day CI artifacts,
+not a release); the interactive MSI files-in-use prompt (real-PC try checklist); restarting after an
+MSI upgrade (outside plan/spec); `catav-bin` name availability on the AUR (external; the user checks
+at publish); actions pinned by tag, taiki cargo-deny unpinned (existing practice); the arm64-only Mac
+app (existing); a partial `gh release create` failure (only a real tag exercises it); no `/run/udev`
+guard (`|| true` keeps installs safe); static release notes with `<version>` placeholders (process
+choice); the tray's "see README" text (4b) — cost if wrong: each resurfaces on a real-machine try or
+the first real release.
+
+Deferred minors from the final review and its re-review (verbatim from the ledger):
+
+- Final: minor (deferred): Linux autostart entry outlives the package (add TryExec= in autostart::entry; 4b code).
+- Final: minor (deferred): ci.yml:1-8 header comment stale ("preview packages", "every push and pull request").
+- Final: minor (deferred): the SF font gate skips on macOS CI with only a println — a ::warning:: would make it visible.
+- Final: minor (deferred): third-party-notices.py's licence fallback is keyed by crate name only (a version bump reuses old files).
+- Final: minor (deferred): docs.test.sh comment says "up to the next ## heading" but the range ends at "## Build from source".
+- Final: minor (deferred): plan:505 Task 8 text still says "how to take it back (remove the package)" (the plan's Review Focus 5 was corrected).
+- Final: minor (deferred): packaging/linux/rpm/postun.sh:3 comment line overlong.
+
+**The release, when the user is ready:** push `main`; tag `v2.0.0` and push the tag (the Release
+workflow runs CI, builds the DMG and publishes the nine assets); then publish `catav-bin` to the AUR
+from `catav-bin-2.0.0-aur.tar.gz` (README › Releasing); delete `release-test/packaging` on GitHub.
