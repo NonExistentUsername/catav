@@ -97,14 +97,14 @@ jobs:
       - name: Test (macOS, the whole workspace)
         if: runner.os == 'macOS'
         working-directory: rust
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
       # Linux and Windows: the portable crates (golden traces to 1e-9, no SF-metric tests), the
       # shells' shared logic and the desktop app's.
       - name: Test (Linux and Windows)
         if: runner.os != 'macOS'
         working-directory: rust
-        run: cargo test --locked -p catav-core -p catav-draw -p catav-snap -p catav-shell -p catav-desktop
+        run: cargo test --locked --no-fail-fast -p catav-core -p catav-draw -p catav-snap -p catav-shell -p catav-desktop
 
   # The Windows and Linux app: clippy on its OS code, a release build uploaded as an artifact kept
   # for 30 days (catav-desktop-windows-x86_64.zip, catav-desktop-linux-x86_64.tar.gz: the binary,
