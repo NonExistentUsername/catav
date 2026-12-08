@@ -1,0 +1,12 @@
+#!/bin/sh
+# The rule is gone: reload, so keyboards lose the tag at once.
+set -e
+case "$1" in
+    remove | purge)
+        if command -v udevadm >/dev/null 2>&1; then
+            udevadm control --reload || true
+            udevadm trigger --subsystem-match=input --action=change || true
+        fi
+        ;;
+esac
+exit 0

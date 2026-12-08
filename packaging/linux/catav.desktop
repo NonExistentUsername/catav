@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Catav
+GenericName=Desktop cat
+Comment=A cat in a corner of your screen that types along with you
+Exec=catav-desktop
+Icon=catav
+Terminal=false
+Categories=Utility;
+Keywords=cat;pet;typing;
+StartupWMClass=catav

@@ -12,3 +12,4 @@ xcuserdata/
 *.keychain-db
 
 rust/target/
+dist/

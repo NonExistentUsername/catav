@@ -107,3 +107,45 @@ tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "
 # Settings' interaction tests, driven by the widgets' labels (no default features: no eframe or
 # wgpu; the tests paint through the app's own raster).
 egui_kittest = { version = "0.35.0", default-features = false }
+
+# The .deb (cargo-deb, after a release build; scripts/package-linux.sh makes the tarball of the
+# same files). The notices are scripts/third-party-notices.py's output in dist/. The app loads
+# the X libraries at run time, so they are named here: `$auto` (dpkg-shlibdeps) sees only
+# libxkbcommon, libxkbcommon-x11 and libc.
+[package.metadata.deb]
+name = "catav"
+revision = "1"
+maintainer = "Catav contributors"
+copyright = "Catav contributors"
+section = "utils"
+priority = "optional"
+depends = "$auto, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxrandr2, libxi6"
+maintainer-scripts = "../../packaging/linux/debian"
+extended-description = """\
+Catav draws a small cat in a corner of the screen. It types along with you: \
+it reads key presses, keeps only daily counts (nothing typed is stored, \
+logged or sent, and the app does no networking), and it breathes, naps and \
+can be petted.
+.
+To see the keys, Catav needs to read the keyboards. This package installs a \
+udev rule (/usr/lib/udev/rules.d/70-catav-input.rules) that tags every \
+keyboard "uaccess": systemd-logind then gives the active user READ AND \
+WRITE access to every keyboard, for every program that user runs, not only \
+Catav. Read access lets any of them see every key typed, in every app; \
+write access lets any of them inject keystrokes as if typed on the \
+keyboard. Catav itself only reads. Remove the package, or the rule file, \
+to take the access back."""
+assets = [
+    ["target/release/catav-desktop", "usr/bin/", "755"],
+    ["../../packaging/linux/70-catav-input.rules", "usr/lib/udev/rules.d/", "644"],
+    ["../../packaging/linux/catav.desktop", "usr/share/applications/", "644"],
+    ["../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_16x16.png", "usr/share/icons/hicolor/16x16/apps/catav.png", "644"],
+    ["../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_32x32.png", "usr/share/icons/hicolor/32x32/apps/catav.png", "644"],
+    ["../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_32x32@2x.png", "usr/share/icons/hicolor/64x64/apps/catav.png", "644"],
+    ["../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_128x128.png", "usr/share/icons/hicolor/128x128/apps/catav.png", "644"],
+    ["../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_256x256.png", "usr/share/icons/hicolor/256x256/apps/catav.png", "644"],
+    ["../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512.png", "usr/share/icons/hicolor/512x512/apps/catav.png", "644"],
+    ["../../LICENSE", "usr/share/doc/catav/LICENSE.txt", "644"],
+    ["../catav-draw/assets/fonts/OFL.txt", "usr/share/doc/catav/OFL-NotoSans.txt", "644"],
+    ["../../dist/THIRD-PARTY-NOTICES.txt", "usr/share/doc/catav/THIRD-PARTY-NOTICES.txt", "644"],
+]
