@@ -159,7 +159,7 @@ fn unavailable_ink(dark: bool) -> Vec<Color32> {
     ctx.set_fonts(fonts::definitions(None));
     style::install(&ctx);
     ctx.set_theme(m.theme);
-    let mut view = SettingsView::new(Desktop::new(), cat_fonts())
+    let mut view = SettingsView::new(Desktop::new(), cat_fonts(), "0.1.0")
         .with_login(Box::new(Login))
         .on(Tab::Behavior);
     // Tall enough for every section to show: egui doesn't paint what is scrolled out of sight.
@@ -457,7 +457,7 @@ fn every_focus_stop_shows_a_ring() {
     for dark in [false, true] {
         let settings = |tab: Tab| {
             Box::new(
-                SettingsView::new(desktop.clone(), cat_fonts())
+                SettingsView::new(desktop.clone(), cat_fonts(), "0.1.0")
                     .with_login(Box::new(Login))
                     .on(tab),
             )

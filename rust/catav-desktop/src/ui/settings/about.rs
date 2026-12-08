@@ -12,13 +12,13 @@ pub const COPYRIGHT: &str = "© Catav contributors";
 /// The space above the name.
 const ABOVE: f32 = 6.0 * GRID;
 
-/// About's page.
-pub fn ui(ui: &mut egui::Ui) {
+/// About's page, for the app at `version`.
+pub fn ui(ui: &mut egui::Ui, version: &str) {
     ui.vertical_centered(|ui| {
         ui.add_space(ABOVE);
         ui.label(egui::RichText::new("Catav").size(style::DISPLAY).strong());
         style::gap(ui, GRID);
-        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).weak());
+        ui.label(egui::RichText::new(format!("Version {version}")).weak());
         ui.label(egui::RichText::new(TAGLINE).weak());
         style::gap(ui, SECTION);
         ui.label(egui::RichText::new(NOTICES).small().weak());

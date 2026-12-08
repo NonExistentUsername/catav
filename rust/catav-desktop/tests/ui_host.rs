@@ -568,7 +568,7 @@ mod real {
                             Surface::Settings,
                             // In the middle of a ▶ preview (Review Focus 5).
                             Box::new(
-                                SettingsView::new(Desktop::new(), None)
+                                SettingsView::new(Desktop::new(), None, "0.1.0")
                                     .previewing(ModuleID::REACTIONS),
                             ),
                             &model,

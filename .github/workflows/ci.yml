@@ -106,6 +106,12 @@ jobs:
         working-directory: rust
         run: cargo test --locked --no-fail-fast -p catav-core -p catav-draw -p catav-snap -p catav-shell -p catav-desktop
 
+      # The release scripts' own tests (scripts/tests/), once, on Linux's bash 5; `make test` runs
+      # them on the Mac's bash 3.2.
+      - name: Script tests (Linux)
+        if: runner.os == 'Linux'
+        run: scripts/tests/run.sh
+
   # The Windows and Linux app: clippy on its OS code, a release build uploaded as an artifact kept
   # for 30 days (catav-desktop-windows-x86_64.zip, catav-desktop-linux-x86_64.tar.gz: the binary,
   # the app's license, the bundled font's, and THIRD-PARTY-NOTICES.txt with every crate's; on Linux

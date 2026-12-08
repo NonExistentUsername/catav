@@ -78,6 +78,7 @@ pub struct SettingsView {
     tab: Tab,
     desktop: Desktop,
     fonts: CatFonts,
+    version: &'static str,
     general: general::GeneralTab,
     cat: cat::CatTab,
     behavior: behavior::BehaviorTab,
@@ -85,12 +86,14 @@ pub struct SettingsView {
 }
 
 impl SettingsView {
-    /// On General, as the Mac's opens; its cats from `desktop`'s catalog, their text in `fonts`.
-    pub fn new(desktop: Desktop, fonts: CatFonts) -> SettingsView {
+    /// On General, as the Mac's opens; its cats from `desktop`'s catalog, their text in `fonts`;
+    /// About says `version` (the app's, passed in so the goldens don't change with each release).
+    pub fn new(desktop: Desktop, fonts: CatFonts, version: &'static str) -> SettingsView {
         SettingsView {
             tab: Tab::General,
             desktop,
             fonts,
+            version,
             general: general::GeneralTab::default(),
             cat: cat::CatTab::default(),
             behavior: behavior::BehaviorTab::default(),
@@ -175,7 +178,7 @@ impl View for SettingsView {
                 Tab::Behavior => self.behavior.ui(ui, &making, model),
                 Tab::Privacy => self.privacy.ui(ui, model),
                 Tab::About => {
-                    about::ui(ui);
+                    about::ui(ui, self.version);
                     vec![]
                 }
             })

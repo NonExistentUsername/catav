@@ -88,7 +88,7 @@ fn view(desktop: &Desktop) -> SettingsView {
 }
 
 fn view_with(desktop: &Desktop, login: FakeLogin) -> SettingsView {
-    SettingsView::new(desktop.clone(), cat_fonts()).with_login(Box::new(login))
+    SettingsView::new(desktop.clone(), cat_fonts(), "0.1.0").with_login(Box::new(login))
 }
 
 /// The view under test with its model, and what it asked for: each frame's last pass's actions
@@ -154,6 +154,16 @@ fn scratch(test: &str) -> PathBuf {
 /// A feature's switch, by the feature's title: one per section, labelled with it.
 fn switch<'h>(h: &'h Harness<'static, Form>, title: &'h str) -> egui_kittest::Node<'h> {
     h.get_by_role_and_label(Role::CheckBox, title)
+}
+
+/// About shows the version the view is given, not the crate's, so the goldens hold across releases.
+#[test]
+fn the_about_tab_shows_the_version_it_is_given() {
+    let desktop = Desktop::new();
+    let m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    let v = SettingsView::new(desktop.clone(), cat_fonts(), "9.8.7").on(Tab::About);
+    let h = form(v, m, SIZE.1);
+    assert!(h.query_by_label("Version 9.8.7").is_some());
 }
 
 /// Clicking a feature's switch asks for the change, and the change, applied as the app applies

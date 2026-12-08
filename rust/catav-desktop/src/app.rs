@@ -317,8 +317,12 @@ impl App {
         };
         let view: Box<dyn crate::ui::View> = match surface {
             Surface::Settings => {
-                let view = SettingsView::new(cat.desktop.clone(), Some(cat.fonts.clone()))
-                    .with_login(Box::new(OsLoginItem));
+                let view = SettingsView::new(
+                    cat.desktop.clone(),
+                    Some(cat.fonts.clone()),
+                    env!("CARGO_PKG_VERSION"),
+                )
+                .with_login(Box::new(OsLoginItem));
                 // The probe's `--preview`.
                 match cat.probe.as_ref().and_then(|p| p.args.preview) {
                     Some(module) => Box::new(view.previewing(module)),

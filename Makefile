@@ -25,13 +25,13 @@ build: gen
 
 # xcodebuild test needs Developer Mode (admin); build-for-testing + xctest does not. Runs
 # MacShellTests.xctest; FILTER=<Suite>[,…] narrows it (see scripts/run-tests.sh). Then the Rust lint
-# and tests (rust-test), which CI needs too, and the check that nothing refers to the deleted Swift
-# engine; a FILTER run skips both, as it is for the xctest suite only.
+# and tests (rust-test), which CI needs too, the scripts' own tests, and the check that nothing refers
+# to the deleted Swift engine; a FILTER run skips all three, as it is for the xctest suite only.
 test: gen
 	@mkdir -p build
 	@$(XCB) -scheme Catav build-for-testing > build/test-build.log 2>&1 || (grep -E "error:" build/test-build.log | head -40; echo "** TEST BUILD FAILED **"; exit 65)
 	@FILTER="$(FILTER)" scripts/run-tests.sh
-	@$(if $(FILTER),echo "(FILTER set: rust-test and the engine check skipped)",$(MAKE) --no-print-directory rust-test && scripts/check-no-swift-engine.sh)
+	@$(if $(FILTER),echo "(FILTER set: rust-test, the script tests and the engine check skipped)",$(MAKE) --no-print-directory rust-test && scripts/tests/run.sh && scripts/check-no-swift-engine.sh)
 
 # Real energy use: the Release app shows the cat in a floating panel (bottom-left) for 40 s per preset,
 # Christmas off and on, idle, asleep and typing (demo typing at 8 keys/s), twice each, and prints its
