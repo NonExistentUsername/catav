@@ -36,7 +36,7 @@ fn geometry() -> KeyboardGeometry {
     KeyboardGeometry::make(PhysicalLayout::Ansi)
 }
 
-/// `CatView(geometry:theme:config:clock: .manual)` at 200 × 172, laid out: a session and the
+/// A cat at 200 × 172 on the manual clock, laid out: a session and the
 /// renderer it drives.
 struct View {
     session: CatSession,
@@ -54,8 +54,8 @@ impl View {
         }
     }
 
-    /// `advance(by:fps:)`: every step drawn. One step at a time, each applied right after it ran
-    /// (`apply` reads the session's clock and pop-ups live).
+    /// Runs `by` seconds at `fps`: every step drawn. One step at a time, each applied right after
+    /// it ran (`apply` reads the session's clock and pop-ups live).
     fn advance(&mut self, by: f64, fps: f64) {
         let mut remaining = by;
         while remaining > 1e-9 {
@@ -67,7 +67,7 @@ impl View {
         }
     }
 
-    /// `snapshot(scale: 2)`: 400 × 344 px, the canvas at 2 px per unit.
+    /// The view at scale 2: 400 × 344 px, the canvas at 2 px per unit.
     fn snapshot(&mut self) -> Pixmap {
         self.renderer.layout(Rect::new(0.0, 0.0, 200.0, 172.0), 2.0);
         let mut image = Pixmap::new(400, 344).unwrap();

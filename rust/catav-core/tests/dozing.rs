@@ -30,7 +30,8 @@ fn cat_with(
     cat
 }
 
-/// `cat(spans:until:)` with the defaults: nods off after 1200 s, nothing else configured.
+/// A cat run to `end` with the busy `spans`, on the defaults: nods off after 1200 s, nothing else
+/// configured.
 fn cat(spans: &[RangeInclusive<f64>], end: f64) -> TestCat {
     cat_with(1200.0, spans, end, |_| {})
 }

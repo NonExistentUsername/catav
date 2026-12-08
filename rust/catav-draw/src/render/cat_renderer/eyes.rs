@@ -151,7 +151,7 @@ impl CatRenderer {
         // Positive tilt drops the outer corners (sleepy); negative lifts them (focused).
         let tilt = transform(&LayerKit::rotation(side * pose.lid_tilt, center));
 
-        // `lowerLid.isHidden = smile < 0.02`.
+        // The lower lid is hidden unless the cat smiles (0.02 and up).
         let lower_lid = if smile < 0.02 {
             None
         } else {

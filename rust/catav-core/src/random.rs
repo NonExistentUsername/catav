@@ -61,7 +61,7 @@ impl Random {
     }
 }
 
-/// The body of `BrainFacts.random(seed:_:draw:in:)`: one stream per (seed, module, draw).
+/// The draw behind `BrainFacts::random`: one stream per (seed, module, draw).
 pub fn module_draw(seed: u64, module: &str, draw: u64, r: RangeInclusive<f64>) -> f64 {
     let mut hash: u64 = 0xCBF2_9CE4_8422_2325;
     for byte in module.bytes() {

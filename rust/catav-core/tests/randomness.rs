@@ -30,7 +30,7 @@ fn cat(config: BrainConfig, start: f64) -> Cat {
     )
 }
 
-/// `KeyInput(kind: kind, code: .a, typesText: true)`.
+/// An A key event of `kind` that types text.
 fn a_key(kind: KeyEventKind) -> KeyInput {
     let mut k = KeyInput::new(kind, KeyCode::A);
     k.types_text = true;

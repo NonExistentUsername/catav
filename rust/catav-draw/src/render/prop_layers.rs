@@ -72,7 +72,7 @@ pub trait PropArt: Send {
     ) -> PropOutput;
 }
 
-/// Makes a prop's art for a keyboard (`Prop.makeDrawing(_:)`).
+/// Makes a prop's art for a keyboard (a `Prop`'s drawing).
 pub type MakePropArt = Arc<dyn Fn(&PropScene) -> Box<dyn PropArt> + Send + Sync>;
 
 /// The art of each prop, by `PropID`.

@@ -32,7 +32,7 @@ fn scene() -> PropScene {
     )
 }
 
-/// `PropPose(id:fill:shown:drop:clock:)`.
+/// A prop's pose: how full, how shown, with the clock.
 fn pose(id: PropID, fill: f64, shown: f64, clock: f64) -> PropPose {
     PropPose {
         clock,

@@ -23,7 +23,7 @@ fn ansi() -> KeyboardGeometry {
     KeyboardGeometry::make(PhysicalLayout::Ansi)
 }
 
-/// A manual view: `CatView(geometry: .make(.ansi), theme: .ink, config:, clock: .manual)`.
+/// A session on the ANSI keyboard with the manual clock.
 fn session(config: BrainConfig) -> CatSession {
     CatSession::new(ansi(), config, None, BehaviorCatalog::standard())
 }
@@ -256,7 +256,7 @@ fn skip_draws_only_its_last_step() {
     assert!(v.skip(0.0).is_none());
 }
 
-/// The pop-up goes over the key the cat has (`geometry.cap(for:)`): keypad 1 shows over 1.
+/// The pop-up goes over the key the cat has (`geometry.cap`): keypad 1 shows over 1.
 #[test]
 fn popups_go_over_the_canonical_key() {
     let mut v = session(BrainConfig::new());

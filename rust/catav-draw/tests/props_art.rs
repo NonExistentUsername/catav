@@ -227,7 +227,7 @@ fn ansi() -> KeyboardGeometry {
     KeyboardGeometry::make(PhysicalLayout::Ansi)
 }
 
-/// `CatRenderer(geometry: .make(.ansi), theme:, catalog: boxCatalog())`.
+/// A renderer on the ANSI keyboard with the box catalog.
 fn box_renderer(theme: CatTheme, probes: &Probes) -> CatRenderer {
     CatRenderer::new(
         ansi(),
@@ -238,7 +238,7 @@ fn box_renderer(theme: CatTheme, probes: &Probes) -> CatRenderer {
     )
 }
 
-/// `PropPose(id:fill:shown:drop:)`.
+/// A prop's pose, full and fully shown.
 fn shown(id: PropID) -> PropPose {
     PropPose::new(id, 1.0, 1.0, 0.0)
 }
@@ -330,7 +330,7 @@ fn neck_part_stands_in_for_the_theme_accessory() {
     assert!(r.theme_neck_shown());
 }
 
-/// `depthsRenderer(earL:)`: the depths prop drawn with the left ear at `ear_l`.
+/// A renderer with the depths prop drawn, its left ear at `ear_l`.
 fn depths_renderer(ear_l: f64) -> CatRenderer {
     let mut r = box_renderer(CatTheme::INK, &Probes::default());
     let mut pose = Pose::sitting();

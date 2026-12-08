@@ -91,7 +91,7 @@ fn brain(sleep: bool) -> CatBrain {
     )
 }
 
-/// `KeyInput(kind:code:typesText: true)`.
+/// An A key event of `kind` that types text.
 fn key_input(kind: KeyEventKind) -> KeyInput {
     KeyInput {
         kind,

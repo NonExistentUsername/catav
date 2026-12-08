@@ -161,7 +161,7 @@ pub fn list(catalog: &BehaviorCatalog) -> Vec<String> {
     out
 }
 
-/// `Scenarios.galleryThemes()`: each fur, each accessory but none, each other eye color, and each
+/// The gallery's themes: each fur, each accessory but none, each other eye color, and each
 /// other keyboard on ginger, with their labels. `catav-snap --list-gallery` prints them (as
 /// `--theme` arguments) for `make ca-parity`'s `THEMES=gallery`.
 pub fn gallery_themes() -> Vec<(String, CatTheme)> {
@@ -286,7 +286,7 @@ pub fn stride_through(from: f64, through: f64, by: f64) -> Vec<f64> {
     }
 }
 
-/// `Scenarios.stride(_:_:_:)`: `from` to `to` inclusive, give or take rounding.
+/// The values from `from` to `to` inclusive, give or take rounding.
 pub fn stride(from: f64, to: f64, by: f64) -> Vec<f64> {
     stride_through(from, to + 1e-9, by)
 }

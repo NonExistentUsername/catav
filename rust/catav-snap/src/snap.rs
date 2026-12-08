@@ -459,7 +459,7 @@ pub struct Snap {
 }
 
 impl Snap {
-    /// `Snap(args:)`; `args[0]` is the program.
+    /// The command line's options; `args[0]` is the program.
     pub fn new(args: &[String]) -> Snap {
         let mut s = Snap {
             scenario: "typing".to_string(),

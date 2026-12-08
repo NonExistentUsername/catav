@@ -21,7 +21,7 @@ fn cat(change: impl FnOnce(&mut BrainConfig)) -> TestCat {
     TestCat::with(BehaviorCatalog::standard(), c, 20.0, false)
 }
 
-/// `KeyInput(kind:code:isRepeat:modifiers:typesText:)`.
+/// A key event with every field given.
 fn key(
     kind: KeyEventKind,
     code: KeyCode,

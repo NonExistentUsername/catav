@@ -67,8 +67,8 @@ fn brain_output(mode: Mode, commands: Vec<PawCommand>) -> BrainOutput {
     }
 }
 
-/// `BehaviorCatalog(modes:activities:clips:layers:)` from the standard catalog's parts, with
-/// The defaults: the standard projections and reactions, no props.
+/// A catalog from the standard catalog's modes, activities and clips, with `layers`. The
+/// defaults: the standard projections and reactions, no props.
 fn standard_parts_with(layers: Vec<LayerSpec>) -> Arc<BehaviorCatalog> {
     let std = BehaviorCatalog::standard();
     let clips: Vec<ClipSpec> = std.clips().values().cloned().collect();

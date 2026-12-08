@@ -1,5 +1,5 @@
 //! Previews and the preview player. The `PreviewPlayer` does the view's part itself (its manual
-//! clock, `skip(_:)` and `advance(by:fps:)`), so the view's skip is checked on the player.
+//! clock, `skip` and `advance`), so the session's skip is checked on the player.
 
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -55,7 +55,7 @@ fn ansi() -> KeyboardGeometry {
 
 // MARK: - PreviewTests
 
-/// `CatView.skip(_:)` is the player's `skip()`: the brain runs that many seconds at once.
+/// The session's `skip` is the player's `skip()`: the brain runs that many seconds at once.
 #[test]
 fn skip_advances_the_brain_by_seconds() {
     let p = BehaviorPreview::new("skip", "", "", 5.0, vec![PreviewTarget::mode(Mode::IDLE)])

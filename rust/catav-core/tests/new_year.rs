@@ -54,17 +54,17 @@ fn new_year_facts_with(
     f
 }
 
-/// `newYearFacts(month:day:time:)` with `at: 0` and `when: 0`.
+/// New Year facts for a month, day and time, with `at` and `when` 0.
 fn facts_at(month: i64, day: i64, time: f64) -> BrainFacts {
     new_year_facts_with(Some(month), day, time, 0.0, 0.0, |_| {})
 }
 
-/// `newYearFacts(month:day:)` at noon.
+/// New Year facts for a month and day, at noon.
 fn facts_on(month: i64, day: i64) -> BrainFacts {
     facts_at(month, day, 43200.0)
 }
 
-/// `newYearFacts(month:day:) { … }` at noon.
+/// New Year facts for a month and day, at noon, with `configure` applied to the config.
 fn facts_on_with(month: i64, day: i64, configure: impl Fn(&mut BrainConfig)) -> BrainFacts {
     new_year_facts_with(Some(month), day, 43200.0, 0.0, 0.0, configure)
 }

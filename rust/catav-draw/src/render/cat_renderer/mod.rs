@@ -224,7 +224,7 @@ impl CatRenderer {
 
     pub const IRIS_RY: f64 = 6.4;
 
-    /// `CatRenderer(geometry:theme:layout:catalog:)`: the resting cat, already drawn once. `art`
+    /// The resting cat for a keyboard, theme and layout, already drawn once. `art`
     /// draws the catalog's props.
     pub fn new(
         geometry: KeyboardGeometry,

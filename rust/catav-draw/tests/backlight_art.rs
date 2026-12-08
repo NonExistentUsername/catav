@@ -12,8 +12,8 @@ use catav_draw::render::prop_layers::PropArt;
 use catav_draw::scene::PropScene;
 use catav_draw::theme::CatTheme;
 
-/// `d.apply(PropPose(id: .keyboardBacklight, fill:, shown:, drop: 0, leaving:, clock:))`, then
-/// `d.lighting?.backlight`.
+/// Applies a backlight pose (`fill`, `shown`, `leaving`, `clock`) to `d`, then reads the backlight
+/// level it lights.
 fn apply(
     d: &mut KeyboardBacklightDrawing,
     fill: f64,

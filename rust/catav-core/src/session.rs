@@ -1,4 +1,4 @@
-//! The cat view's logic: the view's clock (`advance(by:fps:)`, `skip(_:)`, `step(to:)`),
+//! The cat view's logic: the view's clock (`advance`, `skip`, `step_to`),
 //! its keyboard entry point with the paused and mirroring-paused rules and the key pop-up text, the
 //! pointer, bedtime, the mode's frame rate and status text, and the hooks. The drawing half (the
 //! layer host, the renderer, the display link, `snapshot`) belongs to the shells and `catav-draw`,
@@ -30,7 +30,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// Typed text over a key: waiting for a paw to land there (`at` is the key-down), then a pop-up on
-/// show (`at` is when it popped, `CatRenderer.pop(_:over:)`). This is the only typed text the core
+/// show (`at` is when it popped, for the renderer's pop-up). This is the only typed text the core
 /// holds; `Debug` never prints it.
 #[derive(Clone, PartialEq)]
 pub struct Popup {
@@ -147,7 +147,7 @@ impl CatSession {
         &self.popups
     }
 
-    /// The current mode's frame rate (`adjustFrameRate(for:)`'s lookup).
+    /// The current mode's frame-rate preference, which the shell's clock adjusts to.
     pub fn frame_rate(&self) -> FrameRatePreference {
         let brain = &self.cat.brain;
         brain
@@ -216,7 +216,7 @@ impl CatSession {
         self.receive(&KeyInput::from_event_on(&e, platform));
     }
 
-    /// A pointer position in canvas units, or `None` when it left (`pointer(canvas:)`).
+    /// A pointer position in canvas units, or `None` when it left.
     pub fn pointer(&mut self, canvas: Option<Point>) {
         let over_cat = canvas.is_some_and(|p| self.cat_layout.is_over_cat(p));
         self.receive(&PointerMoved {
@@ -248,7 +248,7 @@ impl CatSession {
 
     // MARK: - Clock
 
-    /// `advance(by:fps:)`: `by` seconds in steps of `1 / fps`, the last one shorter, each drawn.
+    /// Runs `by` seconds in steps of `1 / fps`, the last one shorter, each drawn.
     ///
     /// The frames are for tests and traces: every step has run by the time they return, so the
     /// session's clock and pop-ups are the batch's end. To draw, step once per displayed frame
@@ -268,7 +268,7 @@ impl CatSession {
         frames
     }
 
-    /// `skip(_:)`: runs `seconds` of the cat's time at once, unshown. The cat is stepped at 10 fps
+    /// Runs `seconds` of the cat's time at once, unshown. The cat is stepped at 10 fps
     /// (hooks included) and only the last step is drawn; it is returned. Nothing runs for a time
     /// that isn't positive and finite.
     pub fn skip(&mut self, seconds: f64) -> Option<CatFrame> {
@@ -295,7 +295,7 @@ impl CatSession {
         last
     }
 
-    /// The display link's tick (`frameTick`, `step(to:)`): moves the clock to `t` and draws a step
+    /// The display link's tick (`step_to`): moves the clock to `t` and draws a step
     /// there.
     pub fn step_to(&mut self, t: f64) -> CatFrame {
         self.manual_time = t;

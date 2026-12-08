@@ -148,7 +148,7 @@ impl PreviewPlayer {
         self.session.step_to(t)
     }
 
-    /// `CatView.advance(by:fps:)`: `duration` seconds in frames of `1 / fps`, the last one shorter.
+    /// Runs `duration` seconds in frames of `1 / fps`, the last one shorter.
     /// Returns the last frame, if any.
     pub fn advance(&mut self, duration: f64, fps: f64) -> Option<CatFrame> {
         self.session.advance(duration, fps).pop()
@@ -166,7 +166,7 @@ struct Script {
 }
 
 impl Script {
-    /// Sends every step due by `t`, at the session's time (`fire(until:)`).
+    /// Sends every step due by `t`, at the session's time.
     fn fire(&self, session: &mut CatSession, t: f64) {
         let mut next = self.next.load(atomic::Ordering::Relaxed);
         while next < self.steps.len() && self.steps[next].at <= t - self.origin + 1e-9 {
@@ -187,7 +187,7 @@ impl Script {
     }
 }
 
-/// Counts the targets `out` meets, in order (`check(_:)`).
+/// Counts the targets `out` meets, in order.
 fn check(shows: &[PreviewTarget], reached: &AtomicUsize, out: &BrainOutput) {
     let mut n = reached.load(atomic::Ordering::Relaxed);
     while n < shows.len() && (shows[n].is_met)(out) {

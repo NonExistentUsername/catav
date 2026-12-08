@@ -374,7 +374,7 @@ impl CatRenderer {
         let p = &self.palette;
         let pose = &self.pose;
         let mo = clamp(pose.mouth_open, 0.0, 1.0);
-        // `mouthClosed.isHidden = mo > 0.06`.
+        // The closed mouth is hidden once the mouth is open more than 0.06.
         let closed_hidden = mo > 0.06;
         let mut out = Mouth {
             closed: !closed_hidden,

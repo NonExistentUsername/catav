@@ -383,7 +383,7 @@ impl ClipSpec {
         clip
     }
 
-    /// `clip(for: .standard)`.
+    /// The clip on the standard layout.
     pub fn clip(&self) -> Clip {
         self.clip_for(&CatLayout::standard())
     }

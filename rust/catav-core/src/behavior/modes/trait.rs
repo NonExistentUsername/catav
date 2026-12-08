@@ -31,7 +31,7 @@ impl AnyTrait {
         }
     }
 
-    /// The trait's type name (`String(describing: type(of: t))`).
+    /// The trait's type name.
     pub fn name(&self) -> &'static str {
         self.name
     }

@@ -40,8 +40,8 @@ impl HolidayScarfDrawing {
         }
     }
 
-    /// `bodyPath.union(bodyPath.copy(strokingWithWidth: 1.6, lineCap: .round, lineJoin: .round))`:
-    /// the body filled and stroked 1.6 wide in one mask covers what that union covers.
+    /// The body's path united with the body stroked 1.6 wide with round caps and joins: the body
+    /// filled and stroked 1.6 wide in one mask covers what that union covers.
     fn mask() -> Mask {
         let black = RGBA::gray(0.0, 1.0);
         Mask::Shapes(

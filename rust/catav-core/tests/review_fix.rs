@@ -31,14 +31,14 @@ fn brain() -> CatBrain {
     )
 }
 
-/// `KeyInput(kind:code:modifiers:)`.
+/// A key event of `kind` for `code`, held with `modifiers`.
 fn with_modifiers(kind: KeyEventKind, code: KeyCode, modifiers: ModifierSet) -> KeyInput {
     let mut k = KeyInput::new(kind, code);
     k.modifiers = modifiers;
     k
 }
 
-/// `KeyInput(kind: .down, code: code, typesText: true)`.
+/// A key-down of `code` that types text.
 fn typed(code: KeyCode) -> KeyInput {
     let mut k = KeyInput::new(KeyEventKind::Down, code);
     k.types_text = true;

@@ -37,7 +37,7 @@ impl TestCat {
         TestCat::with(BehaviorCatalog::standard(), BrainConfig::new(), 30.0, false)
     }
 
-    /// `TestCat(catalog:config:fps:tracing:)`.
+    /// A cat on `catalog` and `config`, stepped at `fps`, with or without a trace.
     pub fn with(
         catalog: Arc<BehaviorCatalog>,
         config: BrainConfig,
