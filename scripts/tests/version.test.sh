@@ -91,3 +91,24 @@ test_set_version_rejects_a_bad_number() {
   after=$(cat "$ROOT/project.yml" "$ROOT/rust/catav-desktop/Cargo.toml" "$ROOT/rust/Cargo.lock")
   [ "$before" = "$after" ] || { echo "files changed"; return 1; }
 }
+
+test_set_version_handles_an_unquoted_version() {
+  fixture 2.0.0 2.0.0 2.0.0
+  sed -i.bak 's/CFBundleShortVersionString: "2.0.0"/CFBundleShortVersionString: 2.0.0/' "$ROOT/project.yml"
+  CATAV_ROOT=$ROOT "$SCRIPTS/set-version.sh" 2.1.0 >/dev/null
+  out=$(CATAV_ROOT=$ROOT "$SCRIPTS/check-version.sh")
+  [ "$out" = "2.1.0" ] || { echo "stdout was: $out"; return 1; }
+}
+
+test_set_version_fails_when_a_place_does_not_take_the_version() {
+  fixture 2.0.0 2.0.0 2.0.0
+  # No CFBundleShortVersionString at all: nothing for the rewrite to match.
+  grep -v CFBundleShortVersionString "$ROOT/project.yml" >"$ROOT/p" && mv "$ROOT/p" "$ROOT/project.yml"
+  before=$(cat "$ROOT/project.yml" "$ROOT/rust/catav-desktop/Cargo.toml" "$ROOT/rust/Cargo.lock")
+  rc=0
+  CATAV_ROOT=$ROOT "$SCRIPTS/set-version.sh" 2.1.0 >"$ROOT/out" 2>"$ROOT/err" || rc=$?
+  [ "$rc" -ne 0 ] || { echo "exit 0"; cat "$ROOT/out"; return 1; }
+  if grep -q "Version set" "$ROOT/out"; then echo "said Version set"; return 1; fi
+  after=$(cat "$ROOT/project.yml" "$ROOT/rust/catav-desktop/Cargo.toml" "$ROOT/rust/Cargo.lock")
+  [ "$before" = "$after" ] || { echo "files changed"; return 1; }
+}
