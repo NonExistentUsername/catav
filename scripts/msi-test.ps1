@@ -143,6 +143,15 @@ function Get-RunValue {
 }
 
 # Starts the installed app and waits for its windows (Restart Manager closes an app through them).
+# The app quits itself when Windows' Restart Manager asks (WM_QUERYENDSESSION, then WM_ENDSESSION: it
+# saves its files and leaves its event loop), and main returns ExitCode::SUCCESS: 0. A process the
+# installer had to kill ends with another code (TerminateProcess says 1).
+function Assert-QuitCleanly($app, $log) {
+    $app.Refresh()
+    if (-not $app.HasExited) { Fail "the app (pid $($app.Id)) is still running" $log }
+    if ($app.ExitCode -ne 0) { Fail "the app did not quit by itself: exit code $($app.ExitCode), not 0 (it was killed, or it failed on the way out)" $log }
+}
+
 function Start-Catav {
     $app = Start-Process -FilePath $InstalledExe -PassThru
     for ($i = 0; $i -lt 20 -and -not $app.HasExited; $i++) {
@@ -219,6 +228,7 @@ Show-Lines $r.Log 'ForgetOpenAtLogin' 'The Run value''s custom action (skipped i
 Assert-Success $r 'the upgrade'
 if (-not $app.WaitForExit(15000)) { Fail "the app (pid $($app.Id)) still runs after the upgrade" $r.Log }
 Write-Host "the app has quit (exit code $($app.ExitCode))"
+Assert-QuitCleanly $app $r.Log
 # The old version is removed before the new one is installed: every file must be back.
 Assert-Installed $r.Log
 Assert-Listed $NextVersion $r.Log
@@ -233,7 +243,9 @@ $r = Invoke-Msiexec 'uninstall' @('/x', "`"$MsiNext`"")
 Show-Lines $r.Log 'RESTART MANAGER' 'Restart Manager'
 Show-Lines $r.Log 'ForgetOpenAtLogin' 'The Run value''s custom action'
 Assert-Success $r 'the uninstall'
-[void]$app.WaitForExit(15000)
+if (-not $app.WaitForExit(15000)) { Fail "the app (pid $($app.Id)) still runs after the uninstall" $r.Log }
+Write-Host "the app has quit (exit code $($app.ExitCode))"
+Assert-QuitCleanly $app $r.Log
 $running = @(Get-Process -Name 'catav-desktop' -ErrorAction SilentlyContinue)
 if ($running.Count -ne 0) { Fail "catav-desktop still runs after the uninstall (pid $(($running | ForEach-Object { $_.Id }) -join ', '))" $r.Log }
 Write-Host "no catav-desktop process"
