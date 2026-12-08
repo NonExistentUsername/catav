@@ -66,7 +66,7 @@ impl ReactionRule for GlanceOnSwitch {
     }
 }
 
-// MARK: - A complete module, in one place (the worked example in the README)
+// MARK: - A complete module, in one place (the worked example in CONTRIBUTING.md)
 
 #[derive(Debug)]
 struct Shaken;

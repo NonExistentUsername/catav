@@ -5,7 +5,8 @@
 ROOT_DEFAULT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 # The files scanned, relative to $1, one per line: the docs, the Makefile, the workflows, the
-# scripts and the sources. A file that isn't there (CONTRIBUTING.md before it is written) is skipped, and so is this file, which names paths and targets only to test for them.
+# scripts and the sources. A listed file that isn't there is skipped, and so is this file, which
+# names paths and targets only to test for them.
 scanned_files() {
   (
     cd "$1"
@@ -97,7 +98,7 @@ test_every_make_target_named_exists() {
     sed -nE 's/^([A-Za-z0-9_-]+):([^=]|$).*/\1/p' "$root/Makefile"
     sed -nE 's/^\.PHONY:(.*)/\1/p' "$root/Makefile" | tr ' ' '\n'
   )
-  for file in README.md CONTRIBUTING.md .github/workflows/*.yml; do
+  for file in README.md CONTRIBUTING.md docs/ARCHITECTURE.md .github/workflows/*.yml; do
     [ -f "$root/$file" ] || continue
     while IFS= read -r hit; do
       checked=$((checked + 1))
@@ -111,4 +112,21 @@ test_every_make_target_named_exists() {
   done
   [ "$checked" -gt 0 ] || { echo "nothing to check: no make command in the docs and workflows under $root"; return 1; }
   [ "$missing" -eq 0 ]
+}
+
+# Each doc a newcomer copies commands from is held to the Makefile: a `make <word>` that isn't a
+# target fails the check, in every one of them.
+test_a_missing_make_target_fails_in_every_doc() {
+  local doc root rc
+  for doc in README.md CONTRIBUTING.md docs/ARCHITECTURE.md; do
+    root=$(mktemp -d)
+    mkdir -p "$root/docs"
+    printf '.PHONY: test\ntest:\n\t@true\n' >"$root/Makefile"
+    printf 'Run `make test`.\n' >"$root/README.md"
+    printf 'Run `make nonesuch`.\n' >"$root/$doc"
+    rc=0
+    CATAV_ROOT=$root test_every_make_target_named_exists >/dev/null || rc=$?
+    rm -rf "$root"
+    [ "$rc" -ne 0 ] || { echo "$doc: make nonesuch passed the check"; return 1; }
+  done
 }

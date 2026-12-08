@@ -17,7 +17,7 @@ SmartScreen says "Windows protected your PC": click **More info**, then **Run an
 - Ubuntu, Debian, Linux Mint: `sudo apt install ./catav_<version>-1_amd64.deb`
 - Fedora: `sudo dnf install ./catav-<version>-1.x86_64.rpm`
 - Arch: `yay -S catav-bin` from the AUR (built from `catav-bin-<version>-aur.tar.gz`, which is for the person publishing the release)
-- Any other distribution: `catav-<version>-linux-x86_64.tar.gz`, which needs its keyboard rule copied by hand (see the README's "Other Linux").
+- Any other distribution: `catav-<version>-linux-x86_64.tar.gz`, which needs its keyboard rule copied by hand (see the README's "Keyboard access on Linux").
 
 The packages install `catav-desktop` and a udev rule that lets the person at the computer read **and write** every keyboard, for every program they run, not only Catav. Removing the package removes the rule; access already granted ends fully after a restart (or unplugging and replugging the keyboard). A rule copied by hand to `/etc/udev/rules.d/` is not removed by the package: delete it too.
 
