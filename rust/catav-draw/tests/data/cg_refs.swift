@@ -1,15 +1,16 @@
 // The Core Graphics oracle for `catav-draw`'s rasterizer (tests/primitives.rs, shadows.rs, text.rs).
 //
-// Renders each primitive case the way catsnap renders the cat: a layer tree in canvas units
-// (every part layer canvas-sized and anchored at the origin, as `LayerKit` builds them) under a
-// `scale(k, −k)` canvas, drawn with `CALayer.render(in:)` into an sRGB, 8-bit, premultiplied
-// bitmap at scale 2. Each primitive case is 32 × 32 pt, so 64 × 64 px. Also dumps the elements
-// of the `CGPath`s that `catav_draw::path` reproduces, into `cg/paths.txt`. The shadow cases
+// Renders each primitive case the way the reference raster renders the cat: a layer tree in canvas
+// units (every part layer canvas-sized and anchored at the origin, as `LayerKit` builds them) under
+// a `scale(k, −k)` canvas, drawn with `CALayer.render(in:)` into an sRGB, 8-bit, premultiplied
+// bitmap at scale 2. Each primitive case is 32 × 32 pt, so 64 × 64 px. Also dumps the elements of
+// the `CGPath`s that `catav_draw::path` reproduces, into `cg/paths.txt`. The shadow cases
 // (tests/shadows.rs) go to `cg/shadow/`; the text labels (tests/text.rs) to `cg/text/`, with
 // CoreText's metrics in `cg/text_metrics.txt`.
 //
-// Run from anywhere: `swift rust/catav-draw/tests/data/cg_refs.swift`. Writes next to itself.
-// Stand-alone on purpose: it doesn't import CatKit, and the app is never touched.
+// Run from anywhere with `swift <this file>` (rust/catav-draw/tests/data/cg_refs.swift from the
+// repository root). Writes next to itself. Stand-alone on purpose: it doesn't import the app's
+// code, and the app is never touched.
 
 import AppKit
 import ImageIO
@@ -146,7 +147,7 @@ func mouth(_ mo: CGFloat, cx: CGFloat, top: CGFloat) -> CGPath {
     return m
 }
 
-/// The food bowl's rim highlight (`RoutineProps.swift`): a unit arc under a non-uniform scale.
+/// The food bowl's rim highlight (the routines' drawing): a unit arc under a non-uniform scale.
 func rimArc(_ rim: CGRect) -> CGPath {
     let rl = CGMutablePath()
     rl.addArc(center: CGPoint(x: rim.midX, y: rim.midY), radius: 1, startAngle: .pi * 1.05, endAngle: .pi * 1.6, clockwise: false,
@@ -262,9 +263,9 @@ render("stroke_thin", k: 0.7) { c in
     c.addSublayer(shape(zig, stroke: ink, width: 0.25))
 }
 
-// Strokes at most 1 device pixel wide (Task 7): short segments at widths around the switch
-// (caps), the sparkler's crossed stars, segments drawn over each other (two subpaths, there and
-// back, a six-armed snowflake), and confetti streamers' tight S (2 px wide).
+// Strokes at most 1 device pixel wide: short segments at widths around the switch (caps), the
+// sparkler's crossed stars, segments drawn over each other (two subpaths, there and back, a
+// six-armed snowflake), and confetti streamers' tight S (2 px wide).
 func hairlines(_ c: CALayer) {
     for (j, w) in [0.2, 0.3, 0.4, 0.5, 0.7, 0.9].enumerated() as EnumeratedSequence<[CGFloat]> {
         let p = CGMutablePath()
@@ -306,11 +307,11 @@ func hairlines(_ c: CALayer) {
 render("stroke_hairline_small", k: 0.7, width: 64, height: 48, hairlines)
 render("stroke_hairline_large", k: 1.2, width: 64, height: 48, hairlines)
 
-// Thin strokes building up (Task 8): where a later segment ends in a pixel its coverage adds to
-// what is there, where it runs through it doesn't (the tea mug's snowflake, T-junctions both
-// ways round, a crossing); curves drawn in two halves that overlap at the split (a tight quarter
-// arc, a long arc, keycap and rounded-rect corners); a path that is one straight segment along a
-// pixel row or column, drawn at its true width with square caps.
+// Thin strokes building up: where a later segment ends in a pixel its coverage adds to what is
+// there, where it runs through it doesn't (the tea mug's snowflake, T-junctions both ways round, a
+// crossing); curves drawn in two halves that overlap at the split (a tight quarter arc, a long arc,
+// keycap and rounded-rect corners); a path that is one straight segment along a pixel row or
+// column, drawn at its true width with square caps.
 func thinProps(_ c: CALayer) {
     let flake = CGMutablePath(), fc = CGPoint(x: 6.3, y: 6.7)
     for k in 0..<6 {
@@ -357,11 +358,11 @@ func thinProps(_ c: CALayer) {
 render("stroke_thin_props_small", k: 0.7, width: 64, height: 48, thinProps)
 render("stroke_thin_props_large", k: 1.2, width: 64, height: 48, thinProps)
 
-// Long polylines (Task 11): a path that is one open run of 256 or more straight segments is
-// stroked 127 segments at a time, each run with its own caps and its own dash pattern, and
-// composited on its own, so a translucent line is darker where two runs meet (the garland's
-// shadow at points 127 and 254), and a dash starts afresh there; a closing line is the last
-// run's. A path with a curve or a second subpath is stroked whole.
+// Long polylines: a path that is one open run of 256 or more straight segments is stroked 127
+// segments at a time, each run with its own caps and its own dash pattern, and composited on its
+// own, so a translucent line is darker where two runs meet (the garland's shadow at points 127 and
+// 254), and a dash starts afresh there; a closing line is the last run's. A path with a curve or a
+// second subpath is stroked whole.
 func longPolylines(_ c: CALayer) {
     func wave(_ n: Int, y: CGFloat, from x0: CGFloat = 2.2, to x1: CGFloat = 51.2) -> [CGPoint] {
         (0..<n).map { i in
@@ -398,13 +399,13 @@ func longPolylines(_ c: CALayer) {
 
 render("stroke_long_polylines", k: 1.2, width: 64, height: 64, longPolylines)
 
-// Thin strokes under a non-uniform scale (Task 11): Core Graphics draws a stroke at most 1 device
-// pixel wide as its thin lines only when the transform scales x and y alike (rotated or not);
-// under any other it strokes the true outline, round caps and all, so where lines cross they
-// cover more (the holiday scarf's flakes, scaled with the cat's breath at 180 pt). Each row: the
-// scarf's tail flake (r 1.05, 0.28 wide) at five sub-pixel spots, under the scarf's scale; the
-// same scaled alike (thin lines); its small cream flakes (r 0.8); knit stitches, a dashed line
-// and an arc under the scarf's scale.
+// Thin strokes under a non-uniform scale: Core Graphics draws a stroke at most 1 device pixel wide
+// as its thin lines only when the transform scales x and y alike (rotated or not); under any other
+// it strokes the true outline, round caps and all, so where lines cross they cover more (the
+// holiday scarf's flakes, scaled with the cat's breath at 180 pt). Each row: the scarf's tail flake
+// (r 1.05, 0.28 wide) at five sub-pixel spots, under the scarf's scale; the same scaled alike (thin
+// lines); its small cream flakes (r 0.8); knit stitches, a dashed line and an arc under the scarf's
+// scale.
 func thinNonUniform(_ c: CALayer) {
     func flake(_ p: CGPoint, _ r: CGFloat) -> CGPath {
         let f = CGMutablePath()
@@ -452,10 +453,10 @@ func thinNonUniform(_ c: CALayer) {
 
 render("stroke_thin_nonuniform", k: 0.9, width: 32, height: 32, thinNonUniform)
 
-// Wide strokes' edges (Task 11): the headphones' band (5 and 3.6 wide, 9 and 6.5 px at 180 pt) at
-// catsnap's sub-pixel spot at 180 pt (moved by whole pixels, and up by its 0.6-px crop), and the
-// confetti's streamers (0.8 wide, 2.6 px at 320 pt). Their edges run nearly along the pixel rows
-// and columns for many pixels, where a quarter-pixel grid's error shows.
+// Wide strokes' edges: the headphones' band (5 and 3.6 wide, 9 and 6.5 px at 180 pt) at the
+// reference raster's sub-pixel spot at 180 pt (moved by whole pixels, and up by its 0.6-px crop),
+// and the confetti's streamers (0.8 wide, 2.6 px at 320 pt). Their edges run nearly along the pixel
+// rows and columns for many pixels, where a quarter-pixel grid's error shows.
 func wideEdges(_ c: CALayer) {
     let band = CGMutablePath()
     band.move(to: CGPoint(x: 68.5, y: 54))

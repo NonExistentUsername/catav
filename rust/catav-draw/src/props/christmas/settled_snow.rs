@@ -1,5 +1,4 @@
-//! `CatKit/Modules/Christmas/SettledSnow.swift`'s `SettledSnowDrawing` (the prop is
-//! `catav_core::modules::christmas::settled_snow`).
+//! The settled snow's drawing (the prop is `catav_core::modules::christmas::settled_snow`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId, Nodes, Shared};

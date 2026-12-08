@@ -1,8 +1,8 @@
 //! The person's typing statistics and speed (the contract's "Stats"): `catav-shell`'s
-//! `StatsTracker` (a `StatsBook` and the `TypingMetrics`, fed each key as CatKit's
-//! `AppModel.handle` fed its store and metrics) behind one handle. The shell keeps the file, the
-//! lock and the calendar; it hands over local days and seconds and reads JSON back. Days are
-//! Gregorian; the file says so with its version, the core's (`StatsBook::FILE_VERSION`).
+//! `StatsTracker` (a `StatsBook` and the `TypingMetrics`, fed each key as the Mac app fed its store
+//! and metrics) behind one handle. The shell keeps the file, the lock and the calendar; it hands
+//! over local days and seconds and reads JSON back. Days are Gregorian; the file says so with its
+//! version, the core's (`StatsBook::FILE_VERSION`).
 //!
 //! Counts only: a key's characters decide whether it typed a character, inside
 //! [`catav_stats_record_key`], and are dropped there; neither the book nor the metrics hold them.
@@ -35,9 +35,9 @@ unsafe fn shared<'a>(stats: *const CatavStats) -> Option<&'a CatavStats> {
     unsafe { stats.as_ref() }
 }
 
-/// A book from a stats file (`StatsStore`'s JSON, as CatKit's store or [`catav_stats_to_json`]
-/// wrote it), or an empty one for NULL, with no typing yet. NULL if the text isn't a stats file
-/// or a number in it is beyond ±1e9. Free it with [`catav_stats_free`].
+/// A book from a stats file (the stats store's JSON, as the Mac app or [`catav_stats_to_json`]
+/// wrote it), or an empty one for NULL, with no typing yet. NULL if the text isn't a stats file or
+/// a number in it is beyond ±1e9. Free it with [`catav_stats_free`].
 ///
 /// # Safety
 ///
@@ -72,9 +72,8 @@ pub unsafe extern "C" fn catav_stats_free(stats: *mut CatavStats) {
 /// A key at `at` (seconds, the clock [`catav_stats_wpm`] is asked on) on the local day
 /// `year-month-day`. A press that isn't an auto-repeat counts toward the day's keys and active
 /// time, and, if it types a character (`KeyEvent::produces_character`, from `characters`), toward
-/// the typing speed; other events are ignored, as CatKit's `AppModel` did. `characters` are read
-/// here and dropped (NULL or not UTF-8: none). Ignored for a kind that isn't one, a non-finite
-/// `at` or a day that isn't one.
+/// the typing speed; other events are ignored. `characters` are read here and dropped (NULL or not
+/// UTF-8: none). Ignored for a kind that isn't one, a non-finite `at` or a day that isn't one.
 ///
 /// # Safety
 ///
@@ -188,11 +187,11 @@ pub unsafe extern "C" fn catav_stats_report(
 }
 
 /// The book as a stats file (`StatsBook::to_json`), `{"days":[Day…],"version":2}` oldest first,
-/// keys sorted as CatKit wrote them; CatKit's store loads it too. Version 2 (the core's
-/// `StatsBook::FILE_VERSION`): the days are Gregorian dates. CatKit's 1.0.0 wrote 1, its days
-/// named in the person's calendar, which the shell re-keys to Gregorian on loading when that
-/// calendar isn't Gregorian; both load here and in CatKit (neither reads the version). NULL for a
-/// NULL handle. The caller frees it.
+/// keys sorted as Catav 1.0.0 wrote them (1.0.0 loads it too). Version 2 (the core's
+/// `StatsBook::FILE_VERSION`): the days are Gregorian dates. Catav 1.0.0 wrote 1, its days named in
+/// the person's calendar, which the shell re-keys to Gregorian on loading when that calendar isn't
+/// Gregorian; both load here and in 1.0.0 (neither reads the version). NULL for a NULL handle. The
+/// caller frees it.
 ///
 /// # Safety
 ///
@@ -206,8 +205,8 @@ pub unsafe extern "C" fn catav_stats_to_json(stats: *const CatavStats) -> *mut c
     }
 }
 
-/// Empties the book (`StatsBook::reset`). The typing speed is the last minute's, kept, as
-/// CatKit's reset left the metrics alone.
+/// Empties the book (`StatsBook::reset`). The typing speed is the last minute's, kept: a reset
+/// leaves the metrics alone.
 ///
 /// # Safety
 ///

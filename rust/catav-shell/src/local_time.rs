@@ -1,7 +1,6 @@
-//! The local time the cat is sent (`MacShell/Senses/LocalTime+Make.swift`): the Gregorian
-//! month, day and time of day, whether the region is south of the equator, the UTC offset and
-//! daylight saving, and the time zone's own city from the tz database's `zone.tab`, so night can
-//! be placed without asking where the person is.
+//! The local time the cat is sent: the Gregorian month, day and time of day, whether the region is
+//! south of the equator, the UTC offset and daylight saving, and the time zone's own city from the
+//! tz database's `zone.tab`, so night can be placed without asking where the person is.
 //!
 //! The shell reads its clock and zone from the OS (in the Gregorian calendar, whatever calendar
 //! the person uses) and builds the `LocalTime` here. `/usr/share/zoneinfo/zone.tab` exists on

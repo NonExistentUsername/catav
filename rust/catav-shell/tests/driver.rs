@@ -1,6 +1,5 @@
 //! The live driver (`CatDriver`): a session (or preview) stepped on the shell's clock and drawn
-//! once per step, as `catav_step` and `CatView.step` do; the pause rule, both geometry owners,
-//! and the input bounds.
+//! once per step, as `catav_step` does; the pause rule, both geometry owners, and the input bounds.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
@@ -200,11 +199,10 @@ fn the_resting_cat_is_calm() {
     assert_eq!(d.mode_name(), "idle");
 }
 
-/// A rasterizing shell's frames (Review Focus 4): the first is drawn whole, then only what
-/// changed, within the window; a frame that draws as the last did is neither drawn nor
-/// presented; a window moved to a display of another scale, or resized, is drawn whole at its
-/// new size. (`catav-draw`'s `tests/damage.rs` holds the pixels drawn through the damage to a
-/// full render's.)
+/// A rasterizing shell's frames: the first is drawn whole, then only what changed, within the
+/// window; a frame that draws as the last did is neither drawn nor presented; a window moved to a
+/// display of another scale, or resized, is drawn whole at its new size. (`catav-draw`'s
+/// `tests/damage.rs` holds the pixels drawn through the damage to a full render's.)
 #[test]
 fn a_rasterizing_shell_gets_damage_skips_still_frames_and_redraws_a_new_scale_whole() {
     let catalog = BehaviorCatalog::standard();

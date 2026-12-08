@@ -1,9 +1,8 @@
-//! `CatKitTests/RendererTests.swift`: the renderer builds every key, its snapshots aren't blank,
-//! a burst of keys lights them all, and a theme change recolors the fur. Snapshots are the
-//! renderer's display list rasterized as `CatView.snapshot(scale: 2)` does, at the tests' 200 ×
-//! 172 pt.
+//! The renderer builds every key, its snapshots aren't blank, a burst of keys lights them all, and
+//! a theme change recolors the fur. Snapshots are the renderer's display list rasterized at scale
+//! 2, at the tests' 200 × 172 pt.
 //!
-//! Also: ISO and JIS keyboards draw every cap (Review Focus 3), and every standard prop has art.
+//! Also: ISO and JIS keyboards draw every cap, and every standard prop has art.
 
 mod support;
 
@@ -196,8 +195,8 @@ fn caps(node: &Node, out: &mut Vec<(u32, tiny_skia::Rect)>) {
     }
 }
 
-/// Review Focus 3: ISO and JIS keyboards, which catsnap can't show, draw one cap per key where
-/// the geometry puts it, none overlapping, and render without a panic.
+/// ISO and JIS keyboards, which the reference raster can't show, draw one cap per key where the
+/// geometry puts it, none overlapping, and render without a panic.
 #[test]
 fn iso_and_jis_draw_every_cap() {
     let layout = CatLayout::standard();
@@ -256,7 +255,7 @@ fn iso_and_jis_draw_every_cap() {
     }
 }
 
-/// Every prop of the standard catalog has art registered (Tasks 7 and 8 add it).
+/// Every prop of the standard catalog has art registered.
 #[test]
 fn every_standard_prop_has_art() {
     let art = PropArtRegistry::standard();

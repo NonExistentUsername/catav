@@ -1,5 +1,5 @@
-//! `CatKit/Modules/NewYear/Sparkler.swift`'s `SparklerDrawing` (the prop and the `holdSparkler`
-//! activity are `catav_core::modules::new_year::sparkler`).
+//! The sparkler's drawing (the prop and the `holdSparkler` activity are
+//! `catav_core::modules::new_year::sparkler`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId};

@@ -1,5 +1,5 @@
-//! `CatKit/Modules/Reactions/CopyChip.swift`'s `CopyChipDrawing` and `PasteRippleDrawing` (the
-//! props are `catav_core::modules::reactions::copy_chip`).
+//! The copy chip's and the paste ripple's drawings (the props are
+//! `catav_core::modules::reactions::copy_chip`).
 
 use crate::display_list::{Node, NodeId, Shadow};
 use crate::path::{ellipse_in, rounded_rect};

@@ -1,6 +1,6 @@
-//! The renderer the shells and `catav-snap` drive: `CatView`'s drawing half over
-//! [`CatRenderer`]. Each step it draws the frame's pose, the pressed keys' change, and (on
-//! screen) the session's pop-ups, keeping a [`DisplayList`] of the cat, its keyboard and props.
+//! The renderer the shells and `catav-snap` drive, over [`CatRenderer`]. Each step it draws the
+//! frame's pose, the pressed keys' change, and (on screen) the session's pop-ups, keeping a
+//! [`DisplayList`] of the cat, its keyboard and props.
 
 use crate::display_list::DisplayList;
 use crate::raster::Fonts;
@@ -20,11 +20,11 @@ use std::sync::Arc;
 /// How a frame is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct RenderOptions {
-    /// `true`: as Core Animation shows the layer tree on screen (the app): shadows from their
-    /// `shadowPath`s (the ground shadows, keycap glows), arms ordered by `zPosition`, pop-ups,
-    /// the Zzz and key-release fades. `false`: as `CALayer.render(in:)` draws it (catsnap, the
-    /// parity reference): shadows from drawn content only, arms in sublayer order, no Core
-    /// Animation animations, so no pop-ups or Zzz and released keys at their final color.
+    /// `true`: the app's on-screen drawing, as Core Animation shows the layer tree: shadows from
+    /// their `shadowPath`s (the ground shadows, keycap glows), arms ordered by `zPosition`,
+    /// pop-ups, the Zzz and key-release fades. `false`: the reference raster (what `catav-snap`
+    /// writes, the parity baseline): shadows from drawn content only, arms in sublayer order, no
+    /// Core Animation animations, so no pop-ups or Zzz and released keys at their final color.
     pub on_screen: bool,
     /// Draw text: the key labels, the pop-ups' letters and the Zzz.
     pub text: bool,
@@ -37,7 +37,7 @@ pub struct RenderOptions {
 }
 
 impl Default for RenderOptions {
-    /// `render(in:)`'s picture, text included: what a renderer shows before its first frame.
+    /// The reference raster's picture, text included: what a renderer shows before its first frame.
     fn default() -> RenderOptions {
         RenderOptions {
             on_screen: false,
@@ -99,10 +99,9 @@ impl Renderer {
         self.cat.set_labels(labels);
     }
 
-    /// Draws `frame` (`CatView.step`'s drawing: `apply(pose)`, then the pressed keys' change).
-    /// Drawing state (backlight smoothing, the settled snow's clock, fireworks slots,
-    /// hysteresis) advances once per call, so call it exactly when Swift's renderer ran: every
-    /// displayed step, only the last step of a skip.
+    /// Draws `frame` (the pose, then the pressed keys' change). Drawing state (backlight smoothing,
+    /// the settled snow's clock, fireworks slots, hysteresis) advances once per call, so call it
+    /// exactly when the app draws: every displayed step, only the last step of a skip.
     ///
     /// Call it right after the step that produced `frame` (`CatSession::step_to`, or `advance`
     /// over exactly one frame): it reads the session's clock and pop-ups at call time, and
@@ -112,8 +111,8 @@ impl Renderer {
     ///
     /// Pop-ups float over the keys `session.popups()` names, and the Zzz and key-release fades
     /// follow the session's clock. Core Animation animates them from an opacity of 0 (and a
-    /// released key to its final color), so `render(in:)` never shows one: they are drawn only
-    /// `on_screen`, but their state advances in every call, as Swift's does.
+    /// released key to its final color), so the reference raster never shows one: they are drawn
+    /// only `on_screen`, but their state advances in every call.
     pub fn apply(&mut self, frame: &CatFrame, session: &CatSession, opts: RenderOptions) {
         self.cat.set_options(opts);
         self.cat.set_clock(session.now());

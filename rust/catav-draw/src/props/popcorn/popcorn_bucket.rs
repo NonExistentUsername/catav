@@ -1,5 +1,5 @@
-//! `CatKit/Modules/Popcorn/PopcornBucket.swift`'s `PopcornBucketDrawing` (the prop and the
-//! drawing's `stage` are `catav_core::modules::popcorn::popcorn_bucket`).
+//! The popcorn bucket's drawing (the prop and the drawing's `stage` are
+//! `catav_core::modules::popcorn::popcorn_bucket`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId};

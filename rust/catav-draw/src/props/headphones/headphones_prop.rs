@@ -1,5 +1,4 @@
-//! `CatKit/Modules/Headphones/HeadphonesProp.swift`'s `HeadphonesDrawing` (the prop is
-//! `catav_core::modules::headphones::headphones_prop`).
+//! The headphones prop's drawing (the prop is `catav_core::modules::headphones::headphones_prop`).
 
 use crate::display_list::{Node, NodeId, Nodes, Shared};
 use crate::render::headphones_art::HeadphonesArt;

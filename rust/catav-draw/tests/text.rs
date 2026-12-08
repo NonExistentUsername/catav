@@ -1,11 +1,11 @@
 //! Text checked against CoreText and `CATextLayer`.
 //!
-//! `tests/data/cg_refs.swift` dumps CoreText's metrics for the key-label, pop-up and Zzz fonts
-//! into `tests/data/cg/text_metrics.txt` (weights, optical sizes, ascents, and every glyph's
-//! advance in a set of strings), and renders labels laid out as the app lays them out
-//! (`LayerKit.upright`, centered) into `tests/data/cg/text/<case>.png`. Text is excluded from the
-//! parity metric, so these hold the layout instead: advances within 0.05 canvas units, and each
-//! label's ink within 0.25 units of where `CATextLayer` puts it.
+//! The oracle script `tests/data/cg_refs` dumps CoreText's metrics for the key-label, pop-up and
+//! Zzz fonts into `tests/data/cg/text_metrics.txt` (weights, optical sizes, ascents, and every
+//! glyph's advance in a set of strings), and renders labels laid out as the app lays them out
+//! (`upright`, centered) into `tests/data/cg/text/<case>.png`. Text is excluded from the parity
+//! metric, so these hold the layout instead: advances within 0.05 canvas units, and each label's
+//! ink within 0.25 units of where `CATextLayer` puts it.
 
 #![cfg_attr(
     not(target_os = "macos"),

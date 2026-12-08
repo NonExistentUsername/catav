@@ -1,5 +1,4 @@
-//! The drawing types of `CatKit/Behavior/Props.swift`: `SceneLight`, `KeyboardLighting`,
-//! `PropScene` and `PropAnchor`.
+//! The drawing types of the props: `SceneLight`, `KeyboardLighting`, `PropScene` and `PropAnchor`.
 
 use crate::color::RGBA;
 use catav_core::geom::Rect;

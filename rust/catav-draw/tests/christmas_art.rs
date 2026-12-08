@@ -1,11 +1,9 @@
-//! The drawing halves of `CatKitTests/ChristmasTests.swift` (lines 66–165): the Santa hat stacks
-//! over headphones in the head's container whichever came first (`ChristmasTests`), snow falls,
-//! the drift grows from the snow's first drawn frame, near flakes melt before the keyboard, and
-//! the settled snow fades in with the other props (`ChristmasMotionTests`). The shake-off tests
-//! in that range are brain tests, in `catav-core/tests/christmas.rs`.
+//! The drawing halves of the Christmas tests: the Santa hat stacks over headphones in the head's
+//! container whichever came first (whichever came first), snow falls, the drift grows from the
+//! snow's first drawn frame, near flakes melt before the keyboard, and the settled snow fades in
+//! with the other props The shake-off tests are brain tests, in `catav-core/tests/christmas.rs`.
 //!
-//! Swift reads the drawings' layers (`farFlakes.path`, `drift.path`, `parts`); here an art's
-//! [`PropOutput`] is read: the nodes it drew this frame, by name.
+//! An art's [`PropOutput`] is read: the nodes it drew this frame, by name.
 
 mod support;
 
@@ -63,8 +61,8 @@ fn path_of(out: &PropOutput, name: &'static str) -> Option<Path> {
         })
 }
 
-/// A stand-in for the headphones' art (Task 8's), drawing one shape on the head: what is under
-/// test is the order of the head's container, not the headphones' look.
+/// A stand-in for the headphones' art, drawing one shape on the head: what is under test is the
+/// order of the head's container, not the headphones' look.
 struct Phones;
 
 impl PropArt for Phones {
@@ -122,7 +120,6 @@ fn index(order: &[NodeId], name: &'static str) -> usize {
         .unwrap_or_else(|| panic!("{name} isn't drawn on the head: {order:?}"))
 }
 
-// Review Focus 5
 #[test]
 fn hat_draws_over_headphones() {
     let mut r = renderer();

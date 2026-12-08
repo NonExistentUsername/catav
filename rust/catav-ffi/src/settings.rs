@@ -89,11 +89,10 @@ impl SettingsStorage for Recorded {
 }
 
 /// The person's settings from a snapshot of their preferences (every `catav.*` UserDefaults key
-/// with a Bool or number value), the pre-phase-8 keys migrated first, as CatKit's
-/// `migrateLegacyKeys` then `load` do: `{"settings":Settings,"writes":{key:value},
-/// "removes":[key]}`. The shell applies the writes (the migration's copies; the old keys stay)
-/// and removes. NULL if the snapshot isn't an object of switches and numbers. The caller frees
-/// the reply.
+/// with a Bool or number value), the legacy keys migrated first, then loaded:
+/// `{"settings":Settings,"writes":{key:value}, "removes":[key]}`. The shell applies the writes (the
+/// migration's copies; the old keys stay) and removes. NULL if the snapshot isn't an object of
+/// switches and numbers. The caller frees the reply.
 ///
 /// # Safety
 ///

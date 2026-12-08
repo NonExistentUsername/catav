@@ -1,5 +1,5 @@
-//! `CatKit/Modules/NewYear`'s drawings: the garland, the holiday scarf, the fireworks, the
-//! countdown (lighting only) and the sparkler.
+//! The New Year drawings: the garland, the holiday scarf, the fireworks, the countdown (lighting
+//! only) and the sparkler.
 
 pub mod countdown;
 pub mod fireworks;

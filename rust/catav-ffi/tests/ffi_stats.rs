@@ -1,7 +1,7 @@
 //! Typing statistics and placement through the C ABI (the contract's "Stats" and "Placement"),
-//! called as the shell's `StatsStore` and window controller call them. The core's `StatsBook`,
-//! `TypingMetrics`, `Placement` and `FullScreen` are the oracle, fed as CatKit's `AppModel` fed
-//! its store and metrics: presses only, no auto-repeats.
+//! called as the shell's stats store and window controller call them. The core's `StatsBook`,
+//! `TypingMetrics`, `Placement` and `FullScreen` are the oracle, fed as the Mac app feeds its store
+//! and metrics: presses only, no auto-repeats.
 
 use catav_core::behavior::senses::stimulus::KeyInput;
 use catav_core::behavior::typing_metrics::TypingMetrics;
@@ -158,7 +158,7 @@ impl Stats {
     }
 }
 
-/// The oracle: a book and the metrics, recorded as CatKit's `AppModel.handle` did.
+/// The oracle: a book and the metrics, recorded as the Mac app records them.
 #[derive(Default)]
 struct Oracle {
     book: StatsBook,
@@ -194,9 +194,9 @@ impl Oracle {
     }
 }
 
-/// A stats file as CatKit's `StatsStore.save` writes it: sorted keys, whole doubles without a
-/// fraction. Two weeks: 2026-11-16 … 11-29, Mondays on the 16th, 23rd and 30th.
-fn catkit_file() -> String {
+/// A stats file as Catav 1.0.0 writes it: sorted keys, whole doubles without a fraction. Two weeks:
+/// 2026-11-16 … 11-29, Mondays on the 16th, 23rd and 30th.
+fn legacy_file() -> String {
     let mut days = vec![];
     for d in 16..=29u32 {
         if d == 21 {
@@ -220,16 +220,16 @@ fn catkit_file() -> String {
     format!(r#"{{"days":[{}],"version":1}}"#, days.join(","))
 }
 
-/// The stats file the bridge writes for `book`: its days, Gregorian, as version 2 (CatKit's
-/// 1.0.0 files are version 1, named in the person's calendar).
+/// The stats file the bridge writes for `book`: its days, Gregorian, as version 2 (1.0.0's files
+/// are version 1, named in the person's calendar).
 fn gregorian_file(book: &StatsBook) -> Value {
     json!({ "version": 2, "days": book.all_days() })
 }
 
 #[test]
 fn records_and_reports() {
-    let file = catkit_file();
-    let stats = Stats::new(Some(&file)).expect("a CatKit-written file loads");
+    let file = legacy_file();
+    let stats = Stats::new(Some(&file)).expect("a 1.0.0-written file loads");
     let mut oracle = Oracle {
         book: StatsBook::from_json(&file).unwrap(),
         ..Oracle::default()
@@ -287,7 +287,7 @@ fn records_and_reports() {
     for d in (0..30).map(|n| day(2026, 11, 10).adding_days(n)) {
         assert_eq!(stats.report(d).unwrap(), oracle.report(d), "{}", d.key());
     }
-    // A day's JSON is the file's (`DayStats` as CatKit's Codable writes it).
+    // A day's JSON is the file's (`DayStats` as 1.0.0 writes it).
     let monday: DayStats = serde_json::from_value(report["today"].clone()).unwrap();
     assert_eq!(monday, oracle.book.today(today));
     assert_eq!(stats.file(), gregorian_file(&oracle.book));
@@ -306,8 +306,8 @@ fn records_and_reports() {
         1
     );
 
-    // Reset empties the book; the typing speed is the metrics', which stay (CatKit's reset
-    // didn't touch them).
+    // Reset empties the book; the typing speed is the metrics', which stay (a reset doesn't touch
+    // them).
     let wpm = stats.wpm(at);
     unsafe { catav_stats_reset(stats.0) };
     assert_eq!(stats.json(), r#"{"days":[],"version":2}"#);

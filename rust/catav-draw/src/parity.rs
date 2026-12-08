@@ -1,6 +1,6 @@
-//! The parity metric: when a Rust render counts as the Swift one (spec "small pixel tolerance (a
-//! perceptual diff)"). Fixed by the phase-2 plan; used by this crate's tests and by
-//! `catav-snap compare`. Never loosened to make a render pass.
+//! The parity metric: when one render counts as matching another (a small pixel tolerance, a
+//! perceptual diff). Used by this crate's tests and by `catav-snap compare`. Never loosened to make
+//! a render pass.
 //!
 //! 1. Compare premultiplied RGBA8.
 //! 2. Ignore every pixel inside a text rect grown by 1 px.

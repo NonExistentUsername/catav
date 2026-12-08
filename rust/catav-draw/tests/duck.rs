@@ -1,8 +1,8 @@
-//! `CatKitTests/DuckTests.swift`'s renderer half (lines 22–64): ducking lowers the cat behind
-//! the keyboard and cuts what's drawn over it at the keyboard's top edge, never the keyboard's
-//! ground shadow, never the resting paws on a slight duck, and at the display's own scale.
-//! `duckIsAClipChannel` is in `catav-core`. `fullDuckHidesTheSantaHat` maps the hat's highest
-//! point through the transforms from the canvas down to the hat's node (`canvas.convert(_:from:)`).
+//! The renderer half of ducking: ducking lowers the cat behind the keyboard and cuts what's drawn
+//! over it at the keyboard's top edge, never the keyboard's ground shadow, never the resting paws
+//! on a slight duck, and at the display's own scale. `duckIsAClipChannel` is in `catav-core`.
+//! `fullDuckHidesTheSantaHat` maps the hat's highest point through the transforms from the canvas
+//! down to the hat's node.
 
 mod support;
 
@@ -77,8 +77,7 @@ fn a_slight_duck_doesnt_cut_the_resting_paws() {
     assert!(r.upper_mask().map_or(0.0, |m| m.max_y()) > paw_bottom);
 }
 
-/// Swift checks the cut's `contentsScale` (4 px per unit for a 400-pt view at scale 2). Here the
-/// cut is geometry in the display list, drawn at the target's own resolution: at 4 px per unit
+/// The cut is geometry in the display list, drawn at the target's own resolution: at 4 px per unit
 /// the head ends at the cut in one pixel row, not in a smear upscaled from a coarser mask.
 #[test]
 fn cut_matches_the_display_scale() {

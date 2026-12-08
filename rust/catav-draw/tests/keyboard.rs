@@ -1,6 +1,6 @@
-//! `CatKitTests/KeyboardLightingTests.swift`: a prop's drawing lights the keyboard (a backlight
-//! and lit keys), a press shows over a lit key, the backlight glows the legends and the gaps, and
-//! the legends repaint only on visible steps (1/16 of the backlight).
+//! Keyboard lighting: a prop's drawing lights the keyboard (a backlight and lit keys), a press
+//! shows over a lit key, the backlight glows the legends and the gaps, and the legends repaint only
+//! on visible steps (1/16 of the backlight).
 //!
 //! Also: the key labels' opacity follows the view's width (parity masks every label).
 

@@ -256,8 +256,7 @@ fn an_idle_step_emits_few_ops() {
     assert!(largest * 4 < tree, "{largest} bytes, the tree is {tree}");
 }
 
-/// Review Focus 5: after a day away the first step is one clamped step, quick, with a bounded
-/// op stream.
+/// After a day away the first step is one clamped step, quick, with a bounded op stream.
 #[test]
 fn a_day_long_gap_is_one_step() {
     let cat = Cat::new();
@@ -294,7 +293,7 @@ fn purring_is_on_the_frame_info() {
 
 // MARK: - Input
 
-/// Review Focus 2: once the cat is paused, no layer and no later op keeps the typed text.
+/// Once the cat is paused, no layer and no later op keeps the typed text.
 #[test]
 fn pausing_removes_popup_layers() {
     let cat = Cat::new();
@@ -408,7 +407,7 @@ fn every_stimulus_kind_is_accepted() {
     cat.step(2.0);
 }
 
-/// Review Focus 3: bad input is refused, changes nothing and never crashes.
+/// Bad input is refused, changes nothing and never crashes.
 #[test]
 fn bad_input_is_refused() {
     // Setups.
@@ -681,8 +680,8 @@ fn physical_layout_change_updates_both_owners() {
     }
 }
 
-/// Review Focus 4: key labels fade as at today's sizes: none at Small (140 pt), quiet at Medium
-/// (180 pt), full at Large (240 pt).
+/// Key labels fade as at today's sizes: none at Small (140 pt), quiet at Medium (180 pt), full at
+/// Large (240 pt).
 #[test]
 fn width_sets_label_opacity() {
     let cat = Cat::with(&setup(140.0));
@@ -704,17 +703,16 @@ fn width_sets_label_opacity() {
     }
 }
 
-/// `catav.theme` as CatKit's `JSONEncoder` writes `CatTheme.ink` and a calico (printed by
-/// `JSONEncoder().encode(_:)` over `CatKit/Render/CatTheme.swift`; Swift's key order varies
-/// from run to run).
-const SWIFT_INK: &str = r#"{"eyes":"gold","accessory":"none","increaseContrast":false,"fur":"ink","keyboard":"spaceGray"}"#;
-const SWIFT_CALICO: &str = r#"{"eyes":"blue","fur":"calico","increaseContrast":true,"accessory":"bowTie","keyboard":"midnight"}"#;
+/// `catav.theme` as the Mac app's `JSONEncoder` writes the ink theme and a calico (its key order
+/// varies from run to run).
+const STORED_INK: &str = r#"{"eyes":"gold","accessory":"none","increaseContrast":false,"fur":"ink","keyboard":"spaceGray"}"#;
+const STORED_CALICO: &str = r#"{"eyes":"blue","fur":"calico","increaseContrast":true,"accessory":"bowTie","keyboard":"midnight"}"#;
 
 #[test]
-fn theme_json_matches_swifts_codable() {
-    let ink: CatTheme = serde_json::from_str(SWIFT_INK).unwrap();
+fn theme_json_is_the_stored_form() {
+    let ink: CatTheme = serde_json::from_str(STORED_INK).unwrap();
     assert_eq!(ink, CatTheme::INK);
-    let calico: CatTheme = serde_json::from_str(SWIFT_CALICO).unwrap();
+    let calico: CatTheme = serde_json::from_str(STORED_CALICO).unwrap();
     assert_eq!(
         calico,
         CatTheme {
@@ -725,9 +723,9 @@ fn theme_json_matches_swifts_codable() {
             increase_contrast: true,
         }
     );
-    for (theme, swift) in [(ink, SWIFT_INK), (calico, SWIFT_CALICO)] {
+    for (theme, stored) in [(ink, STORED_INK), (calico, STORED_CALICO)] {
         let ours: serde_json::Value = serde_json::to_value(theme).unwrap();
-        let theirs: serde_json::Value = serde_json::from_str(swift).unwrap();
+        let theirs: serde_json::Value = serde_json::from_str(stored).unwrap();
         assert_eq!(ours, theirs, "the same keys and values");
     }
     // Every case is its raw value.
@@ -757,23 +755,22 @@ fn theme_json_matches_swifts_codable() {
     cat.step(0.0);
     cat.ops();
     unsafe {
-        assert!(catav_set_theme(cat.0, c(SWIFT_CALICO).as_ptr()));
+        assert!(catav_set_theme(cat.0, c(STORED_CALICO).as_ptr()));
         cat.step(0.1);
         assert!(!cat.ops().is_empty(), "the calico is drawn");
-        assert!(catav_set_theme(cat.0, c(SWIFT_INK).as_ptr()));
-        // As Swift's decoder: every key is needed, unknown raw values are refused, extra keys
-        // are ignored.
+        assert!(catav_set_theme(cat.0, c(STORED_INK).as_ptr()));
+        // Decoding: every key is needed, unknown raw values are refused, extra keys are ignored.
         assert!(!catav_set_theme(
             cat.0,
-            c(&SWIFT_INK.replace(r#""increaseContrast":false,"#, "")).as_ptr()
+            c(&STORED_INK.replace(r#""increaseContrast":false,"#, "")).as_ptr()
         ));
         assert!(!catav_set_theme(
             cat.0,
-            c(&SWIFT_INK.replace("ink", "tabby")).as_ptr()
+            c(&STORED_INK.replace("ink", "tabby")).as_ptr()
         ));
         assert!(catav_set_theme(
             cat.0,
-            c(&SWIFT_INK.replace('}', r#","sparkle":true}"#)).as_ptr()
+            c(&STORED_INK.replace('}', r#","sparkle":true}"#)).as_ptr()
         ));
     }
 }

@@ -1,7 +1,6 @@
 //! Core Animation's animations as frame state (`catav_draw::animations`): the key pop-up
 //! (`CatRenderer.pop`), the sleepy Zzz (`spawnZ`) and a released key's fade
-//! (`KeyboardLayers.setDown`). Swift's tests never see them (`activePopupCount` only counts
-//! bubbles); these pin the values from the Swift source. Text is never drawn: tests read nodes.
+//! (`KeyboardLayers.setDown`). These pin their values. Text is never drawn: tests read nodes.
 
 use catav_core::animation::pose::Pose;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -277,7 +276,7 @@ fn the_newer_bubble_makes_the_older_yield() {
 #[test]
 fn bubbles_that_pop_in_one_step_yield_at_once_from_full_opacity() {
     let mut track = PopupTrack::new();
-    // Same `at`: list order decides, and Swift has no presentation value for the first (1).
+    // Same `at`: list order decides, and the first has no presentation value (1).
     let both = [popup(KeyCode::A, "a", 2.0), popup(KeyCode::S, "s", 2.0)];
     advance(&mut track, 2.0, &both);
     assert!(near(bubble_opacity(&track, 0), 1.0));
@@ -477,9 +476,9 @@ fn sleeping() -> Pose {
 
 #[test]
 fn core_animation_zzz_is_one_static_node() {
-    // Swift's `spawnZ`: one `CAAnimationGroup` of 2.6 s, easeOut, the transform from scale .7
-    // to scale 1.15 moved by (9, -20), the opacity 0 / 1 / 0 at 0 / .25 / 1. The layer itself
-    // stays at its spawn pose with opacity 0: only the animation shows it.
+    // `spawnZ`: one `CAAnimationGroup` of 2.6 s, easeOut, the transform from scale .7 to scale 1.15
+    // moved by (9, -20), the opacity 0 / 1 / 0 at 0 / .25 / 1. The layer itself stays at its spawn
+    // pose with opacity 0: only the animation shows it.
     let mut r = cat_renderer(MAC);
     let pose = sleeping();
     r.set_clock(5.0);
@@ -566,7 +565,7 @@ fn core_animation_zzz_is_one_static_node() {
 
 #[test]
 fn without_core_animation_nothing_changes() {
-    // catsnap, Windows and Linux draw every frame: they leave it off.
+    // The reference raster, Windows and Linux draw every frame: they leave it off.
     assert!(!RenderOptions::default().core_animation);
     // On screen each frame poses the Z at its clock, and no node carries an animation.
     let mut r = cat_renderer(SCREEN);

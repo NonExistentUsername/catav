@@ -1,5 +1,5 @@
-//! `catsnap/Scenarios.swift`: the scripted scenes catsnap renders, event for event and capture for
-//! capture, plus the names `--list` prints.
+//! The scripted scenes catav-snap renders, event for event and capture for capture, plus the names
+//! `--list` prints.
 
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -64,7 +64,7 @@ impl Ev {
     }
 }
 
-/// An event at a scene time (Swift's `TimedEv`).
+/// An event at a scene time (`TimedEv`).
 #[derive(Clone)]
 pub struct TimedEv {
     pub t: f64,
@@ -87,8 +87,7 @@ pub struct Scenario {
 }
 
 impl Scenario {
-    /// Swift's memberwise initializer with its defaults: no events, 60 fps, the default config
-    /// and catsnap's `--theme`.
+    /// A scene with the defaults: no events, 60 fps, the default config and the default `--theme`.
     pub fn new(name: &str, captures: Vec<f64>) -> Scenario {
         Scenario {
             name: name.to_string(),
@@ -100,7 +99,7 @@ impl Scenario {
         }
     }
 
-    /// `sc.events.sorted { $0.t < $1.t }` (stable, as Swift's sort is).
+    /// `sc.events.sorted { $0.t < $1.t }` (a stable sort).
     pub fn sorted_events(&self) -> Vec<TimedEv> {
         let mut events = self.events.clone();
         events.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(Ordering::Equal));
@@ -108,7 +107,7 @@ impl Scenario {
     }
 }
 
-/// The names `named` knows, in `Scenarios.swift`'s order.
+/// The names `named` knows, in the order `--list` prints.
 pub const NAMES: [&str; 31] = [
     "idle",
     "typing",
@@ -143,9 +142,9 @@ pub const NAMES: [&str; 31] = [
     "popcornEnd",
 ];
 
-/// Every scene catsnap renders frame by frame: the named ones, `action:<activity>` for each of the
-/// standard catalog's activities, and `preview:<module>.<id>` for each preview. (`gallery` writes
-/// only a contact sheet and `icon` isn't the cat.)
+/// Every scene catav-snap renders frame by frame: the named ones, `action:<activity>` for each of
+/// the standard catalog's activities, and `preview:<module>.<id>` for each preview. (`gallery`
+/// writes only a contact sheet and `icon` isn't the cat.)
 pub fn list(catalog: &BehaviorCatalog) -> Vec<String> {
     let mut out: Vec<String> = NAMES.iter().map(|n| n.to_string()).collect();
     out.extend(
@@ -162,9 +161,9 @@ pub fn list(catalog: &BehaviorCatalog) -> Vec<String> {
     out
 }
 
-/// `Scenarios.galleryThemes()`: each fur, each accessory but none, each other eye color, and
-/// each other keyboard on ginger, with catsnap's labels. `catav-snap --list-gallery` prints them
-/// (as `--theme` arguments) for `make ca-parity`'s `THEMES=gallery`.
+/// `Scenarios.galleryThemes()`: each fur, each accessory but none, each other eye color, and each
+/// other keyboard on ginger, with their labels. `catav-snap --list-gallery` prints them (as
+/// `--theme` arguments) for `make ca-parity`'s `THEMES=gallery`.
 pub fn gallery_themes() -> Vec<(String, CatTheme)> {
     let mut out = vec![];
     for fur in FurColor::ALL {
@@ -206,7 +205,7 @@ pub fn gallery_themes() -> Vec<(String, CatTheme)> {
     out
 }
 
-/// `theme` as catsnap's `--theme fur:eyes:accessory:keyboard` names it.
+/// `theme` as the `--theme fur:eyes:accessory:keyboard` names it.
 pub fn theme_arg(theme: &CatTheme) -> String {
     format!(
         "{}:{}:{}:{}",
@@ -244,8 +243,8 @@ pub fn key_held(code: KeyCode, chars: &str, t: f64, hold: f64) -> Vec<TimedEv> {
     ]
 }
 
-/// Swift's `type(_:from:every:)`: each character a key, `every` seconds apart (characters without
-/// a key still take their time).
+/// Types `text`: each character a key, `every` seconds apart (characters without a key still take
+/// their time).
 pub fn type_text(text: &str, start: f64, every: f64) -> Vec<TimedEv> {
     let mut out = vec![];
     let mut t = start;
@@ -258,9 +257,9 @@ pub fn type_text(text: &str, start: f64, every: f64) -> Vec<TimedEv> {
     out
 }
 
-/// `Swift.stride(from:through:by:)` over doubles. Swift computes the i-th value as one fused
-/// multiply-add, `from.addingProduct(Double(i), by)`, rather than adding `by` up, so this does too
-/// (the porting rules' "no `mul_add`" is for Swift's plain `a * b + c`, which doesn't fuse).
+/// `from` to `through` in steps of `by`, over doubles. The i-th value is one fused multiply-add
+/// (`from + i·by` with a single rounding), rather than adding `by` up: the snapshot hashes pin it.
+/// (The "no `mul_add`" rule is for a plain `a * b + c`, which doesn't fuse.)
 #[allow(clippy::disallowed_methods)]
 pub fn stride_through(from: f64, through: f64, by: f64) -> Vec<f64> {
     let mut out = vec![];
@@ -648,10 +647,10 @@ mod tests {
         assert_eq!(list.len(), 31 + 18 + 42);
     }
 
-    /// Values printed by Swift's `Array(stride(from:through:by:))` (bit patterns), where adding
-    /// `by` up or a plain `from + i * by` would differ in the last place.
+    /// Reference values (bit patterns) of the fused multiply-add, where adding `by` up or a plain
+    /// `from + i * by` would differ in the last place.
     #[test]
-    fn stride_fuses_like_swift() {
+    fn stride_fuses_the_multiply_add() {
         let s = stride(0.5, 2.0, 0.1);
         assert_eq!(s.len(), 16);
         assert_eq!(s[7].to_bits(), 4608083138725491507);

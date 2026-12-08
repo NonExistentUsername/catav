@@ -1,5 +1,5 @@
-//! `CatKit/Modules/NewYear/Fireworks.swift`'s `FireworksDrawing` (the prop is
-//! `catav_core::modules::new_year::fireworks`, its schedule `fireworks_schedule`).
+//! The fireworks' drawing (the prop is `catav_core::modules::new_year::fireworks`, its schedule
+//! `fireworks_schedule`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId, Shadow};
@@ -109,7 +109,7 @@ impl FireworksDrawing {
         let pieces = (0..46)
             .map(|i| {
                 let mut r = |lo: f64, hi: f64| rng.in_closed(lo..=hi);
-                // In argument order, as Swift evaluates them.
+                // In argument order: the random draws' order is pinned by the snapshot hashes.
                 let x = r(4.0, 196.0);
                 let y = r(-70.0, -4.0);
                 let speed = r(10.0, 16.0);

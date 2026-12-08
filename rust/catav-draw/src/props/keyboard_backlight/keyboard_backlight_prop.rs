@@ -1,5 +1,5 @@
-//! `CatKit/Modules/Backlight/KeyboardBacklightProp.swift`'s `KeyboardBacklightDrawing` (the prop
-//! is `catav_core::modules::keyboard_backlight::keyboard_backlight_prop`).
+//! The keyboard backlight's drawing (the prop is
+//! `catav_core::modules::keyboard_backlight::keyboard_backlight_prop`).
 
 use crate::props::presence;
 use crate::render::prop_layers::{PropArt, PropOutput};
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 /// readings of the Mac's own fades read as a fade, not steps; settling exactly once within 0.002)
 /// and fading with the prop's pop-in and leave.
 ///
-/// The level eases over the frames drawn: it advances only when the prop is drawn (map §4).
+/// The level eases over the frames drawn: it advances only when the prop is drawn.
 #[derive(Clone, Debug, Default)]
 pub struct KeyboardBacklightDrawing {
     level: Option<f64>,

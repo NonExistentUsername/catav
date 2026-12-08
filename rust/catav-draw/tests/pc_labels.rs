@@ -1,9 +1,8 @@
-//! The PC keyboards' keycaps (phase 4a): every cap drawn with its label, the words (Ctrl, Win,
-//! Alt, AltGr, Shift, Tab, Caps, Enter, Bksp) one size, and each fitting its key with room on
-//! both sides. The fit is measured in the bundled Noto Sans, the face the desktop ships and
-//! draws with when it finds no system font, on every OS; and on the Mac in SF too (the widest
-//! of the faces the desktop may draw with at these sizes: Segoe UI, Noto Sans and Verdana all
-//! run narrower).
+//! The PC keyboards' keycaps: every cap drawn with its label, the words (Ctrl, Win, Alt, AltGr,
+//! Shift, Tab, Caps, Enter, Bksp) one size, and each fitting its key with room on both sides. The
+//! fit is measured in the bundled Noto Sans, the face the desktop ships and draws with when it
+//! finds no system font, on every OS; and on the Mac in SF too (the widest of the faces the desktop
+//! may draw with at these sizes: Segoe UI, Noto Sans and Verdana all run narrower).
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::keyboard::key_code::KeyRole;

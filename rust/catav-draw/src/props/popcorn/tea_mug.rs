@@ -1,5 +1,5 @@
-//! `CatKit/Modules/Popcorn/TeaMug.swift`'s `TeaMugDrawing` (the prop, the mug's `cx` and the
-//! paw's `grip` are `catav_core::modules::popcorn::tea_mug`).
+//! The tea mug's drawing (the prop, the mug's `cx` and the paw's `grip` are
+//! `catav_core::modules::popcorn::tea_mug`).
 
 use crate::color::RGBA;
 use crate::display_list::{Mask, Node, NodeId};
@@ -63,8 +63,8 @@ const WISP_SHAPES: [WispShape; 3] = [
 /// language. Drawn twice: on the desk (scene) and in the left paw while a sip holds it. Colors
 /// are fixed across themes.
 ///
-/// Swift keeps two mugs and updates both each frame; their layers are the same function of the
-/// fill and the clock, so here one mug is drawn and shown where the mug is.
+/// The two mugs (resting and in the paw) are the same function of the fill and the clock, so one
+/// mug is drawn and shown where the mug is.
 pub struct TeaMugDrawing {
     mug: Mug,
     /// From the grip point to the resting left paw: where the held mug is drawn.

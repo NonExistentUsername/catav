@@ -1,3 +1,3 @@
-//! `CatKit/Modules/Battery`'s drawing: the charging bolt.
+//! The charging bolt.
 
 pub mod charging_bolt;

@@ -77,8 +77,8 @@ pub trait Fonts {
     fn line_width(&self, run: &TextRun) -> f32;
 }
 
-/// Paints `list` over `target`. `base` maps canvas units to the target's pixels (for catsnap
-/// parity: `scale(2k)` and up by `frac(2H)` rows, map §2.8).
+/// Paints `list` over `target`. `base` maps canvas units to the target's pixels (for the reference
+/// raster: `scale(2k)` and up by `frac(2H)` rows).
 pub fn render(
     list: &DisplayList,
     target: &mut Pixmap,

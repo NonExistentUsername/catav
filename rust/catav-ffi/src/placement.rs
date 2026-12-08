@@ -27,7 +27,7 @@ type SizeJson = [f64; 2];
 /// The displays' visible frames by display id, in decimal.
 type FramesJson = BTreeMap<String, RectJson>;
 
-/// A request: the op and the Rust function's arguments by name, in camelCase (`ID` as Swift
+/// A request: the op and the Rust function's arguments by name, in camelCase (`ID` as the Mac app
 /// writes it).
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]

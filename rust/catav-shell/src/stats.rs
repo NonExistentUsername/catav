@@ -1,8 +1,8 @@
 //! The person's typing statistics and speed (moved from `catav-ffi`'s `stats.rs`): a `StatsBook`
-//! and the `TypingMetrics` together, fed each key as CatKit's `AppModel.handle` fed its store and
-//! metrics. The shell keeps the file, the lock and the calendar; it hands over local days and
-//! seconds. Days are Gregorian; the file says so with its version (`StatsBook::FILE_VERSION`).
-//! The Mac's re-keying of CatKit 1.0.0 files written in another calendar stays in the Mac shell.
+//! and the `TypingMetrics` together, fed each key as the Mac app feeds its store and metrics. The
+//! shell keeps the file, the lock and the calendar; it hands over local days and seconds. Days are
+//! Gregorian; the file says so with its version (`StatsBook::FILE_VERSION`). The Mac's re-keying of
+//! Catav 1.0.0 files written in another calendar stays in the Mac shell.
 //!
 //! Counts only: a key's characters decide whether it typed a character inside
 //! [`StatsTracker::record_key`], and are not kept; neither the book nor the metrics hold them.
@@ -145,9 +145,9 @@ impl StatsTracker {
         self.platform = platform;
     }
 
-    /// A book from a stats file (`StatsBook::to_json`, or CatKit's), with no typing yet; `None`
-    /// if the text isn't a stats file or a day's number is beyond ±1e9 (a file 1.0.0 wrote never
-    /// comes near it, and sums of bigger ones overflow).
+    /// A book from a stats file (`StatsBook::to_json`, or 1.0.0's), with no typing yet; `None` if
+    /// the text isn't a stats file or a day's number is beyond ±1e9 (a file 1.0.0 wrote never comes
+    /// near it, and sums of bigger ones overflow).
     pub fn from_json(json: &str) -> Option<StatsTracker> {
         let book = StatsBook::from_json(json).ok()?;
         let fits = |d: &DayStats| {
@@ -172,12 +172,11 @@ impl StatsTracker {
         self.book.to_json()
     }
 
-    /// A key at `at` (seconds, the clock [`StatsTracker::wpm`] is asked on) on the local day
-    /// `day`. A press that isn't an auto-repeat counts toward the day's keys and active time,
-    /// and, if it types a character (`KeyEvent::produces_character_on` the tracker's platform),
-    /// toward the typing speed;
-    /// other events are ignored, as CatKit's `AppModel` did, and so are a time that isn't finite
-    /// and a day that isn't one. The characters are read here and not kept.
+    /// A key at `at` (seconds, the clock [`StatsTracker::wpm`] is asked on) on the local day `day`.
+    /// A press that isn't an auto-repeat counts toward the day's keys and active time, and, if it
+    /// types a character (`KeyEvent::produces_character_on` the tracker's platform), toward the
+    /// typing speed; other events are ignored, and so are a time that isn't finite and a day that
+    /// isn't one. The characters are read here and not kept.
     pub fn record_key(&mut self, e: &KeyEvent, day: LocalDay, at: f64) {
         if !at.is_finite() || !is_day(day) || e.is_repeat || e.kind != KeyEventKind::Down {
             return;
@@ -219,8 +218,8 @@ impl StatsTracker {
         })
     }
 
-    /// Empties the book (`StatsBook::reset`). The typing speed is the last minute's, kept, as
-    /// CatKit's reset left the metrics alone.
+    /// Empties the book (`StatsBook::reset`). The typing speed is the last minute's, kept: a reset
+    /// leaves the metrics alone.
     pub fn reset(&mut self) {
         self.book.reset();
     }

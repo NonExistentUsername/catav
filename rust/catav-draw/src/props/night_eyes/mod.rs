@@ -1,3 +1,3 @@
-//! `CatKit/Modules/NightEyes`' drawing: night itself (scene light only).
+//! The night-eyes drawing: night itself (scene light only).
 
 pub mod night_light;

@@ -1,6 +1,5 @@
-//! `CatKit/Render/HeadphonesArt.swift`: the headphones drawing, shared by the theme accessory and
-//! the Headphones module's prop, so both look exactly alike. Canvas coordinates; colors from the
-//! theme's palette.
+//! The headphones drawing, shared by the theme accessory and the Headphones module's prop, so both
+//! look exactly alike. Canvas coordinates; colors from the theme's palette.
 
 use crate::display_list::{Node, NodeId, Paint, Stroke};
 use crate::path::{Affine, MutablePath};

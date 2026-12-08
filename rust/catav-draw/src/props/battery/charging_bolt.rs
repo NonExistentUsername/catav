@@ -1,5 +1,4 @@
-//! `CatKit/Modules/Battery/ChargingBolt.swift`'s `ChargingBoltDrawing` (the prop is
-//! `catav_core::modules::battery::charging_bolt`).
+//! The charging bolt's drawing (the prop is `catav_core::modules::battery::charging_bolt`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId, Shadow, make_translation};

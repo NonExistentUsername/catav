@@ -142,7 +142,7 @@ pub(crate) fn number(value: SettingJson) -> Option<f64> {
     }
 }
 
-/// `Theme`: Swift's `CatTheme` `Codable` form (`catav_draw::theme`).
+/// `Theme`: the stored `CatTheme` form (`catav_draw::theme`).
 pub(crate) fn theme(json: &str) -> Option<CatTheme> {
     serde_json::from_str(json).ok()
 }

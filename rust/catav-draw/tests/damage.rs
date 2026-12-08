@@ -2,10 +2,10 @@
 //! desktop keeps the last frame in its buffer and redraws only what changed, and skips a frame
 //! whose display list didn't change.
 //!
-//! The promise held here (Review Focus 4): a frame drawn over the last one through its damage is,
-//! pixel for pixel, a fresh full render of it, through every bench scene at the desktop's scales
-//! and frame rates; a new scale or size redraws everything. Text is drawn with the bundled Noto
-//! Sans subset, so the pixels are the same on every OS.
+//! The promise held here: a frame drawn over the last one through its damage is, pixel for pixel, a
+//! fresh full render of it, through every bench scene at the desktop's scales and frame rates; a
+//! new scale or size redraws everything. Text is drawn with the bundled Noto Sans subset, so the
+//! pixels are the same on every OS.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
@@ -409,9 +409,8 @@ fn unchanged_frames_are_empty_damage() {
     ));
 }
 
-/// A window moved between a 100 % and a 150 % display, then resized (Review Focus 4): each change
-/// redraws the whole target at its new size, the frames after it are dirty rects again, and no
-/// stale pixel is left.
+/// A window moved between a 100 % and a 150 % display, then resized: each change redraws the whole
+/// target at its new size, the frames after it are dirty rects again, and no stale pixel is left.
 #[test]
 fn scale_change_forces_full_redraw() {
     let fonts = fonts();

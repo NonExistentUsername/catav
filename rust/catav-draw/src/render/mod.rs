@@ -1,5 +1,4 @@
-//! The renderers of `CatKit/Render`, one file per Swift file: they build the display list the
-//! rasterizer paints.
+//! The renderers: they build the display list the rasterizer paints.
 
 pub mod accessory_layers;
 pub mod cat_renderer;

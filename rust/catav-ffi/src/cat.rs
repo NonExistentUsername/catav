@@ -305,8 +305,8 @@ pub unsafe extern "C" fn catav_set_config(cat: *mut CatavCat, config_json: *cons
     cat.driver.set_config(config)
 }
 
-/// The look: Swift's `CatTheme` JSON. False, and nothing changed, on a missing key or an
-/// unknown raw value.
+/// The look: a `CatTheme` JSON (`catav_draw::theme`). False, and nothing changed, on a missing key
+/// or an unknown raw value.
 ///
 /// # Safety
 ///
@@ -393,7 +393,7 @@ pub unsafe extern "C" fn catav_set_width(cat: *mut CatavCat, pt: f64) {
 pub unsafe extern "C" fn catav_set_paused(cat: *mut CatavCat, on: bool) {
     // SAFETY: the caller's contract.
     if let Some(cat) = unsafe { handle(cat) } {
-        // The purr's end is the Swift view's to report: it keeps its own last purr.
+        // The purr's end is the Mac app's to report: it keeps its own last purr.
         let _ = cat.driver.set_paused(on);
     }
 }

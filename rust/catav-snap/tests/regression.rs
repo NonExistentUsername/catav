@@ -1,8 +1,8 @@
-//! Regression hashes: every scene catav-snap renders (`catav-snap --list`: catsnap's named scenes,
-//! each activity, each preview) at 140 pt, drawn as for parity (`on_screen: false`) but without
-//! text, each frame's pixels hashed and held to `tests/snap_hashes.txt`. Parity holds the Rust
-//! frames near Swift's; this holds them to themselves, bit for bit, so a change that moves any
-//! pixel shows here even when it stays within the metric.
+//! Regression hashes: every scene catav-snap renders (`catav-snap --list`: the named scenes, each
+//! activity, each preview) at 140 pt, drawn as for parity (`on_screen: false`) but without text,
+//! each frame's pixels hashed and held to `tests/snap_hashes.txt`. Parity holds the frames near the
+//! Mac's Core Animation drawing; this holds them to themselves, bit for bit, so a change that moves
+//! any pixel shows here even when it stays within the metric.
 //!
 //! Text is left out because its glyphs come from the Mac's own font files, which a system update
 //! may change. Like the golden traces' exact comparison it runs on macOS only: the pixels go

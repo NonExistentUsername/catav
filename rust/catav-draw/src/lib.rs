@@ -1,4 +1,5 @@
-//! Catav's drawing: the Rust counterpart of `CatKit/Render`.
+//! Catav's drawing: the display list of the cat, its keyboard and its props, and the rasterizer
+//! that paints it.
 
 pub mod animations;
 pub mod color;

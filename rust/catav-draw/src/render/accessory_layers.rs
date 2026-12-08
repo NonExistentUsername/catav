@@ -1,5 +1,5 @@
-//! `CatKit/Render/AccessoryLayers.swift`: the theme's accessories. Headphones and glasses ride on
-//! the head; the scarf and the bow tie sit at the neck.
+//! The theme's accessories. Headphones and glasses ride on the head; the scarf and the bow tie sit
+//! at the neck.
 
 use crate::color::RGBA;
 use crate::display_list::{Mask, Node, NodeId, Paint, Stroke};
@@ -12,7 +12,7 @@ use catav_core::geom::{Point, Rect};
 use catav_core::layout::CatLayout;
 
 /// The accessory's layers: `head` goes in the head group (over the whiskers), `neck` in the body
-/// group. Rebuilt whenever the palette changes, as Swift rebuilds its sublayers.
+/// group. Rebuilt whenever the palette changes.
 #[derive(Clone, Debug)]
 pub struct AccessoryLayers {
     layout: CatLayout,

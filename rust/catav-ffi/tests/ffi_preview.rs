@@ -336,9 +336,9 @@ fn a_preview_takes_every_live_call() {
     assert!(!p.mode().is_empty());
 }
 
-/// Review Focus 3: unknown module and preview ids give NULL, as do a refused setup and text
-/// that isn't UTF-8; the preview calls on a NULL or live handle change nothing; bad options are
-/// refused and change nothing; a non-finite time steps nothing.
+/// Unknown module and preview ids give NULL, as do a refused setup and text that isn't UTF-8; the
+/// preview calls on a NULL or live handle change nothing; bad options are refused and change
+/// nothing; a non-finite time steps nothing.
 #[test]
 fn bad_input_is_refused() {
     let fresh = |module: *const c_char, preview: *const c_char, setup: *const c_char| unsafe {

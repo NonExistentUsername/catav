@@ -1,7 +1,7 @@
-//! The renderer's cost per frame: building the display list (`Renderer::apply`) and rasterizing
-//! it (`raster::render`) into a reused 2× buffer, timed apart from the cat's own stepping. The
-//! counterpart of `CatKitTests/RendererBenchmark.swift`. Also the Mac's path instead of the
-//! raster: diffing the list into a layer op stream (`layer_ops::LayerDiff::ops`).
+//! The renderer's cost per frame: building the display list (`Renderer::apply`) and rasterizing it
+//! (`raster::render`) into a reused 2× buffer, timed apart from the cat's own stepping. Also the
+//! Mac's path instead of the raster: diffing the list into a layer op stream
+//! (`layer_ops::LayerDiff::ops`).
 //!
 //! Scenes, each 600 frames at the app's Large size (240 pt, scale 2: 480 × 412 px):
 //! - **idle:** the default cat from the clock's start, at 30 fps;
@@ -9,11 +9,11 @@
 //! - **asleep:** 150 s skipped (the cat falls asleep at 120 s), then 30 fps;
 //! - **christmas:** Christmas always on: the hat, falling and settled snow, at 30 fps;
 //! - **newYear:** New Year always on, Dec 31 from 23:59:58 (the countdown's last seconds, the
-//!   finale, confetti), the garland chasing, fading slowly or in waves: Swift's busiest.
+//!   finale, confetti), the garland chasing, fading slowly or in waves: the busiest scene.
 //!
-//! idle and typing also at Small (140 pt). Each in the live app's configuration
-//! (`RenderOptions { on_screen: true, text: true }`, the Mac's fonts) and as `render(in:)` draws
-//! it (`on_screen: false`, the parity reference).
+//! idle and typing also at Small (140 pt). Each in the live app's configuration (`RenderOptions {
+//! on_screen: true, text: true }`, the Mac's fonts) and as the reference raster draws it
+//! (`on_screen: false`).
 //!
 //! Every line prints the mean µs per frame (build + raster), the CPU share of one core that
 //! implies at 30 and 60 fps, and a hash of every frame's pixels: equal hashes, equal pictures.
@@ -223,8 +223,8 @@ fn scenes(frames: usize) -> Vec<Scene> {
     out
 }
 
-/// A `size`-point view at scale 2, as catsnap and the Large panel are: its pixels and the canvas
-/// transform (bottom-aligned, `frac(2H)` rows cut at the top).
+/// A `size`-point view at scale 2, as the reference raster and the Large panel are: its pixels and
+/// the canvas transform (bottom-aligned, `frac(2H)` rows cut at the top).
 fn geometry(size: f64) -> (Rect, u32, u32, Transform) {
     let bounds = Rect::new(0.0, 0.0, size, size * 172.0 / 200.0);
     let (w, h) = (bounds.width() * 2.0, bounds.height() * 2.0);

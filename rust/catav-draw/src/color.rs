@@ -1,4 +1,4 @@
-//! `RGBA` from `CatKit/Render/CatTheme.swift`.
+//! `RGBA`, the color type of the palette and the display list.
 
 use catav_core::math;
 
@@ -12,7 +12,7 @@ pub struct RGBA {
 }
 
 impl RGBA {
-    /// Swift's `RGBA(0xRRGGBB, alpha)`.
+    /// From `0xRRGGBB` and an alpha.
     pub fn hex(hex: u32, alpha: f64) -> RGBA {
         RGBA {
             r: ((hex >> 16) & 0xFF) as f64 / 255.0,
@@ -22,7 +22,7 @@ impl RGBA {
         }
     }
 
-    /// Swift's `RGBA(white:, alpha)`: the value is used as sRGB as it is.
+    /// A gray from `white` and an alpha: the value is used as sRGB as it is.
     pub fn white(white: f64, alpha: f64) -> RGBA {
         RGBA {
             r: white,

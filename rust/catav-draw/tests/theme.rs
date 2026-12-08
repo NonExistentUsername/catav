@@ -1,5 +1,5 @@
-//! The theme parts of `CatKitTests/RendererTests.swift` (`themeChangeRecolorsFur`, as palette
-//! values) and the 14 themes catsnap's `gallery` builds (`Scenarios.galleryThemes`).
+//! The theme parts of the renderer tests (a theme change recolors the fur, as palette values) and
+//! the 14 themes `catav-snap`'s `gallery` builds.
 
 use catav_draw::color::RGBA;
 use catav_draw::theme::{Accessory, CatTheme, EyeColor, FurColor, KeyboardFinish};

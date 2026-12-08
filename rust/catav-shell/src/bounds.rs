@@ -5,8 +5,8 @@
 
 /// The most steps one `advance` takes: more is refused rather than run (a portrait is 18).
 pub const MAX_ADVANCE_STEPS: f64 = 10_000.0;
-/// Times beyond ±this many seconds are refused like non-finite ones: they would overflow the
-/// f32s of the op stream, which Swift refuses whole.
+/// Times beyond ±this many seconds are refused like non-finite ones: they would overflow the f32s
+/// of the op stream, which the Mac's reader refuses whole.
 pub const MAX_SECONDS: f64 = 1e9;
 /// A pointer beyond ±this many canvas units (the canvas is 200 x 172) is sent as none.
 pub const MAX_POINTER: f64 = 1e6;

@@ -1,5 +1,4 @@
-//! `CatKit/Modules/Christmas/SantaHat.swift`'s `SantaHatDrawing` (the prop is
-//! `catav_core::modules::christmas::santa_hat`).
+//! The santa hat's drawing (the prop is `catav_core::modules::christmas::santa_hat`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId, Nodes, Shared};

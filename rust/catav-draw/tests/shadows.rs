@@ -1,16 +1,16 @@
 //! Shadows checked against Core Animation's `render(in:)`.
 //!
-//! `tests/data/cg_refs.swift` renders every case into `tests/data/cg/shadow/<case>.png` (scale 2,
-//! sRGB, premultiplied, as catsnap does). Each test builds the same layers as display-list nodes,
-//! renders them at the same transform and holds them to the parity metric. Renders and sheets go
-//! to `target/tmp/shadows/`.
+//! The oracle script `tests/data/cg_refs` renders every case into `tests/data/cg/shadow/<case>.png`
+//! (scale 2, sRGB, premultiplied, as the reference raster does). Each test builds the same layers
+//! as display-list nodes, renders them at the same transform and holds them to the parity metric.
+//! Renders and sheets go to `target/tmp/shadows/`.
 //!
 //! What `render(in:)` does with a shadow, pinned here (and fitted in `raster::blur`):
 //! - the shadow comes from the layer's drawn content (fill and stroke), never from `shadowPath`,
 //!   so a layer that draws nothing (the ground shadows) casts none; the parity renderers emit
 //!   such shadows with `path: None`;
 //! - the blur is a sampled Gaussian, σ = ⌈2·radius·k⌉ / 2 px, cut at ±2σ, and the offset is
-//!   rounded to whole pixels; both in the context's base space, so catsnap's ×2 never reaches
+//!   rounded to whole pixels; both in the context's base space, so the context's ×2 never reaches
 //!   them;
 //! - a layer's own opacity applies to its shadow and its content one after the other (the shadow
 //!   shows through half-transparent content); an ancestor's opacity composites both first.

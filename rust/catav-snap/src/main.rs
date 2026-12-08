@@ -1,4 +1,4 @@
-//! `catsnap/main.swift`'s entry point, plus `compare`.
+//! The `catav-snap` entry point, plus `compare`.
 //!
 //! ```text
 //! catav-snap --scenario <name> [--size <pt>] [--theme fur:eyes:accessory:keyboard] [--out <dir>]

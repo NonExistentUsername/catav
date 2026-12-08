@@ -1,5 +1,4 @@
-//! `CatKit/Behavior/CapsLockLight.swift`'s `CapsLockLightDrawing` (the prop is
-//! `catav_core::behavior::caps_lock_light`).
+//! The Caps Lock light's drawing (the prop is `catav_core::behavior::caps_lock_light`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId, Shadow};

@@ -1,6 +1,5 @@
-//! `path::union_outline`'s domain (Task 3 handed it over with only a four-point limb tested):
-//! contained, disjoint and tangent parts, and the renderer's real per-frame union, a raised paw's
-//! `taperedLimb ∪ mitten`, across the range a raised paw takes.
+//! `path::union_outline`'s domain: contained, disjoint and tangent parts, and the renderer's real
+//! per-frame union, a raised paw's `taperedLimb ∪ mitten`, across the range a raised paw takes.
 //!
 //! Each case checks the outline against the parts it outlines, on the curves themselves
 //! (flattened to 0.02 units): every point of the outline lies on the edge of some part and inside

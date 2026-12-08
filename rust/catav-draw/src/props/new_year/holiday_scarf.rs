@@ -1,5 +1,4 @@
-//! `CatKit/Modules/NewYear/HolidayScarf.swift`'s `HolidayScarfDrawing` (the prop is
-//! `catav_core::modules::new_year::holiday_scarf`).
+//! The holiday scarf's drawing (the prop is `catav_core::modules::new_year::holiday_scarf`).
 
 use crate::color::RGBA;
 use crate::display_list::{Mask, Node, NodeId, Nodes, Shared};

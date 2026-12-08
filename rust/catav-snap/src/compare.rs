@@ -290,7 +290,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// `<name>-NN`: catsnap's `%02d` frame numbers.
+/// `<name>-NN`: two-digit frame numbers.
 fn is_frame(stem: &str) -> bool {
     stem.rsplit_once('-').is_some_and(|(name, n)| {
         !name.is_empty() && n.len() >= 2 && n.bytes().all(|b| b.is_ascii_digit())

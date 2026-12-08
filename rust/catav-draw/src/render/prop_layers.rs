@@ -1,16 +1,14 @@
-//! `CatKit/Render/PropLayers.swift` (`PropPart`, the `PropDrawing` protocol) and the prop half of
-//! `CatRenderer.swift`: the drawings it keeps, made on first sight, drawn while their prop is in
-//! the pose and hidden (not dropped) while it isn't, and what they light.
+//! The prop half of the renderer: the drawings it keeps, made on first sight, drawn while their
+//! prop is in the pose and hidden (not dropped) while it isn't, and what they light.
 //!
-//! A prop's art is a [`PropArt`], registered by `PropID` in a [`PropArtRegistry`] (the drawings
-//! of `crate::props`). Where Swift's drawing kept layers it mutated (`parts`, `apply`,
-//! `retheme`, `lighting`, `sceneLight`), an art returns this frame's nodes, each at its anchor,
-//! and its lighting from [`PropArt::draw`], and gets the theme with every draw.
+//! A prop's art is a [`PropArt`], registered by `PropID` in a [`PropArtRegistry`] (the drawings of
+//! `crate::props`). An art returns this frame's nodes, each at its anchor, and its lighting from
+//! [`PropArt::draw`], and gets the theme with every draw.
 //!
-//! Swift's `parts` are fixed when a drawing is made, and the renderer decides from them what a
-//! drawing wears where (a neck part hides the theme's scarf or bow tie for as long as its prop is
-//! shown, leaving too). Here every draw returns every part, so the last draw's anchors are the
-//! drawing's; debug builds check that they never change.
+//! A drawing's parts are fixed when it is made, and the renderer decides from them what a drawing
+//! wears where (a neck part hides the theme's scarf or bow tie for as long as its prop is shown,
+//! leaving too). So every draw returns every part, and the last draw's anchors are the drawing's;
+//! debug builds check that they never change.
 
 use crate::color::RGBA;
 use crate::display_list::Node;
@@ -45,11 +43,11 @@ use std::sync::Arc;
 /// What a prop's art draws this frame.
 #[derive(Clone, Debug, Default)]
 pub struct PropOutput {
-    /// Its parts, each at its anchor, back to front. Every draw returns the same parts (Swift's
-    /// fixed `parts`), at the same anchors in the same order: a part with nothing to show is an
-    /// empty or transparent node, so the renderer still knows it is worn there (a `Neck` part
-    /// hides the theme's scarf or bow tie). A shadow keeps its layer's `shadowPath` as Core
-    /// Animation uses it on screen; the renderer drops it under `render(in:)`.
+    /// Its parts, each at its anchor, back to front. Every draw returns the same parts (a drawing's
+    /// parts are fixed), at the same anchors in the same order: a part with nothing to show is an
+    /// empty or transparent node, so the renderer still knows it is worn there (a `Neck` part hides
+    /// the theme's scarf or bow tie). A shadow keeps its layer's `shadowPath` as Core Animation
+    /// uses it on screen; the renderer drops it under `render(in:)`.
     pub nodes: Vec<(PropAnchor, Node)>,
     /// How it lights the keyboard, if it does (a backlight, a countdown).
     pub lighting: Option<KeyboardLighting>,
@@ -249,7 +247,7 @@ impl PropDrawings {
 
     /// Draws this frame's props (in the pose's order), making the drawing of a prop seen for the
     /// first time, and hides the rest. `None` when there is nothing to do: no prop now and no
-    /// drawing yet (Swift returns early and leaves the lighting, night and neck as they were).
+    /// drawing yet (the lighting, night and neck stay as they were).
     pub fn apply(
         &mut self,
         props: &[PropPose],
@@ -359,7 +357,7 @@ impl PropDrawings {
         self.drawings.contains_key(&id)
     }
 
-    /// Where `id`'s drawing puts its parts (Swift's `parts.map(\.anchor)`), if it has a drawing.
+    /// Where `id`'s drawing puts its parts, if it has a drawing.
     pub fn anchors(&self, id: PropID) -> Option<Vec<PropAnchor>> {
         self.drawings.get(&id).map(|d| anchors(&d.output))
     }

@@ -1,10 +1,8 @@
-//! `CatKit/Render/KeyboardLayers.swift`: the cat's little keyboard. Body, lip, highlight, the
-//! F-key strip, keycaps with their labels, the shades under them, the backlight's underglow, and
-//! pressed and lit keys.
+//! The cat's little keyboard. Body, lip, highlight, the F-key strip, keycaps with their labels, the
+//! shades under them, the backlight's underglow, and pressed and lit keys.
 //!
-//! Swift recolors a key's layers when its state changes (`paint`); here a key's colors are worked
-//! out from that same state when the nodes are built, which is the same picture: every change of
-//! a key's state (pressed, lit, the palette, the backlight's legend step) repainted it in Swift.
+//! A key's colors are worked out from its state (pressed, lit, the palette, the backlight's legend
+//! step) when the nodes are built.
 
 use crate::animations::ReleaseFades;
 use crate::color::RGBA;

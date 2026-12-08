@@ -1,6 +1,6 @@
-//! `CatKit/Render/CatTheme.swift`: the look options and the palette they resolve to. A theme's
-//! JSON is Swift's `Codable` form (what Catav 1.0.0 stored in `catav.theme`): every key, the
-//! options as their raw values, `{"fur","eyes","accessory","keyboard","increaseContrast"}`.
+//! The look options and the palette they resolve to. A theme's JSON is the form Catav 1.0.0 stored
+//! in `catav.theme`: every key, the options as their raw values,
+//! `{"fur","eyes","accessory","keyboard","increaseContrast"}`.
 
 use crate::color::RGBA;
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ impl FurColor {
         FurColor::Calico,
     ];
 
-    /// Swift's `rawValue`: the case's name.
+    /// The case's name.
     pub fn raw_value(self) -> &'static str {
         match self {
             FurColor::Ink => "ink",
@@ -35,7 +35,7 @@ impl FurColor {
         }
     }
 
-    /// Swift's `init(rawValue:)`.
+    /// The case named `raw`, if any.
     pub fn from_raw_value(raw: &str) -> Option<FurColor> {
         FurColor::ALL.into_iter().find(|c| c.raw_value() == raw)
     }
@@ -68,7 +68,7 @@ impl EyeColor {
         EyeColor::Copper,
     ];
 
-    /// Swift's `rawValue`: the case's name.
+    /// The case's name.
     pub fn raw_value(self) -> &'static str {
         match self {
             EyeColor::Gold => "gold",
@@ -78,12 +78,12 @@ impl EyeColor {
         }
     }
 
-    /// Swift's `init(rawValue:)`.
+    /// The case named `raw`, if any.
     pub fn from_raw_value(raw: &str) -> Option<EyeColor> {
         EyeColor::ALL.into_iter().find(|c| c.raw_value() == raw)
     }
 
-    /// Swift: `rawValue.capitalized`.
+    /// The case's name, capitalized.
     pub fn display_name(self) -> &'static str {
         match self {
             EyeColor::Gold => "Gold",
@@ -113,7 +113,7 @@ impl Accessory {
         Accessory::Glasses,
     ];
 
-    /// Swift's `rawValue`: the case's name.
+    /// The case's name.
     pub fn raw_value(self) -> &'static str {
         match self {
             Accessory::None => "none",
@@ -124,7 +124,7 @@ impl Accessory {
         }
     }
 
-    /// Swift's `init(rawValue:)`.
+    /// The case named `raw`, if any.
     pub fn from_raw_value(raw: &str) -> Option<Accessory> {
         Accessory::ALL.into_iter().find(|c| c.raw_value() == raw)
     }
@@ -155,7 +155,7 @@ impl KeyboardFinish {
         KeyboardFinish::Midnight,
     ];
 
-    /// Swift's `rawValue`: the case's name.
+    /// The case's name.
     pub fn raw_value(self) -> &'static str {
         match self {
             KeyboardFinish::SpaceGray => "spaceGray",
@@ -164,7 +164,7 @@ impl KeyboardFinish {
         }
     }
 
-    /// Swift's `init(rawValue:)`.
+    /// The case named `raw`, if any.
     pub fn from_raw_value(raw: &str) -> Option<KeyboardFinish> {
         KeyboardFinish::ALL
             .into_iter()
@@ -315,7 +315,7 @@ fn w(white: f64, alpha: f64) -> RGBA {
 }
 
 impl CatTheme {
-    /// Swift's `CatTheme.ink`.
+    /// The default theme: ink fur.
     pub const INK: CatTheme = CatTheme {
         fur: FurColor::Ink,
         eyes: EyeColor::Gold,

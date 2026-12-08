@@ -1,5 +1,4 @@
-//! `CatKit/Modules/NewYear/Countdown.swift`'s `CountdownDrawing` and `Countdown.color` (the prop
-//! is `catav_core::modules::new_year::countdown`).
+//! The countdown's drawing and its color (the prop is `catav_core::modules::new_year::countdown`).
 
 use crate::color::RGBA;
 use crate::render::prop_layers::{PropArt, PropOutput};

@@ -1,7 +1,6 @@
-//! Demo typing (`CatView.runDemo`, held by `MacShellTests/PreviewTests.swift`
-//! `demoTypingPressesDemoKeys`): 0.8 s after the text is set, per character with a demo key a
-//! key down and its key up 0.07 s later, 0.13–0.24 s apart, 0.2 s more over a character without
-//! one, the text again 2.2 s after its pass; no text, no keys.
+//! Demo typing: 0.8 s after the text is set, per character with a demo key a key down and its key
+//! up 0.07 s later, 0.13–0.24 s apart, 0.2 s more over a character without one, the text again 2.2
+//! s after its pass; no text, no keys.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
@@ -92,8 +91,8 @@ fn demo_typing_presses_demo_keys_on_catviews_timing() {
     }
 }
 
-/// Swift walks the text by `Character`: a CR LF, or a letter with a combining mark, is one
-/// character of more than one scalar, which has no demo key (0.2 s, nothing pressed).
+/// The text is walked by extended grapheme cluster: a CR LF, or a letter with a combining mark, is
+/// one character of more than one scalar, which has no demo key (0.2 s, nothing pressed).
 #[test]
 fn a_character_of_several_scalars_has_no_demo_key() {
     let mut demo = DemoTyper::new(1);

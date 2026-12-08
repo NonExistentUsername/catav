@@ -1,15 +1,14 @@
-//! The retained display list every renderer builds and the rasterizer paints: a tree of groups
-//! and shapes in canvas units (200 × 172, y down), mirroring the Core Animation layer trees of
-//! `CatKit/Render`. A `CALayer` group becomes a [`Node::Group`], a `CAShapeLayer` a
-//! [`Node::Shape`], a `CAGradientLayer` a shape filling its frame with a [`Paint::Linear`], and a
-//! `CATextLayer` a [`Node::Text`].
+//! The retained display list every renderer builds and the rasterizer paints: a tree of groups and
+//! shapes in canvas units (200 × 172, y down), mirroring a Core Animation layer tree. A `CALayer`
+//! group becomes a [`Node::Group`], a `CAShapeLayer` a [`Node::Shape`], a `CAGradientLayer` a shape
+//! filling its frame with a [`Paint::Linear`], and a `CATextLayer` a [`Node::Text`].
 //!
 //! What `CALayer.render(in:)` does with them (the parity reference, pinned in
 //! `tests/primitives.rs`):
 //! - group opacity is honoured: a group's subtree, and a shape's fill + stroke, are composited
-//!   before the opacity applies (map §8.6);
+//!   before the opacity applies (`tests/primitives.rs` pins it);
 //! - `zPosition` is ignored: siblings draw in sublayer order, so renderers emit children in
-//!   sublayer order and never sort by z (map §8.7);
+//!   sublayer order and never sort by z (`tests/primitives.rs` pins it);
 //! - shadows come from the drawn content, never from `shadowPath` (`tests/shadows.rs`), so a
 //!   parity render emits every [`Shadow`] with `path: None`, and a layer that draws nothing
 //!   (the keyboard's ground shadows) casts none.
@@ -97,7 +96,7 @@ impl FromIterator<Node> for Nodes {
 }
 
 /// A node's stable name: the layer it stands for, with an index where one name repeats (keys,
-/// flakes, kernels). Phase 3's Core Animation backend and the static cache key on it.
+/// flakes, kernels). The Core Animation backend and the static cache key on it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct NodeId(pub &'static str, pub u32);
 
@@ -129,9 +128,9 @@ pub enum Node {
     ///   has now. A shadowed group's opacity is part of what is compared, since it applies to
     ///   its shadow and its content apart.
     ///
-    /// So a backend that retains layers (phase 3's Core Animation) must still compare each
-    /// frame's static subtree with what it holds and update it when it differs; it may not
-    /// rasterize a static subtree once and keep it.
+    /// So a backend that retains layers (the Mac's Core Animation) must still compare each frame's
+    /// static subtree with what it holds and update it when it differs; it may not rasterize a
+    /// static subtree once and keep it.
     ///
     /// `animation` is one Core Animation runs off the layer tree (`RenderOptions::core_animation`):
     /// `transform` and `opacity` are then the model values, what the layer shows outside it. The
@@ -245,9 +244,9 @@ pub enum Mask {
 /// filled. `radius` and `offset` are in the group's coordinates (canvas units); the rasterizer
 /// takes them to base space as Core Graphics does (`raster::blur`).
 ///
-/// `render(in:)` ignores `shadowPath` and always casts from the content, which is what the
-/// parity renderers reproduce with `path: None`. On screen Core Animation uses the path: that's
-/// what `path` keeps, for phase 3 to decide.
+/// `render(in:)` ignores `shadowPath` and always casts from the content, which is what the parity
+/// renderers reproduce with `path: None`. On screen Core Animation uses the path: that's what
+/// `path` keeps, for that backend to decide.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Shadow {
     pub color: RGBA,

@@ -1,13 +1,12 @@
-//! A Settings preview (moved from `catav-ffi`'s `preview.rs`): one of a feature's scenes played
-//! on a cat of its own (`PreviewPlayer`, CatKit's `Behavior/PreviewPlayer.swift`).
+//! A Settings preview (moved from `catav-ffi`'s `preview.rs`): one of a feature's scenes played on
+//! a cat of its own (`PreviewPlayer`).
 //!
 //! Its scene keeps a clock of its own, which starts at 0 and runs the skip at
-//! [`PreviewDriver::start`]; [`PreviewDriver::step`] moves it on by the shell's time since the
-//! last step, so the scene goes on from the skipped time as CatKit's live clock does after
-//! `skip(_:)`, and a stage hidden for a while comes back one short step on. Its cat senses only
-//! the scene's steps: a [`CatDriver`](crate::driver::CatDriver) holding it ignores the live
-//! inputs, and its config is the sandbox's, set through the person's options
-//! ([`PreviewDriver::set_options`]).
+//! [`PreviewDriver::start`]; [`PreviewDriver::step`] moves it on by the shell's time since the last
+//! step, so the scene goes on from the skipped time as the live clock does after a skip, and a
+//! stage hidden for a while comes back one short step on. Its cat senses only the scene's steps: a
+//! [`CatDriver`](crate::driver::CatDriver) holding it ignores the live inputs, and its config is
+//! the sandbox's, set through the person's options ([`PreviewDriver::set_options`]).
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::module_settings::ModuleSettings;
@@ -26,7 +25,7 @@ pub struct PreviewDriver {
 }
 
 impl PreviewDriver {
-    /// The longest step the shell's clock gives the scene: CatKit's frame clamp, the longest frame
+    /// The longest step the shell's clock gives the scene: the live frame clamp, the longest frame
     /// the animator takes whole.
     pub const MAX_STEP: f64 = 0.1;
 
@@ -57,8 +56,8 @@ impl PreviewDriver {
         Some(PreviewDriver { player, last: 0.0 })
     }
 
-    /// Runs the scene's skip (Swift's `start()`): its first seconds at once, unshown; the last
-    /// step's frame, for the caller to draw. Call once, before the preview is shown.
+    /// Runs the scene's skip its first seconds at once, unshown; the last step's frame, for the
+    /// caller to draw. Call once, before the preview is shown.
     pub fn start(&mut self) -> Option<CatFrame> {
         self.player.skip()
     }

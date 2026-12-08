@@ -1,24 +1,22 @@
-//! `CatKit/Render/CatRenderer.swift`: the cat, its keyboard and its props as a layer tree, here a
-//! display list.
+//! The cat, its keyboard and its props as a layer tree, kept as a display list.
 //!
 //! Visual language: planes are separated by value, not outlines. The body is a shade darker than
 //! the head and forelegs, one directional rim light traces only the outer silhouette, and soft
 //! gradients give volume.
 //!
-//! Swift keeps a `CALayer` tree and `apply(_:)` updates transforms and a few paths each frame.
-//! Here `apply` does what changes drawing state (ducking, the props' drawings, the keyboard's
-//! lighting, night) and keeps the pose; the display list is built from that state the first time
-//! it is asked for after a change ([`CatRenderer::display_list`]), which is the tree Swift's layers
-//! hold at that moment. The tree, back to front:
+//! `apply` does what changes drawing state (ducking, the props' drawings, the keyboard's lighting,
+//! night) and keeps the pose; the display list is built from that state the first time it is asked
+//! for after a change ([`CatRenderer::display_list`]), which is the tree as it stands at that
+//! moment. The tree, back to front:
 //!
 //! - `canvas`: `propsBackdrop`, `shadowGroup` (the ground shadows), `lower` (cut while ducking:
 //!   rim light, tail, body), `propsScene`, the keyboard, `propsOnKeyboard`, `upper` (cut while
-//!   ducking: head, forelegs, paw props), `fx` (pop-ups and the Zzz, Task 9), `propsForeground`.
+//!   ducking: head, forelegs, paw props), `fx` (pop-ups and the Zzz), `propsForeground`.
 //!
-//! Under `render(in:)` (`RenderOptions::on_screen` false, the parity reference) shadows come
-//! from what is drawn, so the ground shadows, which draw nothing, cast nothing, and the forelegs
-//! draw in sublayer order. On screen the shadows use their paths and the forelegs sort by
-//! `zPosition`, as Core Animation does.
+//! In the reference raster (`RenderOptions::on_screen` false) shadows come from what is drawn, so
+//! the ground shadows, which draw nothing, cast nothing, and the forelegs draw in sublayer order.
+//! On screen the shadows use their paths and the forelegs sort by `zPosition`, as Core Animation
+//! does.
 
 use crate::animations::{BubbleSpec, PopupTrack, ZzzTrack};
 use crate::color::RGBA;
@@ -84,7 +82,7 @@ pub struct CatRenderer {
     palette: CatPalette,
     /// Night's dimming now (0 … 1, in 1/32 steps).
     night: f64,
-    /// Points per canvas unit (`layout(bounds:scale:)`): the pop-up's font follows it (Task 9).
+    /// Points per canvas unit (`layout(bounds:scale:)`): the pop-up's font follows it.
     display_scale: f64,
     options: RenderOptions,
     keyboard: KeyboardLayers,
@@ -496,7 +494,7 @@ impl CatRenderer {
         self.changed();
     }
 
-    /// Drops every bubble and the text it holds (see [`Renderer::clear_popups`]).
+    /// Drops every bubble and the text it holds (see [`crate::renderer::Renderer::clear_popups`]).
     pub fn clear_popups(&mut self) {
         self.popups.clear();
         self.changed();
@@ -687,7 +685,7 @@ impl CatRenderer {
     /// The cat lowered by `duck` (body, head, arms, paws), with what's drawn over the keyboard cut
     /// off at its top edge while it ducks. Unducked, the pose is untouched and nothing is cut.
     fn ducked(&mut self, pose: &Pose) -> Pose {
-        // Swift's `guard pose.duck > 0.001`: a NaN duck is no duck.
+        // A NaN duck is no duck (the comparison is false).
         let ducking = pose.duck > 0.001;
         if !ducking {
             self.cut = None;
@@ -849,11 +847,10 @@ impl CatRenderer {
         Node::group(ID(id), self.kept.props[anchor.index()].share(nodes))
     }
 
-    /// Pop-up bubbles, then the Zzz (`fx`'s sublayers). Swift interleaves them in the order they
-    /// were added; here every bubble comes before every Z. They don't overlap in practice: the Z's
-    /// sit at y 15 to 45 and the bubbles above the keys. Core Animation animations, which
-    /// `render(in:)` never shows: only on screen. With `core_animation` the Z's carry their
-    /// animation and stay put; without it each frame poses them.
+    /// Pop-up bubbles, then the Zzz (`fx`'s sublayers). Every bubble comes before every Z. They
+    /// don't overlap in practice: the Z's sit at y 15 to 45 and the bubbles above the keys. Core
+    /// Animation animations, which `render(in:)` never shows: only on screen. With `core_animation`
+    /// the Z's carry their animation and stay put; without it each frame poses them.
     fn fx(&self) -> Node {
         let mut nodes = Vec::new();
         if self.options.on_screen {

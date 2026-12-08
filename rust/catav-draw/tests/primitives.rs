@@ -1,12 +1,13 @@
 //! The rasterizer and the path construction checked against Core Graphics.
 //!
-//! `tests/data/cg_refs.swift` renders every case below with `CALayer.render(in:)` (64 × 64 px,
-//! scale 2, sRGB, premultiplied, as catsnap does) into `tests/data/cg/<case>.png`, and dumps the
-//! elements of CG's paths into `tests/data/cg/paths.txt`. Each test builds the same layers as
-//! display-list nodes, renders them at the same transform and holds them to the parity metric.
-//! The renders and diffs are written to `target/tmp/primitives/` for a look.
+//! The oracle script `tests/data/cg_refs` renders every case below with `CALayer.render(in:)` (64 ×
+//! 64 px, scale 2, sRGB, premultiplied, as the reference raster does) into
+//! `tests/data/cg/<case>.png`, and dumps the elements of CG's paths into `tests/data/cg/paths.txt`.
+//! Each test builds the same layers as display-list nodes, renders them at the same transform and
+//! holds them to the parity metric. The renders and diffs are written to `target/tmp/primitives/`
+//! for a look.
 //!
-//! Also pinned here (map §8.6–8.7): `render(in:)` honours group opacity and ignores `zPosition`.
+//! Also pinned here: `render(in:)` honours group opacity and ignores `zPosition`.
 
 use catav_core::geom::{Point, Rect};
 use catav_draw::color::RGBA;
@@ -611,9 +612,9 @@ fn dashes() {
     );
 }
 
-/// `cg_refs.swift`'s `hairlines`: strokes at most 1 device pixel wide, as Core Graphics draws
-/// them (1 px wide at their width's share of the color, butt caps, segment by segment so
-/// crossings build up), and 2-px streamers along a tight curve.
+/// The oracle's `hairlines`: strokes at most 1 device pixel wide, as Core Graphics draws them (1 px
+/// wide at their width's share of the color, butt caps, segment by segment so crossings build up),
+/// and 2-px streamers along a tight curve.
 fn hairlines() -> Vec<Node> {
     let mut out = vec![];
     for (j, w) in [0.2, 0.3, 0.4, 0.5, 0.7, 0.9].into_iter().enumerate() {
@@ -683,10 +684,10 @@ fn hairlines_draw_as_core_graphics_draws_them() {
     }
 }
 
-/// `cg_refs.swift`'s `thinProps`: thin strokes building up where segments meet (the tea mug's
-/// snowflake, T-junctions both ways round, a crossing), curves in two halves overlapping at the
-/// split (a tight quarter arc, a long arc, keycap and rounded-rect corners), and lone straight
-/// segments along a pixel column or row (true width, square caps).
+/// The oracle's `thinProps`: thin strokes building up where segments meet (the tea mug's snowflake,
+/// T-junctions both ways round, a crossing), curves in two halves overlapping at the split (a tight
+/// quarter arc, a long arc, keycap and rounded-rect corners), and lone straight segments along a
+/// pixel column or row (true width, square caps).
 fn thin_props() -> Vec<Node> {
     let mut out = vec![];
     let mut flake = MutablePath::new();
@@ -774,10 +775,10 @@ fn thin_strokes_build_up_as_core_graphics_does() {
     }
 }
 
-/// `cg_refs.swift`'s `longPolylines`: one open run of 300 straight segments (darker where its
-/// runs of 127 meet, at points 127 and 254), the same dashed and thin (each run's dash starts
-/// afresh), a closed run (whose closing line is its last run's), two paths stroked whole (two
-/// subpaths, a run ending in a curve), and runs of 255 segments (whole) and 256 (in runs).
+/// The oracle's `longPolylines`: one open run of 300 straight segments (darker where its runs of
+/// 127 meet, at points 127 and 254), the same dashed and thin (each run's dash starts afresh), a
+/// closed run (whose closing line is its last run's), two paths stroked whole (two subpaths, a run
+/// ending in a curve), and runs of 255 segments (whole) and 256 (in runs).
 fn long_polylines() -> Vec<Node> {
     let wave = |n: usize, y: f64, x0: f64, x1: f64| -> Vec<Point> {
         (0..n)
@@ -821,9 +822,9 @@ fn long_polylines_are_stroked_in_runs() {
     support::assert_parity("primitives", "stroke_long_polylines", &image, &[]);
 }
 
-/// `cg_refs.swift`'s `thinNonUniform`: the holiday scarf's flakes, knit, a dashed line and an
-/// arc, thin, under the scarf's non-uniform scale (drawn as true outlines), and its tail flakes
-/// scaled alike (thin lines).
+/// The oracle's `thinNonUniform`: the holiday scarf's flakes, knit, a dashed line and an arc, thin,
+/// under the scarf's non-uniform scale (drawn as true outlines), and its tail flakes scaled alike
+/// (thin lines).
 fn thin_non_uniform() -> Vec<Node> {
     let flake = |p: Point, r: f64| {
         let mut f = MutablePath::new();
@@ -888,8 +889,9 @@ fn thin_strokes_under_a_non_uniform_scale_are_outlines() {
     assert_matches("stroke_thin_nonuniform", 0.9, thin_non_uniform());
 }
 
-/// `cg_refs.swift`'s `wideEdges`: the headphones' band at catsnap's sub-pixel spot at 180 pt and
-/// the confetti's streamers at 320 pt, wide strokes whose edges run nearly along the pixel grid.
+/// The oracle's `wideEdges`: the headphones' band at the reference raster's sub-pixel spot at 180
+/// pt and the confetti's streamers at 320 pt, wide strokes whose edges run nearly along the pixel
+/// grid.
 fn wide_edges() -> Vec<Node> {
     let mut band = MutablePath::new();
     band.move_to(pt(68.5, 54.0));
@@ -1051,8 +1053,8 @@ fn group_opacity_over_overlapping_shapes() {
     assert_matches("group_opacity", 1.2, group_opacity_nodes());
 }
 
-/// Map §8.6: `render(in:)` composites a layer's subtree (and a shape's fill + stroke) before
-/// applying its opacity, so overlaps never show through.
+/// `render(in:)` composites a layer's subtree (and a shape's fill + stroke) before applying its
+/// opacity, so overlaps never show through.
 #[test]
 fn render_in_honours_group_opacity() {
     let cg = reference("group_opacity");
@@ -1080,8 +1082,8 @@ fn render_in_honours_group_opacity() {
     }
 }
 
-/// Map §8.7: `render(in:)` draws siblings in sublayer order whatever their `zPosition`, so the
-/// renderers emit children in sublayer order and never sort by z.
+/// `render(in:)` draws siblings in sublayer order whatever their `zPosition`, so the renderers emit
+/// children in sublayer order and never sort by z.
 #[test]
 fn render_in_ignores_zposition() {
     let cg = reference("zposition");
@@ -1194,8 +1196,8 @@ fn gradient_blend_matches_core_animation() {
     assert_eq!(rows, 4 * 2 * 22);
 }
 
-/// Task 1's carry: `RGBA::gray` against what CG stores for `CGColor(gray:alpha:)` in sRGB:
-/// the two rendered swatches (0.5 and 0.95), and the whole curve from `gray.txt`.
+/// `RGBA::gray` against what CG stores for `CGColor(gray:alpha:)` in sRGB: the two rendered
+/// swatches (0.5 and 0.95), and the whole curve from `gray.txt`.
 #[test]
 fn gray_matches_core_graphics() {
     let level = |white: f64| (RGBA::gray(white, 1.0).r * 255.0).round() as i32;

@@ -40,8 +40,8 @@ impl Desktop {
         core_animation: false,
     };
 
-    /// The features whose senses the desktop doesn't read in phase 4: the keyboard backlight,
-    /// video (popcorn) and music.
+    /// The features whose senses the desktop doesn't read yet: the keyboard backlight, video
+    /// (popcorn) and music.
     pub fn unavailable() -> Availability {
         Availability::without([
             ModuleID::KEYBOARD_BACKLIGHT,

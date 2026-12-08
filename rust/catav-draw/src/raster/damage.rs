@@ -1,6 +1,6 @@
-//! What changed between two frames' display lists, in the target's pixels: a live window keeps
-//! the last frame, redraws only that ([`super::render_region`]) and presents only that, and skips
-//! a frame where nothing changed (desktop map §4).
+//! What changed between two frames' display lists, in the target's pixels: a live window keeps the
+//! last frame, redraws only that ([`super::render_region`]) and presents only that, and skips a
+//! frame where nothing changed.
 //!
 //! **The walk.** Both roots are walked together, child by child **by position** (ids aren't
 //! unique: a wrapper group shares its child's id), with the transform accumulated from `base`:

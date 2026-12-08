@@ -1,5 +1,5 @@
-//! The app's own preferences (`Catav/App/AppSettings.swift`): its `catav.*` keys and defaults,
-//! key pop-ups off by default on the desktop (spec's password-field ruling), on on the Mac.
+//! The app's own preferences: its `catav.*` keys and defaults, key pop-ups off by default on the
+//! desktop (spec's password-field ruling), on on the Mac.
 
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::geom::Vector;

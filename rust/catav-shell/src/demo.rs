@@ -1,13 +1,13 @@
-//! Demo typing (`MacShell/View/CatView.swift` `runDemo`): the cat types a given text on a loop,
-//! for the Settings preview and the first-run window.
+//! Demo typing: the cat types a given text on a loop, for the Settings preview and the first-run
+//! window.
 //!
-//! The text's first pass starts 0.8 s after it is set. Each character with a demo key
-//! (`DemoKeys`, the US key that types it) is a key down and, 0.07 s later, its key up; the next
-//! character comes 0.13–0.24 s after the last (drawn per key), and 0.2 s more for a character
-//! without a demo key. The next pass starts 2.2 s after the last one ends. Each key is pressed
-//! at the first step that reaches it, stamped at that step's time, and goes to the cat with an
-//! `ActivityReport(0, 0)` ([`DemoTyper::press_due`]). The text is walked by `Character`, as
-//! Swift does: one of more than one scalar has no demo key.
+//! The text's first pass starts 0.8 s after it is set. Each character with a demo key (`DemoKeys`,
+//! the US key that types it) is a key down and, 0.07 s later, its key up; the next character comes
+//! 0.13–0.24 s after the last (drawn per key), and 0.2 s more for a character without a demo key.
+//! The next pass starts 2.2 s after the last one ends. Each key is pressed at the first step that
+//! reaches it, stamped at that step's time, and goes to the cat with an `ActivityReport(0, 0)`
+//! ([`DemoTyper::press_due`]). The text is walked by character (extended grapheme cluster): one of
+//! more than one scalar has no demo key.
 
 use crate::driver::CatDriver;
 use crate::labels::graphemes;

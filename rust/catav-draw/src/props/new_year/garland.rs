@@ -1,5 +1,5 @@
-//! `CatKit/Modules/NewYear/Garland.swift`'s `GarlandDrawing` (the prop is
-//! `catav_core::modules::new_year::garland`, its lights `garland_lights`).
+//! The garland's drawing (the prop is `catav_core::modules::new_year::garland`, its lights
+//! `garland_lights`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId, Nodes, Path, Shared};

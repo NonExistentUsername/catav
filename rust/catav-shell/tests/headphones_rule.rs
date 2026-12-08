@@ -1,5 +1,4 @@
-//! The headphones rule (`MacShell/Senses/HeadphonesDetection.swift`): which output devices mean
-//! the sound goes to something worn.
+//! The headphones rule: which output devices mean the sound goes to something worn.
 
 use catav_shell::senses::{Transport, is_headphones};
 

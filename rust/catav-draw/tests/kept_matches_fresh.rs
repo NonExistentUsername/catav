@@ -66,7 +66,7 @@ const PARITY: RenderOptions = RenderOptions {
     core_animation: false,
 };
 
-/// On screen, every frame posed: a rasterizer's (phase 4).
+/// On screen, every frame posed, as a rasterizer draws.
 const ON_SCREEN: RenderOptions = RenderOptions {
     on_screen: true,
     text: true,

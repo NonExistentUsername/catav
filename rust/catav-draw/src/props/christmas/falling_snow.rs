@@ -1,5 +1,4 @@
-//! `CatKit/Modules/Christmas/FallingSnow.swift`'s `FallingSnowDrawing` (the prop is
-//! `catav_core::modules::christmas::falling_snow`).
+//! The falling snow's drawing (the prop is `catav_core::modules::christmas::falling_snow`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId};

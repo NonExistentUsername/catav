@@ -248,9 +248,9 @@ impl PopupTrack {
     /// says there is no key to pop over), yields the bubble before it, and ends what is over.
     ///
     /// The session keeps a bubble in `popups()` after a newer one replaced it. The track doesn't
-    /// need that: it yields the previous bubble at the newer pop-up's `at`, from the opacity it
-    /// had then, or from 1 when both popped in the same step (Swift has no presentation layer for
-    /// a layer added in the same transaction).
+    /// need that: it yields the previous bubble at the newer pop-up's `at`, from the opacity it had
+    /// then, or from 1 when both popped in the same step (a layer added in the same transaction has
+    /// no presentation value).
     pub fn advance(
         &mut self,
         now: f64,
@@ -406,7 +406,7 @@ impl PopupTrack {
 
 // MARK: - Zzz
 
-/// How often a Z spawns while the cat sleeps, in seconds of the frame clock (Swift: wall time).
+/// How often a Z spawns while the cat sleeps, in seconds of the frame clock.
 pub const Z_EVERY: f64 = 1.35;
 /// A Z's animation.
 pub const Z_DURATION: f64 = 2.6;
@@ -525,7 +525,7 @@ fn z_transform(frame: Rect, p: ZPose) -> Transform {
 /// The z's drifting up from a sleeping cat's head.
 #[derive(Clone, Debug)]
 pub struct ZzzTrack {
-    /// `lastZ` (Swift starts it at 0), and `zIndex`, which cycles the sizes.
+    /// `lastZ` (starts at 0), and `zIndex`, which cycles the sizes.
     last_z: f64,
     z_index: usize,
     next_id: u32,
@@ -642,8 +642,8 @@ impl ReleaseFades {
             .retain(|_, f| (0.0..RELEASE_DURATION).contains(&(now - f.at)));
     }
 
-    /// The fill `key` shows at `now` while it fades; `None` when it isn't. A fade keeps going
-    /// when the key goes down again (Swift never removes it).
+    /// The fill `key` shows at `now` while it fades; `None` when it isn't. A fade keeps going when
+    /// the key goes down again (it is never removed).
     pub fn fill(&self, key: KeyCode, now: f64) -> Option<RGBA> {
         let f = self.fades.get(&key)?;
         let age = now - f.at;

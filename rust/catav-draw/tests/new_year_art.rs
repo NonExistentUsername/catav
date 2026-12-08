@@ -1,11 +1,9 @@
-//! The drawing halves of `CatKitTests/NewYearTests.swift`: the garland follows the keyboard
-//! (line 106), the holiday scarf stands in for a bow tie (line 133), and the countdown lights
-//! 0, then 9 … 1 (line 201's `CountdownDrawing` half; its prop state half is in
+//! The drawing halves of the New Year tests: the garland follows the keyboard, the holiday scarf
+//! stands in for a bow tie, and the countdown lights 0, then 9 … 1 (its prop state half is in
 //! `catav-core/tests/new_year.rs`).
 //!
-//! Also: the scarf keeps standing in for the theme's neck accessory until its prop is gone, as
-//! it leaves too (Swift decides from the drawing's fixed `parts`, the renderer here from what
-//! the art drew last).
+//! Also: the scarf keeps standing in for the theme's neck accessory until its prop is gone, as it
+//! leaves too (the renderer decides from what the art drew last).
 
 use catav_core::animation::layers::props_layer::PropPose;
 use catav_core::animation::pose::Pose;
@@ -21,7 +19,6 @@ use catav_draw::render::prop_layers::{PropArt, PropArtRegistry};
 use catav_draw::scene::{PropAnchor, PropScene};
 use catav_draw::theme::{Accessory, CatTheme};
 
-// Review Focus 4
 #[test]
 fn garland_follows_the_keyboard() {
     for layout in [
@@ -55,7 +52,6 @@ fn bow_tie_renderer() -> CatRenderer {
     )
 }
 
-// Review Focus 5
 #[test]
 fn scarf_stands_in_for_a_bow_tie() {
     let mut r = bow_tie_renderer();
@@ -72,8 +68,8 @@ fn scarf_stands_in_for_a_bow_tie() {
     assert!(r.theme_neck_shown());
 }
 
-/// While the scarf leaves (fading to nothing) its prop is still worn: the bow tie comes back
-/// only once the prop is gone, as in Swift, where the neck part is the drawing's for good.
+/// While the scarf leaves (fading to nothing) its prop is still worn: the bow tie comes back only
+/// once the prop is gone: the neck part is the drawing's for good.
 #[test]
 fn scarf_keeps_the_bow_tie_hidden_while_it_leaves() {
     let mut r = bow_tie_renderer();

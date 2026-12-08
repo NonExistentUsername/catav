@@ -1,5 +1,5 @@
-//! `CatKit/Modules/Routines/RoutineProps.swift`'s `FoodBowlDrawing`, `LitterPuffsDrawing` and
-//! `PaperClipDrawing` (the props are `catav_core::modules::routines::routine_props`).
+//! The food bowl's, litter puffs' and paper clip's drawings (the props are
+//! `catav_core::modules::routines::routine_props`).
 
 use crate::color::RGBA;
 use crate::display_list::{Node, NodeId};
@@ -25,8 +25,8 @@ const ID: fn(&'static str) -> NodeId = NodeId::new;
 /// eaten, and a kibble or two hopping out at each bite. Pops in from its base; leaves by fading
 /// down.
 ///
-/// The mound is redrawn only when the fill moves more than 0.01 from the one it shows (map §4),
-/// on the frames drawn.
+/// The mound is redrawn only when the fill moves more than 0.01 from the one it shows, on the
+/// frames drawn.
 pub struct FoodBowlDrawing {
     /// The shadow, the inside and its shade: under the mound.
     under: Vec<Node>,

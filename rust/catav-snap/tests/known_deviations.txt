@@ -8,9 +8,9 @@
 #
 # <size pt> <frame, as compare names it> <ceiling: worst block, levels of 255>
 #
-# The paper clip at rest at 140 pt (Task 8 ruling): one block at the clip's 0.63-px inner corner
+# The paper clip at rest at 140 pt (a ruling): one block at the clip's 0.63-px inner corner
 # measures 33.00 (32.75 in -05) against the limit 32; the zoomed crops look identical. Zoomed
-# Swift | Rust | difference: build/parity/diff/140/action-batPaperClip-02.zoom.png (written by
+# reference | drawn | difference: build/parity/diff/140/action-batPaperClip-02.zoom.png (written by
 # every parity run that compares the frame at 140 pt).
 140 action-batPaperClip-02 33.00
 140 action-batPaperClip-03 33.00

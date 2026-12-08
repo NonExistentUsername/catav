@@ -1,14 +1,14 @@
-//! `catsnap/main.swift`'s `Snap`: renders the cat in a scripted scene to PNG frames, as catsnap
-//! does, through `CatSession` and the Rust renderer.
+//! `Snap`: renders the cat in a scripted scene to PNG frames, through `CatSession` and the
+//! renderer.
 //!
-//! The stepping is catsnap's, call for call:
+//! The stepping:
 //! - **Scenes:** events sorted by time; before each capture, every event due by then is applied
 //!   after advancing to it (`advance(by: max(0, e.t − t))`), then the clock advances to the
 //!   capture and the frame is snapshotted. Events after the last capture never apply.
 //! - **Previews:** the player's skip (stepped at 10 fps, only its last step drawn), then 12
 //!   frames at `skip + length·i/11`, advancing at 30 fps when the target is ahead. Frame 1 is
 //!   the frame the skip drew.
-//! - **Drawing:** the renderer's `apply` runs exactly when `CatView` ran its renderer: on every
+//! - **Drawing:** the renderer's `apply` runs exactly when the app draws: on every
 //!   step of `advance(by:fps:)`, and on the last step of a skip. A snapshot draws the renderer's
 //!   current list and steps nothing.
 //! - **Pixels:** a `size`-point-wide view, `size·172/200` tall (not rounded), at scale 2
@@ -40,16 +40,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tiny_skia::{Pixmap, Transform};
 
-/// catsnap's picture is `CALayer.render(in:)`'s: no on-screen Core Animation. Text is drawn
-/// (parity masks it by the rects it leaves).
+/// The reference raster: no on-screen Core Animation. Text is drawn (parity masks it by the rects
+/// it leaves).
 pub const OPTIONS: RenderOptions = RenderOptions {
     on_screen: false,
     text: true,
     core_animation: false,
 };
 
-/// The geometry of catsnap's snapshot of a `size`-point-wide view: `frame = size × size·172/200`
-/// (not rounded, `main.swift:52`), `snapshot(scale: 2)` (map §2.8).
+/// The geometry of the snapshot of a `size`-point-wide view: `frame = size × size·172/200` (not
+/// rounded), at scale 2.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Snapshot {
     /// The view's bounds, in points.
@@ -138,7 +138,7 @@ pub struct OpsFrame {
     pub props: Vec<String>,
 }
 
-/// catsnap's `CatView` on a manual clock: the cat, the renderer it drives, and the snapshot.
+/// The cat's view on a manual clock: the cat, the renderer it drives, and the snapshot.
 pub struct SnapView<C: Stepper> {
     pub cat: C,
     renderer: Renderer,
@@ -154,8 +154,7 @@ pub struct SnapView<C: Stepper> {
 }
 
 impl<C: Stepper> SnapView<C> {
-    /// `CatView(…)` with its frame set and laid out (`layoutSubtreeIfNeeded`, scale 2 without a
-    /// window).
+    /// A view with its frame set and laid out at scale 2 (there is no window).
     pub fn new(cat: C, theme: CatTheme, catalog: &BehaviorCatalog, snapshot: Snapshot) -> Self {
         let geometry = cat.session().cat().geometry().clone();
         let mut renderer = Renderer::new(theme, geometry, catalog);
@@ -183,7 +182,7 @@ impl<C: Stepper> SnapView<C> {
         self.drawn
     }
 
-    /// Hands a drawn step to the renderer (`CatView.step(to:render: true)`'s drawing).
+    /// Hands a drawn step to the renderer (the drawing of a displayed step).
     pub fn draw(&mut self, frame: &CatFrame) {
         self.renderer.apply(frame, self.cat.session(), self.options);
         self.drawn += 1;
@@ -270,8 +269,8 @@ pub fn run_scenario_with(
     capture_scenario(sc, theme, catalog, snapshot, options, SnapView::snapshot)
 }
 
-/// [`run_scenario_with`], each frame taken from the view by `capture` (a snapshot, an op
-/// stream, the display list) where catsnap snapshots it.
+/// [`run_scenario_with`], each frame taken from the view by `capture` (a snapshot, an op stream,
+/// the display list) where the PNG snapshots it.
 pub fn capture_scenario<T>(
     sc: &Scenario,
     theme: CatTheme,
@@ -337,7 +336,7 @@ pub fn run_preview_with(
     )
 }
 
-/// [`run_preview_with`], each frame taken from the view by `capture` where catsnap snapshots it.
+/// [`run_preview_with`], each frame taken from the view by `capture` where the PNG snapshots it.
 pub fn capture_preview<T>(
     player: PreviewPlayer,
     theme: CatTheme,
@@ -391,8 +390,8 @@ pub fn preview_player(
     ))
 }
 
-/// `--theme fur:eyes:accessory:keyboard`, each part falling back to the default look's.
-/// Swift's `split(separator:)` drops empty parts, so `ink::scarf` reads the eyes as `scarf`.
+/// `--theme fur:eyes:accessory:keyboard`, each part falling back to the default look's. Empty parts
+/// are dropped, not skipped over, so `ink::scarf` reads the eyes as `scarf`.
 pub fn parse_theme(v: &str) -> CatTheme {
     let p: Vec<&str> = v.split(':').filter(|s| !s.is_empty()).collect();
     CatTheme {
@@ -419,7 +418,7 @@ pub fn parse_theme(v: &str) -> CatTheme {
 /// Why a run stopped.
 #[derive(Debug)]
 pub enum SnapError {
-    /// Not a scene catav-snap renders (catsnap exits 2).
+    /// Not a scene catav-snap renders (the tool exits 2).
     Unknown(String),
     /// Bad arguments.
     Usage(String),
@@ -444,8 +443,8 @@ impl std::fmt::Display for SnapError {
     }
 }
 
-/// The command line: catsnap's flags (`--scenario`, `--out`, `--size`, `--theme`; others are
-/// ignored, as catsnap ignores what it doesn't know), `--ops`, `--list` and `--list-gallery`.
+/// The command line: `--scenario`, `--out`, `--size`, `--theme` (other flags are ignored), `--ops`,
+/// `--list` and `--list-gallery`.
 pub struct Snap {
     pub scenario: String,
     pub out: PathBuf,
@@ -455,7 +454,7 @@ pub struct Snap {
     pub theme: CatTheme,
     /// Print every scene instead of rendering one.
     pub list: bool,
-    /// Print catsnap's gallery looks (`--theme` arguments) instead of rendering.
+    /// Print the gallery looks (`--theme` arguments) instead of rendering.
     pub list_gallery: bool,
 }
 
@@ -756,7 +755,7 @@ mod tests {
     }
 
     #[test]
-    fn themes_parse_like_catsnap() {
+    fn themes_parse_colon_separated_parts() {
         assert_eq!(parse_theme("ink:gold:none:spaceGray"), CatTheme::INK);
         let t = parse_theme("ginger:green:bowTie:silver");
         assert_eq!(
@@ -778,7 +777,7 @@ mod tests {
     }
 
     #[test]
-    fn args_parse_like_catsnap() {
+    fn args_parse_the_documented_flags() {
         let args = |s: &str| -> Vec<String> {
             std::iter::once("catav-snap")
                 .chain(s.split_whitespace())

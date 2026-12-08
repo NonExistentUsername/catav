@@ -1,5 +1,4 @@
-//! `CatKit/Modules/NightEyes/NightLight.swift`'s `NightLightDrawing` (the prop is
-//! `catav_core::modules::night_eyes::night_light`).
+//! The night light's drawing (the prop is `catav_core::modules::night_eyes::night_light`).
 
 use crate::props::presence;
 use crate::render::prop_layers::{PropArt, PropOutput};

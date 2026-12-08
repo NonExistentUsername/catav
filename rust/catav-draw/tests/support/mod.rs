@@ -1,6 +1,6 @@
-//! The harness the Core Graphics comparisons share: references written by
-//! `tests/data/cg_refs.swift`, renders made the way the oracle makes them, and the parity check
-//! with its sheets (CG | Rust | difference ×4) under `target/tmp/<suite>/`.
+//! The harness the Core Graphics comparisons share: references written by the oracle script
+//! `tests/data/cg_refs`, renders made the way the oracle makes them, and the parity check with its
+//! sheets (CG | Rust | difference ×4) under `target/tmp/<suite>/`.
 #![allow(dead_code)]
 
 use catav_core::geom::Rect;
@@ -19,7 +19,8 @@ pub fn data(name: &str) -> PathBuf {
 
 /// The oracle's `<name>.png` (a path under `tests/data/cg/`, without the extension).
 pub fn reference(name: &str) -> Pixmap {
-    Pixmap::load_png(data(&format!("{name}.png"))).expect("reference PNG (run cg_refs.swift)")
+    Pixmap::load_png(data(&format!("{name}.png")))
+        .expect("reference PNG (run the oracle script cg_refs)")
 }
 
 /// The case names of the PNGs in `tests/data/cg/<dir>`, sorted.

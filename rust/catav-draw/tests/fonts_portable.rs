@@ -1,6 +1,6 @@
-//! The fonts the desktop draws with (phase 4a), checked on every OS: the bundled Noto Sans
-//! subset alone and as the per-glyph fallback under a system face, the Windows and Linux
-//! loaders, and the pop-up bubble's measurement with whichever source loads.
+//! The fonts the desktop draws with, checked on every OS: the bundled Noto Sans subset alone and as
+//! the per-glyph fallback under a system face, the Windows and Linux loaders, and the pop-up
+//! bubble's measurement with whichever source loads.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::geom::Rect;
@@ -132,8 +132,7 @@ fn weights_follow_the_wght_axis_and_rounded_is_heavier() {
     assert_eq!(width(FontKind::Rounded, 0.3), width(FontKind::System, 0.4));
 }
 
-/// The phase 2/3b carry: JIS "英数" and "かな" drew `.notdef`. The bundled Noto Sans JP subset
-/// draws them, and "カナ".
+/// JIS "英数" and "かな" drew `.notdef`. The bundled Noto Sans JP subset draws them, and "カナ".
 #[test]
 fn jis_labels_have_glyphs() {
     let fonts = BundledFonts::load();

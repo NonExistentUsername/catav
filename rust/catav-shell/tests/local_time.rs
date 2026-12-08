@@ -1,6 +1,5 @@
-//! The local time the cat is sent (`MacShell/Senses/LocalTime+Make.swift`): Gregorian numbers,
-//! the hemisphere from the region, and the time zone's own city from `zone.tab`
-//! (`MacShellTests/ZoneCoordinatesTests.swift`, `LocalTimeTests.swift`).
+//! The local time the cat is sent: Gregorian numbers, the hemisphere from the region, and the time
+//! zone's own city from `zone.tab`.
 
 use catav_shell::local_time::{LocalClock, ZoneCoordinates, ZoneTable, coordinates, local_time};
 

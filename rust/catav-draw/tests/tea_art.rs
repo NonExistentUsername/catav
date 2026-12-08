@@ -1,7 +1,6 @@
-//! The drawing half of `CatKitTests/TeaTests.swift` (line 98, `TeaMotionTests.steamDrifts`):
-//! the resting mug's steam moves with the clock. Swift reads `TeaMugDrawing.wisps`; here the
-//! art's output is read, the first wisp by name. The rest of `TeaTests` is the snack's logic,
-//! in `catav-core/tests/tea.rs`.
+//! The drawing half of the tea tests: the resting mug's steam moves with the clock. The art's
+//! output is read, the first wisp by name. The rest is the snack's logic, in
+//! `catav-core/tests/tea.rs`.
 
 mod support;
 

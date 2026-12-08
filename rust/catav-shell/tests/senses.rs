@@ -1,6 +1,5 @@
-//! The polled senses (`MacShellTests/SenseLoopTests.swift`, all 5 tests, with their values): read
-//! only while wanted, at once when they become wanted, changes only; and the battery's change
-//! rule (`Catav/Input/BatterySensor.swift`) and the sense table.
+//! The polled senses: read only while wanted, at once when they become wanted, changes only; and
+//! the battery's change rule and the sense table.
 
 use catav_core::behavior::module::BehaviorModule;
 use catav_core::behavior::module_settings::ModuleSettings;

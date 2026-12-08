@@ -74,10 +74,10 @@ pub struct Step {
     pub out: FrameOut,
 }
 
-/// The pixels a rasterizing shell draws the cat into, and the canvas transform: a view `pt`
-/// points wide at `scale` pixels per point is ⌊width · scale⌋ × ⌊height · scale⌋ pixels, the
-/// canvas scaled to its width and bottom-aligned (the rows of a fractional height are cut at the
-/// top, as catsnap and the Mac's view cut them).
+/// The pixels a rasterizing shell draws the cat into, and the canvas transform: a view `pt` points
+/// wide at `scale` pixels per point is ⌊width · scale⌋ × ⌊height · scale⌋ pixels, the canvas scaled
+/// to its width and bottom-aligned (the rows of a fractional height are cut at the top, as the
+/// reference raster and the Mac's view cut them).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Viewport {
     pub width: u32,

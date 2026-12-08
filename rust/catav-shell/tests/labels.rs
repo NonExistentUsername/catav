@@ -1,7 +1,6 @@
-//! Keycap labels (`MacShell/Input/LayoutLabels.swift` `labels(for:geometry:)`, and the values of
-//! `MacShellTests/LayoutLabelTests.swift`): character keys show the layout's text, one character
-//! uppercased like a real keycap; a control character or nothing falls back to the US label;
-//! space is blank; every other key shows its fixed symbol.
+//! Keycap labels: character keys show the layout's text, one character uppercased like a real
+//! keycap; a control character or nothing falls back to the US label; space is blank; every other
+//! key shows its fixed symbol.
 
 use catav_core::keyboard::key_code::{KeyCode, KeyRole};
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
@@ -70,7 +69,7 @@ fn control_characters_and_nothing_fall_back_to_us_labels() {
     assert_eq!(labels[&KeyCode::D], "D");
     assert_eq!(labels[&KeyCode::F], "F");
     assert_eq!(labels[&KeyCode::G], "ab");
-    assert_eq!(labels[&KeyCode::H], "SS", "Swift's uppercased()");
+    assert_eq!(labels[&KeyCode::H], "SS", "full Unicode uppercasing");
     assert_eq!(
         labels[&KeyCode::J],
         "E\u{301}",

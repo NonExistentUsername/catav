@@ -1,8 +1,6 @@
-//! The polled senses: `SenseLoop` (a port of `MacShell/Senses/SenseLoop.swift`, its rules
-//! exactly), the battery's change rule (`Catav/Input/BatterySensor.swift`) and its sense as the
-//! Mac declares it (`Catav/App/AppModel.swift` `makeSenses`), and which senses the settings want
-//! (moved from `catav-ffi`'s `senses.rs`). The sensors themselves are the shell's; this decides
-//! when to read them and what reaches the cat.
+//! The polled senses: `SenseLoop`, the battery's change rule and its sense as the Mac declares it,
+//! and which senses the settings want (moved from `catav-ffi`'s `senses.rs`). The sensors
+//! themselves are the shell's; this decides when to read them and what reaches the cat.
 
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_core::behavior::senses::stimulus::Stimulus;
@@ -37,9 +35,9 @@ pub type Changed<R> = Box<dyn Fn(Option<&R>, &R) -> bool>;
 /// The stimulus a reading sends.
 pub type ToStimulus<R> = Box<dyn Fn(&R) -> Box<dyn Stimulus>>;
 
-/// A polled sense, declared once (Swift's `PolledSense`, its reader passed to
-/// [`SenseLoop::add`]): when the cat wants it, how often to read it, what to send on a change,
-/// and what (if anything) to send when it stops being wanted.
+/// A polled sense, declared once (its reader passed to [`SenseLoop::add`]): when the cat wants it,
+/// how often to read it, what to send on a change, and what (if anything) to send when it stops
+/// being wanted.
 pub struct PolledSense<R> {
     /// Loop ticks between reads while wanted.
     pub every: u32,

@@ -139,8 +139,8 @@ fn segments(path: &Path) -> Vec<PathSegment> {
     path.segments().collect()
 }
 
-/// The Swift reader refuses a frame with any NaN or infinity, so the writer must never emit one:
-/// a debug build stops at the source (release builds have no check).
+/// The Mac's reader refuses a frame with any NaN or infinity, so the writer must never emit one: a
+/// debug build stops at the source (release builds have no check).
 #[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "finite")]
@@ -301,7 +301,7 @@ fn a_kind_change_recreates_the_layer() {
     assert_eq!(children_of(&ops, 1), [c]);
 }
 
-/// Swift's `spawnZ` animation: from scale .7 to 1.15 moved by (9, -20), about the origin here.
+/// The Zzz animation the Mac plays: from scale .7 to 1.15 moved by (9, -20), about the origin here.
 fn zzz_animation(began: f64) -> Animation {
     Animation {
         began,

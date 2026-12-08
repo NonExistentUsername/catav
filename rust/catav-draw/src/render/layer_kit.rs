@@ -1,11 +1,11 @@
-//! `CatKit/Render/LayerKit.swift`: transforms about a canvas point and the path builders the
-//! renderer shares (limbs, rails, a foreleg's edge, the tail, a raised paw's mitten).
+//! Transforms about a canvas point and the path builders the renderer shares (limbs, rails, a
+//! foreleg's edge, the tail, a raised paw's mitten).
 //!
-//! In Swift every part layer covers the whole 200 × 172 canvas with its anchor at the origin, so
-//! paths are in canvas coordinates and a transform pivots about any canvas point. Display-list
-//! nodes work the same way, so `group`, `shape`, `configure`, `noActions` and
-//! `setContentsScale` have no counterpart: a node is drawn at the target's own resolution, and
-//! nothing animates implicitly. `upright` is [`crate::display_list::TextRun::upright`].
+//! Every part layer covers the whole 200 × 172 canvas with its anchor at the origin, so paths are
+//! in canvas coordinates and a transform pivots about any canvas point. Display-list nodes work the
+//! same way, so `group`, `shape`, `configure`, `noActions` and `setContentsScale` have no
+//! counterpart: a node is drawn at the target's own resolution, and nothing animates implicitly.
+//! `upright` is [`crate::display_list::TextRun::upright`].
 //!
 //! Transforms are built as Core Animation builds them, in `CGFloat`, as [`Affine`]s
 //! (`CATransform3DConcat(a, b)` is `a.concatenating(&b)`: `a` first), and become a node's
@@ -72,8 +72,7 @@ impl LayerKit {
     }
 
     /// A limb as a filled outline that tapers from `start_width` to `end_width` along a smooth
-    /// curve through `mid` (so elbows read as soft bends, not kinks). Swift's `samples` defaults
-    /// to 12.
+    /// curve through `mid` (so elbows read as soft bends, not kinks). `samples` is 12 by default.
     pub fn tapered_limb(
         a: Point,
         mid: Point,

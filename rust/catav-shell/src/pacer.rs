@@ -1,6 +1,6 @@
-//! Frame pacing (`MacShell/View/CatView.swift` `adjustFrameRate` and `handle`): each mode asks
-//! for a frame rate (`FrameRatePreference`); the shell runs its clock at it, changes it only
-//! when the mode's changes, and wakes it at once for the first key after a nap.
+//! Frame pacing: each mode asks for a frame rate (`FrameRatePreference`); the shell runs its clock
+//! at it, changes it only when the mode's changes, and wakes it at once for the first key after a
+//! nap.
 //!
 //! The desktop has no display link: it schedules its own timer at the user's rates (2026-12-04),
 //! idle 20, typing 30, asleep 10 fps, each clamped into the mode's range ([`Policy::Desktop`]).
@@ -107,7 +107,8 @@ impl FramePacer {
     }
 }
 
-/// `x` within `[lo, hi]`, `lo` winning if they cross (`f32::clamp` is banned: Swift's order).
+/// `x` within `[lo, hi]`, `lo` winning if they cross (`f32::clamp` is banned: this order is the
+/// pinned one).
 fn clamp(x: f32, lo: f32, hi: f32) -> f32 {
     let x = if x > hi { hi } else { x };
     if x < lo { lo } else { x }

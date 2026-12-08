@@ -1,17 +1,15 @@
-//! The drawing halves of `CatKitTests/PropsTests.swift` (lines 164–262: a drawing sees its
-//! keyboard, a neck part stands in for the theme's accessory, anchors draw at their depth, ear
-//! parts turn with the ears, drawings get the theme, the popcorn bucket leaves as before, props
-//! are drawn and hidden, parts sit at their anchors), `CapsLockTests.theLightSitsOnTheCapsLockKey`,
-//! `NightTests.rendererDimsButEyesAndLitKeysStay`, `HeadphonesTests.theThemeAccessoryUsesTheSharedArt`
-//! and `HeadphonesLookTests`.
+//! The props' drawings as the renderer shows them: a drawing sees its keyboard, a neck part stands
+//! in for the theme's accessory, anchors draw at their depth, ear parts turn with the ears,
+//! drawings get the theme, the popcorn bucket leaves as before, props are drawn and hidden, parts
+//! sit at their anchors, the Caps Lock light sits on its key, night dims the scene, and the
+//! headphones' art is shared by the theme accessory and the prop.
 //!
-//! Swift reads a drawing's layers (`parts`, `superlayer`, `isHidden`, `convert(_:from:)`); here
-//! the renderer's display list is read, each test part a node named for it. A test drawing's
-//! state is shared with the test through the closure that makes it (Swift casts the drawing).
+//! The renderer's display list is read, each test part a node named for it. A test drawing's state
+//! is shared with the test through the closure that makes it.
 //!
-//! Also: the Caps Lock light and the copy chip are drawn where and in the color Swift draws them
+//! Also: the Caps Lock light and the copy chip are drawn where and in the color the Mac draws them
 //! (parity masks the key labels above them at sizes ≥ 160), night dims the scene through the
-//! `nightLight` prop, and every registered art survives odd clocks (Review Focus 5).
+//! `nightLight` prop, and every registered art survives odd clocks.
 
 mod support;
 
@@ -64,7 +62,7 @@ impl Prop for TestProp {
 }
 
 /// Parts at fixed anchors, each an empty group named `name`, indexed by its place in `anchors`
-/// (Swift's bare `CALayer()` parts).
+/// (bare layers, no content).
 struct PartsArt {
     name: &'static str,
     anchors: Vec<PropAnchor>,
@@ -286,7 +284,6 @@ fn canvas_children(list: &DisplayList) -> usize {
 
 // MARK: - PropsTests
 
-// Review Focus 1 (engine plan)
 #[test]
 fn drawings_see_the_keyboard() {
     let probes = Probes::default();
@@ -310,7 +307,6 @@ fn drawings_see_the_keyboard() {
     assert!(chain(list, NodeId::indexed("testScenePart", 0)).is_none());
 }
 
-// Review Focus 2 (engine plan)
 #[test]
 fn neck_part_stands_in_for_the_theme_accessory() {
     let theme = CatTheme {
@@ -362,7 +358,6 @@ fn anchors_draw_at_their_depth() {
     assert!(left_ear == head && right_ear == head);
 }
 
-// Review Focus 3 (Christmas plan)
 #[test]
 fn ear_parts_rotate_with_the_ears() {
     let spots = |ear_l: f64| {
@@ -379,9 +374,7 @@ fn ear_parts_rotate_with_the_ears() {
     assert!((flicked.1.x - still.1.x).hypot(flicked.1.y - still.1.y) < 0.01);
 }
 
-/// Review Focus 3. Swift's renderer rethemes every drawing as `setTheme` runs; here an art gets
-/// the theme with each draw (the plan's `draw(.., theme, ..)`), so the new theme reaches it at
-/// the next `apply`.
+/// An art gets the theme with each draw, so a new theme reaches it at the next `apply`.
 #[test]
 fn renderer_rethemes_prop_drawings() {
     let probes = Probes::default();
@@ -669,9 +662,9 @@ fn drawn_shape(r: &CatRenderer, id: NodeId) -> (Option<Paint>, Point) {
     (fill.clone(), Point::new(c[0].x as f64, c[0].y as f64))
 }
 
-/// Whether the renderer's picture at `size` pt (scale 2, catsnap's bottom-aligned canvas) shows
-/// `c`, opaque and within `tol` levels per channel, at or right beside canvas point `p` (a dot
-/// 2.2 px wide may straddle pixels).
+/// Whether the renderer's picture at `size` pt (scale 2, the reference raster's bottom-aligned
+/// canvas) shows `c`, opaque and within `tol` levels per channel, at or right beside canvas point
+/// `p` (a dot 2.2 px wide may straddle pixels).
 fn shows(r: &CatRenderer, size: f64, p: Point, c: RGBA, tol: i32) -> bool {
     let k = size / 200.0;
     let (w, h) = (size * 2.0, size * 172.0 / 200.0 * 2.0);
@@ -801,7 +794,7 @@ fn shadow_path(r: &CatRenderer, id: NodeId) -> Option<bool> {
     }
 }
 
-// MARK: - Review Focus 5
+// MARK: - Odd clocks
 
 /// Every registered art draws at a clock just before the start and after days asleep, over the
 /// fills its prop reports (fractions, the routines' seconds, the countdown's), shown, leaving

@@ -12,7 +12,7 @@ catav-core = { path = "../catav-core" }
 # The system fonts mapped read-only (`fonts::MacFonts`, and Segoe UI or fontconfig's UI font in
 # `fonts::DesktopFonts`): clean, file-backed pages, out of the app's footprint.
 memmap2 = "0.9"
-# `CatTheme`'s JSON (Swift's `Codable` form).
+# `CatTheme`'s JSON (the form Catav 1.0.0 stored).
 serde = { version = "1", features = ["derive"] }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 # Glyph outlines and metrics from the system fonts: variable axes (wght, opsz), GPOS kerning,

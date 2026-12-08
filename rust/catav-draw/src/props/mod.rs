@@ -1,14 +1,11 @@
-//! The drawing halves of the props in `CatKit/Modules` (each Swift file's `PropDrawing` class),
-//! one Rust file per Swift file, by module folder. Each is a
+//! The drawing halves of the props, one file per prop, grouped by module folder. Each is a
 //! [`PropArt`](crate::render::prop_layers::PropArt) registered by `PropID` in
-//! [`PropArtRegistry::standard`](crate::render::prop_layers::PropArtRegistry::standard); the
-//! props' logic (state, variant, schedules) is in `catav_core::modules`.
+//! [`PropArtRegistry::standard`](crate::render::prop_layers::PropArtRegistry::standard); the props'
+//! logic (state, variant, schedules) is in `catav_core::modules`.
 //!
-//! Swift builds a drawing's layers once and `apply` changes a few of them each frame. Here an art
-//! keeps what Swift's layers held between frames (built paths, colors, and the history state of
-//! map §4) and returns the frame's nodes from `draw`, which runs exactly when `apply` ran. Every
-//! draw returns every part (Swift's fixed `parts`), so the renderer always knows what a drawing
-//! wears where.
+//! An art keeps what it must carry between frames (built paths, colors, and the history state some
+//! drawings have) and returns the frame's nodes from `draw`, which runs exactly when the prop is
+//! applied. Every draw returns every part, so the renderer always knows what a drawing wears where.
 
 pub mod battery;
 pub mod caps_lock_light;
@@ -103,7 +100,7 @@ pub(crate) fn masked_gradient(
     Some(gradient(id, c, start, end, colors, locations)?.with_mask(m))
 }
 
-/// A part that is always worn (Swift's fixed `parts`): `node`, or an empty group named `id`
+/// A part that is always worn (a drawing's parts are fixed): `node`, or an empty group named `id`
 /// when there is nothing to draw (a hidden layer, or a shape without a path).
 pub(crate) fn part(id: NodeId, node: Option<Node>) -> Node {
     node.unwrap_or_else(|| Node::group(id, vec![]))

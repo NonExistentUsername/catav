@@ -1,5 +1,5 @@
-//! The parity harness: catav-snap's scenarios against Swift catsnap's, its `compare` command held
-//! to the parity metric, and catsnap's snapshot geometry (map §2.8, §5).
+//! The parity harness: catav-snap's scenarios, its `compare` command held to the parity metric, and
+//! the snapshot geometry.
 
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::geom::Rect;
@@ -108,8 +108,8 @@ fn dot(p: &mut Pixmap, x0: u32, y0: u32, size: u32) {
     }
 }
 
-/// Writes a frame as catsnap names it, with its text-rect sidecar when `text` is given (Rust's
-/// side writes one, Swift's doesn't).
+/// Writes a frame as `compare` names it, with its text-rect sidecar when `text` is given (only the
+/// drawn side writes one).
 fn frame(dir: &Path, name: &str, image: &Pixmap, text: Option<&[Rect]>) {
     std::fs::create_dir_all(dir).unwrap();
     image.save_png(dir.join(format!("{name}.png"))).unwrap();
@@ -315,8 +315,8 @@ fn known_deviations_pass_only_within_their_ceiling() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
 }
 
-/// The checked-in list holds the controller's rulings and nothing else: the paper clip at rest
-/// at 140 pt (Task 8), each frame's worst block at most 33.00.
+/// The checked-in list holds the controller's rulings and nothing else: the paper clip at rest at
+/// 140 pt, each frame's worst block at most 33.00.
 #[test]
 fn checked_in_known_deviations_are_the_rulings() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/known_deviations.txt");
@@ -371,7 +371,7 @@ fn missing_and_extra_frames_fail() {
 }
 
 #[test]
-fn pixel_size_and_offset_match_catsnap() {
+fn snapshot_pixel_size_and_offset_follow_the_view_size() {
     for (size, width, height, offset) in [
         (140.0, 280, 240, 0.8),
         (180.0, 360, 309, 0.6),
@@ -396,7 +396,7 @@ fn pixel_size_and_offset_match_catsnap() {
 }
 
 #[test]
-fn frames_are_named_like_catsnaps() {
+fn frames_are_named_scene_dash_two_digit_number() {
     let dir = scratch("names");
     for scenario in ["idle", "action:earTwitch", "preview:idleLife.earTwitch"] {
         let out = snap()

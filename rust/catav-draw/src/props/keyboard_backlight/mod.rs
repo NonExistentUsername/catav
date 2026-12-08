@@ -1,3 +1,3 @@
-//! `CatKit/Modules/Backlight`'s drawing: the keyboard's backlight (lighting only).
+//! The keyboard's backlight (lighting only).
 
 pub mod keyboard_backlight_prop;

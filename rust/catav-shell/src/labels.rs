@@ -1,6 +1,6 @@
-//! Keycap labels for the person's keyboard layout (`MacShell/Input/LayoutLabels.swift`
-//! `labels(for:geometry:)`): the policy, given each shell's way of asking the OS what a key types
-//! (Carbon's `UCKeyTranslate` on the Mac, `ToUnicodeEx` on Windows, xkbcommon on Linux).
+//! Keycap labels for the person's keyboard layout: the policy, given each shell's way of asking the
+//! OS what a key types (Carbon's `UCKeyTranslate` on the Mac, `ToUnicodeEx` on Windows, xkbcommon
+//! on Linux).
 
 use catav_core::keyboard::key_code::{KeyCode, KeyRole};
 use catav_core::keyboard::keyboard_geometry::KeyboardGeometry;
@@ -37,10 +37,9 @@ pub fn labels_for(
     out
 }
 
-/// The keycap text for what a key types, as `translate` keeps it: `None` for nothing or text
-/// that starts with a control character (below U+0020, or DEL); one character uppercased like a
-/// real keycap (Unicode's full mapping, as Swift's `uppercased()`: "ß" is "SS"); longer text as
-/// it is.
+/// The keycap text for what a key types, as `translate` keeps it: `None` for nothing or text that
+/// starts with a control character (below U+0020, or DEL); one character uppercased like a real
+/// keycap (Unicode's full mapping: "ß" is "SS"); longer text as it is.
 pub fn keycap_label(text: &str) -> Option<String> {
     let first = u32::from(text.chars().next()?);
     if first < 0x20 || first == 0x7F {
@@ -53,11 +52,10 @@ pub fn keycap_label(text: &str) -> Option<String> {
     })
 }
 
-/// `text` split as Swift splits a `String` into `Character`s (extended grapheme clusters), for
-/// what the shells meet: CR LF, combining marks (U+0300–036F, U+1AB0–1AFF, U+1DC0–1DFF,
-/// U+20D0–20FF, U+FE20–FE2F), variation selectors, emoji skin tones, tags, ZWJ sequences and
-/// flag pairs. Other scripts' marks count as characters of their own (no demo key and no
-/// one-letter keycap has them).
+/// `text` split into characters as the person sees them (extended grapheme clusters), for what the
+/// shells meet: CR LF, combining marks (U+0300–036F, U+1AB0–1AFF, U+1DC0–1DFF, U+20D0–20FF,
+/// U+FE20–FE2F), variation selectors, emoji skin tones, tags, ZWJ sequences and flag pairs. Other
+/// scripts' marks count as characters of their own (no demo key and no one-letter keycap has them).
 pub(crate) fn graphemes(text: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut chars = text.char_indices().peekable();

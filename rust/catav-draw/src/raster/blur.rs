@@ -17,12 +17,13 @@
 use catav_core::geom::Vector;
 use tiny_skia::{Pixmap, Transform};
 
-/// catsnap's `snapshot(scale: 2)`: the context's own scale, which a shadow's parameters never
-/// see. Device pixels per canvas unit are `CONTEXT_SCALE · k`.
+/// The reference raster's context scale (a `snapshot(scale: 2)`): the context's own scale, which a
+/// shadow's parameters never see. Device pixels per canvas unit are `CONTEXT_SCALE · k`.
 pub const CONTEXT_SCALE: f32 = 2.0;
 
 /// The blur's σ in device pixels for a `shadowRadius` drawn at `device_scale` pixels per canvas
-/// unit (`2k` in catsnap): the radius in base space, `radius · k`, rounded up to half a pixel.
+/// unit (`2k` in the reference raster): the radius in base space, `radius · k`, rounded up to half
+/// a pixel.
 pub fn sigma_for(radius: f32, device_scale: f32) -> f32 {
     let base = radius * device_scale / CONTEXT_SCALE;
     if base.is_nan() || base <= 0.0 {

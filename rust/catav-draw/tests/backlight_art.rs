@@ -1,7 +1,6 @@
-//! The drawing half of `CatKitTests/BacklightTests.swift` (lines 39, 57, 82): the keyboard's
-//! backlight eases to a new level (half-life 0.3 s), settles exactly at its target, and fades
-//! with the prop's pop-in and leave. The prop's logic is tested in
-//! `catav-core/tests/backlight.rs`.
+//! The drawing half of the keyboard backlight's tests: the keyboard's backlight eases to a new
+//! level (half-life 0.3 s), settles exactly at its target, and fades with the prop's pop-in and
+//! leave. The prop's logic is tested in `catav-core/tests/backlight.rs`.
 
 use catav_core::animation::layers::props_layer::PropPose;
 use catav_core::behavior::props::{PropID, PropState};

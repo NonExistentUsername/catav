@@ -1,7 +1,7 @@
-//! The app's own preferences, beside the module settings (`Catav/App/AppSettings.swift`): its
-//! `catav.*` keys and defaults, as JSON. Key pop-ups are off by default on Windows and Linux
-//! (the spec's password-field ruling: detection there is best effort) and on on the Mac; the
-//! desktop's cat is Large by default (the size its CPU target is set at), the Mac's Medium.
+//! The app's own preferences, beside the module settings: its `catav.*` keys and defaults, as JSON.
+//! Key pop-ups are off by default on Windows and Linux (the spec's password-field ruling: detection
+//! there is best effort) and on on the Mac; the desktop's cat is Large by default (the size its CPU
+//! target is set at), the Mac's Medium.
 
 use crate::bounds::bounded;
 use crate::shortcut::Shortcut;

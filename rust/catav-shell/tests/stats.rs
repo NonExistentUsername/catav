@@ -1,5 +1,5 @@
 //! The typing statistics behind the menu (`catav_stats_*`'s logic): the core's `StatsBook` and
-//! `TypingMetrics`, fed each key as CatKit's `AppModel.handle` fed them.
+//! `TypingMetrics`, fed each key as the Mac app feeds them.
 
 use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
 use catav_core::keyboard::key_code::KeyCode;
