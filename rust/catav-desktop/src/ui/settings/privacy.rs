@@ -17,6 +17,32 @@ pub const PROMISE_DETAIL: &str =
 /// The README's commands that install the keyboard rule (Linux).
 pub const UDEV_COMMANDS: &str = "sudo cp catav-desktop/70-catav-input.rules /etc/udev/rules.d/\n\
      sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input";
+/// The commands when a package has put the rule in place: only the reload.
+pub const UDEV_RELOAD: &str =
+    "sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input";
+/// Where the packages put the rule, and where the README's commands copy it.
+const RULE_PATHS: [&str; 2] = [
+    "/usr/lib/udev/rules.d/70-catav-input.rules",
+    "/etc/udev/rules.d/70-catav-input.rules",
+];
+
+/// The commands that let the cat read the keyboards: the README's, or, if a package installed the
+/// rule, only the reload.
+pub fn udev_commands(rule_installed: bool) -> &'static str {
+    if rule_installed {
+        UDEV_RELOAD
+    } else {
+        UDEV_COMMANDS
+    }
+}
+
+/// Whether the rule is in place already (a package, or the README's copy).
+pub fn rule_installed() -> bool {
+    RULE_PATHS
+        .iter()
+        .any(|path| std::path::Path::new(path).exists())
+}
+
 pub const RESET: &str = "Reset Statistics…";
 pub const RESET_QUESTION: &str = "Reset all typing statistics?";
 pub const RESET_DETAIL: &str =
@@ -104,6 +130,17 @@ pub fn status(ui: &mut Ui, ok: bool, text: &str) {
 /// Above the commands: what they do.
 pub const UDEV_NOTE: &str = "Let the person at this computer read the keyboards with the rule that comes with Catav, \
      then log out and back in:";
+/// Above the commands when the rule is installed already.
+pub const UDEV_NOTE_INSTALLED: &str =
+    "The rule that comes with Catav is installed. Reload the rules, or log out and back in:";
+/// The note above the commands.
+pub fn udev_note(rule_installed: bool) -> &'static str {
+    if rule_installed {
+        UDEV_NOTE_INSTALLED
+    } else {
+        UDEV_NOTE
+    }
+}
 /// Below them: what they grant (the README's "Be aware what that grants").
 pub const UDEV_WARNING: &str =
     "Every program you run can then read and type keys, not only Catav. The README says more.";
@@ -113,14 +150,15 @@ pub const COPIED: &str = "Copied";
 /// How to let the cat read the keyboards on Linux, for every place that says so: the note, the
 /// README's commands as selectable text, a Copy button if `copied` is given (it says whether the
 /// commands were copied since), and the warning of what they grant.
-pub fn linux_help(ui: &mut Ui, copied: Option<&mut bool>) {
-    caption(ui, UDEV_NOTE);
-    ui.add(egui::Label::new(RichText::new(UDEV_COMMANDS).monospace().small()).selectable(true));
+pub fn linux_help(ui: &mut Ui, copied: Option<&mut bool>, rule_installed: bool) {
+    let commands = udev_commands(rule_installed);
+    caption(ui, udev_note(rule_installed));
+    ui.add(egui::Label::new(RichText::new(commands).monospace().small()).selectable(true));
     if let Some(copied) = copied {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(if *copied { COPIED } else { COPY }).clicked() {
-                    ui.ctx().copy_text(UDEV_COMMANDS.to_string());
+                    ui.ctx().copy_text(commands.to_string());
                     *copied = true;
                 }
             });
@@ -148,7 +186,7 @@ fn keyboard(ui: &mut Ui, model: &Model) {
         return;
     }
     match model.system {
-        System::Linux => linux_help(ui, None),
+        System::Linux => linux_help(ui, None, model.rule_installed),
         System::Windows => {
             if model.keyboard == Some(KeyboardAccess::Denied) {
                 caption(ui, "Quit Catav and start it again.");

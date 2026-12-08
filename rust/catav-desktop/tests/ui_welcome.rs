@@ -10,7 +10,7 @@ use catav_desktop::keys::KeyboardAccess;
 use catav_desktop::store::Store;
 use catav_desktop::ui::painter::Painter;
 use catav_desktop::ui::pane;
-use catav_desktop::ui::settings::privacy::UDEV_COMMANDS;
+use catav_desktop::ui::settings::privacy::{UDEV_COMMANDS, udev_commands};
 use catav_desktop::ui::style;
 use catav_desktop::ui::welcome::{self, Step, WelcomeView};
 use catav_desktop::ui::{Action, Model, System, View, fonts};
@@ -294,6 +294,21 @@ fn copy_puts_the_commands_on_the_clipboard() {
         Some(UDEV_COMMANDS)
     );
     assert!(h.query_by_label("Copied").is_some());
+}
+
+/// With the rule installed by a package, the Keys step shows (and Copy copies) the commands
+/// without the copy.
+#[test]
+fn the_keys_step_shows_the_commands_for_the_rule_installed() {
+    let mut m = model(System::Linux, Some(KeyboardAccess::Denied));
+    m.rule_installed = true;
+    let mut h = form(view(Step::Keys), m);
+    assert!(h.query_by_label_contains("sudo cp").is_none());
+    click(&mut h, "Copy");
+    assert_eq!(
+        h.state().copies.first().map(String::as_str),
+        Some(udev_commands(true))
+    );
 }
 
 /// The commands the window shows are the README's: each line of them is in its "Keyboard access"

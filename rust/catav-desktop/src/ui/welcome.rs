@@ -199,7 +199,7 @@ impl WelcomeView {
                             | crate::keys::KeyboardAccess::NoDevices
                     )
                 ) {
-                    linux_help(ui, Some(&mut self.copied));
+                    linux_help(ui, Some(&mut self.copied), model.rule_installed);
                 }
             }
             System::Windows => caption(ui, SMARTSCREEN),

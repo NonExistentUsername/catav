@@ -16,6 +16,7 @@ use catav_desktop::keys::KeyboardAccess;
 use catav_desktop::secure::Detection;
 use catav_desktop::store::Store;
 use catav_desktop::ui::painter::{Painted, Painter};
+use catav_desktop::ui::settings::privacy::{UDEV_COMMANDS, udev_commands};
 use catav_desktop::ui::settings::{SettingsView, Tab};
 use catav_desktop::ui::style;
 use catav_desktop::ui::{Action, Model, ShortcutUi, System, View, fonts};
@@ -508,6 +509,40 @@ fn privacy_says_what_the_app_can_see() {
     m.keyboard = Some(KeyboardAccess::Ok);
     let h = form(view(&desktop).on(Tab::Privacy), m, SIZE.1);
     assert!(h.query_by_label_contains("70-catav-input.rules").is_none());
+}
+
+/// A package installed the rule: the commands skip the copy, reload the rules, and the note says
+/// that logging out and in also works.
+#[test]
+fn the_commands_skip_the_copy_when_a_package_installed_the_rule() {
+    let commands = udev_commands(true);
+    assert!(!commands.contains("cp"), "{commands}");
+    assert!(commands.contains("udevadm control --reload"));
+    assert!(commands.contains("udevadm trigger --subsystem-match=input"));
+    assert!(udev_commands(true).lines().count() >= 1);
+    let note = catav_desktop::ui::settings::privacy::udev_note(true);
+    assert!(note.contains("log out and back in"), "{note}");
+}
+
+/// Without a package, the rule is copied from the download, as the README says.
+#[test]
+fn the_commands_copy_the_rule_from_the_download_otherwise() {
+    assert_eq!(udev_commands(false), UDEV_COMMANDS);
+    assert!(UDEV_COMMANDS.contains("sudo cp catav-desktop/70-catav-input.rules"));
+}
+
+/// Privacy shows the commands for whether the rule is installed.
+#[test]
+fn privacy_shows_the_commands_for_the_rule_installed() {
+    let desktop = Desktop::new();
+    let mut m = model(&desktop, AppPrefs::desktop(), defaults(&desktop));
+    m.keyboard = Some(KeyboardAccess::Denied);
+    let h = form(view(&desktop).on(Tab::Privacy), m.clone(), SIZE.1);
+    assert!(h.query_by_label_contains("sudo cp").is_some());
+    m.rule_installed = true;
+    let h = form(view(&desktop).on(Tab::Privacy), m, SIZE.1);
+    assert!(h.query_by_label_contains("sudo cp").is_none());
+    assert!(h.query_by_label_contains("udevadm control").is_some());
 }
 
 /// Night eyes' place: estimated from the time zone's city, as the time sense resolves it; a

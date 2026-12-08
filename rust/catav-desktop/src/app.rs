@@ -918,6 +918,7 @@ impl Cat {
         Model {
             theme,
             keyboard: self.keys.access,
+            rule_installed: crate::ui::settings::privacy::rule_installed(),
             detection: self.keys.flow.route().detection(),
             zone: self.senses.zone().map(str::to_string),
             labels: self.keys.labels.current(),

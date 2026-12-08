@@ -91,6 +91,9 @@ pub struct Model {
     pub sections: Vec<Section>,
     /// Whether the keyboard can be read; `None` until the reader has looked.
     pub keyboard: Option<KeyboardAccess>,
+    /// Whether the keyboard rule is installed already (a package put it in place): the commands
+    /// shown then only reload the rules.
+    pub rule_installed: bool,
     /// Whether password fields can be told; `None` until the watcher has said.
     pub detection: Option<Detection>,
     /// The time zone's IANA id, as the time sense resolves it (Night eyes' estimate).
@@ -147,6 +150,7 @@ impl Default for Model {
             modules: ModuleSettings::default(),
             sections: vec![],
             keyboard: None,
+            rule_installed: false,
             detection: None,
             zone: None,
             labels: crate::keys::Labels::default(),
