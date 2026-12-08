@@ -305,20 +305,8 @@ fn concat(a: Vec<f64>, b: Vec<f64>) -> Vec<f64> {
     a.into_iter().chain(b).collect()
 }
 
-/// The scene called `name`, or `None`.
-pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
-    if let Some(activity) = name.strip_prefix("action:")
-        && let Some(a) = catalog.activities().iter().find(|a| a.name == activity)
-    {
-        let d = a.duration + 0.4;
-        return Some(Scenario {
-            events: vec![at(0.3, Ev::Play(a.clone()))],
-            ..Scenario::new(
-                name,
-                (0..12).map(|i| 0.3 + d * f64::from(i) / 11.0).collect(),
-            )
-        });
-    }
+/// The scenes of typing and keys.
+fn keys(name: &str) -> Option<Scenario> {
     let sc = Scenario::new;
     let s = match name {
         "idle" => sc(name, stride(0.5, 6.0, 0.5)),
@@ -378,6 +366,23 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
                 .collect(),
             ..sc(name, stride(0.4, 2.6, 0.2))
         },
+        "breakNudge" => Scenario {
+            events: stride_through(0.5, 6.0, 0.5)
+                .into_iter()
+                .flat_map(|t| key(KeyCode::A, "a", t))
+                .collect(),
+            config: config(|c| c.set_break_reminder(Some(3.0))),
+            ..sc(name, stride(2.5, 8.0, 0.5))
+        },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of falling asleep and waking.
+fn sleep(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
         "fallAsleep" => Scenario {
             fps: 30.0,
             ..sc(
@@ -398,6 +403,15 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
                 ],
             )
         },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of petting and locking the screen.
+fn petting_and_lock(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
         "petting" => {
             let mut ev = vec![];
             let (mut t, mut i) = (1.0, 0);
@@ -422,14 +436,15 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
                 ..sc(name, stride(0.5, 6.5, 0.5))
             }
         }
-        "breakNudge" => Scenario {
-            events: stride_through(0.5, 6.0, 0.5)
-                .into_iter()
-                .flat_map(|t| key(KeyCode::A, "a", t))
-                .collect(),
-            config: config(|c| c.set_break_reminder(Some(3.0))),
-            ..sc(name, stride(2.5, 8.0, 0.5))
-        },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of the popcorn bucket and the tea mug.
+fn popcorn_and_tea(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
         // The bucket pops in, then the first bites (the video covers the bites).
         "popcorn" => Scenario {
             events: vec![at(0.5, Ev::Video(true))],
@@ -447,19 +462,6 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
             ],
             fps: 30.0,
             ..sc(name, stride(5.9, 7.3, 0.1))
-        },
-        // On while idle (the put-on gesture), then off (lift and fade).
-        "headphones" | "headphonesThemed" => Scenario {
-            events: vec![
-                at(1.0, Ev::Headphones(true)),
-                at(3.0, Ev::Headphones(false)),
-            ],
-            fps: 30.0,
-            theme: (name == "headphonesThemed").then(|| CatTheme {
-                accessory: Accessory::Headphones,
-                ..CatTheme::default()
-            }),
-            ..sc(name, concat(stride(0.9, 2.1, 0.1), stride(3.0, 3.4, 0.1)))
         },
         // A winter date: the mug pops in, then the first sip (the video covers the sip).
         "tea" => Scenario {
@@ -483,6 +485,43 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
             fps: 30.0,
             ..sc(name, stride(5.9, 7.3, 0.1))
         },
+        // The video stops; 20 s later the bucket slides away.
+        "popcornEnd" => Scenario {
+            events: vec![at(0.5, Ev::Video(true)), at(5.0, Ev::Video(false))],
+            fps: 30.0,
+            ..sc(name, stride(24.8, 25.6, 0.1))
+        },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of headphones.
+fn headphones(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
+        // On while idle (the put-on gesture), then off (lift and fade).
+        "headphones" | "headphonesThemed" => Scenario {
+            events: vec![
+                at(1.0, Ev::Headphones(true)),
+                at(3.0, Ev::Headphones(false)),
+            ],
+            fps: 30.0,
+            theme: (name == "headphonesThemed").then(|| CatTheme {
+                accessory: Accessory::Headphones,
+                ..CatTheme::default()
+            }),
+            ..sc(name, concat(stride(0.9, 2.1, 0.1), stride(3.0, 3.4, 0.1)))
+        },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of Christmas and New Year.
+fn seasons(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
         // Christmas Eve: the hat pops on, snow falls and settles.
         "christmas" => Scenario {
             events: vec![at(0.1, Ev::LocalTime { month: 12, day: 24 })],
@@ -544,50 +583,6 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
             }),
             ..sc(name, vec![1.0, 3.0])
         },
-        // A meal from the bowl: looks down, munches, chews and glances up, licks its lips.
-        "routineEat" => Scenario {
-            events: vec![at(0.5, Ev::Play(Activity::eat_meal()))],
-            fps: 30.0,
-            config: sleep_delay(3600.0),
-            ..sc(name, vec![1.3, 2.3, 4.0, 4.2, 11.0, 12.0, 28.3, 30.2])
-        },
-        // A thorough wash, both sides, the chest, a slow blink.
-        "routineWash" => Scenario {
-            events: vec![at(0.5, Ev::Play(Activity::wash()))],
-            fps: 30.0,
-            config: sleep_delay(3600.0),
-            ..sc(name, vec![1.6, 3.4, 3.8, 11.6, 13.4, 21.2, 23.3, 24.7])
-        },
-        // Glances around, hops down, ear tips peek, puffs of litter, pops up proud.
-        "routineLitter" => Scenario {
-            events: vec![at(0.5, Ev::Play(Activity::litter_trip()))],
-            fps: 30.0,
-            config: sleep_delay(3600.0),
-            ..sc(name, vec![1.0, 2.3, 4.5, 5.85, 6.0, 6.2, 7.6, 12.0])
-        },
-        // The keyboard backlight, full or at a quarter (Custom).
-        "backlight" | "backlightLow" => Scenario {
-            events: type_text("glow", 1.5, 0.3),
-            fps: 30.0,
-            config: config(|c| {
-                c.modules.set(KeyboardBacklightModule::MODE, 2.0);
-                c.modules.set(
-                    KeyboardBacklightModule::BRIGHTNESS,
-                    if name == "backlight" { 1.0 } else { 0.25 },
-                );
-            }),
-            ..sc(name, vec![0.4, 1.0, 1.65, 2.5])
-        },
-        // After a (shortened) long stretch of typing, nodding off at the keys, then caught napping.
-        "dozing" => Scenario {
-            events: type_text(&"the quick brown fox ".repeat(15), 1.0, 0.25),
-            fps: 30.0,
-            config: config(|c| {
-                c.modules.set(DozingModule::AFTER, 60.0);
-                c.set_break_reminder(None);
-            }),
-            ..sc(name, vec![58.0, 61.5, 63.0, 64.5, 66.0, 68.0, 76.6, 77.2])
-        },
         // The countdown on the number row, then the finale and the sparkler.
         "newYearMidnight" => Scenario {
             events: vec![at(
@@ -617,15 +612,109 @@ pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
                 ..sc(name, vec![0.5, 0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.55])
             }
         }
-        // The video stops; 20 s later the bucket slides away.
-        "popcornEnd" => Scenario {
-            events: vec![at(0.5, Ev::Video(true)), at(5.0, Ev::Video(false))],
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of the daily routines.
+fn routines(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
+        // A meal from the bowl: looks down, munches, chews and glances up, licks its lips.
+        "routineEat" => Scenario {
+            events: vec![at(0.5, Ev::Play(Activity::eat_meal()))],
             fps: 30.0,
-            ..sc(name, stride(24.8, 25.6, 0.1))
+            config: sleep_delay(3600.0),
+            ..sc(name, vec![1.3, 2.3, 4.0, 4.2, 11.0, 12.0, 28.3, 30.2])
+        },
+        // A thorough wash, both sides, the chest, a slow blink.
+        "routineWash" => Scenario {
+            events: vec![at(0.5, Ev::Play(Activity::wash()))],
+            fps: 30.0,
+            config: sleep_delay(3600.0),
+            ..sc(name, vec![1.6, 3.4, 3.8, 11.6, 13.4, 21.2, 23.3, 24.7])
+        },
+        // Glances around, hops down, ear tips peek, puffs of litter, pops up proud.
+        "routineLitter" => Scenario {
+            events: vec![at(0.5, Ev::Play(Activity::litter_trip()))],
+            fps: 30.0,
+            config: sleep_delay(3600.0),
+            ..sc(name, vec![1.0, 2.3, 4.5, 5.85, 6.0, 6.2, 7.6, 12.0])
         },
         _ => return None,
     };
     Some(s)
+}
+
+/// The scenes of the keyboard backlight.
+fn backlight(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
+        // The keyboard backlight, full or at a quarter (Custom).
+        "backlight" | "backlightLow" => Scenario {
+            events: type_text("glow", 1.5, 0.3),
+            fps: 30.0,
+            config: config(|c| {
+                c.modules.set(KeyboardBacklightModule::MODE, 2.0);
+                c.modules.set(
+                    KeyboardBacklightModule::BRIGHTNESS,
+                    if name == "backlight" { 1.0 } else { 0.25 },
+                );
+            }),
+            ..sc(name, vec![0.4, 1.0, 1.65, 2.5])
+        },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scenes of dozing off at the keys.
+fn dozing(name: &str) -> Option<Scenario> {
+    let sc = Scenario::new;
+    let s = match name {
+        // After a (shortened) long stretch of typing, nodding off at the keys, then caught napping.
+        "dozing" => Scenario {
+            events: type_text(&"the quick brown fox ".repeat(15), 1.0, 0.25),
+            fps: 30.0,
+            config: config(|c| {
+                c.modules.set(DozingModule::AFTER, 60.0);
+                c.set_break_reminder(None);
+            }),
+            ..sc(name, vec![58.0, 61.5, 63.0, 64.5, 66.0, 68.0, 76.6, 77.2])
+        },
+        _ => return None,
+    };
+    Some(s)
+}
+
+/// The scene called `name`, or `None`: an `action:<activity>` scene, or the first family that
+/// knows the name.
+pub fn named(name: &str, catalog: &BehaviorCatalog) -> Option<Scenario> {
+    if let Some(activity) = name.strip_prefix("action:")
+        && let Some(a) = catalog.activities().iter().find(|a| a.name == activity)
+    {
+        let d = a.duration + 0.4;
+        return Some(Scenario {
+            events: vec![at(0.3, Ev::Play(a.clone()))],
+            ..Scenario::new(
+                name,
+                (0..12).map(|i| 0.3 + d * f64::from(i) / 11.0).collect(),
+            )
+        });
+    }
+    const FAMILIES: [fn(&str) -> Option<Scenario>; 9] = [
+        keys,
+        sleep,
+        petting_and_lock,
+        popcorn_and_tea,
+        headphones,
+        seasons,
+        routines,
+        backlight,
+        dozing,
+    ];
+    FAMILIES.iter().find_map(|family| family(name))
 }
 
 #[cfg(test)]

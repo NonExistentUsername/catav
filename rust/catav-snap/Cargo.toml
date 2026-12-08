@@ -10,3 +10,7 @@ catav-core = { path = "../catav-core" }
 catav-draw = { path = "../catav-draw" }
 # Writes and reads the frames as PNG.
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
+# The frame sidecars (`<name>.text.json`).
+serde = { version = "1", features = ["derive"] }
+# `float_roundtrip`: a rect reads back as the exact f64 that was written.
+serde_json = { version = "1", features = ["float_roundtrip"] }

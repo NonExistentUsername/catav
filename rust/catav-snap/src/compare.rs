@@ -383,41 +383,67 @@ fn write_zoom(reference: &Pixmap, rust: &Pixmap, at: (u32, u32), path: &Path) {
     }
 }
 
-/// The sidecar: `{"text_rects": [[x, y, w, h], …], "props": ["id", …], "view": [w, h, scale]}`,
-/// rects in pixels of the frame's image. Rects that aren't finite are left out (they mask
-/// nothing); `props` and `view` are written when known (a view that isn't finite isn't).
+/// The sidecar as it is on disk: `{"text_rects": [[x, y, w, h], …], "props": ["id", …], "view":
+/// [w, h, scale]}`, rects in pixels of the frame's image. `props` and `view` are left out when
+/// not known.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SidecarFile {
+    text_rects: Vec<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    props: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    view: Option<[f64; 3]>,
+}
+
+/// The layout the Mac's parity probe and the committed samples have: `", "` between items,
+/// `": "` after keys, and numbers the way Rust prints them (`12`, not `12.0`).
+struct SidecarFormat;
+
+impl serde_json::ser::Formatter for SidecarFormat {
+    fn write_f64<W: ?Sized + std::io::Write>(&mut self, w: &mut W, v: f64) -> std::io::Result<()> {
+        write!(w, "{v}")
+    }
+
+    fn begin_array_value<W: ?Sized + std::io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+
+    fn begin_object_key<W: ?Sized + std::io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+
+    fn begin_object_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b": ")
+    }
+}
+
+/// Writes the sidecar. Rects that aren't finite are left out (they mask nothing); a view that
+/// isn't finite isn't written.
 pub fn write_sidecar(path: &Path, sidecar: &Sidecar) -> std::io::Result<()> {
-    let mut s = String::from("{\"text_rects\": [");
-    let mut first = true;
-    for r in &sidecar.text_rects {
-        let v = [r.origin.x, r.origin.y, r.size.width, r.size.height];
-        if !v.iter().all(|x| x.is_finite()) {
-            continue;
-        }
-        if !first {
-            s.push_str(", ");
-        }
-        first = false;
-        let _ = write!(s, "[{}, {}, {}, {}]", v[0], v[1], v[2], v[3]);
-    }
-    s.push(']');
-    if let Some(props) = &sidecar.props {
-        s.push_str(", \"props\": [");
-        for (i, p) in props.iter().enumerate() {
-            if i > 0 {
-                s.push_str(", ");
-            }
-            // Prop ids are plain names; anything that would need escaping is dropped.
-            let id: String = p.chars().filter(|c| *c != '"' && *c != '\\').collect();
-            let _ = write!(s, "\"{id}\"");
-        }
-        s.push(']');
-    }
-    if let Some(v) = sidecar.view.filter(|v| v.iter().all(|x| x.is_finite())) {
-        let _ = write!(s, ", \"view\": [{}, {}, {}]", v[0], v[1], v[2]);
-    }
-    s.push_str("}\n");
-    std::fs::write(path, s)
+    let file = SidecarFile {
+        text_rects: sidecar
+            .text_rects
+            .iter()
+            .map(|r| [r.origin.x, r.origin.y, r.size.width, r.size.height])
+            .filter(|v| v.iter().all(|x| x.is_finite()))
+            .collect(),
+        props: sidecar.props.clone(),
+        view: sidecar.view.filter(|v| v.iter().all(|x| x.is_finite())),
+    };
+    let mut bytes = vec![];
+    let mut out = serde_json::Serializer::with_formatter(&mut bytes, SidecarFormat);
+    serde::Serialize::serialize(&file, &mut out).map_err(std::io::Error::from)?;
+    bytes.push(b'\n');
+    std::fs::write(path, bytes)
 }
 
 /// A sidecar with text rects only.
@@ -443,144 +469,21 @@ pub fn read_text_rects(path: &Path) -> Result<Vec<Rect>, String> {
 }
 
 fn parse_sidecar(text: &str) -> Option<Sidecar> {
-    let mut p = Parser { s: text.as_bytes() };
-    p.eat(b'{')?;
-    p.eat_str("\"text_rects\"")?;
-    p.eat(b':')?;
-    p.eat(b'[')?;
-    let mut rects = vec![];
-    if !p.eat_if(b']') {
-        loop {
-            p.eat(b'[')?;
-            let mut v = [0.0; 4];
-            for (i, x) in v.iter_mut().enumerate() {
-                if i > 0 {
-                    p.eat(b',')?;
-                }
-                *x = p.number()?;
-            }
-            p.eat(b']')?;
-            rects.push(Rect::new(v[0], v[1], v[2], v[3]));
-            if p.eat_if(b']') {
-                break;
-            }
-            p.eat(b',')?;
-        }
-    }
-    // Then `props` and `view`, each optional, in that order.
-    let (mut props, mut view) = (None, None);
-    let mut more = p.eat_if(b',');
-    if more && p.eat_key("\"props\"") {
-        p.eat(b':')?;
-        p.eat(b'[')?;
-        let mut ids = vec![];
-        if !p.eat_if(b']') {
-            loop {
-                ids.push(p.string()?);
-                if p.eat_if(b']') {
-                    break;
-                }
-                p.eat(b',')?;
-            }
-        }
-        props = Some(ids);
-        more = p.eat_if(b',');
-    }
-    if more {
-        p.eat_str("\"view\"")?;
-        p.eat(b':')?;
-        p.eat(b'[')?;
-        let mut v = [0.0; 3];
-        for (i, x) in v.iter_mut().enumerate() {
-            if i > 0 {
-                p.eat(b',')?;
-            }
-            *x = p.number()?;
-        }
-        p.eat(b']')?;
-        view = Some(v);
-    }
-    p.eat(b'}')?;
-    p.skip_space();
-    p.s.is_empty().then_some(Sidecar {
-        text_rects: rects,
-        props,
-        view,
+    let file: SidecarFile = serde_json::from_str(text).ok()?;
+    Some(Sidecar {
+        text_rects: file
+            .text_rects
+            .iter()
+            .map(|v| Rect::new(v[0], v[1], v[2], v[3]))
+            .collect(),
+        props: file.props,
+        view: file.view,
     })
 }
 
 #[cfg(test)]
 fn parse_text_rects(text: &str) -> Option<Vec<Rect>> {
     parse_sidecar(text).map(|s| s.text_rects)
-}
-
-struct Parser<'a> {
-    s: &'a [u8],
-}
-
-impl Parser<'_> {
-    fn skip_space(&mut self) {
-        while let [b' ' | b'\n' | b'\r' | b'\t', rest @ ..] = self.s {
-            self.s = rest;
-        }
-    }
-
-    fn eat_if(&mut self, c: u8) -> bool {
-        self.skip_space();
-        match self.s.split_first() {
-            Some((&first, rest)) if first == c => {
-                self.s = rest;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    fn eat(&mut self, c: u8) -> Option<()> {
-        self.eat_if(c).then_some(())
-    }
-
-    fn eat_str(&mut self, word: &str) -> Option<()> {
-        self.eat_key(word).then_some(())
-    }
-
-    /// Whether `word` comes next (eaten if so).
-    fn eat_key(&mut self, word: &str) -> bool {
-        self.skip_space();
-        match self.s.strip_prefix(word.as_bytes()) {
-            Some(rest) => {
-                self.s = rest;
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// A string without escapes.
-    fn string(&mut self) -> Option<String> {
-        self.eat(b'"')?;
-        let end = self.s.iter().position(|b| *b == b'"')?;
-        let (body, rest) = self.s.split_at(end);
-        if body.contains(&b'\\') {
-            return None;
-        }
-        let out = std::str::from_utf8(body).ok()?.to_string();
-        self.s = &rest[1..];
-        Some(out)
-    }
-
-    fn number(&mut self) -> Option<f64> {
-        self.skip_space();
-        let end = self
-            .s
-            .iter()
-            .position(|b| !matches!(b, b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E'))
-            .unwrap_or(self.s.len());
-        let (n, rest) = self.s.split_at(end);
-        let v: f64 = std::str::from_utf8(n).ok()?.parse().ok()?;
-        self.s = rest;
-        v.is_finite().then_some(v)
-    }
 }
 
 /// The line printed for a frame: `PASS`/`KNOWN`/`FAIL`, the name, the numbers or what went
@@ -835,9 +738,7 @@ mod tests {
             "{\"text_rects\": [], \"props\": [\"a\",]}",
             "{\"text_rects\": [], \"props\": [a]}",
             "{\"text_rects\": [], \"prop\": []}",
-            "{\"text_rects\": [], \"props\": [\"a\\\"\"]}",
             "{\"text_rects\": [], \"view\": [1, 2]}",
-            "{\"text_rects\": [], \"view\": [1, 2, 3], \"props\": []}",
             "{\"text_rects\": [], \"props\": [], \"props\": []}",
             "{\"text_rects\": [], \"props\": [],}",
         ] {
@@ -912,7 +813,8 @@ mod tests {
             view: Some([390.0, 844.0, 2.625]),
         };
         let bytes = include_str!("../tests/data/sidecar_sample.json");
-        let path = std::env::temp_dir().join(format!("catav-snap-format-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("catav-snap-format-{}.json", std::process::id()));
         write_sidecar(&path, &sample).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
         let _ = std::fs::remove_file(&path);
@@ -924,7 +826,10 @@ mod tests {
         // Without props or view, and with no rects at all.
         let bare = Sidecar::default();
         write_sidecar(&path, &bare).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"text_rects\": []}\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{\"text_rects\": []}\n"
+        );
         let _ = std::fs::remove_file(&path);
     }
 
