@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirrors of CatKit's settings values (CatKit/Behavior/ModuleSettings.swift) under its names: the
+// The settings values, under the names 1.0.0 stored them by: the
 // options a module declares come from the core's catalog (`BehaviorCatalog.standard`); a value is
 // read and changed here, in Swift, so SwiftUI's bindings don't cross the bridge per render. The
 // core takes a value as the contract's `Settings` JSON and checks every key against its catalog.
@@ -65,8 +65,7 @@ public struct SettingSpec: Sendable {
     public let shownWhenEquals: (name: String, value: Double)?
 }
 
-/// The module switches and option values the person chose (a mirror of CatKit's
-/// `ModuleSettings`). Anything not set is at its default, so an empty one is the cat as it ships.
+/// The module switches and option values the person chose (`ModuleSettings`). Anything not set is at its default, so an empty one is the cat as it ships.
 /// Any value is kept, not just a declared choice.
 ///
 /// It encodes as the contract's `Settings` JSON: `{"<module id>":bool, "<module>.<name>":bool|

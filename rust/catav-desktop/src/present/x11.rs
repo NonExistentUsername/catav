@@ -9,7 +9,7 @@
 //!   on the head would take the person's typing) and `_NET_WM_USER_TIME` is 0 (don't focus on
 //!   map). Our connection is synced before winit maps the window on its own.
 //! - **Drawing:** softbuffer's X11 backend (MIT-SHM `PutImage` of the damaged rects). Its
-//!   buffer's top byte reaches the server as alpha on a depth-32 window: Task 6's spike under
+//!   buffer's top byte reaches the server as alpha on a depth-32 window: a test under
 //!   Xvfb read back every pixel, alpha and colour, exactly. The buffer keeps the last frame
 //!   (age 1), so only the damage is copied in.
 //! - **Input:** the SHAPE input region is the head and back (x11rb, on a connection of our

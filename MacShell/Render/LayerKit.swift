@@ -5,8 +5,7 @@ import QuartzCore
 /// whole 200 × 172 canvas with its anchor at the origin, so paths use canvas coordinates
 /// and transforms can pivot around any canvas point.
 ///
-/// Copied from `CatKit/Render/LayerKit.swift` (the slice the layer executor uses), with
-/// `roundedFont` from `CatRenderer`.
+/// The slice of the layer toolkit that the layer executor uses, with a `roundedFont`.
 enum LayerKit {
     static func group(_ canvas: CGSize) -> CALayer {
         let l = CALayer()

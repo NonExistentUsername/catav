@@ -4,22 +4,22 @@ import Testing
 @testable import MacShell
 
 // Differential tests: MacShell's stats store, typing speed and placement (on the Rust core) held
-// to CatKit's, 1.0.0's Swift engine, by its recorded answers (`RecordedAnswers`):
-// `Fixtures/StatsPlacementTests.<test>.json`, and the stats files CatKit's store wrote
+// to what 1.0.0 gave, by its recorded answers (`RecordedAnswers`):
+// `Fixtures/StatsPlacementTests.<test>.json`, and the stats files 1.0.0's store wrote
 // (`….stats.json`, `….buddhist.json`, `….japanese.json`), which MacShell loads as they are. Each
-// test checks it has every case the live comparison with CatKit had, and that it generated the
+// test checks it has every case that was recorded, and that it generated the
 // same inputs the answers were recorded for (`InputDigest`).
 
 @Suite struct StatsPlacementTests {
     // MARK: - Stats
 
-    /// Review Focus 1, upgrading from 1.0.0: a stats file CatKit's store wrote (60 days of
+    /// Upgrading from 1.0.0: a stats file 1.0.0's store wrote (60 days of
     /// history from 2026-10-01: the clocks go back on 10-25 in Kyiv, eight Mondays) loads
-    /// unchanged, and every query answers as CatKit's over those days and the weeks around them.
-    /// The file MacShell then writes holds the days as CatKit read them (a downgrade keeps them).
-    @Test func aCatKitStatsFileLoads() throws {
-        let old = try RecordedAnswers.load("StatsPlacementTests.aCatKitStatsFileLoads", as: RecordedQueries.self)
-        let written = try RecordedAnswers.data("StatsPlacementTests.aCatKitStatsFileLoads.stats.json")
+    /// unchanged, and every query answers as 1.0.0's over those days and the weeks around them.
+    /// The file MacShell then writes holds the days as 1.0.0 read them (a downgrade keeps them).
+    @Test func aStatsFileFrom1_0_0Loads() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.aStatsFileFrom1_0_0Loads", as: RecordedQueries.self)
+        let written = try RecordedAnswers.data("StatsPlacementTests.aStatsFileFrom1_0_0Loads.stats.json")
         let oldDays = try JSONDecoder().decode(StatsFile.self, from: written).days
         #expect(oldDays.count == 47)
         #expect(old.answers.count == 264)
@@ -39,29 +39,29 @@ import Testing
     }
 
     struct NonGregorian: Codable {
-        /// Queries over 34 days from BE 2567-02-09, CatKit's days in Buddhist years.
+        /// Queries over 34 days from BE 2567-02-09, 1.0.0's days in Buddhist years.
         var buddhist: RecordedQueries
         /// Today at BE 2567-02-29 23:00.
         var leapDay: Day
-        /// Queries over 9 days from 2026-11-27, CatKit's days in Reiwa years.
+        /// Queries over 9 days from 2026-11-27, 1.0.0's days in Reiwa years.
         var japanese: RecordedQueries
     }
 
-    /// The ruling on 1.0.0's calendars: CatKit named days in the person's calendar, so a Thai
+    /// The ruling on 1.0.0's calendars: 1.0.0 named days in the person's calendar, so a Thai
     /// (Buddhist) or Japanese file holds that calendar's year numbers, while MacShell counts
     /// Gregorian days. Loading re-keys such a file's days to their Gregorian dates, once (what it
-    /// saves is version 2, which loads as it is), and every query answers as CatKit's on the same
+    /// saves is version 2, which loads as it is), and every query answers as 1.0.0's on the same
     /// dates, the days named in Gregorian. The Buddhist history (BE 2567-02-12 … 03-06, 2024:
     /// Mondays on 02-12, 02-19, 02-26 and 03-04) has a leap day and a month's end.
-    @Test func aNonGregorianCatKitFileKeepsItsHistory() throws {
-        let old = try RecordedAnswers.load("StatsPlacementTests.aNonGregorianCatKitFileKeepsItsHistory", as: NonGregorian.self)
-        let written = try RecordedAnswers.data("StatsPlacementTests.aNonGregorianCatKitFileKeepsItsHistory.buddhist.json")
-        let jWritten = try RecordedAnswers.data("StatsPlacementTests.aNonGregorianCatKitFileKeepsItsHistory.japanese.json")
+    @Test func aNonGregorianFileFrom1_0_0KeepsItsHistory() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.aNonGregorianFileFrom1_0_0KeepsItsHistory", as: NonGregorian.self)
+        let written = try RecordedAnswers.data("StatsPlacementTests.aNonGregorianFileFrom1_0_0KeepsItsHistory.buddhist.json")
+        let jWritten = try RecordedAnswers.data("StatsPlacementTests.aNonGregorianFileFrom1_0_0KeepsItsHistory.japanese.json")
         let oldDays = try JSONDecoder().decode(StatsFile.self, from: written).days
         #expect(oldDays.count == 16)
         #expect(old.buddhist.answers.count == 102)
         #expect(old.japanese.answers.count == 27)
-        #expect(oldDays.allSatisfy { $0.day.hasPrefix("2567-") }, "CatKit named the days in Buddhist years")
+        #expect(oldDays.allSatisfy { $0.day.hasPrefix("2567-") }, "1.0.0 named the days in Buddhist years")
         #expect(oldDays.contains { $0.day == "2567-02-29" })
         try Self.withDirectory { dir in
             var buddhist = Calendar(identifier: .buddhist)
@@ -115,18 +115,18 @@ import Testing
         var inputs: String
         /// Queries over 40 days from 2026-10-13, after the keys.
         var queries: RecordedQueries
-        /// The days CatKit's store saved after the keys, then a year on after one more key, then
+        /// The days 1.0.0's store saved after the keys, then a year on after one more key, then
         /// after a reset.
         var days, daysAYearOn, daysAfterReset: [StatsFile.Day]
         /// Queries over 3 days from 2026-10-13, after the reset.
         var queriesAfterReset: RecordedQueries
     }
 
-    /// Keys and speeds recorded into the store (`recordingInputs`), CatKit's as its `AppModel`
+    /// Keys and speeds recorded into the store (`recordingInputs`), 1.0.0's as its `AppModel`
     /// recorded them (presses only, no auto-repeats), over midnights, the end of daylight saving
     /// and pauses either side of the 2 s active gap; a year later the old days are pruned.
-    @Test func recordingMatchesCatKit() throws {
-        let old = try RecordedAnswers.load("StatsPlacementTests.recordingMatchesCatKit", as: Recording.self)
+    @Test func recordingMatchesTheRecordedDays() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.recordingMatchesTheRecordedDays", as: Recording.self)
         #expect(old.queries.answers.count == 120)
         #expect(old.days.count == 15)
         #expect(old.daysAYearOn.count == 1)
@@ -165,14 +165,14 @@ import Testing
 
     struct Wpm: Codable {
         var inputs: String
-        /// CatKit's speed at each key's `wpmProbes`, in order; nil for none.
+        /// 1.0.0's speed at each key's `wpmProbes`, in order; nil for none.
         var wpm: [Double?]
     }
 
-    /// The typing speed, fed every key (`wpmInputs`; CatKit's `TypingMetrics` was fed as its
+    /// The typing speed, fed every key (`wpmInputs`; 1.0.0's `TypingMetrics` was fed as its
     /// `AppModel` fed it, presses only, no auto-repeats), asked after every key and between keys.
-    @Test func wpmMatchesCatKit() throws {
-        let old = try RecordedAnswers.load("StatsPlacementTests.wpmMatchesCatKit", as: Wpm.self)
+    @Test func wpmMatchesTheRecordedSpeeds() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.wpmMatchesTheRecordedSpeeds", as: Wpm.self)
         let inputs = Self.wpmInputs()
         #expect(inputs.count == 6000)
         #expect(Self.digest(inputs.map { (t: $0.t, key: $0.key, wpm: nil) }) == old.inputs, "the inputs")
@@ -245,8 +245,8 @@ import Testing
     /// Every placement function over a grid of window frames, anchors (each corner, offsets in and
     /// beyond the screen), screen sets (one, two either side, three, none) and display ids
     /// (attached or not; main and preferred or not).
-    @Test func placementMatchesCatKit() throws {
-        let old = try RecordedAnswers.load("StatsPlacementTests.placementMatchesCatKit", as: PlacementAnswers.self)
+    @Test func placementMatchesTheRecordedPlacements() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.placementMatchesTheRecordedPlacements", as: PlacementAnswers.self)
         #expect(MacShell.ScreenCorner.allCases.map(\.rawValue) == old.corners)
         let cases = Self.placementCases(corners: old.corners)
         #expect(cases.count == 14_742)
@@ -292,7 +292,7 @@ import Testing
 
     static let placementSizes = [CGSize(width: 140, height: 120), CGSize(width: 180, height: 155), CGSize(width: 240, height: 206)]
 
-    /// The questions `placementMatchesCatKit` asks, in order (each screen set's displays by id).
+    /// The questions `placementMatchesTheRecordedPlacements` asks, in order (each screen set's displays by id).
     static func placementCases(corners: [String]) -> [PlacementCase] {
         let screenSets: [[UInt32: CGRect]] = [
             [1: CGRect(x: 0, y: 0, width: 1440, height: 875)],
@@ -324,7 +324,7 @@ import Testing
                     for id in ids {
                         let anchor = Anchor(displayID: id, corner: corner, offset: offset)
                         for size in sizes {
-                            // CatKit fell back to an arbitrary display when neither the anchor's nor
+                            // 1.0.0 fell back to an arbitrary display when neither the anchor's nor
                             // the main one is attached (the core takes the lowest id); the app always
                             // passes an attached main display.
                             for mainID in ids where frames[mainID] != nil || frames[id] != nil || frames.count <= 1 {
@@ -379,10 +379,10 @@ import Testing
         struct Stored: Codable {
             /// What 1.0.0 stored (`catav.anchor`: `JSONEncoder`'s data, its keys in its order).
             var stored: String
-            /// CatKit's encoding with sorted keys.
+            /// 1.0.0's encoding with sorted keys.
             var sorted: String
             var anchor: Anchor
-            /// Where CatKit placed the cat, `[x, y, width, height]`.
+            /// Where 1.0.0 placed the cat, `[x, y, width, height]`.
             var frame: [Double]
         }
 
@@ -395,10 +395,10 @@ import Testing
         var dragged: [Dragged]
     }
 
-    /// Review Focus 1: the anchor 1.0.0 stored (`catav.anchor`, `JSONEncoder`'s data) reads back as
-    /// MacShell's `CornerAnchor` field for field, encodes as CatKit's did, and places the cat where
-    /// CatKit did through the core; the core's own anchors store the same way. (`Anchor` decodes as
-    /// CatKit's `CornerAnchor` did: the same keys and types.)
+    /// The anchor 1.0.0 stored (`catav.anchor`, `JSONEncoder`'s data) reads back as
+    /// MacShell's `CornerAnchor` field for field, encodes as 1.0.0's did, and places the cat where
+    /// 1.0.0 did through the core; the core's own anchors store the same way. (`Anchor` decodes as
+    /// 1.0.0's `CornerAnchor` did: the same keys and types.)
     @Test func anchorJSONRoundTrips() throws {
         let old = try RecordedAnswers.load("StatsPlacementTests.anchorJSONRoundTrips", as: AnchorAnswers.self)
         let suite = "catav.tests.\(UUID().uuidString)"
@@ -427,7 +427,7 @@ import Testing
             #expect(frame == Self.rect(o.frame), "\(o.anchor)")
         }
 
-        // After a drag: the core's anchor stores as CatKit's would.
+        // After a drag: the core's anchor stores as 1.0.0's would.
         let drags = [CGRect(x: -237.25, y: 40.5, width: 180, height: 155), CGRect(x: -1400, y: 700.125, width: 240, height: 206)]
         #expect(old.dragged.count == drags.count)
         for (frame, o) in zip(drags, old.dragged) {
@@ -455,8 +455,8 @@ import Testing
     }
 
     /// Full screen: one of the app's windows within 1 pt of the screen's frame, each edge.
-    @Test func fullScreenMatchesCatKit() throws {
-        let old = try RecordedAnswers.load("StatsPlacementTests.fullScreenMatchesCatKit", as: FullScreenAnswers.self)
+    @Test func fullScreenMatchesTheRecordedAnswers() throws {
+        let old = try RecordedAnswers.load("StatsPlacementTests.fullScreenMatchesTheRecordedAnswers", as: FullScreenAnswers.self)
         let cases = Self.fullScreenCases()
         #expect(cases.count == 240)
         #expect(old.answers.count == cases.count)
@@ -582,7 +582,7 @@ import Testing
                 (d.day, d.keys, d.activeSeconds, d.wpmSum, d.wpmCount, d.peakWPM, d.averageWPM)
         }
 
-        /// CatKit's day key as MacShell names the day (Gregorian).
+        /// 1.0.0's day key as MacShell names the day (Gregorian).
         func rekeyed(_ rekey: (String) -> String) -> Day {
             var d = self
             d.day = rekey(day)
@@ -606,7 +606,7 @@ import Testing
         }
     }
 
-    /// CatKit's answers to today, the week, the streak and the recap at each of `queryDates`, its
+    /// 1.0.0's answers to today, the week, the streak and the recap at each of `queryDates`, its
     /// days in one table.
     struct RecordedQueries: Codable {
         struct Answer: Codable {
@@ -623,7 +623,7 @@ import Testing
         var answers: [Answer]
     }
 
-    /// A stats file as 1.0.0's CatKit read it (`StatsStore.File`; the version not looked at), every
+    /// A stats file as 1.0.0 read it (`StatsStore.File`; the version not looked at), every
     /// day's numbers required.
     struct StatsFile: Codable {
         struct Day: Codable, Equatable {
@@ -647,7 +647,7 @@ import Testing
     }
 
     /// Today, the week, the streak and the recap at each of `queryDates` as recorded; returns how
-    /// many recaps there were and the longest streak. `rekey` names CatKit's days as MacShell does
+    /// many recaps there were and the longest streak. `rekey` names 1.0.0's days as MacShell does
     /// (its Gregorian day, for a store on another calendar).
     @discardableResult
     static func expectSameQueries(_ new: MacShell.StatsStore, _ old: RecordedQueries, from start: Date, days: Int,
@@ -669,7 +669,7 @@ import Testing
         return (recaps / 3, longest)
     }
 
-    /// The store saves the days CatKit's saved.
+    /// The store saves the days 1.0.0 saved.
     static func expectSameDays(_ new: MacShell.StatsStore, _ old: [StatsFile.Day], at url: URL,
                                sourceLocation: SourceLocation = #_sourceLocation) throws {
         try new.save()
@@ -695,7 +695,7 @@ import Testing
         try data.write(to: url)
     }
 
-    /// An anchor's fields; decodes and encodes as CatKit's `CornerAnchor` did (the same keys and
+    /// An anchor's fields; decodes and encodes as 1.0.0's `CornerAnchor` did (the same keys and
     /// types, the corner by its raw value).
     struct Anchor: Codable, Equatable {
         var displayID: UInt32

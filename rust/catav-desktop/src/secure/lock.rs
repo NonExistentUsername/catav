@@ -1,4 +1,4 @@
-//! The session's lock screen (Task 9's privacy carry): GNOME Shell's and KDE's lock screens run
+//! The session's lock screen (a privacy rule): GNOME Shell's and KDE's lock screens run
 //! in the session, so evdev goes on reading the keys typed there, the unlock password among
 //! them. While the session is locked every key stops at the password gate
 //! (`KeyRoute::set_locked`): nothing reaches the brain, the statistics or the pop-ups, the held

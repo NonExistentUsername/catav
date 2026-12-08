@@ -1,4 +1,4 @@
-//! The statistics window: the Mac's menu bar popover (`Catav/UI/MenuBarView.swift`), 304 pt wide.
+//! The statistics window: the Mac's menu bar popover, 304 pt wide.
 //! From the top:
 //! - the header: "Catav", what the cat is doing (or "Hidden"), and the Show Cat switch;
 //! - notices: the keyboard can't be read, a password field has the focus ("Not looking");

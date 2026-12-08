@@ -1,6 +1,6 @@
 //! General (the Mac's `GeneralSettings`): "Open at login", the cat's size and key pop-ups and how
 //! to move the cat, and the hide shortcut's recorder. The display picker and "Hide when an app is
-//! in full screen" are the Mac's only (map §1.1).
+//! in full screen" are the Mac's only.
 //!
 //! - **Open at login** is the OS's own state ([`LoginItem`]), read each time the tab opens and
 //!   again after each change; a change that fails says why beside the switch.

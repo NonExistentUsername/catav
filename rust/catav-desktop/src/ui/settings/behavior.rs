@@ -402,7 +402,7 @@ pub fn city(zone: &str) -> Option<String> {
     Some(last.replace('_', " "))
 }
 
-/// `v` as C's `%g` writes it (Swift's `String(format: "%g")`): six significant digits, no
+/// `v` as C's `printf` writes `%g`: six significant digits, no
 /// trailing zeros, an exponent below 1e-4 or from 1e6.
 pub fn format_g(v: f64) -> String {
     if !v.is_finite() {

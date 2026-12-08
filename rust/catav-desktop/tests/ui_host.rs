@@ -2,11 +2,11 @@
 //! app's one winit loop, each made when opened and dropped when closed, its events routed by
 //! window id.
 //!
-//! - Review Focus 1: closing one of them (its close button, Alt+F4, the window manager) closes
+//! - Closing one of them (its close button, Alt+F4, the window manager) closes
 //!   only it; a closed window's late `Destroyed` reaches nobody (on Linux the cat's presenter
 //!   would read it as its own close, and quit).
-//! - Review Focus 2: opening or raising one never goes through winit's `focus_window`, which on
-//!   Windows injects an Alt press the key reader would read (spike §7): only through the
+//! - Opening or raising one never goes through winit's `focus_window`, which on
+//!   Windows injects an Alt press the key reader would read: only through the
 //!   [`Raise`] seam (Windows: `SetForegroundWindow`).
 //! - Settings closed costs nothing: no egui context, nothing due.
 
@@ -104,7 +104,7 @@ impl Raise<UiWindow> for Recorder {
     }
 }
 
-/// Review Focus 1: a Settings window's `CloseRequested` or `Destroyed` closes it alone; the same
+/// A Settings window's `CloseRequested` or `Destroyed` closes it alone; the same
 /// events for it after it closed (the window manager's late `Destroyed`) go nowhere; the cat's
 /// presenter sees none of them, while its own window's events still reach it.
 #[test]
@@ -188,7 +188,7 @@ fn closing_a_window_keeps_the_cat() {
     assert!(windows.is_open(Surface::Settings));
 }
 
-/// Review Focus 2: opening a window raises it through the [`Raise`] seam, once; opening it again
+/// Opening a window raises it through the [`Raise`] seam, once; opening it again
 /// while it is open raises the same window through the seam and makes no second one; a window
 /// that couldn't be made raises nothing. The windows themselves are asked for nothing else.
 /// And in the sources, winit's `focus_window` is called only by the Linux raise.
@@ -311,8 +311,7 @@ fn a_window_opens_centred_on_the_cats_display() {
 ///   is asked nothing);
 /// - minimized, the OS's raise (`OsRaise`: the tray's Settings… or a second launch while it is
 ///   open) brings it back (where a window manager takes the minimize: openbox, Wine);
-/// - closed in the middle of the preview, nothing is left (no context, no pane, nothing due:
-///   Review Focus 5), and its late events (the X server's `Destroyed`) reach nobody.
+/// - closed in the middle of the preview, nothing is left (no context, no pane, nothing due), and its late events (the X server's `Destroyed`) reach nobody.
 #[test]
 fn settings_closed_costs_nothing() {
     let windows = Windows::<UiWindow>::new();
@@ -566,7 +565,7 @@ mod real {
                         UiWindow::open(
                             event_loop,
                             Surface::Settings,
-                            // In the middle of a ▶ preview (Review Focus 5).
+                            // In the middle of a ▶ preview.
                             Box::new(
                                 SettingsView::new(Desktop::new(), None, "0.1.0")
                                     .previewing(ModuleID::REACTIONS),

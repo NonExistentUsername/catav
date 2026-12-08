@@ -1,4 +1,4 @@
-//! The CPU probe's command line and presets (`make energy`'s, `Catav/Debug/EnergyProbe.swift`).
+//! The CPU probe's command line and presets (`make energy`'s, as the Mac's energy probe has them).
 
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::module::ModuleID;

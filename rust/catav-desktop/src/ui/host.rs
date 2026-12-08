@@ -1,4 +1,4 @@
-//! The window host (spike §2, §7): each of the app's windows ([`Surface`]) is a plain winit
+//! The window host: each of the app's windows ([`Surface`]) is a plain winit
 //! window on the app's one loop, with its own egui context and a softbuffer surface the CPU
 //! raster paints (X11 `PutImage`, Windows GDI). It is made when it opens and dropped whole when
 //! it closes, so Settings closed costs the loop nothing: no context, no fonts, no timers.
@@ -6,11 +6,11 @@
 //! - **Routing** ([`route_event`]): a window's events go to the open window with its id; else
 //!   to the cat's window if it is the cat's (Linux); else nowhere. A closed window's late
 //!   `Destroyed` thus reaches nobody: the cat's presenter would read it as its own close, and
-//!   quit (Review Focus 1).
+//!   quit.
 //! - **Opening** ([`UiWindow::open`]): the window is made hidden, its first frame painted, then
 //!   shown (a hidden Windows window gets no `WM_PAINT`), centred on the cat's display.
 //!   [`Windows::open_or_raise`] then raises it through [`Raise`], the only way the host brings a
-//!   window forward (Review Focus 2: on Windows winit's `focus_window` injects an Alt press that
+//!   window forward (on Windows winit's `focus_window` injects an Alt press that
 //!   the key reader would read). Opened again while open (the tray's Settings…, a second
 //!   launch), the raise restores a minimized window and focuses it. On first open, Windows'
 //!   `SetForegroundWindow` takes effect; on X11 the raise does nothing yet (winit's focus waits
@@ -116,7 +116,7 @@ pub struct OsRaise;
 impl Raise<UiWindow> for OsRaise {
     /// Restored if minimized, then `SetForegroundWindow`; never winit's `focus_window`, which
     /// sends a synthetic Alt press (`SendInput`) when the window isn't in front, and Raw Input
-    /// would read it as a key (spike §7). A tray click leaves the process the right to the
+    /// would read it as a key. A tray click leaves the process the right to the
     /// foreground; without it, Windows flashes the taskbar button instead.
     fn raise(&mut self, window: &UiWindow) {
         use windows::Win32::Foundation::HWND;

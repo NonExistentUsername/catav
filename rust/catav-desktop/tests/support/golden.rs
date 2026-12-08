@@ -1,6 +1,5 @@
 //! The windows' golden PNGs (`tests/golden/ui/`), shared by the UI tests: a frame matches its PNG
-//! within 1/255 a channel on 99.9 % of the pixels (GL and the CPU raster differ by at most that,
-//! spike §1). `CATAV_RECORD_UI=1` records the PNGs again. A frame that doesn't match is kept in
+//! within 1/255 a channel on 99.9 % of the pixels (GL and the CPU raster differ by at most that). `CATAV_RECORD_UI=1` records the PNGs again. A frame that doesn't match is kept in
 //! the build's scratch folder (`target/tmp/ui-actual/`), which CI uploads when the goldens fail.
 
 use std::path::PathBuf;

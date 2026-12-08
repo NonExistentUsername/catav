@@ -1,5 +1,5 @@
-//! One cat (Review Focus 5): a second launch finds the first, asks it for Settings (which also
-//! shows the cat, map G18), and ends.
+//! One cat: a second launch finds the first, asks it for Settings (which also
+//! shows the cat), and ends.
 //! Linux: an abstract Unix socket named for the user; Windows: a named mutex, then `WM_COPYDATA`
 //! to the first's message window. The test runs two processes, as two launches are: this test
 //! binary again, as the second.
@@ -32,7 +32,7 @@ fn test_name() -> String {
     }
 }
 
-/// Review Focus 5 and map G18: the first launch claims the name and listens; a second process
+/// The first launch claims the name and listens; a second process
 /// claiming the same name is told it is the second (it signalled the first, and ends with 0),
 /// and the first is asked for Settings, once (the app's loop gets it as
 /// `UserEvent::Instance(Request::Settings)`: Settings opens and the cat shows). A third claim,
@@ -90,7 +90,7 @@ fn second_launch_child() {
 }
 
 /// What the second launch says, as bytes on the socket and as `WM_COPYDATA`'s tag and data:
-/// "settings", and nothing else is taken (another tag, other bytes, phase 4a's "show", a
+/// "settings", and nothing else is taken (another tag, other bytes, an old "show" request, a
 /// request too long).
 #[test]
 fn requests_round_trip() {

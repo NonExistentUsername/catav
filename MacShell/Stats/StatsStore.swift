@@ -1,9 +1,8 @@
 import Foundation
 
-// Mirrors of CatKit's `DayStats`, `WeeklyRecap` and `StatsStore` (CatKit/Stats/StatsStore.swift), by
-// the same names, for the Mac app on the Rust core. The file, the lock and the calendar stay here;
-// the counting, the queries and the typing speed (CatKit's `TypingMetrics`, which `AppModel` kept
-// beside the store) are the core's, behind one `RustStats`. A file 1.0.0 wrote loads unchanged; on
+// `DayStats`, `WeeklyRecap` and `StatsStore`, with the names 1.0.0 used, for the Mac app on the
+// Rust core. The file, the lock and the calendar stay here;
+// the counting, the queries and the typing speed (1.0.0 kept the speed in `AppModel`, beside the store) are the core's, behind one `RustStats`. A file 1.0.0 wrote loads unchanged; on
 // a calendar that isn't Gregorian, its days are re-keyed to their Gregorian dates (`load`).
 
 /// One day of typing, as counts only. Never which keys, never text.
@@ -65,7 +64,7 @@ public final class StatsStore: @unchecked Sendable {
 
     // MARK: Recording
 
-    /// Every key as it comes, as CatKit's `AppModel` handed keys to its store and metrics: a press
+    /// Every key as it comes, as 1.0.0's `AppModel` handed keys to its store and metrics: a press
     /// that isn't an auto-repeat counts toward the day's keys and active time and, if it types a
     /// character, toward the typing speed. Its characters go to the core for this call only.
     public func recordKey(_ e: KeyEvent, at date: Date) {
@@ -156,7 +155,7 @@ extension StatsStore {
         }
         guard var file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
         if file.version >= RustStats.fileVersion { return String(data: data, encoding: .utf8) }
-        // The key leaves the era out: 1.0.0's days (a year at most) are in today's, as CatKit read them.
+        // The key leaves the era out: 1.0.0's days (a year at most) are in today's, as 1.0.0 read them.
         let era = naming.component(.era, from: Date())
         for i in file.days.indices {
             if let key = gregorianKey(file.days[i].day, namedIn: naming, era: era, gregorian: gregorian) {
@@ -169,7 +168,7 @@ extension StatsStore {
         return (try? encoder.encode(file)).map { String(decoding: $0, as: UTF8.self) }
     }
 
-    /// The Gregorian day key (CatKit's `"%04d-%02d-%02d"`) of `key`, a day named in `naming` in
+    /// The Gregorian day key (`"%04d-%02d-%02d"`, as 1.0.0 wrote it) of `key`, a day named in `naming` in
     /// `era`; nil if `key` isn't a day of that calendar (it is kept as it is).
     static func gregorianKey(_ key: String, namedIn naming: Calendar, era: Int, gregorian: Calendar) -> String? {
         let parts = key.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }

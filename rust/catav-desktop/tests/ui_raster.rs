@@ -1,4 +1,4 @@
-//! The windows' CPU raster (`ui::raster`, spike §1 and §8): a fixed egui scene, with text in
+//! The windows' CPU raster (`ui::raster`): a fixed egui scene, with text in
 //! Latin, Cyrillic and Japanese, a checkbox, a combo, a slider and a rounded frame, painted at
 //! 1×, 1.5× and 2× with the bundled fonts only, against golden PNGs in `tests/golden/ui/`. The
 //! raster needs no GPU or window, so this runs on every OS; it guards egui's painting rules the
@@ -91,7 +91,7 @@ fn to_pixmap(frame: &Frame) -> Pixmap {
 }
 
 /// The raster's pixels match the golden PNGs within 1/255 a channel on 99.9 % of the pixels
-/// (GL and the CPU raster differ by at most that, spike §1); the frame is opaque.
+/// (GL and the CPU raster differ by at most that); the frame is opaque.
 #[test]
 fn raster_matches_golden() {
     for (ppp, name) in [
@@ -113,7 +113,7 @@ fn raster_matches_golden() {
     }
 }
 
-/// A cat pane's pixels go straight into the frame (spike §8), clipped to the frame and to the
+/// A cat pane's pixels go straight into the frame, clipped to the frame and to the
 /// part asked for: that part takes the pane's pixels, and nothing outside it changes.
 #[test]
 fn blit_copies_a_pane_into_the_frame() {

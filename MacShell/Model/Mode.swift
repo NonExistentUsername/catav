@@ -1,6 +1,6 @@
 import Foundation
 
-/// Names a node of the behavior tree (a mirror of CatKit's `Mode`). Leaves are what the brain
+/// Names a node of the behavior tree. Leaves are what the brain
 /// reports as the cat's mode (`catav_cat_mode`); branch nodes group them.
 public struct Mode: Hashable, Sendable, CustomStringConvertible {
     public let name: String

@@ -238,7 +238,7 @@ fn no_labels_while_gated() {
     assert_eq!(h.asked.get(), asked);
 }
 
-/// Task 2's glue, tested: the cat learns the ISO keyboard through `Change::IsoKeyboard`, the
+/// The cat learns the ISO keyboard through `Change::IsoKeyboard`, the
 /// prefs are saved, and a new run starts in `PcIso`.
 #[test]
 fn iso_is_remembered() {

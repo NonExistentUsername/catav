@@ -1,4 +1,4 @@
-//! Password fields (spec §2, §4; Review Focus 3): while one has focus, no key reaches the cat's
+//! Password fields (the spec's privacy rules): while one has focus, no key reaches the cat's
 //! brain, its statistics or its pop-ups; the keys held as it takes focus are let go, and the cat
 //! covers its eyes. The focus comes from a `FocusSource` on a thread of its own, as the app's do
 //! (UI Automation on Windows, AT-SPI on Linux): here a fake one the test drives, its messages
@@ -146,7 +146,7 @@ impl Loop {
     }
 }
 
-/// Review Focus 3: a password field takes focus while Shift and J are held (pop-ups on). The
+/// A password field takes focus while Shift and J are held (pop-ups on). The
 /// held keys are let go in the cat (no paw stays down) and the cat is told; it covers its eyes,
 /// and keeps them covered while the person types in the field, past the brain's 3 s window
 /// after the last key it saw (the field's keys are reported as the keyboard's use, nothing
@@ -612,7 +612,7 @@ impl LockSource for FakeLock {
     }
 }
 
-/// Task 9's privacy carry: a Linux lock screen (GNOME Shell's, KDE's) runs in the session, so
+/// A Linux lock screen (GNOME Shell's, KDE's) runs in the session, so
 /// evdev reads the keys typed there, the unlock password among them. While the session is
 /// locked every key stops at the gate as in a password field: nothing reaches the brain, the
 /// statistics or the pop-ups, the keys held as it locks are let go, and the cat covers its eyes.

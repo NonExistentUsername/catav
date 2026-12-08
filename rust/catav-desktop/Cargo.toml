@@ -13,7 +13,7 @@ catav-shell = { path = "../catav-shell" }
 # prefs.json is checked to be a JSON object before it's read (catav-shell's own serde_json).
 serde_json = "1"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
-# Settings, the stats window and the first-run window (phase 4b): egui lays them out and the app's
+# Settings, the stats window and the first-run window: egui lays them out and the app's
 # own raster paints its triangles (`ui::raster`, no GL). No default features: egui's own fonts stay
 # out (the bundled Noto subsets and the system UI font draw its text).
 egui = { version = "0.35.0", default-features = false }
@@ -23,10 +23,10 @@ egui = { version = "0.35.0", default-features = false }
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
 # egui's input from winit's events (no clipboard, links, Wayland or AccessKit: the app is an X11
-# client, and screen readers aren't in phase 4b).
+# client, and screen readers aren't supported).
 egui-winit = { version = "0.35.0", default-features = false }
 
-# Linux: softbuffer's X11 backend presents the ARGB window (its alpha survives, Task 6's spike);
+# Linux: softbuffer's X11 backend presents the ARGB window (its alpha survives, as checked under Xvfb);
 # x11rb sets the SHAPE input region and the window manager's states, reads the screen saver
 # extension's idle time in X11 sessions, and its libxcb connection (dlopened, as winit's) hands
 # xkbcommon the X server's keymap (and tells the keycap labels when the layout changes: the XKB

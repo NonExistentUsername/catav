@@ -1,5 +1,4 @@
-//! The tray: the app's menu, as the Mac's menu bar extra (`Catav/UI/MenuBarView.swift`) is in
-//! phase 4a:
+//! The tray: the app's menu, as the Mac's menu bar extra is:
 //! - what the cat is doing (the brain's status line, `CatSession::status_text`; "Hidden" while
 //!   hidden), never anything typed;
 //! - a line when the keyboard can't be read ([`KEYBOARD_NOTICE`]) or password fields can't be
@@ -11,7 +10,7 @@
 //! the click was: [`Anchor`]), as the Mac's menu bar popover opens; the menu is the right click's
 //! (Windows; a Linux panel shows it itself).
 //!
-//! The icon is the Mac's menu bar glyph (`MenuBarIcon.swift`'s cat head), drawn at start-up with
+//! The icon is the Mac's menu bar glyph (the cat's head), drawn at start-up with
 //! tiny-skia ([`icon_rgba`]): light with a dark outline and dark eyes, as the Mac's template
 //! image can't follow a Windows or Linux panel's colours.
 //!

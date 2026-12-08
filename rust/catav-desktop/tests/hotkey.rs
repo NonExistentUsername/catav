@@ -1,7 +1,7 @@
 //! The hide shortcut in the key flow (`catav_desktop::flow`; Linux's matching, which Windows
 //! replaces with `RegisterHotKey`) and the pure side of Windows' registration (`hotkey`).
 //!
-//! Review Focus 4: the shortcut pressed in a password field or at the lock screen hides or shows
+//! The shortcut pressed in a password field or at the lock screen hides or shows
 //! the cat, and no key of it reaches the brain, the statistics or the pop-ups. It is matched on
 //! key codes, once for a held chord, and a recorder takes only keys that passed the gate.
 
@@ -142,10 +142,10 @@ impl App {
 
 const CHORD: [u16; 3] = [LEFT_CTRL, LEFT_ALT, LEFT_SUPER];
 
-/// Review Focus 4. The shortcut is pressed (a) with nothing wrong, (b) in a password field and
+/// The shortcut is pressed (a) with nothing wrong, (b) in a password field and
 /// (c) at the lock screen: each time it says to toggle the cat, once. In the field and at the
-/// lock screen none of its keys reaches the statistics, the brain or the pop-ups, as in phase
-/// 4a's `password_focus_drops_keys_and_covers_eyes`; outside them its key goes on to all three
+/// lock screen none of its keys reaches the statistics, the brain or the pop-ups, as in
+/// `password_focus_drops_keys_and_covers_eyes`; outside them its key goes on to all three
 /// unchanged.
 fn behind_the_gate(shortcut: Shortcut, mods: &[u16], key: u16, popup: Option<&str>) {
     let mut app = App::new(Some(shortcut));

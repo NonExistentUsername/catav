@@ -1,8 +1,7 @@
 import CoreFoundation
 import Foundation
 
-/// Keeps the person's module switches and options in their preferences (a mirror of CatKit's
-/// `ModuleSettingsStore`): a switch under `catav.<module>.on`, an option under
+/// Keeps the person's module switches and options in their preferences (as 1.0.0 did): a switch under `catav.<module>.on`, an option under
 /// `catav.<module>.<key>`. Only values the person set are stored, so anything untouched follows
 /// the module's (possibly newer) default. Which keys are read and written, and the migration of
 /// the pre-phase-8 keys, are the core's (`catav_settings_load`, `catav_settings_save`); this side
@@ -39,7 +38,7 @@ public enum ModuleSettingsStore {
         return out
     }
 
-    /// Each value as CatKit's store writes it: a Bool or a Double.
+    /// Each value as 1.0.0's store wrote it: a Bool or a Double.
     private static func write(_ writes: [String: SettingValue], to defaults: UserDefaults) {
         for (key, value) in writes {
             switch value {

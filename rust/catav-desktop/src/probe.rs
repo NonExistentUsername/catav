@@ -1,5 +1,5 @@
 //! The CPU probe (`--probe <preset>`): `make energy`'s presets on the Windows and Linux cat
-//! (`Catav/Debug/EnergyProbe.swift`, `EnergyMeter.swift`). The cat runs in its corner as usual,
+//! (the Mac's energy probe). The cat runs in its corner as usual,
 //! at the Large size, with the preset's settings (nothing is read or written); after a 10 s
 //! warm-up the process's own CPU time is measured over 30 s (or `--seconds`) and printed as
 //! `ENERGY <preset> catav X%` (% of one core), then the app quits.

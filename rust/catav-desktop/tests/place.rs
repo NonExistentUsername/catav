@@ -1,4 +1,4 @@
-//! Where the cat's window goes (Task 10): the core's `Placement` (y up, the Mac's) at the edge of
+//! Where the cat's window goes: the core's `Placement` (y up, the Mac's) at the edge of
 //! the OS's y-down pixels, the anchor remembered for the display it was put down on, by a display
 //! id that survives restarts, and the corner kept through a scale change.
 
@@ -215,7 +215,7 @@ fn settle_keeps_the_cat_on_its_display() {
     assert!(settle(&[], far).is_none());
 }
 
-/// Task 6's carry: a scale change while the cat is dragged rescales the pointer's offset from
+/// A scale change while the cat is dragged rescales the pointer's offset from
 /// the window's corner, so the cat stays under the pointer at its new size; and the corner is
 /// computed for the window's final size after a scale change at start-up.
 #[test]

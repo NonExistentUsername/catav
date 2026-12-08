@@ -5,7 +5,7 @@ import QuartzCore
 /// tree. Each displayed frame the shell steps the cat (`catav_step`), reads the ops that bring
 /// the tree to its drawing (`catav_layer_ops`) and applies them here.
 ///
-/// The stream is the phase 3a plan's "Op stream" contract, written by `catav_draw::layer_ops`,
+/// The stream is the one `catav_draw::layer_ops` writes (its docs are the contract),
 /// whose `OpTree` is the reference executor this one reproduces on real layers:
 /// - a format-version byte (1), then ops, each `[code u8][handle u32][payload]`, little-endian,
 ///   the last one `EndFrame`. An unchanged frame is an empty stream;
@@ -127,7 +127,7 @@ public final class LayerExecutor {
     }
 
     /// The frame `stream` draws, applied to a fresh tree, as an image `scale` pixels a point:
-    /// drawn with `render(in:)` exactly as CatKit's `CatView.snapshot(scale:)` does, into an sRGB
+    /// drawn with `render(in:)` exactly as the view's own snapshot does, into an sRGB
     /// premultiplied bitmap of ⌊W·scale⌋ × ⌊H·scale⌋ pixels. `canvasSize` is the view's size in
     /// points (W × H): the canvas is scaled to its width and placed as `place(canvas:in:)` does,
     /// so the frame is bottom-aligned and a fractional height cuts off the top. Nil for a

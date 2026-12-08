@@ -1,6 +1,6 @@
-//! egui's triangles painted on the CPU (spike §1 (c) and §8), as `egui_glow`'s shader and blend
+//! egui's triangles painted on the CPU, as `egui_glow`'s shader and blend
 //! paint them: no GL, no driver, no threads. GL and this raster's pixels differ by at most 1/255
-//! a channel (spike §1).
+//! a channel.
 //!
 //! - **Fill:** every mesh triangle inside its clip rectangle (in pixels, rounded, as GL's
 //!   scissor), pixel centres sampled, with a top-left fill rule so shared edges are drawn once.
@@ -9,7 +9,7 @@
 //!   GL framebuffer stores it.
 //! - **Textures** ([`Textures`]) are kept from egui's deltas as 8-bit texels and sampled as the
 //!   texture's options say (linear or nearest; clamped, repeated or mirrored).
-//! - **The frame** ([`Frame`]) is premultiplied RGBA8 (spike §8: a quarter of the f32 frame's
+//! - **The frame** ([`Frame`]) is premultiplied RGBA8 (a quarter of the f32 frame's
 //!   memory traffic). A cat pane's pixels go straight into it ([`blit`]), not through a texture.
 //!
 //! Deterministic, with no OS in it: the golden tests (`tests/ui_raster.rs`) run everywhere.
@@ -200,12 +200,12 @@ pub fn blit(frame: &mut Frame, origin: (i32, i32), pixels: &Pixmap, within: Pixe
     }
 }
 
-/// The smaller of `x` and `y` (Swift's `min`, as the workspace's `math::min`, in f32).
+/// The smaller of `x` and `y` (as the workspace's `math::min`, in f32).
 fn min(x: f32, y: f32) -> f32 {
     if y < x { y } else { x }
 }
 
-/// The larger of `x` and `y` (Swift's `max`).
+/// The larger of `x` and `y` (as the workspace's `math::max`).
 fn max(x: f32, y: f32) -> f32 {
     if y >= x { y } else { x }
 }

@@ -3,7 +3,7 @@
 //! "hello there" (the Mac's `CatPreview`), on the Mac's soft stage (`PreviewStage`: a rounded
 //! gradient that keeps a black cat readable in light and dark).
 //!
-//! Its frames don't go through egui (spike §8, the previews' two CPU cuts): the pane steps on
+//! Its frames don't go through egui (the previews' two CPU cuts): the pane steps on
 //! its own clock at the desktop pacer's rates, redraws only the cat's damage
 //! (`render_region`, as the cat's window does), composes that over the stage, and says which
 //! window pixels changed; the painter copies just those into the window's frame
@@ -42,7 +42,7 @@ use tiny_skia::{
 pub const DEMO_TEXT: &str = "hello there";
 /// The demo cat doesn't nap while the person picks a colour: it falls asleep after 15 minutes.
 pub const DEMO_SLEEP_DELAY: f64 = 15.0 * 60.0;
-/// The seed of the demo cat and of the portraits: a manual CatKit view's.
+/// The seed of the demo cat and of the portraits: the seed a manual cat view had in 1.0.0.
 pub const SEED: u64 = 42;
 /// The stage's corner radius, in points (the Mac's 16 at its 320 pt stage; a little less here).
 const CORNER: f32 = 12.0;

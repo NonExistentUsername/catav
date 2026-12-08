@@ -161,7 +161,7 @@ pub fn run(command: Command, instance: Option<Listener>) -> Result<(), String> {
         .map_err(|e| format!("the event loop: {e}"))?;
     // No raw device events: on Linux they would wake the loop at every mouse move; on Windows
     // winit would register the keyboard for Raw Input, which is per process (the last
-    // registration wins) and is the key reader's (Task 8).
+    // registration wins) and is the key reader's.
     event_loop.listen_device_events(DeviceEvents::Never);
     let proxy = event_loop.create_proxy();
     // A second launch's requests from now on, before the cat's slow start: they wait in the loop

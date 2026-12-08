@@ -1,7 +1,7 @@
 import Foundation
 
-// Mirrors of the part of CatKit's catalog Settings and the menu read (CatKit/Behavior/Module.swift,
-// BehaviorCatalog.swift, StandardCatalog.swift, BehaviorPreview.swift), under its names. The core
+// The part of the behavior catalog that Settings and the menu read: modules, catalog and
+// previews, under the names 1.0.0 used. The core
 // owns the catalog; `catav_catalog_json` hands over a flat copy of what Settings shows (the
 // modules' parts, which hold closures, stay in the core), read once.
 
@@ -79,7 +79,7 @@ public struct BehaviorCatalog: Sendable {
     /// Sleep's "Fall asleep after" default, in seconds (`BrainConfig.sleepDelay`).
     let sleepDelay: TimeInterval
 
-    /// The features with a switch, in Settings' order (CatKit's lists the core cat too, in the
+    /// The features with a switch, in Settings' order (the core's own list has the core cat too, in the
     /// catalog's order; it has no switch and no options, and the store needs no list).
     public var modules: [any BehaviorModule] { settingsOrder }
 

@@ -2,11 +2,11 @@ import Foundation
 import Testing
 @testable import MacShell
 
-// Differential tests: MacShell's settings, catalog and theme (on the Rust core) held to CatKit's,
-// 1.0.0's Swift engine, by its recorded answers (`RecordedAnswers`):
+// Differential tests: MacShell's settings, catalog and theme (on the Rust core) held to what 1.0.0
+// gave, by its recorded answers (`RecordedAnswers`):
 // `Fixtures/SettingsBridgeTests.<test>.json`, and the preferences 1.0.0 wrote
-// (`….storedSettingsReadAsCatKitReadsThem.plist`), which MacShell is given as they are. Each test
-// checks it has every case the live comparison with CatKit had. A value is written as `stored`
+// (`….settingsFrom1_0_0ReadBack.plist`), which MacShell is given as they are. Each test
+// checks it has every case that was recorded. A value is written as `stored`
 // writes it: `b:true`, `n:1.5`.
 
 @Suite struct SettingsBridgeTests {
@@ -67,8 +67,8 @@ import Testing
         var sleepDelay: Double
     }
 
-    @Test func catalogMatchesCatKit() throws {
-        let old = try RecordedAnswers.load("SettingsBridgeTests.catalogMatchesCatKit", as: Catalog.self)
+    @Test func catalogMatchesTheRecordedCatalog() throws {
+        let old = try RecordedAnswers.load("SettingsBridgeTests.catalogMatchesTheRecordedCatalog", as: Catalog.self)
         #expect(old.modules.count == 16)
         #expect(old.modules.flatMap(\.settings).count == 32)
         #expect(old.modules.flatMap(\.previews).count == 42)
@@ -119,23 +119,23 @@ import Testing
             var isBool: Bool
         }
 
-        /// The pre-phase-8 keys CatKit migrated.
+        /// The keys of earlier versions that 1.0.0 migrated.
         var legacyKeys: [Legacy]
-        /// What CatKit's store read, after its migration.
+        /// What 1.0.0's store read, after its migration.
         var values: [String: String]
-        /// Every `catav.*` value after CatKit's migration (`stored`).
+        /// Every `catav.*` value after 1.0.0's migration (`stored`).
         var stored: [String: String]
-        /// The theme CatKit read back.
+        /// The theme 1.0.0 read back.
         var theme: Theme
     }
 
-    /// Review Focus 1, upgrading from 1.0.0: preferences CatKit wrote (every module key but the
+    /// Upgrading from 1.0.0: preferences 1.0.0 wrote (every module key but the
     /// new homes of half the legacy keys, then all 10 legacy keys, one switch stored as a number
     /// and one number as a switch, as `defaults write` can, then a theme), read back by MacShell
-    /// exactly as CatKit read them, and the legacy keys copied the same way.
-    @Test func storedSettingsReadAsCatKitReadsThem() throws {
-        let old = try RecordedAnswers.load("SettingsBridgeTests.storedSettingsReadAsCatKitReadsThem", as: Stored.self)
-        let written = try Self.preferences("SettingsBridgeTests.storedSettingsReadAsCatKitReadsThem.plist")
+    /// exactly as 1.0.0 read them, and the legacy keys copied the same way.
+    @Test func settingsFrom1_0_0ReadBack() throws {
+        let old = try RecordedAnswers.load("SettingsBridgeTests.settingsFrom1_0_0ReadBack", as: Stored.self)
+        let written = try Self.preferences("SettingsBridgeTests.settingsFrom1_0_0ReadBack.plist")
         #expect(old.legacyKeys.count == 10)
         #expect(old.values.count == 50)
         #expect(old.stored.count == 61)
@@ -146,7 +146,7 @@ import Testing
             for (key, value) in written { shell.set(value, forKey: key) }
             let new = MacShell.ModuleSettingsStore.load(from: shell)
             #expect(Self.values(new) == old.values)
-            // The migration wrote what CatKit's wrote, of the same types.
+            // The migration wrote what 1.0.0 wrote, of the same types.
             #expect(Self.stored(shell) == old.stored)
             #expect(Self.stored(shell)["catav.sleep.fallAsleepAfter"] == "n:100.0")
             #expect(Self.stored(shell)["catav.reactions.on"] == "b:false")
@@ -169,14 +169,14 @@ import Testing
     struct Saved: Codable {
         /// Every switch and option set away from its default (a place set, with its coordinates).
         var settings: [String: String]
-        /// What CatKit's store wrote of them (`stored`).
+        /// What 1.0.0's store wrote of them (`stored`).
         var stored: [String: String]
         /// What it wrote of the defaults.
         var storedDefaults: [String: String]
     }
 
-    @Test func saveWritesWhatCatKitWrites() throws {
-        let old = try RecordedAnswers.load("SettingsBridgeTests.saveWritesWhatCatKitWrites", as: Saved.self)
+    @Test func saveWritesWhat1_0_0Wrote() throws {
+        let old = try RecordedAnswers.load("SettingsBridgeTests.saveWritesWhat1_0_0Wrote", as: Saved.self)
         #expect(old.settings.count == 50)
         #expect(old.stored.count == 50)
         try Self.withDefaults { shell in
@@ -279,7 +279,7 @@ import Testing
             #expect(Self.values(c) == o.after, "\(o.storageKey)")
         }
 
-        // The typed keys read and write what CatKit's do.
+        // The typed keys read and write what 1.0.0's did.
         var c = MacShell.ModuleSettings()
         #expect(c[MacShell.PettingModule.purrVolume] == old.typedKeys.purrVolume)
         #expect(c[MacShell.PettingModule.purr] == old.typedKeys.purr)
@@ -329,7 +329,7 @@ import Testing
     }
 
     struct Themes: Codable {
-        /// One of catsnap's 14 gallery looks, or one with Increase Contrast, and CatKit's JSON of it
+        /// One of the 14 gallery looks, or one with Increase Contrast, and 1.0.0's JSON of it
         /// (`JSONEncoder`, sorted keys).
         struct Look: Codable {
             var theme: Theme
@@ -346,8 +346,8 @@ import Testing
         var fur, eyes, accessory, keyboard: [Option]
     }
 
-    @Test func themeJSONRoundTripsCatKits() throws {
-        let old = try RecordedAnswers.load("SettingsBridgeTests.themeJSONRoundTripsCatKits", as: Themes.self)
+    @Test func themeJSONRoundTrips1_0_0sBytes() throws {
+        let old = try RecordedAnswers.load("SettingsBridgeTests.themeJSONRoundTrips1_0_0sBytes", as: Themes.self)
         #expect(old.gallery.count == 28)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -355,13 +355,13 @@ import Testing
             let data = Data(look.json.utf8)
             let new = try JSONDecoder().decode(MacShell.CatTheme.self, from: data)
             #expect(Theme(new) == look.theme)
-            // CatKit's bytes, so CatKit reads it back as the same look.
+            // 1.0.0's bytes, so 1.0.0 reads it back as the same look.
             #expect(try encoder.encode(new) == data)
             #expect(MacShell.CoreQuery.palette(new) != nil, "the core takes \(look.json)")
         }
         #expect(Theme(MacShell.CatTheme.ink) == old.ink)
 
-        // The options, in CatKit's order, with its names.
+        // The options, in 1.0.0's order, with its names.
         #expect(MacShell.FurColor.allCases.map { Themes.Option(raw: $0.rawValue, name: $0.displayName) } == old.fur)
         #expect(MacShell.EyeColor.allCases.map { Themes.Option(raw: $0.rawValue, name: $0.displayName) } == old.eyes)
         #expect(MacShell.Accessory.allCases.map { Themes.Option(raw: $0.rawValue, name: $0.displayName) } == old.accessory)
@@ -385,7 +385,7 @@ import Testing
 
     struct Palettes: Codable {
         struct Entry: Codable {
-            /// The look, as CatKit's JSON.
+            /// The look, as 1.0.0's JSON.
             var theme: String
             var palette: Palette
         }
@@ -393,8 +393,8 @@ import Testing
         var palettes: [Entry]
     }
 
-    @Test func palettesMatchCatKit() throws {
-        let old = try RecordedAnswers.load("SettingsBridgeTests.palettesMatchCatKit", as: Palettes.self)
+    @Test func palettesMatchTheRecordedPalettes() throws {
+        let old = try RecordedAnswers.load("SettingsBridgeTests.palettesMatchTheRecordedPalettes", as: Palettes.self)
         #expect(old.palettes.count == 28)
         for entry in old.palettes {
             let theme = try JSONDecoder().decode(MacShell.CatTheme.self, from: Data(entry.theme.utf8))
@@ -645,7 +645,7 @@ import Testing
         }
     }
 
-    /// MacShell's catalog as `catalogMatchesCatKit` records it, with the status lines of `modes`.
+    /// MacShell's catalog as `catalogMatchesTheRecordedCatalog` records it, with the status lines of `modes`.
     static func catalog(modes: [String]) -> Catalog {
         let standard = MacShell.BehaviorCatalog.standard
         return Catalog(

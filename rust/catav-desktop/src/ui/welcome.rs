@@ -1,4 +1,4 @@
-//! The first-run window: the Mac's onboarding (`Catav/UI/Onboarding/OnboardingView.swift`) in
+//! The first-run window: the Mac's onboarding in
 //! four steps, dots and Back / Continue below, the last step's button Start:
 //!
 //! 1. **Hello**, "Meet your desk cat": the cat waving;
@@ -12,7 +12,7 @@
 //!
 //! Only **Start** says the first run is done ([`Change::OnboardingDone`], then the window
 //! closes). Closing the window any other way leaves it unsaid, and the window shows again at the
-//! next launch (map §3, G19).
+//! next launch, as on the Mac.
 //!
 //! The panes of steps 1 and 3 are drawn without egui ([`CatPane`]); a step's pane lives only
 //! while the step shows. The window repaints only on input and when the keyboard's access

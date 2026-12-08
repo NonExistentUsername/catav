@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// A mirror of CatKit's `CatTheme` (CatKit/Render/CatTheme.swift): its Codable form, which is what
+// The `CatTheme`'s Codable form, which is what
 // 1.0.0 stored in `catav.theme` and what the core reads (`catav_set_theme`), and `.ink`. The
 // options' order and names (`allCases`, `displayName`) and the palette's swatch colors come from
 // the core (`catav_theme_options_json`, `catav_theme_palette_json`).
@@ -58,7 +58,7 @@ public struct CatTheme: Sendable, Equatable, Codable {
     public var palette: CatPalette { CoreQuery.palette(self) ?? .clear }
 }
 
-/// sRGB color with alpha (a mirror of CatKit's `RGBA`): straight-alpha components, 0…1.
+/// sRGB color with alpha : straight-alpha components, 0…1.
 public struct RGBA: Sendable, Equatable, Decodable {
     public var r, g, b, a: CGFloat
 
@@ -72,7 +72,7 @@ public struct RGBA: Sendable, Equatable, Decodable {
     public var cgColor: CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
 }
 
-/// The colors of a look that Settings shows (the part of CatKit's `CatPalette` the app reads):
+/// The colors of a look that Settings shows (the part of the palette the app reads):
 /// the fur and a calico's patches, the irises and the keyboard's body.
 public struct CatPalette: Sendable, Equatable, Decodable {
     public var fur: RGBA

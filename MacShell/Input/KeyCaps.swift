@@ -1,8 +1,8 @@
 import Foundation
 
 // What `LayoutLabels` needs of the cat's keyboard: its keys, with their role and fixed symbol,
-// and the US fallback labels. The tables are the core's (`catav_keyboard_json`); the types are
-// CatKit's names (`KeyCap`, `KeyRole`, `ModifierKind`, `Side`, `USKeyLabels`), decoded from its
+// and the US fallback labels. The tables are the core's (`catav_keyboard_json`); the types
+// (`KeyCap`, `KeyRole`, `ModifierKind`, `Side`, `USKeyLabels`, under the names 1.0.0 used) are decoded from its
 // JSON once per layout for the life of the process.
 
 /// One key on the cat's keyboard (its code, role and fixed symbol; the core keeps its position).

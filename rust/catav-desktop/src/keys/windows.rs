@@ -13,7 +13,7 @@
 //!   with a key state built from the modifier keys held ([`key_state`]) and the foreground
 //!   window's keyboard layout, without touching the layout's dead-key state (flag 4).
 //!
-//! **AltGr** (Review Focus 1): on a layout with AltGr (German, Polish, Ukrainian…), Windows
+//! **AltGr**: on a layout with AltGr (German, Polish, Ukrainian…), Windows
 //! makes the right Alt into Ctrl+Alt by sending a left Ctrl of its own first. Dropped here,
 //! AltGr+Q comes as the right Alt and Q, with the "@" `ToUnicodeEx` types for Ctrl+Alt+Q (the
 //! key state makes the right Alt Ctrl+Alt, as Windows does): a typed character, no Ctrl+Q

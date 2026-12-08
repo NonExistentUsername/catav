@@ -1,5 +1,5 @@
-//! Catav's own windows (phase 4b): Settings, the stats window and the first-run window, in egui,
-//! painted by the app's CPU raster (no GL, spike verdict). Each is a plain winit window on the
+//! Catav's own windows: Settings, the stats window and the first-run window, in egui,
+//! painted by the app's CPU raster (no GL). Each is a plain winit window on the
 //! app's one loop, made when opened and dropped when closed (`host`).
 //!
 //! - A window shows a [`View`]: what it lays out from the app's [`Model`] (a read-only snapshot),

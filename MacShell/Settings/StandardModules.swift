@@ -1,7 +1,7 @@
 import Foundation
 
 // The standard catalog's modules the app names in code (`SleepModule()`, `PettingModule.purr`),
-// mirrors of CatKit's under its names: their titles, options, previews and defaults are the
+// under the names 1.0.0 used: their titles, options, previews and defaults are the
 // catalog's, and their rules (bedtime, which senses to read) are the core's, asked through the
 // bridge. Only what the app reads is here.
 

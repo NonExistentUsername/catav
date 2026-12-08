@@ -1,6 +1,6 @@
 //! The keyboard on Windows and Linux: every key the person presses, wherever they type, as the
 //! cat's key events (`catav_core::input::key_event::KeyEvent`), as the Mac's event tap makes
-//! them (`MacShell/Input/EventTapLogic.swift`).
+//! them.
 //!
 //! - [`windows`]: Raw Input, keyboard only, delivered to the cat's window in the background
 //!   (`RIDEV_INPUTSINK`); the records cleaned of what isn't a key, Windows' synthetic left Ctrl
@@ -32,8 +32,8 @@ use catav_shell::labels::labels_for;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Whether the app can read the keyboard, for the tray (Task 10) and the first-run window
-/// (phase 4b) to explain.
+/// Whether the app can read the keyboard, for the tray and the first-run window to
+/// explain.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum KeyboardAccess {
     /// At least one keyboard is read.

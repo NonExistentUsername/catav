@@ -1,12 +1,12 @@
 //! The cat's window and what draws it, one per OS. winit keeps the event loop; the window is the
-//! presenter's (ecosystem study §1):
+//! presenter's:
 //! - **Windows** ([`windows`]): our own `CreateWindowExW` layered window (winit drops
 //!   `WS_EX_LAYERED` from its own windows), drawn with `UpdateLayeredWindowIndirect` from a
 //!   premultiplied BGRA DIB and the damage as `prcDirty`; click-through but over the head and
 //!   back, by toggling `WS_EX_TRANSPARENT` from a cursor poll at each frame.
 //! - **Linux** ([`x11`]): a winit window with a 32-bit ARGB visual (an X11 client, XWayland on
-//!   Wayland desktops), drawn through softbuffer's X11 backend, whose alpha survives (Task 6's
-//!   spike); its SHAPE input region is the head and back; `_NET_WM_STATE_ABOVE`,
+//!   Wayland desktops), drawn through softbuffer's X11 backend, whose alpha survives (checked
+//!   under Xvfb); its SHAPE input region is the head and back; `_NET_WM_STATE_ABOVE`,
 //!   `SKIP_TASKBAR`, `SKIP_PAGER` and `STICKY`.
 //!
 //! The window's size is the frame's: a frame of a new size (a new scale) resizes it.

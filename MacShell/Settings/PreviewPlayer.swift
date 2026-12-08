@@ -2,8 +2,7 @@ import Foundation
 
 /// Plays one `BehaviorPreview` on a cat of its own: a sandbox that runs only the previewed feature,
 /// with the person's options for it and the scene's setup on top, and that senses nothing but the
-/// scene's scripted steps. Settings shows its `view` live. A mirror of CatKit's
-/// `Behavior/PreviewPlayer.swift` on the Rust core, which holds the scene, its script and the
+/// scene's scripted steps. Settings shows its `view` live. It runs on the Rust core, which holds the scene, its script and the
 /// sandbox (`catav_preview_*`), played by module and preview id.
 ///
 /// The view's frames drive the scene: each moves it on by the time since the last frame, at most

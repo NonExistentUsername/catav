@@ -2,8 +2,7 @@ import AppKit
 import CCatav
 import QuartzCore
 
-/// The living cat on the Rust core, drawn by Core Animation (a mirror of CatKit's `CatView` as the
-/// Mac app uses it: `CatKit/View/CatView.swift` is the behavior reference).
+/// The living cat on the Rust core, drawn by Core Animation.
 ///
 /// Each frame of the display link is one `catav_step` (the clock, the pointer, one session step and
 /// the renderer's drawing), then one `catav_layer_ops`, applied by the `LayerExecutor` in one
@@ -82,7 +81,7 @@ public final class CatView: NSView {
     }
     /// When set, the cat types this text on a loop (settings preview, onboarding).
     public var demoText: String? { didSet { demoQueue.removeAll(); nextDemoLoop = now + 0.8 } }
-    /// Demo typing's time from one key press to the next, drawn per key: CatKit's 0.13–0.24 s
+    /// Demo typing's time from one key press to the next, drawn per key: 1.0.0's 0.13–0.24 s
     /// (about 5.4 keys/s). Only the energy probe's `typing` preset changes it (a steady 1/8 s), so
     /// it is the `Probe` SPI's, not the app's API.
     @_spi(Probe) public var demoKeyInterval: ClosedRange<TimeInterval> = 0.13...0.24
@@ -223,7 +222,7 @@ public final class CatView: NSView {
     // MARK: - Frame
 
     /// One frame at `t`: demo typing's keys due by then, the step, the purr's change, then the
-    /// layer ops applied, and the display link set to the mode's frame rate. (CatKit sent the
+    /// layer ops applied, and the display link set to the mode's frame rate. (1.0.0 sent the
     /// pointer before the demo keys; here it goes with the step, after them, at the same time.)
     private func step(to t: TimeInterval, pointer: RustCat.Pointer) {
         runDemo(at: t)
@@ -281,7 +280,7 @@ public final class CatView: NSView {
     // MARK: - Portraits
 
     /// A square head-and-shoulders portrait of a cat in `theme` (settings swatches, avatars), as
-    /// CatKit's: a cat seeded as a manual CatKit view is (42), 0.6 s in at 30 fps, drawn in a
+    /// 1.0.0 drew it: a cat seeded as a manual cat view is (42), 0.6 s in at 30 fps, drawn in a
     /// 200 × 172 view at `pixels` / 88 pixels a point and cropped to (56, 12, 88, 88). nil if the
     /// core refuses the theme or the image can't be made.
     public static func portrait(theme: CatTheme, pixels: CGFloat) -> CGImage? {

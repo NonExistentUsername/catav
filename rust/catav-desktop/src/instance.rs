@@ -1,4 +1,4 @@
-//! One cat a person (Review Focus 5): the first launch claims a name of the user's and listens
+//! One cat a person: the first launch claims a name of the user's and listens
 //! on it; a second launch finds it taken, asks the first for Settings (which shows the cat too:
 //! on desktops without a tray, launching the app again is the way in) and ends with 0.
 //!

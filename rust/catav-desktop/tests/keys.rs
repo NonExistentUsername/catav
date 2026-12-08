@@ -36,7 +36,7 @@ const DAY: LocalDay = LocalDay {
 const LAYOUTS: [PhysicalLayout; 2] = [PhysicalLayout::PcAnsi, PhysicalLayout::PcIso];
 
 /// The cap that is exactly `code` (no alias: `KeyboardGeometry::cap` would find a key for a
-/// wrong code too, desktop map §7.4).
+/// wrong code too).
 fn exact(g: &KeyboardGeometry, code: KeyCode) -> KeyCap {
     *g.keys
         .iter()
@@ -168,7 +168,7 @@ impl Translator for FakeWin {
 
 // MARK: - The table
 
-/// Review Focus 2: on an ISO keyboard the paw lands on the key pressed. The top-left key
+/// On an ISO keyboard the paw lands on the key pressed. The top-left key
 /// (set-1 0x29, `KEY_GRAVE`) is `ISO_SECTION` there, and the 102nd key left of Z (0x56,
 /// `KEY_102ND`) is `GRAVE`, each at its own place on the PC ISO keyboard; on ANSI the top-left
 /// key is `GRAVE`. A keyboard taken for ANSI turns ISO at its first 102nd key, before that key
@@ -402,7 +402,7 @@ fn evdev_and_scancode_tables_agree_on_the_main_block() {
     }
 }
 
-// MARK: - AltGr (Review Focus 1, the OS half)
+// MARK: - AltGr (the OS half)
 
 fn raw(make_code: u16, flags: u16, vkey: u16, time: u32) -> RawKeyboard {
     RawKeyboard {
@@ -476,7 +476,7 @@ fn chips(events: &[KeyEvent]) -> usize {
     count
 }
 
-/// Review Focus 1 (the OS half): AltGr text counts as typing on Windows. The synthetic left Ctrl
+/// AltGr text counts as typing on Windows. The synthetic left Ctrl
 /// Windows sends before AltGr is dropped from the recorded Raw Input, so German AltGr+Q ("@")
 /// and Polish AltGr+L ("ł") and AltGr+C ("ć") come as the right Alt and the key, with the text
 /// `ToUnicodeEx` gives: the desktop's statistics count them as typed characters (keys and
@@ -1100,7 +1100,7 @@ fn a_keyboard_is_what_udev_calls_one() {
     assert!(!is_keyboard(|_| false));
 }
 
-/// What the tray will say about the keyboard (Task 10): readable as soon as one keyboard is
+/// What the tray will say about the keyboard: readable as soon as one keyboard is
 /// open; else denied if a device couldn't be opened (the udev rule isn't installed, or the
 /// session isn't active), else no keyboard at all. And the evdev values.
 #[test]

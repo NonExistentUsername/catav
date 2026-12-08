@@ -4,15 +4,15 @@ import MacShell
 import UniformTypeIdentifiers
 
 /// `-CatavLayerSnap <ops-dir> <png-dir>`: draws every frame `catav-snap --ops` wrote under
-/// `<ops-dir>` with the Core Animation backend, as catsnap draws its view, and quits.
+/// `<ops-dir>` with the Core Animation backend, at the size `catav-snap` draws its view, and quits.
 ///
 /// Each frame is `<name>.ops`, the full op stream that builds it in an empty executor, beside
 /// its sidecar `<name>.text.json`, whose `view` is the view to draw it at: width and height in
-/// points and pixels per point (catsnap's: W × W·172/200 at 2×). `LayerExecutor.snapshot`
-/// applies the stream to a fresh tree and draws it with `render(in:)`, as CatKit's
-/// `CatView.snapshot` does: ⌊W·scale⌋ × ⌊H·scale⌋ pixels, bottom-aligned. The image is written
-/// as catsnap writes its frames, to `<png-dir>/<name>.png`, subdirectories kept. `make ca-parity`
-/// compares them with Swift catsnap's.
+/// points and pixels per point (`catav-snap`'s: W × W·172/200 at 2×). `LayerExecutor.snapshot`
+/// applies the stream to a fresh tree and draws it with `render(in:)`, as the view's
+/// snapshot does: ⌊W·scale⌋ × ⌊H·scale⌋ pixels, bottom-aligned. The image is written
+/// as `catav-snap` writes its frames, to `<png-dir>/<name>.png`, subdirectories kept. `make ca-parity`
+/// compares them with `catav-snap`'s own.
 ///
 /// Prints how many frames it drew and names those it couldn't (never what a stream holds: a
 /// pop-up's text is typed characters). Exits 0 when every frame was drawn, 1 when one wasn't or
@@ -71,7 +71,7 @@ enum LayerSnapProbe {
         } catch {
             return "can't make its directory"
         }
-        // As catsnap's `writePNG`.
+        // As `catav-snap`'s PNG writer does.
         guard let dest = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             return "can't write \(out.path)"
         }

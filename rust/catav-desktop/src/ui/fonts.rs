@@ -1,7 +1,7 @@
-//! The windows' text (spike §6): the system's UI font, found by the cat's own font loader
+//! The windows' text: the system's UI font, found by the cat's own font loader
 //! (`catav-draw`'s: Segoe UI on Windows, fontconfig's `system-ui` on Linux), over the bundled
 //! Noto Sans subset and its JIS glyphs, which fill in glyph by glyph what it lacks. egui's own
-//! fonts are never built in (1.42 MB, spike §4).
+//! fonts are never built in (1.42 MB).
 //!
 //! The bundled faces are the binary's own bytes (the cat's, shared). The system face is the
 //! cat's mapped file, parsed when it loaded (no second lookup or read, and egui's parser, which

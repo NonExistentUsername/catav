@@ -1,4 +1,4 @@
-//! The Settings window's view: the Mac's tabs (`Catav/UI/Settings/SettingsView.swift`), General
+//! The Settings window's view: the Mac's tabs, General
 //! · Cat · Behavior · Privacy · About, General first, in the desktop's words.
 //!
 //! - [`general`]: open at login, the cat's size, the key pop-ups, how to move the cat, the hide

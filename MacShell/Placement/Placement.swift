@@ -1,8 +1,7 @@
 import CoreGraphics
 
-// Mirrors of CatKit's `ScreenCorner`, `CornerAnchor`, `Placement` and `FullScreen`
-// (CatKit/Placement/Placement.swift and FullScreen.swift), by the same names, for the Mac app on the
-// Rust core. The anchor is stored as 1.0.0 stored it (`catav.anchor`, its `Codable` form); the
+// `ScreenCorner`, `CornerAnchor`, `Placement` and `FullScreen`, with the names 1.0.0 used, for the
+// Mac app on the Rust core. The anchor is stored as 1.0.0 stored it (`catav.anchor`, its `Codable` form); the
 // arithmetic is the core's (`catav_core::placement`, through `CoreQuery`). The core refuses only
 // numbers no screen has (not finite, or beyond ±1e9 points); each function says what it returns
 // then.

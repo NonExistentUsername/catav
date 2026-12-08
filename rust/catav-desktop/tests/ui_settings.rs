@@ -1,6 +1,6 @@
 //! The Settings window's tabs (`ui::settings`), generated from the core's catalog as on the Mac,
 //! driven by their widgets' labels with `egui_kittest`; the ▶ preview's cat pane (`ui::pane`)
-//! and the painter that redraws only its rectangle (`ui::painter`, Review Focus 5); and golden
+//! and the painter that redraws only its rectangle (`ui::painter`); and golden
 //! PNGs of every tab, painted through the app's own raster with the bundled fonts.
 //!
 //! `CATAV_RECORD_UI=1 cargo test -p catav-desktop --test ui_settings` records the PNGs again.
@@ -676,7 +676,7 @@ fn untouched_settings_paint_nothing() {
     }
 }
 
-/// Review Focus 5: with the form unchanged and a preview's frame due, only the pane's pixels are
+/// With the form unchanged and a preview's frame due, only the pane's pixels are
 /// redrawn and presented: egui doesn't run, the damage lies inside the pane's rectangle, and
 /// nothing outside it changes.
 #[test]
@@ -812,7 +812,7 @@ fn a_resting_preview_holds_its_frame() {
     assert!(painter.pane_due().is_some_and(|at| at > back));
 }
 
-/// Review Focus 5: Settings closed in the middle of a ▶ preview leaves nothing behind: the
+/// Settings closed in the middle of a ▶ preview leaves nothing behind: the
 /// windows have nothing due, and no pane is alive.
 #[cfg(any(windows, target_os = "linux"))]
 #[test]

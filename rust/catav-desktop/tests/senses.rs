@@ -168,7 +168,7 @@ fn housekeeping_follows_the_macs_timers() {
     assert_eq!(dues.iter().filter(|d| d.1).count(), 3);
 }
 
-/// Task 2's carry: Windows names its time zones its own way (`FLE Standard Time`); the city the
+/// Windows names its time zones its own way (`FLE Standard Time`); the city the
 /// cat places night by comes from the IANA id, by the CLDR's table bundled with the app,
 /// territory first (the person's region), else the zone's default. Every id it gives is in the
 /// bundled `zone.tab`, but the `Etc/` ones, which have no city.

@@ -1,8 +1,7 @@
 import Foundation
 
-// Mirrors of CatKit's `ModifierSet`, `KeyEvent`, `KeyCode`, `PhysicalLayout` and
-// `KeyboardGeometry` (CatKit/Input/KeyEvent.swift, CatKit/Keyboard/KeyCode.swift and
-// KeyboardGeometry.swift), by the same names, for the Mac app on the Rust core. A key crosses the
+// `ModifierSet`, `KeyEvent`, `KeyCode`, `PhysicalLayout` and `KeyboardGeometry`, with the names
+// 1.0.0 used, for the Mac app on the Rust core. A key crosses the
 // C ABI as a `CatavKeyEvent` (its characters apart, for the key pop-up only).
 
 /// The bits are the core's (`catav.h`'s `CatavKeyEvent.modifiers`).

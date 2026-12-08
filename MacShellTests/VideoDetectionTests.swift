@@ -10,7 +10,7 @@ import MacShell
         VideoDetection.isWatching(assertions: a, ownPID: 1) { Self.apps[$0] }   // bundle ID, else executable name
     }
 
-    @Test func videoDetectionIgnoresCallsPresentationsAndCatav() {   // Review Focus 4
+    @Test func videoDetectionIgnoresCallsPresentationsAndCatav() {
         #expect(watching([10: ["PreventUserIdleDisplaySleep"]]))
         #expect(!watching([1: ["PreventUserIdleDisplaySleep"]]))
         #expect(!watching([20: ["PreventUserIdleDisplaySleep"]]))

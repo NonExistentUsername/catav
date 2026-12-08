@@ -1,8 +1,8 @@
 //! A window's paints, without the OS (the host gives it egui's input and presents what it
 //! painted): either a pass, where egui lays the view out, the raster paints every pixel and the
 //! view's cat pane is drawn over its rectangle; or, when only the pane's frame is due, the pane's
-//! frame alone, its damage copied into the frame and nothing else (spike §8's cuts: egui doesn't
-//! run, and only the pane's changed pixels are redrawn and presented; Review Focus 5).
+//! frame alone, its damage copied into the frame and nothing else (egui doesn't
+//! run, and only the pane's changed pixels are redrawn and presented).
 //!
 //! - **When:** input asks for a pass at once ([`Painter::wake`]); egui asks through its
 //!   `repaint_delay`, and the view through `wants_repaint`, at most 60 passes a second (no

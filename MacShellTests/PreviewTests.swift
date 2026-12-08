@@ -6,8 +6,8 @@ import Testing
 @_spi(Probe) @testable import MacShell
 
 // Previews, portraits and demo typing on the Rust core. The portrait, a preview's skip and the
-// demo keys are held to CatKit's, 1.0.0's Swift engine, by their recorded copies
-// (`RecordedAnswers`): `Fixtures/PreviewTests.<test>.json`, and CatKit's portraits as PNGs.
+// demo keys are held to what 1.0.0 gave, by their recorded copies (`RecordedAnswers`):
+// `Fixtures/PreviewTests.<test>.json`, and 1.0.0's portraits as PNGs.
 
 @MainActor
 @Suite struct PreviewTests {
@@ -26,7 +26,7 @@ import Testing
 
     // MARK: - Previews
 
-    /// Ported from CatKit: once its owner lets go (a stage closed), nothing keeps the player or its
+    /// Once its owner lets go (a stage closed), nothing keeps the player or its
     /// view alive, and the core's handle goes with the view.
     @Test func playerIsReleasedWithItsView() throws {
         weak var p: MacShell.PreviewPlayer?
@@ -42,11 +42,11 @@ import Testing
         #expect(v == nil)
     }
 
-    /// Ported from CatKit, its live-clock half (the skip itself is the core's: the preview contract
+    /// The live-clock half (the skip itself is the core's: the preview contract
     /// and `skip_rejects_infinity`): after `start()` the view's display-link frames go on from the
     /// skipped time, in real time, not from the view's age.
     @Test func liveSkipContinuesFromTheSkippedTime() throws {
-        // CatKit's skip of Sleep's "wake" scene.
+        // 1.0.0's skip of Sleep's "wake" scene.
         let skip = try #require(try RecordedAnswers.load("PreviewTests.liveSkipContinuesFromTheSkippedTime", as: [String: Double].self)["skip"])
         #expect(skip > 10)
         let pl = try player("wake", of: .sleep)
@@ -104,18 +104,18 @@ import Testing
 
     // MARK: - Portraits
 
-    /// The Ink portrait (Settings' swatches and avatars) against CatKit's (recorded as
-    /// `PreviewTests.portraitMatchesCatKit.<px>.png`, its pixels exactly), at 88 px and at
+    /// The Ink portrait (Settings' swatches and avatars) against 1.0.0's (recorded as
+    /// `PreviewTests.portraitMatchesTheRecordedPortrait.<px>.png`, its pixels exactly), at 88 px and at
     /// Settings' 104: the same crop of the same cat, each channel within 8/255 over the parity
     /// metric's 2×2 blocks (`catav_draw::parity`, step 3), the mean within 0.25/255, and at 104 px
     /// every pixel within 8/255. The crop, (56, 12, 88, 88) in canvas units, ends above the
     /// keyboard (y 108), so it holds no text. (At 88 px one pixel of 7 744 differs by 26/255,
     /// where two antialiased edges meet at the cheek, its 2×2 block by 6.25; the other 50 that
     /// differ do by at most 4.)
-    @Test func portraitMatchesCatKit() throws {
+    @Test func portraitMatchesTheRecordedPortrait() throws {
         for px in [88, 104] as [CGFloat] {
-            let old = Pixels(try #require(try Self.png("PreviewTests.portraitMatchesCatKit.\(Int(px)).png")))
-            // Every pixel CatKit drew (at 104 px its crop rounds out to 105).
+            let old = Pixels(try #require(try Self.png("PreviewTests.portraitMatchesTheRecordedPortrait.\(Int(px)).png")))
+            // Every pixel 1.0.0 drew (at 104 px its crop rounds out to 105).
             #expect(old.width == old.height && old.width * old.height == (px == 88 ? 7_744 : 11_025))
             let new = Pixels(try #require(MacShell.CatView.portrait(theme: .ink, pixels: px)))
             try #require(new.width == old.width && new.height == old.height, "\(px) px")
@@ -131,7 +131,7 @@ import Testing
 
     // MARK: - Demo typing
 
-    /// Demo typing (Settings' and onboarding's cat) presses CatKit's demo keys, through the core:
+    /// Demo typing (Settings' and onboarding's cat) presses 1.0.0's demo keys, through the core:
     /// 0.8 s after the text is set, per character with a demo key a key down and its key up 0.07 s
     /// later, 0.13–0.24 s apart, and 0.2 s more over a character without one. The cat types and the
     /// key pops up; the text loops; no text, no keys.
@@ -198,7 +198,7 @@ import Testing
         }
     }
 
-    /// A character and CatKit's demo key for it.
+    /// A character and 1.0.0's demo key for it.
     struct DemoKey: Codable {
         var character: String
         var code: KeyCode?

@@ -2,8 +2,8 @@ import CCatav
 import CoreGraphics
 import Foundation
 
-// The Swift bridge over the Rust core's C ABI (`rust/catav-ffi/include/catav.h`; the contract is
-// the phase 3a plan's "Bridge contracts") is this folder, one file per handle or area, each a thin
+// The Swift bridge over the Rust core's C ABI (`rust/catav-ffi/include/catav.h`; its comments are
+// the contract) is this folder, one file per handle or area, each a thin
 // wrapper; everything else in MacShell goes through it:
 // - a live cat or a Settings preview is a `RustCat` (this file), which owns its `CatavCat*` and
 //   frees it in `deinit`. It is used from the main thread only (its owners, `CatView` and

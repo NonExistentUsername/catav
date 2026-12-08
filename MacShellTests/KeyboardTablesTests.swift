@@ -1,10 +1,9 @@
 import Testing
 @testable import MacShell
 
-// Differential test: the keyboard's keys and US labels MacShell asks the core for, held to CatKit's
-// tables, 1.0.0's Swift engine, by their recorded copy (`RecordedAnswers`):
-// `Fixtures/KeyboardTablesTests.<test>.json`. Each test checks it has every key the live
-// comparison with CatKit had.
+// Differential test: the keyboard's keys and US labels MacShell asks the core for, held to 1.0.0's
+// tables by their recorded copy (`RecordedAnswers`):
+// `Fixtures/KeyboardTablesTests.<test>.json`. Each test checks it has every key that was recorded.
 
 @Suite struct KeyboardTablesTests {
     /// A key as the tables give it (its position is the core's alone).
@@ -31,8 +30,8 @@ import Testing
     static let layouts: [String: (layout: PhysicalLayout, keys: Int)] = ["ansi": (.ansi, 64), "iso": (.iso, 65), "jis": (.jis, 66)]
 
     @Test(arguments: ["ansi", "iso", "jis"])
-    func keysMatchCatKit(layout name: String) throws {
-        let recorded = try RecordedAnswers.load("KeyboardTablesTests.keysMatchCatKit", as: [String: [Key]].self)
+    func keysMatchTheRecordedKeyboard(layout name: String) throws {
+        let recorded = try RecordedAnswers.load("KeyboardTablesTests.keysMatchTheRecordedKeyboard", as: [String: [Key]].self)
         #expect(recorded.count == 3)
         let (layout, count) = try #require(Self.layouts[name])
         let want = try #require(recorded[name])
@@ -48,8 +47,8 @@ import Testing
     }
 
     /// The US labels by key code (decimal).
-    @Test func usLabelsMatchCatKit() throws {
-        let recorded = try RecordedAnswers.load("KeyboardTablesTests.usLabelsMatchCatKit", as: [String: String].self)
+    @Test func usLabelsMatchTheRecordedLabels() throws {
+        let recorded = try RecordedAnswers.load("KeyboardTablesTests.usLabelsMatchTheRecordedLabels", as: [String: String].self)
         #expect(recorded.count == 50)
         #expect(!USKeyLabels.labels.isEmpty)
         #expect(Dictionary(uniqueKeysWithValues: USKeyLabels.labels.map { (String($0.key), $0.value) }) == recorded)

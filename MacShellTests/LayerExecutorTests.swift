@@ -280,7 +280,7 @@ import Testing
 
     // MARK: - The display
 
-    /// Review Focus 4: a move between 2× and 1× screens, or Small ↔ Large. Every layer and every
+    /// A move between 2× and 1× screens, or Small ↔ Large. Every layer and every
     /// mask gets `contentsScale = backing × k`, when it is created and on `setContentsScale`.
     @Test func contentsScaleFollowsTheDisplay() throws {
         let cat = try LiveCat(width: 240)
@@ -506,7 +506,7 @@ import Testing
     // MARK: - Snapshot
 
     @Test func snapshotDrawsAFrame() throws {
-        // Large, as catsnap sizes it: 240 × 206.4 pt, 2 px a point.
+        // Large, as the snapshot tool sizes it: 240 × 206.4 pt, 2 px a point.
         let size = CGSize(width: 240, height: 240 * 172.0 / 200)
         let cat = try LiveCat(width: 240)
         let image = try #require(LayerExecutor.snapshot(canvasSize: size, scale: 2, stream: Data(cat.frame(at: 0))))

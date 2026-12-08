@@ -1,7 +1,6 @@
 import Foundation
 
-// Mirrors of the stimulus structs the Mac app sends (CatKit/Behavior/Senses/Stimulus.swift,
-// LocalTime.swift and the modules' facts), by the same names and fields. Each crosses the C ABI
+// The stimulus structs the Mac app sends, with the names and fields 1.0.0 used. Each crosses the C ABI
 // as the contract's JSON, `{"type":"<name>", …its fields in camelCase}` (`BridgeJSON.stimulus`).
 // Keys, the pointer, bedtime and pausing have calls of their own; the brain sends itself the rest.
 
@@ -191,7 +190,7 @@ public struct AudioActivityChanged: Stimulus, Equatable {
     }
 }
 
-/// An activity of the core's catalog, by its name (CatKit's `Activity`, as the app names one).
+/// An activity of the core's catalog, by its name (as the app names one).
 public struct Activity: Equatable, Sendable {
     public let name: String
     public init(name: String) { self.name = name }

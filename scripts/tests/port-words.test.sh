@@ -6,9 +6,7 @@
 ROOT_DEFAULT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 # The folders held to it, relative to the repository root. Later clean-up tasks add theirs here.
-# catav-ffi's include/catav.h is left out: it is the C ABI's byte-identical contract, comments
-# included.
-CLEAN_DIRS="rust/catav-core rust/catav-draw rust/catav-snap rust/catav-ffi/src rust/catav-ffi/tests rust/catav-shell"
+CLEAN_DIRS="rust/catav-core rust/catav-draw rust/catav-snap rust/catav-ffi rust/catav-shell rust/catav-desktop Catav MacShell MacShellTests scripts .github"
 
 PORT_PATTERN='CatKit|catsnap|matches_swift|MatchCatKit|Swift-identical|Review Focus|map §|spike §|Tasks? [0-9]|[Pp]hase [1-5][ab]?([^.0-9a-z]|$)|\.swift`'
 

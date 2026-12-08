@@ -46,8 +46,8 @@ import Testing
     /// A live view (the desktop cat, Settings' and onboarding's) draws its first frame when it's
     /// made, and again when it's laid out at its size until its display link's first frame: shown
     /// before that frame, or in a window that isn't on screen (UI snapshots), it shows the cat as
-    /// it is at its size (key labels fade on small cats), never an empty canvas. CatKit's renderer
-    /// held the cat's layers from the start.
+    /// it is at its size (key labels fade on small cats), never an empty canvas. The cat's layers
+    /// exist from the start.
     @Test func aLiveViewIsDrawnWhenMadeAndAtItsSize() throws {
         let view = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig())
         #expect(view.layerCount > 0)
@@ -114,7 +114,7 @@ import Testing
 
     // MARK: - Privacy
 
-    /// Review Focus 2: hiding the cat while a pop-up shows. Pausing flushes at once, in the same
+    /// Hiding the cat while a pop-up shows. Pausing flushes at once, in the same
     /// main-thread turn: no text layer keeps the typed character, and no later frame (paused or
     /// not) brings it back.
     @Test func pausingFlushesPopupText() {
@@ -169,8 +169,7 @@ import Testing
     // MARK: - The window
 
     /// A view taken out of its window (a stage closed, a Settings tab switched) gets no more frames,
-    /// so it must not leave a purr playing: it reports the purr stopped as it leaves. Ported from
-    /// CatKit's `CatViewWindowTests`.
+    /// so it must not leave a purr playing: it reports the purr stopped as it leaves.
     @Test func leavingTheWindowStopsThePurr() {
         let view = CatView(geometry: .make(.ansi), theme: .ink, config: BrainConfig(), seed: 42)
         view.tracksPointer = false
@@ -275,7 +274,7 @@ import Testing
         #expect(!cat.receive(MacSlept(duration: .infinity), now: 0))
     }
 
-    /// The setup's theme is CatKit's Codable form, config is `{"settings","mirroringPaused"}` with
+    /// The setup's theme is the `Codable` form of the theme, config is `{"settings","mirroringPaused"}` with
     /// switches by module id and options by storage key, labels are keyed by the decimal key code.
     @Test func setupEncodesAsTheContract() throws {
         let ink = #"{"accessory":"none","eyes":"gold","fur":"ink","increaseContrast":false,"keyboard":"spaceGray"}"#

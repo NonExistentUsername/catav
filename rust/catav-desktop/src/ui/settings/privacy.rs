@@ -2,7 +2,7 @@
 //! the keyboard reader can do (`KeyboardAccess`; on Linux, how to let it read the keyboards:
 //! the README's udev rule); what the password-field watcher can do (`Detection`, best effort on
 //! Windows and Linux); "Reset Statistics…", asked twice. "Hide Catav in screenshots" is the
-//! Mac's only (map §1.1).
+//! Mac's only.
 
 use super::{caption, group, heading, row};
 use crate::keys::KeyboardAccess;
