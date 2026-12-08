@@ -149,3 +149,51 @@ assets = [
     ["../catav-draw/assets/fonts/OFL.txt", "usr/share/doc/catav/OFL-NotoSans.txt", "644"],
     ["../../dist/THIRD-PARTY-NOTICES.txt", "usr/share/doc/catav/THIRD-PARTY-NOTICES.txt", "644"],
 ]
+
+# The .rpm (cargo-generate-rpm, after a release build; Fedora family): the same files at the same
+# paths as the .deb. rpm's auto-requires see only libxkbcommon, libxkbcommon-x11 and libc, so the
+# X libraries the app loads at run time are named here.
+[package.metadata.generate-rpm]
+name = "catav"
+release = "1"
+license = "MIT"
+vendor = "Catav contributors"
+summary = "A small cat in a corner of the screen that types along with you"
+description = """\
+Catav draws a small cat in a corner of the screen. It types along with you: \
+it reads key presses, keeps only daily counts (nothing typed is stored, \
+logged or sent, and the app does no networking), and it breathes, naps and \
+can be petted.
+
+To see the keys, Catav needs to read the keyboards. This package installs a \
+udev rule (/usr/lib/udev/rules.d/70-catav-input.rules) that tags every \
+keyboard "uaccess": systemd-logind then gives the active user READ AND \
+WRITE access to every keyboard, for every program that user runs, not only \
+Catav. Read access lets any of them see every key typed, in every app; \
+write access lets any of them inject keystrokes as if typed on the \
+keyboard. Catav itself only reads. Remove the package, or the rule file, \
+to take the access back."""
+post_install_script = "../../packaging/linux/rpm/post.sh"
+post_uninstall_script = "../../packaging/linux/rpm/postun.sh"
+assets = [
+    { source = "target/release/catav-desktop", dest = "/usr/bin/catav-desktop", mode = "755" },
+    { source = "../../packaging/linux/70-catav-input.rules", dest = "/usr/lib/udev/rules.d/70-catav-input.rules", mode = "644" },
+    { source = "../../packaging/linux/catav.desktop", dest = "/usr/share/applications/catav.desktop", mode = "644" },
+    { source = "../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_16x16.png", dest = "/usr/share/icons/hicolor/16x16/apps/catav.png", mode = "644" },
+    { source = "../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/catav.png", mode = "644" },
+    { source = "../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_32x32@2x.png", dest = "/usr/share/icons/hicolor/64x64/apps/catav.png", mode = "644" },
+    { source = "../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/catav.png", mode = "644" },
+    { source = "../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_256x256.png", dest = "/usr/share/icons/hicolor/256x256/apps/catav.png", mode = "644" },
+    { source = "../../Catav/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512.png", dest = "/usr/share/icons/hicolor/512x512/apps/catav.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/doc/catav/LICENSE.txt", mode = "644" },
+    { source = "../catav-draw/assets/fonts/OFL.txt", dest = "/usr/share/doc/catav/OFL-NotoSans.txt", mode = "644" },
+    { source = "../../dist/THIRD-PARTY-NOTICES.txt", dest = "/usr/share/doc/catav/THIRD-PARTY-NOTICES.txt", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+libX11 = "*"
+libX11-xcb = "*"
+libxcb = "*"
+libXcursor = "*"
+libXrandr = "*"
+libXi = "*"

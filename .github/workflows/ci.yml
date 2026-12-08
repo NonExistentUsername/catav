@@ -124,7 +124,8 @@ jobs:
   # on its loop's wake-ups.
   # Linux in Ubuntu 22.04 (glibc 2.35, the oldest the app supports: a binary built here runs on
   # 22.04 and everything newer): clippy, the release build, its glibc check, a smoke run under
-  # Xvfb, then the tarball and the .deb (cargo-deb, pinned), uploaded under their asset names.
+  # Xvfb, then the tarball, the .deb (cargo-deb, pinned) and the .rpm (cargo-generate-rpm, pinned),
+  # uploaded under their asset names.
   linux:
     name: linux
     runs-on: ubuntu-latest
@@ -199,27 +200,37 @@ jobs:
           cargo deb --version 2>/dev/null | grep -q ' 3.8.0$' || cargo install cargo-deb --locked --version 3.8.0
           cargo deb --version
 
+      # cargo-generate-rpm too (it reads the binary's libraries itself: no rpm tools needed here).
+      - name: cargo-generate-rpm
+        run: |
+          cargo generate-rpm --version 2>/dev/null | grep -q '0.21.1' || cargo install cargo-generate-rpm --locked --version 0.21.1
+          cargo generate-rpm --version
+
       # THIRD-PARTY-NOTICES.txt: every crate in this build with its license files, the fonts' and
       # the CLDR table's notices (scripts/third-party-notices.py, from cargo's metadata for this
-      # target). dist/ holds it for the tarball and the .deb, then both of them.
-      - name: Package (tarball and .deb)
+      # target). dist/ holds it for the tarball, the .deb and the .rpm, then all three of them.
+      - name: Package (tarball, .deb and .rpm)
         run: |
           VERSION=$(scripts/check-version.sh)
           mkdir -p dist
           python3 scripts/third-party-notices.py --target x86_64-unknown-linux-gnu -o dist/THIRD-PARTY-NOTICES.txt
           scripts/package-linux.sh rust/target/release/catav-desktop "$VERSION" x86_64 dist
           (cd rust && cargo deb --no-build --locked -p catav-desktop -o ../dist/)
-          [ -f "dist/catav-$VERSION-linux-x86_64.tar.gz" ] && [ -f "dist/catav_$VERSION-1_amd64.deb" ]
+          (cd rust && cargo generate-rpm -p catav-desktop -o ../dist/)
+          [ -f "dist/catav-$VERSION-linux-x86_64.tar.gz" ] && [ -f "dist/catav_$VERSION-1_amd64.deb" ] && [ -f "dist/catav-$VERSION-1.x86_64.rpm" ]
           ls -l dist
 
       # archive: false uploads the file as it is, named after itself (upload-artifact ignores
-      # `name` then): the run's Artifacts list offers the .tar.gz and the .deb to download.
+      # `name` then): the run's Artifacts list offers the .tar.gz, the .deb and the .rpm to download.
       - name: Names of the packages
         id: names
         run: |
           VERSION=$(scripts/check-version.sh)
-          echo "tarball=catav-$VERSION-linux-x86_64.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "deb=catav_$VERSION-1_amd64.deb" >> "$GITHUB_OUTPUT"
+          {
+            echo "tarball=catav-$VERSION-linux-x86_64.tar.gz"
+            echo "deb=catav_$VERSION-1_amd64.deb"
+            echo "rpm=catav-$VERSION-1.x86_64.rpm"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -233,6 +244,14 @@ jobs:
         with:
           name: ${{ steps.names.outputs.deb }}
           path: dist/${{ steps.names.outputs.deb }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.names.outputs.rpm }}
+          path: dist/${{ steps.names.outputs.rpm }}
           archive: false
           retention-days: 30
           if-no-files-found: error
@@ -283,8 +302,8 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
-  # The .deb in clean systems of the oldest and a current Debian family release: installed with apt
-  # (its dependencies resolve), its files and declared dependencies checked, a probe under Xvfb, and
+  # The .deb in clean systems of the oldest and a current Debian family release, the .rpm in Fedora:
+  # installed with apt or dnf (its dependencies resolve), its files and declared dependencies checked, a probe under Xvfb, and
   # a clean removal (scripts/package-test.sh). The job runs in the image itself (container:), as root.
   linux-packages:
     name: linux-packages (${{ matrix.image }}, ${{ matrix.kind }})
@@ -295,8 +314,13 @@ jobs:
         include:
           - image: ubuntu:22.04
             kind: deb
+            file: catav_*.deb
           - image: debian:12
             kind: deb
+            file: catav_*.deb
+          - image: fedora:latest
+            kind: rpm
+            file: catav-*.rpm
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     timeout-minutes: 20
@@ -304,10 +328,15 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Git
+      - name: Git (Debian family)
+        if: matrix.kind == 'deb'
         run: |
           apt-get update
           apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Git (Fedora)
+        if: matrix.kind == 'rpm'
+        run: dnf install -y git ca-certificates
 
       - name: Check out the commit
         env:
@@ -323,14 +352,14 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: catav_*.deb
+          pattern: ${{ matrix.file }}
           path: packages
           merge-multiple: true
 
       - name: Test the package
         run: |
           ls -l packages
-          scripts/package-test.sh ${{ matrix.kind }} packages/catav_*.deb
+          scripts/package-test.sh ${{ matrix.kind }} packages/${{ matrix.file }}
 
   windows:
     name: windows

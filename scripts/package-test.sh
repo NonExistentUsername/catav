@@ -10,7 +10,7 @@
 #   - installing only Xvfb besides, `xvfb-run -a catav-desktop --probe idle --seconds 2` prints
 #     an "ENERGY idle catav" line;
 #   - removing the package takes the binary and the rule away.
-# The rpm (Task 4) and aur (Task 5) branches add their names to the per-kind functions below.
+# The aur (Task 5) branch adds its names to the per-kind functions below.
 set -euo pipefail
 KIND=${1:-}
 FILE=${2:-}
@@ -36,7 +36,19 @@ case "$KIND" in
     TOOLS_X="xvfb xauth"
     TOOLS_VALIDATE="desktop-file-utils"
     ;;
-  rpm | aur)
+  rpm)
+    # dnf resolves the package's requirements from the image's repositories.
+    pkg_update() { :; }
+    pkg_install_package() { dnf install -y "$FILE"; }
+    pkg_install_tools() { dnf install -y "$@"; }
+    pkg_remove() { dnf remove -y catav; }
+    pkg_depends() { rpm -qR catav; }
+    REQUIRED_LIBS="libX11 libX11-xcb libxcb libXcursor libXrandr libXi"
+    # xvfb-run is in xorg-x11-server-Xvfb on Fedora.
+    TOOLS_X="xorg-x11-server-Xvfb xorg-x11-xauth"
+    TOOLS_VALIDATE="desktop-file-utils"
+    ;;
+  aur)
     fail "$KIND is not supported by package-test.sh yet"
     ;;
   *)
