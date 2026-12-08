@@ -108,6 +108,11 @@ tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "
 # wgpu; the tests paint through the app's own raster).
 egui_kittest = { version = "0.35.0", default-features = false }
 
+# The Windows exe's icon and version (build.rs compiles packaging/windows/catav.rc). For every
+# target: a build-dependency follows the host, not the target; build.rs acts only for Windows.
+[build-dependencies]
+embed-resource = "3.0.12"
+
 # The .deb (cargo-deb, after a release build; scripts/package-linux.sh makes the tarball of the
 # same files). The notices are scripts/third-party-notices.py's output in dist/. The app loads
 # the X libraries at run time, so they are named here: `$auto` (dpkg-shlibdeps) sees only

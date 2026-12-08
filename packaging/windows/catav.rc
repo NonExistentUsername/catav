@@ -1,0 +1,39 @@
+// catav-desktop.exe's resources, compiled into the exe by rust/catav-desktop/build.rs (embed-resource:
+// rc.exe for MSVC, windres for mingw). build.rs writes catav-resource.h into its OUT_DIR, which is on
+// the include path: CATAV_VERSION_NUMBERS (2,0,0,0), CATAV_VERSION ("2.0.0", the package's version)
+// and CATAV_ICON (this folder's catav.ico, by its full path).
+#include "catav-resource.h"
+
+// The exe's icon (the lowest-numbered icon group is the one Explorer, the taskbar and shortcuts show).
+1 ICON CATAV_ICON
+
+// Properties > Details, and Task Manager's name for the process (FileDescription). The numbers are
+// winver.h's, written out: VOS_NT_WINDOWS32 0x40004, VFT_APP 1, VS_FFI_FILEFLAGSMASK 0x3F.
+1 VERSIONINFO
+FILEVERSION CATAV_VERSION_NUMBERS
+PRODUCTVERSION CATAV_VERSION_NUMBERS
+FILEFLAGSMASK 0x3F
+FILEFLAGS 0x0
+FILEOS 0x40004
+FILETYPE 0x1
+FILESUBTYPE 0x0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // U.S. English, Unicode.
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Catav contributors"
+            VALUE "FileDescription", "Catav"
+            VALUE "FileVersion", CATAV_VERSION
+            VALUE "InternalName", "catav-desktop"
+            VALUE "OriginalFilename", "catav-desktop.exe"
+            VALUE "ProductName", "Catav"
+            VALUE "ProductVersion", CATAV_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
