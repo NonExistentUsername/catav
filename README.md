@@ -1,10 +1,18 @@
 # Catav
 
-A little black cat that sits in the corner of your Mac's screen and types along with you, pressing the exact keys you press on its own tiny keyboard. When you stop typing it acts like a real cat: it breathes, blinks, washes a paw, stretches, and eventually curls up for a nap. It wakes up when you come back.
+<p align="center">
+  <img src="docs/images/catav.gif" width="400" alt="A black cat wakes up, presses each key of 'hello catav' on its own little keyboard as it is typed, taps Return, and dozes off again">
+</p>
 
-- **Native.** Swift 6, AppKit + SwiftUI, Core Animation. No web views, no network access, no telemetry.
-- **Light.** About 0.7% CPU asleep, about 1.4% idle, under 5% while you type fast, and roughly 22 MB of memory on Apple silicon.
-- **Private.** Keys are used in the moment to move the paws and are never stored, logged or sent anywhere. Statistics are daily counts only.
+<p align="center"><b>A tiny cat that types along with you.</b><br>
+Every key you press, on its own keyboard. For Mac, Windows and Linux. Free, open source, and it never sends anything anywhere.</p>
+
+Catav sits in a corner of your screen, above your windows, and mirrors your typing key for key, in your keyboard's layout. When you stop, it behaves like a real cat: it breathes, blinks, washes a paw, stretches, and eventually curls up for a nap. It wakes up when you come back.
+
+- **Exact keys.** The keys you press light up on its keyboard as its paws hit them. A shortcut takes both paws, Return gets a firm tap, and a run of Backspace flattens its ears.
+- **A real cat in the quiet moments.** Grooming, yawns and naps, a hat and snow at Christmas, popcorn while you watch a video (on the Mac), and more, each with its own switch in Settings.
+- **Private.** Keys move the paws in the moment and are never stored, logged or sent. No network access, no telemetry, no account. The statistics are daily counts only.
+- **Light and native.** On the Mac, a SwiftUI menu bar app drawn with Core Animation: about 0.7% CPU asleep, 1.4% idle and under 5% while you type fast, with roughly 22 MB of memory on Apple silicon. On Windows and Linux, one small program (under 10 MB) that draws the cat itself: no web views, no GPU stack.
 
 ## Install
 
