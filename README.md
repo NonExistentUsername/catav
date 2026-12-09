@@ -24,7 +24,7 @@ Catav is free and open source (MIT). Every release is on the Releases page, with
 | Windows 10 or 11 (x86-64) | `Catav-<version>-windows-x86_64.msi`, or the portable `Catav-<version>-windows-x86_64.zip` |
 | Ubuntu, Debian or Linux Mint (x86-64) | `catav_<version>-1_amd64.deb` |
 | Fedora (x86-64) | `catav-<version>-1.x86_64.rpm` |
-| Arch Linux (x86-64) | `catav-bin` from the AUR |
+| Arch Linux (x86-64) | `catav-bin-<version>-aur.tar.gz` (a package recipe for `makepkg`) |
 | Another Linux (x86-64) | `catav-<version>-linux-x86_64.tar.gz` |
 
 **It hasn't been tried on a real Windows PC or a real Linux machine yet.** The Windows and Linux builds are tested by CI, on a virtual display on Linux, and each package is installed and removed there, but expect rough edges.
@@ -55,9 +55,9 @@ Catav runs on X11 or XWayland, which GNOME, KDE Plasma 6, Cinnamon and Xfce all 
 |---|---|---|
 | Ubuntu, Debian or Linux Mint | `sudo apt install ./catav_<version>-1_amd64.deb` | `sudo apt remove catav` |
 | Fedora | `sudo dnf install ./catav-<version>-1.x86_64.rpm` | `sudo dnf remove catav` |
-| Arch Linux | `yay -S catav-bin` | `sudo pacman -R catav-bin` |
+| Arch Linux | `tar -xzf catav-bin-<version>-aur.tar.gz && cd catav-bin && makepkg -si` | `sudo pacman -R catav-bin` |
 
-On Arch without an AUR helper: `git clone https://aur.archlinux.org/catav-bin.git && cd catav-bin && makepkg -si`. `catav-bin` installs the binary the release's CI built and tested, so it needs no Rust toolchain. (The release's `catav-bin-<version>-aur.tar.gz` is the package's recipe, for whoever publishes it to the AUR; you don't need it.)
+On Arch, `catav-bin-<version>-aur.tar.gz` holds the package's recipe (a `PKGBUILD`). `makepkg` downloads the release's `catav-<version>-linux-x86_64.tar.gz`, checks it against the recipe's checksum and builds a pacman package from it: the binary the release's CI built and tested, so no Rust toolchain is needed. Catav isn't on the AUR yet.
 
 Then start **Catav** from the application menu, or run `catav-desktop`. Each package installs `/usr/bin/catav-desktop`, a desktop entry and an icon named `catav`, and the keyboard rule (below). It also asks for the X libraries the app loads at run time (libxkbcommon-x11 and the rest), so your package manager fetches them.
 
