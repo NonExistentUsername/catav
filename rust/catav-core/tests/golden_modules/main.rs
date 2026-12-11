@@ -19,7 +19,8 @@ mod leaves;
 mod props;
 mod scenario;
 #[path = "../support/mod.rs"]
-mod support; // later tasks add: mod toggles; mod desktop;
+mod support;
+mod toggles; // later tasks add: mod desktop;
 
 use scenario::ModuleScenario;
 use std::path::{Path, PathBuf};
@@ -121,6 +122,14 @@ module_traces! {
     nudge_gap => "breakGap" => breaks::break_gap,
     nudge_while_petted_45 => "breakWhilePetted45" => breaks::break_while_petted_45,
     nudge_while_petted_90 => "breakWhilePetted90" => breaks::break_while_petted_90,
+    toggle_sleep_toggled => "sleepToggled" => toggles::sleep_toggled,
+    toggle_routines_toggled => "routinesToggled" => toggles::routines_toggled,
+    toggle_welcome_back_toggled => "welcomeBackToggled" => toggles::welcome_back_toggled,
+    toggle_idle_life_toggled => "idleLifeToggled" => toggles::idle_life_toggled,
+    toggle_petting_toggled => "pettingToggled" => toggles::petting_toggled,
+    toggle_reactions_toggled => "reactionsToggled" => toggles::reactions_toggled,
+    toggle_dozing_toggled => "dozingToggled" => toggles::dozing_toggled,
+    toggle_break_reminders_toggled => "breakRemindersToggled" => toggles::break_reminders_toggled,
 }
 
 #[cfg(test)]
