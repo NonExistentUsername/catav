@@ -11,6 +11,7 @@ use catav_core::behavior::props::PropID;
 use catav_core::behavior::senses::stimulus::Stimulus;
 use catav_core::cat::Cat;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
+use catav_core::modules::music::music_fact::{AudioActivity, AudioActivityChanged};
 use std::fmt;
 use std::sync::Arc;
 
@@ -66,6 +67,20 @@ pub fn sense(stimulus: impl Stimulus) -> GoldenEvent {
     GoldenEvent::Stimulus(Arc::new(stimulus))
 }
 
+/// Fixed text to type, at a steady pace, without ever typing anyone's words.
+pub const PANGRAM: &str = "the quick brown fox jumps over the lazy dog ";
+
+/// A music app starts playing.
+pub fn music_app() -> GoldenEvent {
+    sense(AudioActivityChanged {
+        activity: AudioActivity {
+            music_app: true,
+            browser: false,
+            microphone: false,
+        },
+    })
+}
+
 pub struct ModuleScenario {
     pub catalog: Arc<BehaviorCatalog>,
     pub layout: PhysicalLayout,
@@ -95,6 +110,11 @@ impl ModuleScenario {
 
     pub fn with_events(mut self, events: Vec<Timed>) -> ModuleScenario {
         self.events = events;
+        self
+    }
+
+    pub fn with_config(mut self, config: BrainConfig) -> ModuleScenario {
+        self.config = config;
         self
     }
 

@@ -90,6 +90,13 @@ macro_rules! module_traces {
 
 module_traces! {
     leaf_battery_flat => "batteryFlat" => leaves::battery_flat,
+    leaf_dozing_at_keys => "dozingAtKeys" => leaves::dozing_at_keys,
+    leaf_watching_video => "watchingVideo" => leaves::watching_video,
+    leaf_new_years_eve => "newYearsEve" => leaves::new_years_eve,
+    leaf_routine => "routine" => leaves::routine,
+    leaf_battery_low => "batteryLow" => leaves::battery_low,
+    leaf_listening => "listening" => leaves::listening,
+    leaf_listening_with_headphones => "listeningWithHeadphones" => leaves::listening_with_headphones,
 }
 
 #[cfg(test)]
