@@ -7,12 +7,12 @@ mac_line() {
     "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9"
 }
 
-# write_run FILE [APPLY_IDLE240 [TOTAL_IDLE240 [APPLY_TYPING240]]]: a run whose rows equal the baseline,
+# write_run FILE [APPLY_IDLE240 [TOTAL_IDLE240 [APPLY_TYPING240 [DIFF_US_IDLE240]]]]: a run whose rows equal the baseline,
 # with the named values changed.
 write_run() {
   {
     echo "BENCH idle 240 app 12.0 µs/frame"
-    mac_line idle 240 "${3:-9.1}" 1.5 5.4 2.3 4 "${2:-115}" 0
+    mac_line idle 240 "${3:-9.1}" 1.5 5.4 "${5:-2.3}" 4 "${2:-115}" 0
     mac_line typing 240 20.0 3.0 10.0 7.0 9 "${4:-173}" 2
     mac_line idle 140 8.0 1.0 5.0 2.0 4 115 0
     mac_line typing 140 18.0 3.0 9.0 6.0 9 173 2
@@ -88,6 +88,18 @@ test_perf_check_prints_the_median() {
   run_perf
   [ "$rc" -eq 0 ] || { echo "$out"; return 1; }
   case "$out" in *"µs/frame median 9.5"*) ;; *) echo "$out"; return 1 ;; esac
+}
+
+test_perf_check_prints_the_diff_median_across_ten() {
+  setup_work
+  i=0
+  for d in 9.5 9.0 10.2 8.0 11.0; do
+    i=$((i + 1))
+    write_run "$W/run-$i.txt" 115 9.1 173 "$d"
+  done
+  run_perf
+  [ "$rc" -eq 0 ] || { echo "$out"; return 1; }
+  case "$out" in *"PERF idle 240"*"diff 9.5)"*) ;; *) echo "$out"; return 1 ;; esac
 }
 
 test_perf_check_records_the_baseline() {

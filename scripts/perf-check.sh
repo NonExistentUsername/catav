@@ -68,7 +68,7 @@ $1 == "BENCH" && $4 == "mac" {
   run = ++count[FILENAME]
   r = FILENAME
   got[key, r] = 1
-  total[key, r] = $5; step[key, r] = $8; apply[key, r] = $11; d = $14; sub(/\)/, "", d); diff[key, r] = d
+  total[key, r] = $5 + 0; step[key, r] = $8 + 0; apply[key, r] = $11 + 0; d = $14; sub(/\)/, "", d); diff[key, r] = d + 0
   for (k = 0; k < 3; k++) { n = $(16 + 2 * k) + 0; if (n > mx[key, k]) mx[key, k] = n; }
 }
 '
