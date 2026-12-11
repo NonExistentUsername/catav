@@ -74,3 +74,16 @@ test_ops_identity_fails_when_no_scene_is_listed() {
   [ "$rc" -eq 1 ]
   case "$out" in *"no scene listed"*) ;; *) echo "$out"; return 1 ;; esac
 }
+
+test_ops_identity_fails_when_no_op_files_are_written() {
+  local w
+  w=$(mktemp -d)
+  mkdir -p "$w/rev" "$w/work"
+  printf '#!/usr/bin/env bash\n[ "$1" = "--list" ] && echo idle\nexit 0\n' >"$w/rev/catav-snap"
+  cp "$w/rev/catav-snap" "$w/work/catav-snap"
+  chmod +x "$w/rev/catav-snap" "$w/work/catav-snap"
+  rc=0
+  out=$(OPS_SNAP_REV="$w/rev/catav-snap" OPS_SNAP_WORK="$w/work/catav-snap" "$SCRIPTS/ops-identity.sh" HEAD 2>&1) || rc=$?
+  [ "$rc" -eq 1 ]
+  case "$out" in *"no op files written"*) ;; *) echo "$out"; return 1 ;; esac
+}

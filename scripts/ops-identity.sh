@@ -71,4 +71,5 @@ done
 diff -rq "$OUT/ops-rev" "$OUT/ops-work" || failed=1
 [ "$failed" -eq 0 ] || exit 1
 files=$(find "$OUT/ops-work" -type f | wc -l | tr -d ' ')
+[ "$files" -gt 0 ] || { echo "no op files written"; exit 1; }
 echo "ops-identity: $n scenes, $files files identical at $REV and the working tree"
