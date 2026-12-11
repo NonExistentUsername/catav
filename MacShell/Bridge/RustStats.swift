@@ -28,16 +28,35 @@ final class RustStats {
     }()
 
     /// An empty book (the core never refuses one).
-    init() { stats = catav_stats_new(nil) }
+    init() {
+        stats = catav_stats_new(nil)
+        #if DEBUG
+        CallLog.record("catav_stats_new", [.string(nil)], .book(CallLog.newBook(stats)))
+        #endif
+    }
 
     /// The book in a stats file; nil if the core refuses it (not a stats file, or a number in it
     /// beyond ±1e9).
     init?(json: String) {
-        guard let stats = catav_stats_new(json) else { return nil }
+        guard let stats = catav_stats_new(json) else {
+            #if DEBUG
+            CallLog.record("catav_stats_new", [.string(json)], .book(nil))
+            #endif
+            return nil
+        }
         self.stats = stats
+        #if DEBUG
+        CallLog.record("catav_stats_new", [.string(json)], .book(CallLog.newBook(stats)))
+        #endif
     }
 
-    deinit { catav_stats_free(stats) }
+    deinit {
+        #if DEBUG
+        // Before the free, so no other thread's new book can take this address first.
+        CallLog.record("catav_stats_free", [.book(CallLog.freeBook(stats))], .nothing)
+        #endif
+        catav_stats_free(stats)
+    }
 
     /// A key at `seconds` on `day`; its characters go to the core only for this call (to tell
     /// whether it typed one).
@@ -45,26 +64,51 @@ final class RustStats {
         e.characters.withCString {
             catav_stats_record_key(stats, CatavKeyEvent(e), $0, day.year, day.month, day.day, seconds)
         }
+        #if DEBUG
+        CallLog.record("catav_stats_record_key", [.book(CallLog.book(stats)), .key(CatavKeyEvent(e)), .characters(e.characters),
+                                                  .int(Int64(day.year)), .int(Int64(day.month)), .int(Int64(day.day)), .double(seconds)], .nothing)
+        #endif
     }
 
     func recordWPM(_ wpm: Double, on day: LocalDay) {
         catav_stats_record_wpm(stats, wpm, day.year, day.month, day.day)
+        #if DEBUG
+        CallLog.record("catav_stats_record_wpm", [.book(CallLog.book(stats)), .double(wpm), .int(Int64(day.year)), .int(Int64(day.month)), .int(Int64(day.day))], .nothing)
+        #endif
     }
 
     /// nil while there's none.
     func wpm(at seconds: Double) -> Double? {
         let wpm = catav_stats_wpm(stats, seconds)
+        #if DEBUG
+        CallLog.record("catav_stats_wpm", [.book(CallLog.book(stats)), .double(seconds)], .double(wpm))
+        #endif
         return wpm.isNaN ? nil : wpm
     }
 
     /// nil for a day the core refuses (outside years 1…9999).
     func report(on day: LocalDay) -> Report? {
-        BridgeJSON.decode(catav_stats_report(stats, day.year, day.month, day.day))
+        let reply = catav_stats_report(stats, day.year, day.month, day.day)
+        #if DEBUG
+        CallLog.record("catav_stats_report", [.book(CallLog.book(stats)), .int(Int64(day.year)), .int(Int64(day.month)), .int(Int64(day.day))], .string(CallLog.text(reply)))
+        #endif
+        return BridgeJSON.decode(reply)
     }
 
     /// The book as a stats file.
-    func json() -> String? { BridgeJSON.take(catav_stats_to_json(stats)) }
+    func json() -> String? {
+        let reply = catav_stats_to_json(stats)
+        #if DEBUG
+        CallLog.record("catav_stats_to_json", [.book(CallLog.book(stats))], .string(CallLog.text(reply)))
+        #endif
+        return BridgeJSON.take(reply)
+    }
 
     /// Empties the book; the typing speed's last minute stays.
-    func reset() { catav_stats_reset(stats) }
+    func reset() {
+        catav_stats_reset(stats)
+        #if DEBUG
+        CallLog.record("catav_stats_reset", [.book(CallLog.book(stats))], .nothing)
+        #endif
+    }
 }

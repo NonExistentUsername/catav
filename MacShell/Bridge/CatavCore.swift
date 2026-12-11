@@ -12,6 +12,8 @@ import Foundation
 // - the queries that need no cat (the catalog, the theme's options and colors, the settings
 //   store, bedtime, the senses, demo typing's keys, the keyboard's tables, placement) are
 //   `CoreQuery`'s (CoreQuery.swift), from any thread;
+// - the C calls of `CoreQuery` and `RustStats`, in Debug builds, are recorded by `CallLog`
+//   (CallLog.swift) when `CATAV_CALL_LOG` is set, for the answer recorder;
 // - cold-path values (setup, config, theme, labels, stimuli, stats, placement) cross as JSON
 //   (`BridgeJSON`, this file), hot-path ones (keys, the pointer, the step, the layer ops) as C
 //   values;
@@ -19,7 +21,8 @@ import Foundation
 //   lent, valid until the next call on the same cat.
 //
 // Privacy: typed characters are passed only inside `RustCat.handle(_:now:)` and
-// `RustStats.recordKey(_:on:at:)`; nothing here logs a key, a label or an op.
+// `RustStats.recordKey(_:on:at:)`; nothing here logs a key or an op, and the Debug-only call log
+// writes a key's characters as their kind only.
 
 /// A live cat or a Settings preview in the Rust core: its session, renderer and layer diff behind
 /// one handle.

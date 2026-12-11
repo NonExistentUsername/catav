@@ -12,35 +12,62 @@ import Synchronization
 enum CoreQuery {
     /// The standard catalog: the features in Settings' order, the status lines, Sleep's default.
     static func catalog() -> BehaviorCatalog? {
-        (BridgeJSON.decode(catav_catalog_json()) as CatalogJSON?)?.catalog
+        let reply = catav_catalog_json()
+        #if DEBUG
+        CallLog.record("catav_catalog_json", [], .string(CallLog.text(reply)))
+        #endif
+        return (BridgeJSON.decode(reply) as CatalogJSON?)?.catalog
     }
 
     /// Every look option, in Settings' order, with its name.
-    static func themeOptions() -> ThemeOptions? { BridgeJSON.decode(catav_theme_options_json()) }
+    static func themeOptions() -> ThemeOptions? {
+        let reply = catav_theme_options_json()
+        #if DEBUG
+        CallLog.record("catav_theme_options_json", [], .string(CallLog.text(reply)))
+        #endif
+        return BridgeJSON.decode(reply)
+    }
 
     /// The swatch colors of `theme`.
     static func palette(_ theme: CatTheme) -> CatPalette? {
         guard let json = BridgeJSON.string(theme) else { return nil }
-        return BridgeJSON.decode(catav_theme_palette_json(json))
+        let reply = catav_theme_palette_json(json)
+        #if DEBUG
+        CallLog.record("catav_theme_palette_json", [.string(json)], .string(CallLog.text(reply)))
+        #endif
+        return BridgeJSON.decode(reply)
     }
 
     /// The settings stored in `snapshot` (every `catav.*` Bool or number), the legacy keys
     /// migrated, with the writes and removes that brings to the preferences.
     static func loadSettings(_ snapshot: [String: SettingValue]) -> StoredSettings? {
         guard let json = BridgeJSON.string(snapshot) else { return nil }
-        return BridgeJSON.decode(catav_settings_load(json))
+        let reply = catav_settings_load(json)
+        #if DEBUG
+        CallLog.record("catav_settings_load", [.string(json)], .string(CallLog.text(reply)))
+        #endif
+        return BridgeJSON.decode(reply)
     }
 
     /// What storing `settings` writes, by preferences key.
     static func saveSettings(_ settings: ModuleSettings) -> [String: SettingValue]? {
         struct Saved: Decodable { let writes: [String: SettingValue] }
         guard let json = BridgeJSON.string(settings) else { return nil }
-        return (BridgeJSON.decode(catav_settings_save(json)) as Saved?)?.writes
+        let reply = catav_settings_save(json)
+        #if DEBUG
+        CallLog.record("catav_settings_save", [.string(json)], .string(CallLog.text(reply)))
+        #endif
+        return (BridgeJSON.decode(reply) as Saved?)?.writes
     }
 
     static func isBedtime(_ settings: ModuleSettings, minuteOfDay m: Int) -> Bool {
         guard let json = BridgeJSON.string(settings) else { return false }
-        return catav_is_bedtime(json, Int32(clamping: m))
+        let minute = Int32(clamping: m)
+        let bedtime = catav_is_bedtime(json, minute)
+        #if DEBUG
+        CallLog.record("catav_is_bedtime", [.string(json), .int(Int64(minute))], .bool(bedtime))
+        #endif
+        return bedtime
     }
 
     /// Which senses the settings want read ("on screen" is the caller's).
@@ -77,7 +104,12 @@ enum CoreQuery {
     }
 
     private static let sensesWantedCache = SensesWantedCache { settings in
-        BridgeJSON.string(settings).flatMap { BridgeJSON.decode(catav_senses_wanted($0)) }
+        guard let json = BridgeJSON.string(settings) else { return nil }
+        let reply = catav_senses_wanted(json)
+        #if DEBUG
+        CallLog.record("catav_senses_wanted", [.string(json)], .string(CallLog.text(reply)))
+        #endif
+        return BridgeJSON.decode(reply)
     }
 
     static func sensesWanted(_ settings: ModuleSettings) -> SensesWanted? { sensesWantedCache(settings) }
@@ -89,7 +121,11 @@ enum CoreQuery {
     static func demoKeyCode(_ ch: Character) -> KeyCode? {
         let scalars = ch.unicodeScalars
         guard scalars.count == 1, let scalar = scalars.first else { return nil }
-        return KeyCode(exactly: catav_demo_key_code(scalar.value))
+        let code = catav_demo_key_code(scalar.value)
+        #if DEBUG
+        CallLog.record("catav_demo_key_code", [.int(Int64(scalar.value))], .int(Int64(code)))
+        #endif
+        return KeyCode(exactly: code)
     }
 
     // MARK: - Keyboard
@@ -121,7 +157,11 @@ enum CoreQuery {
             case .iso: 1
             case .jis: 2
             }
-            guard let t: Tables = BridgeJSON.decode(catav_keyboard_json(code)) else { return nil }
+            let reply = catav_keyboard_json(code)
+            #if DEBUG
+            CallLog.record("catav_keyboard_json", [.int(Int64(code))], .string(CallLog.text(reply)))
+            #endif
+            guard let t: Tables = BridgeJSON.decode(reply) else { return nil }
             var keys: [KeyCap] = []
             for k in t.keys {
                 guard let role = KeyRole(name: k.role) else { return nil }
@@ -145,7 +185,11 @@ enum CoreQuery {
         case .some(.none): (1, 0)
         case .some(.some(let level)): (2, level)
         }
-        return catav_backlight_should_report(state, last, new != nil, new ?? 0)
+        let report = catav_backlight_should_report(state, last, new != nil, new ?? 0)
+        #if DEBUG
+        CallLog.record("catav_backlight_should_report", [.int(Int64(state)), .double(last), .bool(new != nil), .double(new ?? 0)], .bool(report))
+        #endif
+        return report
     }
 
     static func classifyAudio(_ processes: [(bundleID: String, output: Bool, input: Bool)], own: String) -> AudioActivity? {
@@ -159,8 +203,12 @@ enum CoreQuery {
             let browser: Bool
             let microphone: Bool
         }
-        guard let json = BridgeJSON.string(processes.map { Process(bundleID: $0.bundleID, output: $0.output, input: $0.input) }),
-              let a: Activity = BridgeJSON.decode(catav_audio_classify(json, own)) else { return nil }
+        guard let json = BridgeJSON.string(processes.map { Process(bundleID: $0.bundleID, output: $0.output, input: $0.input) }) else { return nil }
+        let reply = catav_audio_classify(json, own)
+        #if DEBUG
+        CallLog.record("catav_audio_classify", [.string(json), .string(own)], .string(CallLog.text(reply)))
+        #endif
+        guard let a: Activity = BridgeJSON.decode(reply) else { return nil }
         return AudioActivity(musicApp: a.musicApp, browser: a.browser, microphone: a.microphone)
     }
 
@@ -236,7 +284,11 @@ enum CoreQuery {
     /// refuses it (a number beyond ±1e9).
     private static func place<Result: Decodable>(_ request: some Encodable) -> Result? {
         guard let json = BridgeJSON.string(request) else { return nil }
-        return (BridgeJSON.decode(catav_placement(json)) as Placed<Result>?)?.result
+        let reply = catav_placement(json)
+        #if DEBUG
+        CallLog.record("catav_placement", [.string(json)], .string(CallLog.text(reply)))
+        #endif
+        return (BridgeJSON.decode(reply) as Placed<Result>?)?.result
     }
 
     /// The displays' frames by display id in decimal (a `UInt32`-keyed dictionary encodes as a list).

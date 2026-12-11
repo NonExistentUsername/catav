@@ -137,6 +137,7 @@ build/DerivedData/Build/Products/Debug/Catav.app/Contents/MacOS/Catav -CatavDemo
 - `-CatavSnapshotUI <dir>`: renders the menu, Settings and onboarding screens to PNGs (light and dark), then quits.
 - `-CatavEnergyProbe <preset>`: what `make energy` runs. It shows the cat in a floating panel (Large, bottom-left), prints the app's CPU and WindowServer's over 30 s after a 10 s warm-up, then quits. It reads and writes no settings.
 - `-CatavLayerSnap <ops-dir> <png-dir>`: what `make ca-parity` runs. It draws catav-snap's op streams with the Core Animation backend into PNGs, then quits.
+- `CATAV_CALL_LOG=<dir>` (Debug builds only; an environment variable, not a launch argument): every C call of MacShell's `CoreQuery` and `RustStats` is appended to `<dir>/<CATAV_CALL_LOG_TEST, or calls>.json`, a key's characters as their kind only. What records the answer logs uses it.
 
 ### The Windows and Linux program
 
