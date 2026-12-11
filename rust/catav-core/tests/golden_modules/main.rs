@@ -1,0 +1,231 @@
+//! The module traces: each module's leaves, props, couplings and switches, tick by tick, in
+//! `tests/fixtures/golden-modules`.
+//!
+//! Each line is the golden traces' line for the tick, recorded with decision tracing on, then
+//! ` | props` and each prop the cat shows as ` <id>=<fill>/<variant>` (` -` when none), then
+//! ` why <condition>` for each mode change and ` redirect <activity>` for each request that woke
+//! the cat. They are byte-identical on macOS and within 1e-9 a token elsewhere.
+//!
+//! Each scenario names what its trace must show and what it must not. Recording refuses a
+//! scenario that misses one, or that doesn't trace the same three times in a row.
+//!
+//! Recording (only on a known-good baseline), run in `rust/`:
+//! `CATAV_RECORD_MODULE_TRACES=1 cargo test -p catav-core --test golden_modules [filter]`.
+//! `CATAV_MODULE_TRACES_OUT=<dir>` records somewhere else, so you can compare first.
+
+mod leaves;
+mod scenario;
+#[path = "../support/mod.rs"]
+mod support; // later tasks add: mod props; mod couplings; mod breaks; mod toggles; mod desktop;
+
+use scenario::ModuleScenario;
+use std::path::{Path, PathBuf};
+use support::golden_files::{assert_same_trace, deflate, inflate};
+
+fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden-modules")
+}
+
+fn recording_dir() -> Option<PathBuf> {
+    if std::env::var("CATAV_RECORD_MODULE_TRACES").as_deref() != Ok("1") {
+        return None;
+    }
+    Some(
+        std::env::var_os("CATAV_MODULE_TRACES_OUT")
+            .map(Into::into)
+            .unwrap_or_else(fixtures_dir),
+    )
+}
+
+fn by_name(name: &str) -> ModuleScenario {
+    TABLE
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, build)| build())
+        .unwrap_or_else(|| panic!("no scenario {name}"))
+}
+
+fn assert_no_problems(name: &str, s: &ModuleScenario, now: &str) {
+    let problems = s.problems(now);
+    assert!(problems.is_empty(), "{name}: {}", problems.join("; "));
+}
+
+/// Writes `<name>.trace.zlib` into `dir`, after checking the scenario traces the same three
+/// times and shows what it names.
+fn record(name: &str, s: &ModuleScenario, now: &str, dir: &Path) {
+    if s.trace() != now || s.trace() != now {
+        panic!("{name}: not deterministic over 3 runs");
+    }
+    assert_no_problems(name, s, now);
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.trace.zlib")), deflate(now)).unwrap();
+}
+
+fn check(name: &str) {
+    let s = by_name(name);
+    let now = s.trace();
+    if let Some(dir) = recording_dir() {
+        record(name, &s, &now, &dir);
+        return;
+    }
+    let path = fixtures_dir().join(format!("{name}.trace.zlib"));
+    let packed = std::fs::read(&path).unwrap_or_else(|e| {
+        panic!("{name}: no fixture ({e}); record it with CATAV_RECORD_MODULE_TRACES=1")
+    });
+    assert_same_trace(name, &inflate(name, &packed), &now);
+    assert_no_problems(name, &s, &now);
+}
+
+macro_rules! module_traces {
+    ($($test:ident => $name:literal => $build:path),+ $(,)?) => {
+        /// Every scenario: its fixture's name and its builder, in the families' order.
+        const TABLE: &[(&str, fn() -> ModuleScenario)] = &[$(($name, $build)),+];
+        $(#[test] fn $test() { check($name); })+
+    };
+}
+
+module_traces! {
+    leaf_battery_flat => "batteryFlat" => leaves::battery_flat,
+}
+
+#[cfg(test)]
+mod format {
+    use super::scenario::{ModuleScenario, Subject};
+    use super::support::trace::{line, module_line};
+    use catav_core::animation::pose::Pose;
+    use catav_core::behavior::activity::Activity;
+    use catav_core::behavior::cat_brain::{BrainOutput, Gaze};
+    use catav_core::behavior::decision::Decision;
+    use catav_core::behavior::gesture::Gesture;
+    use catav_core::behavior::modes::mode::Mode;
+    use catav_core::behavior::modes::priority::Priority;
+    use catav_core::behavior::props::{PropID, PropState};
+    use catav_core::cat::CatFrame;
+
+    fn frame(props: Vec<PropState>, decisions: Vec<Decision>) -> CatFrame {
+        CatFrame {
+            output: BrainOutput {
+                mode: Mode::IDLE,
+                started_activity: None,
+                gestures: vec![],
+                paw_commands: vec![],
+                gaze: Gaze::None,
+                in_zone: false,
+                purring: false,
+                decisions,
+                props,
+            },
+            pose: Pose::sitting(),
+            pressed_keys: vec![],
+            landed_keys: vec![],
+        }
+    }
+
+    #[test]
+    fn a_module_line_adds_props_why_and_redirect() {
+        let f = frame(
+            vec![
+                PropState::new(PropID::TEA_MUG, 0.5),
+                PropState {
+                    id: PropID::GARLAND,
+                    fill: 1.0,
+                    variant: 35,
+                },
+            ],
+            vec![
+                Decision::Redirected {
+                    to: Mode::IDLE,
+                    by: Activity::wave(),
+                },
+                Decision::ModeChanged {
+                    from: Mode::TYPING,
+                    to: Mode::IDLE,
+                    priority: Priority::FALLBACK,
+                    condition: "Always",
+                },
+            ],
+        );
+        assert_eq!(
+            module_line(1.5, &f),
+            format!(
+                "{} | props teaMug=0.5/0 garland=1/35 why Always redirect wave",
+                line(1.5, &f)
+            )
+        );
+    }
+
+    #[test]
+    fn a_module_line_without_props_or_mode_decisions_ends_in_a_dash() {
+        let f = frame(
+            vec![],
+            vec![Decision::ActivityStarted {
+                activity: Activity::wave(),
+                requested: true,
+            }],
+        );
+        assert_eq!(module_line(0.0, &f), format!("{} | props -", line(0.0, &f)));
+    }
+
+    #[test]
+    fn a_subject_is_found_only_in_its_place() {
+        let l = "1.5 watchingVideo eatPopcorn perkUp,startle - | props teaMug=1/0 why WatchingVideo redirect wave";
+        for s in [
+            Subject::Mode(Mode::WATCHING_VIDEO),
+            Subject::Activity(Activity::eat_popcorn()),
+            Subject::Gesture(Gesture::startle()),
+            Subject::Prop(PropID::TEA_MUG),
+            Subject::Why("WatchingVideo"),
+            Subject::Redirect(Activity::wave()),
+        ] {
+            assert!(s.found_in(l), "{s}");
+        }
+        for s in [
+            Subject::Mode(Mode::IDLE),
+            Subject::Activity(Activity::wave()),
+            Subject::Gesture(Gesture::welcome_back()),
+            Subject::Prop(PropID::POPCORN_BUCKET),
+            Subject::Why("Always"),
+            Subject::Redirect(Activity::eat_popcorn()),
+        ] {
+            assert!(!s.found_in(l), "{s}");
+        }
+    }
+
+    #[test]
+    fn problems_name_a_missing_subject_and_an_unwanted_one() {
+        let s = ModuleScenario::new(1.0, 10.0)
+            .showing(vec![Subject::Mode(Mode::ASLEEP)])
+            .lacking(vec![Subject::Mode(Mode::IDLE)]);
+        assert_eq!(
+            s.problems(&s.trace()),
+            vec![
+                "never shows mode asleep".to_string(),
+                "shows mode idle at 0".to_string()
+            ]
+        );
+    }
+}
+
+#[test]
+fn every_fixture_has_a_scenario() {
+    use std::collections::BTreeSet;
+    let stems: BTreeSet<String> = std::fs::read_dir(fixtures_dir())
+        .expect("fixtures directory")
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter_map(|n| n.strip_suffix(".trace.zlib").map(str::to_string))
+        .collect();
+    let names: BTreeSet<String> = TABLE.iter().map(|(n, _)| n.to_string()).collect();
+    assert_eq!(names.len(), TABLE.len(), "a scenario name is used twice");
+    assert_eq!(stems, names);
+}
+
+#[test]
+fn the_recorder_writes_what_check_reads() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("module-traces-recorded");
+    let _ = std::fs::remove_dir_all(&dir);
+    let s = by_name("batteryFlat");
+    let now = s.trace();
+    record("batteryFlat", &s, &now, &dir);
+    let packed = std::fs::read(dir.join("batteryFlat.trace.zlib")).unwrap();
+    assert_eq!(inflate("batteryFlat", &packed), now);
+}

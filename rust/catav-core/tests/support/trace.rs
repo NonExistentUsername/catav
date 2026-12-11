@@ -1,10 +1,11 @@
 //! `GoldenRunner`'s `num`, `trace` and `line`, and `GoldenFormat`: the canonical trace text.
 
-use super::events::GoldenRunner;
+use super::events::{GoldenRunner, Timed};
 use super::scenarios::GoldenScenario;
 use catav_core::animation::pose::Pose;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::Gaze;
+use catav_core::behavior::decision::Decision;
 use catav_core::behavior::key_mirror::PawCommand;
 use catav_core::behavior::paw_planner::Paw;
 use catav_core::cat::{Cat, CatFrame};
@@ -189,6 +190,51 @@ pub fn trace(s: &GoldenScenario) -> String {
             next += 1;
         }
         lines.push(line(t, &cat.step(1.0 / s.fps, t)));
+        k += 1;
+    }
+    lines.join("\n")
+}
+
+/// One module-trace line: `line`, then ` | props` and each prop as ` <id>=<fill>/<variant>`
+/// (` -` when there are none), then ` why <condition>` for each mode change and
+/// ` redirect <activity>` for each request that woke the cat.
+pub fn module_line(t: f64, frame: &CatFrame) -> String {
+    let out = &frame.output;
+    let mut text = format!("{} | props", line(t, frame));
+    if out.props.is_empty() {
+        text.push_str(" -");
+    }
+    for p in &out.props {
+        text.push_str(&format!(" {}={}/{}", p.id, num(p.fill), p.variant));
+    }
+    for d in &out.decisions {
+        if let Decision::ModeChanged { condition, .. } = d {
+            text.push_str(&format!(" why {condition}"));
+        }
+    }
+    for d in &out.decisions {
+        if let Decision::Redirected { by, .. } = d {
+            text.push_str(&format!(" redirect {by}"));
+        }
+    }
+    text
+}
+
+/// `trace`'s loop with decision tracing on, one `module_line` per tick.
+pub fn module_trace(mut cat: Cat, events: &[Timed], fps: f64, duration: f64) -> String {
+    cat.set_tracing(true);
+    let mut events: Vec<&Timed> = events.iter().collect();
+    events.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut next = 0;
+    let mut lines: Vec<String> = vec![];
+    let mut k = 0u64;
+    while (k as f64) / fps <= duration + 1e-9 {
+        let t = (k as f64) / fps;
+        while next < events.len() && events[next].0 <= t + 1e-9 {
+            GoldenRunner::apply(&events[next].1, events[next].0, &mut cat);
+            next += 1;
+        }
+        lines.push(module_line(t, &cat.step(1.0 / fps, t)));
         k += 1;
     }
     lines.join("\n")

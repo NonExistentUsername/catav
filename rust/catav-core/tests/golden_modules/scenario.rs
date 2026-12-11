@@ -1,0 +1,143 @@
+//! A module-trace scenario: what it plays, and the subjects its trace must and must not show.
+
+use super::support::events::{GoldenEvent, Timed};
+use super::support::trace::module_trace;
+use catav_core::behavior::activity::Activity;
+use catav_core::behavior::behavior_catalog::BehaviorCatalog;
+use catav_core::behavior::cat_brain::BrainConfig;
+use catav_core::behavior::gesture::Gesture;
+use catav_core::behavior::modes::mode::Mode;
+use catav_core::behavior::props::PropID;
+use catav_core::behavior::senses::stimulus::Stimulus;
+use catav_core::cat::Cat;
+use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
+use std::fmt;
+use std::sync::Arc;
+
+/// Something a trace line can show.
+pub enum Subject {
+    Mode(Mode),
+    Activity(Activity),
+    Gesture(Gesture),
+    Prop(PropID),
+    Why(&'static str),
+    Redirect(Activity),
+}
+
+impl Subject {
+    /// Whether `line` shows this subject, in the place the line format puts it.
+    pub fn found_in(&self, line: &str) -> bool {
+        let (golden, suffix) = line.split_once(" | ").unwrap_or((line, ""));
+        let tokens: Vec<&str> = golden.split(' ').collect();
+        let words: Vec<&str> = suffix.split(' ').collect();
+        let follows =
+            |word: &str, name: &str| words.windows(2).any(|w| w[0] == word && w[1] == name);
+        match self {
+            Subject::Mode(m) => tokens.get(1) == Some(&m.to_string().as_str()),
+            Subject::Activity(a) => tokens.get(2) == Some(&a.to_string().as_str()),
+            Subject::Gesture(g) => tokens
+                .get(3)
+                .is_some_and(|t| t.split(',').any(|n| n == g.to_string())),
+            Subject::Prop(id) => {
+                let start = format!("{id}=");
+                words.iter().any(|w| w.starts_with(&start))
+            }
+            Subject::Why(c) => follows("why", c),
+            Subject::Redirect(a) => follows("redirect", &a.to_string()),
+        }
+    }
+}
+
+impl fmt::Display for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Subject::Mode(m) => write!(f, "mode {m}"),
+            Subject::Activity(a) => write!(f, "activity {a}"),
+            Subject::Gesture(g) => write!(f, "gesture {g}"),
+            Subject::Prop(id) => write!(f, "prop {id}"),
+            Subject::Why(c) => write!(f, "why {c}"),
+            Subject::Redirect(a) => write!(f, "redirect {a}"),
+        }
+    }
+}
+
+/// A module stimulus as a golden event.
+pub fn sense(stimulus: impl Stimulus) -> GoldenEvent {
+    GoldenEvent::Stimulus(Arc::new(stimulus))
+}
+
+pub struct ModuleScenario {
+    pub catalog: Arc<BehaviorCatalog>,
+    pub layout: PhysicalLayout,
+    pub config: BrainConfig,
+    pub duration: f64,
+    pub fps: f64,
+    pub events: Vec<Timed>,
+    /// What the trace must show.
+    pub shows: Vec<Subject>,
+    /// What the trace must not show.
+    pub lacks: Vec<Subject>,
+}
+
+impl ModuleScenario {
+    pub fn new(duration: f64, fps: f64) -> ModuleScenario {
+        ModuleScenario {
+            catalog: BehaviorCatalog::standard(),
+            layout: PhysicalLayout::Ansi,
+            config: BrainConfig::new(),
+            duration,
+            fps,
+            events: vec![],
+            shows: vec![],
+            lacks: vec![],
+        }
+    }
+
+    pub fn with_events(mut self, events: Vec<Timed>) -> ModuleScenario {
+        self.events = events;
+        self
+    }
+
+    pub fn showing(mut self, shows: Vec<Subject>) -> ModuleScenario {
+        self.shows = shows;
+        self
+    }
+
+    pub fn lacking(mut self, lacks: Vec<Subject>) -> ModuleScenario {
+        self.lacks = lacks;
+        self
+    }
+
+    pub fn trace(&self) -> String {
+        module_trace(
+            Cat::new(
+                KeyboardGeometry::make(self.layout),
+                self.config.clone(),
+                42,
+                0.0,
+                self.catalog.clone(),
+            ),
+            &self.events,
+            self.fps,
+            self.duration,
+        )
+    }
+
+    /// What is wrong with `trace`: a subject it must show but doesn't, then one it must not
+    /// show but does (with the time of the first line that has it).
+    pub fn problems(&self, trace: &str) -> Vec<String> {
+        let mut out = vec![];
+        for s in &self.shows {
+            if !trace.split('\n').any(|l| s.found_in(l)) {
+                out.push(format!("never shows {s}"));
+            }
+        }
+        for s in &self.lacks {
+            if let Some(l) = trace.split('\n').find(|l| s.found_in(l)) {
+                let t = l.split(' ').next().unwrap_or_default();
+                out.push(format!("shows {s} at {t}"));
+            }
+        }
+        out
+    }
+}

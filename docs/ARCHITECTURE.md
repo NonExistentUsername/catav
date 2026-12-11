@@ -67,6 +67,7 @@ Everything the cat can do is declared in one `BehaviorCatalog`, built once from 
 ## Where the safety nets are
 
 - **The golden traces** (`rust/catav-core/tests/fixtures/golden/`): the cat's behavior tick by tick in 20 scenarios: mode, activity, gestures, paw commands and pose.
+- **The module traces** (`rust/catav-core/tests/fixtures/golden-modules/`): each module's leaves, props, couplings and switches, tick by tick, with why the mode changed.
 - **The catalog's own checks**, when it's built, and `rust/catav-core/tests/standard_catalog.rs` (the modules' order, Settings' order). `rust/catav-core/tests/preview_contract.rs` holds each preview to what it shows.
 - **The snapshot hashes** (`rust/catav-snap/tests/snap_hashes.txt`): every pixel of every catav-snap scene.
 - **The gallery hashes** (`rust/catav-snap/tests/gallery_hashes.txt`, with the palettes in `rust/catav-ffi/tests/fixtures/answers/palettes.json`): every gallery look's idle frames, and the palette each look resolves to.
