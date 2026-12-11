@@ -14,9 +14,10 @@
 //! `CATAV_MODULE_TRACES_OUT=<dir>` records somewhere else, so you can compare first.
 
 mod leaves;
+mod props;
 mod scenario;
 #[path = "../support/mod.rs"]
-mod support; // later tasks add: mod props; mod couplings; mod breaks; mod toggles; mod desktop;
+mod support; // later tasks add: mod couplings; mod breaks; mod toggles; mod desktop;
 
 use scenario::ModuleScenario;
 use std::path::{Path, PathBuf};
@@ -97,6 +98,17 @@ module_traces! {
     leaf_battery_low => "batteryLow" => leaves::battery_low,
     leaf_listening => "listening" => leaves::listening,
     leaf_listening_with_headphones => "listeningWithHeadphones" => leaves::listening_with_headphones,
+    prop_tea => "tea" => props::tea,
+    prop_popcorn_refill => "popcornRefill" => props::popcorn_refill,
+    prop_santa_hat_and_snow => "santaHatAndSnow" => props::santa_hat_and_snow,
+    prop_new_year_decorations => "newYearDecorations" => props::new_year_decorations,
+    prop_keyboard_backlight => "keyboardBacklight" => props::keyboard_backlight,
+    prop_charging_bolt => "chargingBolt" => props::charging_bolt,
+    prop_night_light => "nightLight" => props::night_light,
+    prop_headphones => "headphones" => props::headphones,
+    prop_copy_chip => "copyChip" => props::copy_chip,
+    prop_caps_lock_light => "capsLockLight" => props::caps_lock_light,
+    prop_routine_props => "routineProps" => props::routine_props,
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! A module-trace scenario: what it plays, and the subjects its trace must and must not show.
 
-use super::support::events::{GoldenEvent, Timed};
+use super::support::events::{GoldenEvent, GoldenScenarios, Timed};
 use super::support::trace::module_trace;
 use catav_core::behavior::activity::Activity;
 use catav_core::behavior::behavior_catalog::BehaviorCatalog;
@@ -8,8 +8,11 @@ use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::gesture::Gesture;
 use catav_core::behavior::modes::mode::Mode;
 use catav_core::behavior::props::PropID;
+use catav_core::behavior::senses::local_time::LocalTime;
 use catav_core::behavior::senses::stimulus::Stimulus;
 use catav_core::cat::Cat;
+use catav_core::input::key_event::{KeyEvent, KeyEventKind, ModifierSet};
+use catav_core::keyboard::key_code::KeyCode;
 use catav_core::keyboard::keyboard_geometry::{KeyboardGeometry, PhysicalLayout};
 use catav_core::modules::music::music_fact::{AudioActivity, AudioActivityChanged};
 use std::fmt;
@@ -79,6 +82,43 @@ pub fn music_app() -> GoldenEvent {
             microphone: false,
         },
     })
+}
+
+/// A shortcut: the modifier goes down at `t`, `code` is pressed and released at `t + 0.1` and
+/// `t + 0.2`, and the modifier goes up at `t + 0.3`.
+pub fn shortcut(
+    modifier_key: KeyCode,
+    modifiers: ModifierSet,
+    code: KeyCode,
+    chars: &str,
+    t: f64,
+) -> Vec<Timed> {
+    let key = |kind: KeyEventKind, time: f64| {
+        let mut e = KeyEvent::new(kind, code, time);
+        e.characters = chars.to_string();
+        e.modifiers = modifiers;
+        (time, GoldenEvent::Key(e))
+    };
+    vec![
+        GoldenScenarios::flags(modifier_key, true, modifiers, t),
+        key(KeyEventKind::Down, t + 0.1),
+        key(KeyEventKind::Up, t + 0.2),
+        GoldenScenarios::flags(modifier_key, false, ModifierSet::EMPTY, t + 0.3),
+    ]
+}
+
+/// Amsterdam on June 21, at `seconds_into_day`.
+pub fn amsterdam(seconds_into_day: f64) -> LocalTime {
+    LocalTime {
+        month: 6,
+        day: 21,
+        seconds_into_day,
+        southern: false,
+        utc_offset: 7200.0,
+        zone_latitude: Some(52.37),
+        zone_longitude: Some(4.90),
+        daylight_saving: true,
+    }
 }
 
 pub struct ModuleScenario {
