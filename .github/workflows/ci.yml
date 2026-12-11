@@ -708,12 +708,16 @@ jobs:
         if: runner.os == 'Linux'
         with:
           name: catav-${{ steps.version.outputs.v }}-linux-x86_64.tar.gz
+          # The file as uploaded: without this the .zip (application/zip) is unpacked on download.
+          skip-decompress: true
           path: ${{ runner.temp }}/pkg
 
       - uses: actions/download-artifact@v8
         if: runner.os == 'Windows'
         with:
           name: Catav-${{ steps.version.outputs.v }}-windows-x86_64.zip
+          # The file as uploaded: without this the .zip (application/zip) is unpacked on download.
+          skip-decompress: true
           path: ${{ runner.temp }}/pkg
 
       - name: Unpack
