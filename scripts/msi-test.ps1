@@ -220,6 +220,8 @@ Assert-Listed $Version $r.Log
 Write-Host "== 3. Upgrade to $NextVersion while the app runs, with Open at login on"
 $app = Start-Catav
 $runValue = "`"$InstalledExe`""
+# A fresh runner may have no Run key; the app creates it itself (RegCreateKeyExW), so make it only when missing.
+if (-not (Test-Path -LiteralPath $RunKey)) { New-Item -Path $RunKey | Out-Null }
 New-ItemProperty -LiteralPath $RunKey -Name 'Catav' -Value $runValue -PropertyType String -Force | Out-Null
 Write-Host "the Run value before: $(Get-RunValue)"
 $r = Invoke-Msiexec 'upgrade' @('/i', "`"$MsiNext`"")
