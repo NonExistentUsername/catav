@@ -12,7 +12,7 @@ SNAPOUT   ?= build/snaps
 OUT       ?= build/icon
 ARGS      ?=
 
-.PHONY: gen build test run stop install snap ca-parity icon sign-setup clean golden-record energy dmg rust-test draw-bench
+.PHONY: gen build test run stop install snap ca-parity icon sign-setup clean golden-record energy dmg rust-test draw-bench perf-check
 
 gen:
 	@xcodegen generate --quiet
@@ -117,3 +117,9 @@ rust-test:
 # CATAV_BENCH_MAC=1 prints the `mac` lines only.
 draw-bench:
 	@export PATH="$$PATH:$(RUSTUP_BIN)"; cd rust && CATAV_BENCH=1 cargo test --release -q -p catav-draw --test render -- --nocapture
+
+# The Mac path's allocations per frame (draw-bench's `mac` rows for idle, typing and asleep, five
+# runs) held to rust/catav-draw/benches/perf-baseline.txt; the µs medians are printed, not gated.
+# After a change that lowers them, scripts/perf-check.sh --record rewrites the baseline.
+perf-check:
+	@PATH="$$PATH:$(RUSTUP_BIN)" scripts/perf-check.sh

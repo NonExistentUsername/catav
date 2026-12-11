@@ -1,0 +1,8 @@
+# make perf-check (scripts/perf-check.sh): the most allocations per frame draw-bench's `mac` rows may
+# show (step, apply, diff) for idle, typing and asleep over five runs. A run above any number fails;
+# a decrease is written here with scripts/perf-check.sh --record, in the commit that made it.
+idle 240 4 115 0
+typing 240 9 173 2
+idle 140 4 115 0
+typing 140 9 173 2
+asleep 240 3 110 0
