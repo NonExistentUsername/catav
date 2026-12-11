@@ -9,8 +9,11 @@
 //! and a key's characters are recorded only as their kind (`none`, `control`, `function`, `text`),
 //! never the text.
 //!
-//! These logs can't be recorded again once the answer tests are gone, so a mismatch is a
-//! regression to find, never a reason to re-record.
+//! The seven call logs can't be recorded again once the answer tests are gone, so a mismatch is
+//! a regression to find, never a reason to re-record. The two files `catalog_mac.json` and
+//! `desktop_form.txt` are different: the core recorded them, and they are re-recorded on purpose
+//! (`CATAV_RECORD_ANSWERS=1 cargo test -p catav-ffi --test answers the_`) when a change is meant
+//! to alter the catalog or the form. A catalog a log holds is therefore held to `catalog_mac.json`.
 
 use catav_core::behavior::module_settings::ModuleSettings;
 use catav_ffi::*;
@@ -289,6 +292,19 @@ fn recorded_text(recorded: &Value) -> String {
     }
 }
 
+/// The result a call is held to. A logged catalog is held to `catalog_mac.json`, not the log's
+/// copy: that file is re-recorded on purpose when the catalog changes, and the log never is.
+fn recorded_result(call: &Call) -> Value {
+    if call.name == "catav_catalog_json" {
+        let file = "catalog_mac.json";
+        let path = fixture(file);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{file}: can't read {path}: {e}"));
+        return Value::String(text);
+    }
+    call.result.clone()
+}
+
 /// Makes each call through the C ABI, in order, and asserts its result; returns the count of each
 /// call by name.
 fn replay_calls(what: &str, calls: &[Call]) -> BTreeMap<String, usize> {
@@ -299,11 +315,12 @@ fn replay_calls(what: &str, calls: &[Call]) -> BTreeMap<String, usize> {
         let Some(now) = make(what, i, call, &mut books) else {
             panic!("{what} call {i}: unknown call {}", call.name);
         };
+        let recorded = recorded_result(call);
         assert!(
-            same(&call.result, &now),
+            same(&recorded, &now),
             "{what} call {i} ({}): recorded {}, now {now}",
             call.name,
-            recorded_text(&call.result),
+            recorded_text(&recorded),
         );
         *counts.entry(call.name.clone()).or_insert(0) += 1;
     }
@@ -320,10 +337,26 @@ fn replay(file: &str) -> BTreeMap<String, usize> {
 #[test]
 fn bedtime_and_senses_answer_as_recorded() {
     let n = replay("bedtime_senses.calls.zlib");
+    assert_eq!(n["catav_catalog_json"], 1);
     assert_eq!(n["catav_is_bedtime"], 7560);
     assert_eq!(n["catav_senses_wanted"], 324);
     assert_eq!(n["catav_backlight_should_report"], 30);
     assert_eq!(n["catav_audio_classify"], 15);
+}
+
+/// A logged catalog is checked against `catalog_mac.json`: a log whose own copy differs passes,
+/// and the held-to text is the file's.
+#[test]
+fn a_logged_catalog_is_held_to_the_catalog_file() {
+    let call = Call {
+        name: "catav_catalog_json".into(),
+        args: vec![],
+        result: Value::String("an older catalog".into()),
+    };
+    let n = replay_calls("one catalog", std::slice::from_ref(&call));
+    assert_eq!(n["catav_catalog_json"], 1);
+    let file = std::fs::read_to_string(fixture("catalog_mac.json")).expect("the catalog file");
+    assert_eq!(recorded_result(&call), Value::String(file));
 }
 
 #[test]
