@@ -130,6 +130,14 @@ module_traces! {
     toggle_reactions_toggled => "reactionsToggled" => toggles::reactions_toggled,
     toggle_dozing_toggled => "dozingToggled" => toggles::dozing_toggled,
     toggle_break_reminders_toggled => "breakRemindersToggled" => toggles::break_reminders_toggled,
+    toggle_popcorn_toggled => "popcornToggled" => toggles::popcorn_toggled,
+    toggle_headphones_toggled => "headphonesToggled" => toggles::headphones_toggled,
+    toggle_music_toggled => "musicToggled" => toggles::music_toggled,
+    toggle_battery_toggled => "batteryToggled" => toggles::battery_toggled,
+    toggle_keyboard_backlight_toggled => "keyboardBacklightToggled" => toggles::keyboard_backlight_toggled,
+    toggle_night_eyes_toggled => "nightEyesToggled" => toggles::night_eyes_toggled,
+    toggle_christmas_toggled => "christmasToggled" => toggles::christmas_toggled,
+    toggle_new_year_toggled => "newYearToggled" => toggles::new_year_toggled,
 }
 
 #[cfg(test)]
