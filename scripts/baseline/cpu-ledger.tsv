@@ -1,1 +1,7 @@
 date	rev	os	preset	median	raster
+2026-12-11	b6b5140	linux	idle	5.63	5.10
+2026-12-11	b6b5140	linux	asleep	2.94	2.61
+2026-12-11	b6b5140	linux	typing	9.24	8.46
+2026-12-11	b6b5140	windows	idle	3.23	2.67
+2026-12-11	b6b5140	windows	asleep	1.67	1.36
+2026-12-11	b6b5140	windows	typing	6.26	5.23
