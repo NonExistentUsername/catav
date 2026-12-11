@@ -59,9 +59,11 @@ enum Answer {
     Text(Option<String>),
     Bool(bool),
     Int(i64),
-    /// Compared and shown, though no query call returns one yet.
-    #[allow(dead_code)]
     Double(f64),
+    /// A call that returns nothing.
+    Nothing,
+    /// A book's ordinal, or `None` for NULL.
+    Book(Option<usize>),
 }
 
 fn double_arg(v: &Value) -> f64 {
@@ -103,8 +105,43 @@ fn take(p: *mut c_char) -> Option<String> {
     Some(text)
 }
 
+/// The live book an argument names, by ordinal; panics when there is none.
+fn book(books: &[*mut CatavStats], what: &str, i: usize, call: &Call) -> *mut CatavStats {
+    let k = call.args[0].as_u64().map(|k| k as usize);
+    match k.and_then(|k| books.get(k)) {
+        Some(b) if !b.is_null() => *b,
+        _ => panic!(
+            "{what} call {i} ({}): no live book {}",
+            call.name, call.args[0]
+        ),
+    }
+}
+
+/// The key a recorded one describes.
+fn key_arg(v: &Value) -> CatavKeyEvent {
+    CatavKeyEvent {
+        kind: v["kind"].as_u64().expect("a kind") as u8,
+        flags_down: v["flags_down"].as_bool().expect("a bool"),
+        code: v["code"].as_u64().expect("a code") as u16,
+        is_repeat: v["is_repeat"].as_bool().expect("a bool"),
+        modifiers: v["modifiers"].as_u64().expect("modifiers") as u8,
+    }
+}
+
+/// A string of the recorded characters' kind; only the kind decides what the core does.
+fn characters_arg(v: &Value) -> CString {
+    CString::new(match v.as_str().expect("a characters kind") {
+        "none" => "",
+        "control" => "\u{1}",
+        "function" => "\u{F700}",
+        "text" => "a",
+        other => panic!("not a characters kind: {other}"),
+    })
+    .expect("no NUL")
+}
+
 /// Makes one call through the C ABI; `None` when the call isn't known.
-fn make(call: &Call) -> Option<Answer> {
+fn make(what: &str, i: usize, call: &Call, books: &mut Vec<*mut CatavStats>) -> Option<Answer> {
     let a = &call.args;
     let text = |i: usize| text_arg(&a[i]);
     Some(match call.name.as_str() {
@@ -137,6 +174,66 @@ fn make(call: &Call) -> Option<Answer> {
         "catav_audio_classify" => Answer::Text(take(unsafe {
             catav_audio_classify(ptr_of(&text(0)), ptr_of(&text(1)))
         })),
+        "catav_stats_new" => {
+            let stats = unsafe { catav_stats_new(ptr_of(&text(0))) };
+            if stats.is_null() {
+                Answer::Book(None)
+            } else {
+                books.push(stats);
+                Answer::Book(Some(books.len() - 1))
+            }
+        }
+        "catav_stats_free" => {
+            let stats = book(books, what, i, call);
+            unsafe { catav_stats_free(stats) };
+            books[a[0].as_u64().unwrap() as usize] = ptr::null_mut();
+            Answer::Nothing
+        }
+        "catav_stats_reset" => {
+            unsafe { catav_stats_reset(book(books, what, i, call)) };
+            Answer::Nothing
+        }
+        "catav_stats_record_key" => {
+            let characters = characters_arg(&a[2]);
+            unsafe {
+                catav_stats_record_key(
+                    book(books, what, i, call),
+                    key_arg(&a[1]),
+                    characters.as_ptr(),
+                    int_arg(&a[3]) as i32,
+                    int_arg(&a[4]) as i32,
+                    int_arg(&a[5]) as i32,
+                    double_arg(&a[6]),
+                )
+            };
+            Answer::Nothing
+        }
+        "catav_stats_record_wpm" => {
+            unsafe {
+                catav_stats_record_wpm(
+                    book(books, what, i, call),
+                    double_arg(&a[1]),
+                    int_arg(&a[2]) as i32,
+                    int_arg(&a[3]) as i32,
+                    int_arg(&a[4]) as i32,
+                )
+            };
+            Answer::Nothing
+        }
+        "catav_stats_wpm" => Answer::Double(unsafe {
+            catav_stats_wpm(book(books, what, i, call), double_arg(&a[1]))
+        }),
+        "catav_stats_report" => Answer::Text(take(unsafe {
+            catav_stats_report(
+                book(books, what, i, call),
+                int_arg(&a[1]) as i32,
+                int_arg(&a[2]) as i32,
+                int_arg(&a[3]) as i32,
+            )
+        })),
+        "catav_stats_to_json" => Answer::Text(take(unsafe {
+            catav_stats_to_json(book(books, what, i, call))
+        })),
         _ => return None,
     })
 }
@@ -149,6 +246,9 @@ impl std::fmt::Display for Answer {
             Answer::Bool(b) => write!(f, "{b:?}"),
             Answer::Int(i) => write!(f, "{i:?}"),
             Answer::Double(d) => write!(f, "{d:?}"),
+            Answer::Nothing => write!(f, "null"),
+            Answer::Book(Some(k)) => write!(f, "{k}"),
+            Answer::Book(None) => write!(f, "null"),
         }
     }
 }
@@ -167,6 +267,10 @@ fn same(recorded: &Value, now: &Answer) -> bool {
         Answer::Double(d) => {
             let r = double_arg(recorded);
             (r.is_nan() && d.is_nan()) || r.to_bits() == d.to_bits()
+        }
+        Answer::Nothing => recorded.is_null(),
+        Answer::Book(k) => {
+            recorded.as_u64().map(|r| r as usize) == *k && (k.is_some() != recorded.is_null())
         }
     }
 }
@@ -188,8 +292,9 @@ fn recorded_text(recorded: &Value) -> String {
 fn replay_calls(what: &str, calls: &[Call]) -> BTreeMap<String, usize> {
     assert!(!calls.is_empty(), "{what}: no calls");
     let mut counts = BTreeMap::new();
+    let mut books: Vec<*mut CatavStats> = Vec::new();
     for (i, call) in calls.iter().enumerate() {
-        let Some(now) = make(call) else {
+        let Some(now) = make(what, i, call, &mut books) else {
             panic!("{what} call {i}: unknown call {}", call.name);
         };
         assert!(
@@ -199,6 +304,9 @@ fn replay_calls(what: &str, calls: &[Call]) -> BTreeMap<String, usize> {
             recorded_text(&call.result),
         );
         *counts.entry(call.name.clone()).or_insert(0) += 1;
+    }
+    for stats in books.into_iter().filter(|b| !b.is_null()) {
+        unsafe { catav_stats_free(stats) };
     }
     counts
 }
@@ -267,4 +375,61 @@ fn keyboards_answer_as_recorded() {
 fn us_labels_answer_as_recorded() {
     let n = replay("us_labels.calls.zlib");
     assert_eq!(n["catav_keyboard_json"], 1);
+}
+
+#[test]
+fn typing_speed_answers_as_recorded() {
+    let n = replay("wpm.calls.zlib");
+    assert_eq!(n["catav_stats_new"], 1);
+    assert_eq!(n["catav_stats_record_key"], 6000);
+    assert_eq!(n["catav_stats_wpm"], 30_000);
+    assert_eq!(n["catav_stats_free"], 1);
+}
+
+#[test]
+fn character_stand_ins_type_as_their_kind() {
+    use catav_core::input::key_event::{KeyEvent, KeyEventKind};
+    use catav_core::keyboard::key_code::KeyCode;
+    for (kind, types) in [
+        ("none", false),
+        ("control", false),
+        ("function", false),
+        ("text", true),
+    ] {
+        let mut event = KeyEvent::new(KeyEventKind::Down, KeyCode(0), 0.0);
+        event.characters = characters_arg(&Value::from(kind))
+            .into_string()
+            .expect("UTF-8");
+        assert_eq!(event.produces_character(), types, "{kind}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "recorded 42.0, now NaN")]
+fn a_nan_answer_matches_only_nan() {
+    // An empty book has no typing speed to report.
+    let log = [
+        Call {
+            name: "catav_stats_new".into(),
+            args: vec![Value::Null],
+            result: Value::from(0),
+        },
+        Call {
+            name: "catav_stats_wpm".into(),
+            args: vec![Value::from(0), Value::from(0.0)],
+            result: Value::from(42.0),
+        },
+    ];
+    replay_calls("nan", &log);
+}
+
+#[test]
+#[should_panic(expected = "call 0 (catav_stats_reset): no live book 3")]
+fn a_call_on_a_book_that_isnt_live_fails_the_replay() {
+    let log = [Call {
+        name: "catav_stats_reset".into(),
+        args: vec![Value::from(3)],
+        result: Value::Null,
+    }];
+    replay_calls("books", &log);
 }
