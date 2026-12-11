@@ -477,6 +477,7 @@ dependencies = [
  "catav-core",
  "catav-draw",
  "catav-shell",
+ "flate2",
  "serde",
  "serde_json",
 ]

@@ -1,0 +1,246 @@
+//! RA, the Mac's answers: each file in `tests/fixtures/answers/` is a log of the calls
+//! MacShellTests' answer tests made to the core, recorded by `scripts/baseline/mac/record-answers.sh`
+//! and replayed here through the C functions the Mac calls, so moving code between crates can't
+//! touch what the Mac was told.
+//!
+//! A log is raw-deflated text, one JSON object a line: `{"args":[...],"call":"<C function>",
+//! "result":...}`, keys sorted. Strings are verbatim (NULL is `null`), doubles that aren't finite
+//! are `"nan"`, `"inf"` or `"-inf"`, a key is `{"code","flags_down","is_repeat","kind","modifiers"}`,
+//! and a key's characters are recorded only as their kind (`none`, `control`, `function`, `text`),
+//! never the text.
+//!
+//! These logs can't be recorded again once the answer tests are gone, so a mismatch is a
+//! regression to find, never a reason to re-record.
+
+use catav_ffi::*;
+use flate2::read::DeflateDecoder;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::ffi::{CStr, CString, c_char};
+use std::io::Read;
+use std::ptr;
+
+struct Call {
+    name: String,
+    args: Vec<Value>,
+    result: Value,
+}
+
+/// `tests/fixtures/answers/<file>`, inflated, one call a line.
+fn calls(file: &str) -> Vec<Call> {
+    let path = format!(
+        "{}/tests/fixtures/answers/{file}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let packed = std::fs::read(&path).unwrap_or_else(|e| panic!("{file}: can't read {path}: {e}"));
+    let mut text = String::new();
+    DeflateDecoder::new(&packed[..])
+        .read_to_string(&mut text)
+        .unwrap_or_else(|e| panic!("{file}: can't inflate: {e}"));
+    text.lines()
+        .enumerate()
+        .map(|(i, line)| {
+            let mut v: Value = serde_json::from_str(line)
+                .unwrap_or_else(|e| panic!("{file} line {}: not JSON: {e}", i + 1));
+            let name = v["call"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{file} line {}: no call", i + 1));
+            Call {
+                name: name.to_string(),
+                args: v["args"].as_array().cloned().unwrap_or_default(),
+                result: v["result"].take(),
+            }
+        })
+        .collect()
+}
+
+/// What a call returned, in the log's own terms.
+enum Answer {
+    Text(Option<String>),
+    Bool(bool),
+    Int(i64),
+    /// Compared and shown, though no query call returns one yet.
+    #[allow(dead_code)]
+    Double(f64),
+}
+
+fn double_arg(v: &Value) -> f64 {
+    match v {
+        Value::String(s) => match s.as_str() {
+            "nan" => f64::NAN,
+            "inf" => f64::INFINITY,
+            "-inf" => f64::NEG_INFINITY,
+            other => panic!("not a double: {other}"),
+        },
+        _ => v.as_f64().expect("a double"),
+    }
+}
+
+fn int_arg(v: &Value) -> i64 {
+    v.as_i64().expect("an int")
+}
+
+/// The string argument as a C string, or NULL.
+fn text_arg(v: &Value) -> Option<CString> {
+    v.as_str()
+        .map(|s| CString::new(s).expect("no NUL in a recorded string"))
+}
+
+fn ptr_of(c: &Option<CString>) -> *const c_char {
+    c.as_ref().map_or(ptr::null(), |c| c.as_ptr())
+}
+
+/// A returned string, freed; `None` for NULL.
+fn take(p: *mut c_char) -> Option<String> {
+    if p.is_null() {
+        return None;
+    }
+    let text = unsafe { CStr::from_ptr(p) }
+        .to_str()
+        .expect("UTF-8")
+        .to_string();
+    unsafe { catav_string_free(p) };
+    Some(text)
+}
+
+/// Makes one call through the C ABI; `None` when the call isn't known.
+fn make(call: &Call) -> Option<Answer> {
+    let a = &call.args;
+    let text = |i: usize| text_arg(&a[i]);
+    Some(match call.name.as_str() {
+        "catav_catalog_json" => Answer::Text(take(catav_catalog_json())),
+        "catav_theme_options_json" => Answer::Text(take(catav_theme_options_json())),
+        "catav_theme_palette_json" => {
+            Answer::Text(take(unsafe { catav_theme_palette_json(ptr_of(&text(0))) }))
+        }
+        "catav_settings_load" => {
+            Answer::Text(take(unsafe { catav_settings_load(ptr_of(&text(0))) }))
+        }
+        "catav_settings_save" => {
+            Answer::Text(take(unsafe { catav_settings_save(ptr_of(&text(0))) }))
+        }
+        "catav_senses_wanted" => {
+            Answer::Text(take(unsafe { catav_senses_wanted(ptr_of(&text(0))) }))
+        }
+        "catav_placement" => Answer::Text(take(unsafe { catav_placement(ptr_of(&text(0))) })),
+        "catav_is_bedtime" => {
+            Answer::Bool(unsafe { catav_is_bedtime(ptr_of(&text(0)), int_arg(&a[1]) as i32) })
+        }
+        "catav_demo_key_code" => Answer::Int(i64::from(catav_demo_key_code(int_arg(&a[0]) as u32))),
+        "catav_keyboard_json" => Answer::Text(take(catav_keyboard_json(int_arg(&a[0]) as u8))),
+        "catav_backlight_should_report" => Answer::Bool(catav_backlight_should_report(
+            int_arg(&a[0]) as u8,
+            double_arg(&a[1]),
+            a[2].as_bool().expect("a bool"),
+            double_arg(&a[3]),
+        )),
+        "catav_audio_classify" => Answer::Text(take(unsafe {
+            catav_audio_classify(ptr_of(&text(0)), ptr_of(&text(1)))
+        })),
+        _ => return None,
+    })
+}
+
+impl std::fmt::Display for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Answer::Text(Some(t)) => write!(f, "{t:?}"),
+            Answer::Text(None) => write!(f, "null"),
+            Answer::Bool(b) => write!(f, "{b:?}"),
+            Answer::Int(i) => write!(f, "{i:?}"),
+            Answer::Double(d) => write!(f, "{d:?}"),
+        }
+    }
+}
+
+/// Whether the call's answer is the recorded one, exactly: strings byte for byte, doubles bit for
+/// bit (NaN with NaN).
+fn same(recorded: &Value, now: &Answer) -> bool {
+    match now {
+        Answer::Text(t) => match (recorded, t) {
+            (Value::Null, None) => true,
+            (Value::String(r), Some(t)) => r == t,
+            _ => false,
+        },
+        Answer::Bool(b) => recorded.as_bool() == Some(*b),
+        Answer::Int(i) => recorded.as_i64() == Some(*i),
+        Answer::Double(d) => {
+            let r = double_arg(recorded);
+            (r.is_nan() && d.is_nan()) || r.to_bits() == d.to_bits()
+        }
+    }
+}
+
+/// How the recorded result reads in a mismatch message.
+fn recorded_text(recorded: &Value) -> String {
+    match recorded {
+        Value::String(s) if matches!(s.as_str(), "nan" | "inf" | "-inf") => {
+            format!("{:?}", double_arg(recorded))
+        }
+        Value::String(s) => format!("{s:?}"),
+        Value::Number(n) if n.is_f64() => format!("{:?}", n.as_f64().unwrap()),
+        other => other.to_string(),
+    }
+}
+
+/// Makes each call through the C ABI, in order, and asserts its result; returns the count of each
+/// call by name.
+fn replay_calls(what: &str, calls: &[Call]) -> BTreeMap<String, usize> {
+    assert!(!calls.is_empty(), "{what}: no calls");
+    let mut counts = BTreeMap::new();
+    for (i, call) in calls.iter().enumerate() {
+        let Some(now) = make(call) else {
+            panic!("{what} call {i}: unknown call {}", call.name);
+        };
+        assert!(
+            same(&call.result, &now),
+            "{what} call {i} ({}): recorded {}, now {now}",
+            call.name,
+            recorded_text(&call.result),
+        );
+        *counts.entry(call.name.clone()).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn replay(file: &str) -> BTreeMap<String, usize> {
+    replay_calls(file, &calls(file))
+}
+
+#[test]
+fn bedtime_and_senses_answer_as_recorded() {
+    let n = replay("bedtime_senses.calls.zlib");
+    assert_eq!(n["catav_is_bedtime"], 7560);
+    assert_eq!(n["catav_senses_wanted"], 324);
+    assert_eq!(n["catav_backlight_should_report"], 30);
+    assert_eq!(n["catav_audio_classify"], 15);
+}
+
+#[test]
+#[should_panic(expected = "call 0 (catav_is_bedtime): recorded true, now false")]
+fn a_wrong_answer_fails_the_replay() {
+    // Default settings at 06:09 (minute 369): not bedtime.
+    let wrong = Call {
+        name: "catav_is_bedtime".into(),
+        args: vec![Value::String("{}".into()), Value::from(369)],
+        result: Value::Bool(true),
+    };
+    replay_calls("wrong", &[wrong]);
+}
+
+#[test]
+#[should_panic(expected = "unknown call catav_nothing")]
+fn an_unknown_call_fails_the_replay() {
+    let unknown = Call {
+        name: "catav_nothing".into(),
+        args: vec![],
+        result: Value::Null,
+    };
+    replay_calls("unknown", &[unknown]);
+}
+
+#[test]
+#[should_panic(expected = "no calls")]
+fn an_empty_log_fails_the_replay() {
+    replay_calls("empty", &[]);
+}

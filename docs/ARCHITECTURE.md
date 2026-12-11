@@ -73,6 +73,7 @@ Everything the cat can do is declared in one `BehaviorCatalog`, built once from 
 - **The desktop UI goldens** (`rust/catav-desktop/tests/golden/ui/`): Settings, the statistics and the first-run window, as PNGs.
 - **MacShellTests' fixtures** (`MacShellTests/Fixtures/`): what 1.0.0 wrote and answered, so existing users' files keep loading.
 - **The C header's test** (`rust/catav-ffi/tests/header.rs`): `catav.h` and the Rust side declare the same functions and types.
+- **The answer logs** (`rust/catav-ffi/tests/fixtures/answers/`): what the Mac's answer tests asked the core and what it answered, replayed through the C ABI.
 - **The script tests** (`scripts/tests/`): the packaging scripts, the version, the size budgets, and that the docs name only files and `make` targets that exist.
 - **CI** (`.github/workflows/`): the tests on all three systems, each package installed and run in a clean image, the size budgets, the glibc floor and `cargo deny`.
 

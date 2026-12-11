@@ -19,3 +19,6 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: numbers parse to the f64 the Mac app wrote (the default parser can be 1 ULP
 # off for 17-digit values, as a slider's or a palette's are).
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+flate2 = "1"
