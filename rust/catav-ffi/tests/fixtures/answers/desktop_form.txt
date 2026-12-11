@@ -1,0 +1,1141 @@
+[
+    Section {
+        id: ModuleID(
+            "sleep",
+        ),
+        title: "Sleep",
+        summary: "Naps when you're away; sleepier at bedtime.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "sleep",
+                ),
+                name: "fallAsleepAfter",
+                storage_key: "sleep.fallAsleepAfter",
+                title: "Fall asleep after",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "30 seconds",
+                            30.0,
+                        ),
+                        (
+                            "1 minute",
+                            60.0,
+                        ),
+                        (
+                            "2 minutes",
+                            120.0,
+                        ),
+                        (
+                            "3 minutes",
+                            180.0,
+                        ),
+                        (
+                            "5 minutes",
+                            300.0,
+                        ),
+                        (
+                            "10 minutes",
+                            600.0,
+                        ),
+                        (
+                            "15 minutes",
+                            900.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    120.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "sleep",
+                ),
+                name: "bedtime",
+                storage_key: "sleep.bedtime",
+                title: "Bedtime",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "sleep",
+                ),
+                name: "bedtimeStart",
+                storage_key: "sleep.bedtimeStart",
+                title: "From",
+                footnote: None,
+                kind: TimeOfDay,
+                default_value: Number(
+                    1380.0,
+                ),
+                shown_when: Some(
+                    "bedtime",
+                ),
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "sleep",
+                ),
+                name: "bedtimeEnd",
+                storage_key: "sleep.bedtimeEnd",
+                title: "To",
+                footnote: None,
+                kind: TimeOfDay,
+                default_value: Number(
+                    360.0,
+                ),
+                shown_when: Some(
+                    "bedtime",
+                ),
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "fallAsleep",
+                title: "Falls asleep",
+                when: "When you’ve been away for the “Fall asleep after” time.",
+            },
+            PreviewRef {
+                id: "wake",
+                title: "Wakes with a start",
+                when: "When you type while it’s asleep.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "routines",
+        ),
+        title: "Routines while you're away",
+        summary: "Eats, washes and visits the litter box between naps.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "routines",
+                ),
+                name: "often",
+                storage_key: "routines.often",
+                title: "How often",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "Rarely",
+                            0.0,
+                        ),
+                        (
+                            "Sometimes",
+                            1.0,
+                        ),
+                        (
+                            "Often",
+                            2.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    1.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "routines",
+                ),
+                name: "eats",
+                storage_key: "routines.eats",
+                title: "Eats",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "routines",
+                ),
+                name: "washes",
+                storage_key: "routines.washes",
+                title: "Washes",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "routines",
+                ),
+                name: "litter",
+                storage_key: "routines.litter",
+                title: "Visits the litter box",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "routines",
+                ),
+                name: "paperClip",
+                storage_key: "routines.paperClip",
+                title: "Plays with a paper clip",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "eat",
+                title: "Eats",
+                when: "Now and then while you’re away, between naps.",
+            },
+            PreviewRef {
+                id: "wash",
+                title: "Washes",
+                when: "Now and then while you’re away, between naps.",
+            },
+            PreviewRef {
+                id: "paperClip",
+                title: "Paper clip",
+                when: "Now and then while you’re away, between naps.",
+            },
+            PreviewRef {
+                id: "litter",
+                title: "Litter box",
+                when: "Now and then while you’re away, between naps.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "welcomeBack",
+        ),
+        title: "Welcome back",
+        summary: "Greets you when you’re back after hours away.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "welcomeBack",
+                ),
+                name: "after",
+                storage_key: "welcomeBack.after",
+                title: "Away for",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "1 hour",
+                            3600.0,
+                        ),
+                        (
+                            "2 hours",
+                            7200.0,
+                        ),
+                        (
+                            "4 hours",
+                            14400.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    7200.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "back",
+                title: "Back after hours",
+                when: "When you come back after the time you chose.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "idleLife",
+        ),
+        title: "Idle life",
+        summary: "Grooms, stretches, yawns, and watches your pointer.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [],
+        previews: [
+            PreviewRef {
+                id: "stretch",
+                title: "Stretch",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "yawn",
+                title: "Yawn",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "groom",
+                title: "Groom",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "slowBlink",
+                title: "Slow blink",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "lookAround",
+                title: "Look around",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "earTwitch",
+                title: "Ear twitch",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "tailCurl",
+                title: "Tail curl",
+                when: "Now and then when you’re not typing.",
+            },
+            PreviewRef {
+                id: "sitShift",
+                title: "Shifts position",
+                when: "Now and then when you’re not typing.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "petting",
+        ),
+        title: "Petting",
+        summary: "Stroke the cat by moving the pointer back and forth over its head.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [],
+        previews: [
+            PreviewRef {
+                id: "stroke",
+                title: "Being stroked",
+                when: "Move the pointer back and forth over its head.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "reactions",
+        ),
+        title: "Reactions to typing",
+        summary: "Ears forward when you're in the zone, flattened after a run of deletes.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "reactions",
+                ),
+                name: "copyPaste",
+                storage_key: "reactions.copyPaste",
+                title: "Copy and paste",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "reactions",
+                ),
+                name: "save",
+                storage_key: "reactions.save",
+                title: "Save",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "reactions",
+                ),
+                name: "heldKey",
+                storage_key: "reactions.heldKey",
+                title: "Held keys",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "reactions",
+                ),
+                name: "capsLock",
+                storage_key: "reactions.capsLock",
+                title: "Caps Lock",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "zone",
+                title: "In the zone",
+                when: "When you type fast and steady, its ears go forward.",
+            },
+            PreviewRef {
+                id: "deleteSpree",
+                title: "Delete spree",
+                when: "After a run of deletes, its ears go flat.",
+            },
+            PreviewRef {
+                id: "enterTap",
+                title: "Nod at Enter",
+                when: "When you press Enter.",
+            },
+            PreviewRef {
+                id: "copyPaste",
+                title: "Copy and paste",
+                when: "When you press Ctrl+C, then Ctrl+V.",
+            },
+            PreviewRef {
+                id: "save",
+                title: "Save",
+                when: "When you press Ctrl+S.",
+            },
+            PreviewRef {
+                id: "heldKey",
+                title: "Held key",
+                when: "When you hold a key down.",
+            },
+            PreviewRef {
+                id: "capsLock",
+                title: "Caps Lock",
+                when: "When you type with Caps Lock on.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "dozing",
+        ),
+        title: "Dozing off while typing",
+        summary: "After a long stretch of typing, the cat nods off at the keys — its paws keep typing.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "dozing",
+                ),
+                name: "after",
+                storage_key: "dozing.after",
+                title: "Nods off after",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "20 minutes of typing",
+                            1200.0,
+                        ),
+                        (
+                            "45 minutes of typing",
+                            2700.0,
+                        ),
+                        (
+                            "90 minutes of typing",
+                            5400.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    2700.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "nodOff",
+                title: "Nods off at the keys",
+                when: "After a long stretch of typing.",
+            },
+            PreviewRef {
+                id: "caught",
+                title: "Caught napping",
+                when: "When you stop typing while it dozes.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "breakReminders",
+        ),
+        title: "Break reminders",
+        summary: "After long stretches of typing, the cat stretches and looks at you.",
+        available: true,
+        on: false,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "breakReminders",
+                ),
+                name: "every",
+                storage_key: "breakReminders.every",
+                title: "Every",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "25 minutes",
+                            1500.0,
+                        ),
+                        (
+                            "50 minutes",
+                            3000.0,
+                        ),
+                        (
+                            "1 hour 30 minutes",
+                            5400.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    3000.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "nudge",
+                title: "The nudge",
+                when: "After the “Every” time of typing without a break.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "popcorn",
+        ),
+        title: "Popcorn while watching videos",
+        summary: "Snacks beside the keyboard while a video plays — tea in winter.",
+        available: false,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "popcorn",
+                ),
+                name: "snack",
+                storage_key: "popcorn.snack",
+                title: "Snack",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "Auto (tea in winter)",
+                            0.0,
+                        ),
+                        (
+                            "Popcorn",
+                            1.0,
+                        ),
+                        (
+                            "Tea",
+                            2.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "popcorn",
+                title: "Popcorn",
+                when: "While a video plays.",
+            },
+            PreviewRef {
+                id: "tea",
+                title: "Winter tea",
+                when: "While a video plays, in winter.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "headphones",
+        ),
+        title: "Headphones",
+        summary: "Puts on headphones when you're wearing yours.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [],
+        previews: [
+            PreviewRef {
+                id: "putOn",
+                title: "Puts them on",
+                when: "When you wear headphones.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "music",
+        ),
+        title: "Music",
+        summary: "Bobs along when music plays.",
+        available: false,
+        on: true,
+        stored_on: None,
+        specs: [],
+        previews: [
+            PreviewRef {
+                id: "music",
+                title: "Music",
+                when: "While music plays, and you’re not typing.",
+            },
+            PreviewRef {
+                id: "headphones",
+                title: "With headphones",
+                when: "While music plays in your headphones.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "battery",
+        ),
+        title: "Battery",
+        summary: "Droops when your battery runs low; perks up when plugged in.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [],
+        previews: [
+            PreviewRef {
+                id: "low",
+                title: "Low battery",
+                when: "Below 20 %.",
+            },
+            PreviewRef {
+                id: "flat",
+                title: "Nearly empty",
+                when: "Below 10 %, while you’re away.",
+            },
+            PreviewRef {
+                id: "pluggedIn",
+                title: "Plugged in",
+                when: "When you plug in the charger.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "keyboardBacklight",
+        ),
+        title: "Keyboard backlight",
+        summary: "The cat's keyboard glows like yours.",
+        available: false,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "keyboardBacklight",
+                ),
+                name: "mode",
+                storage_key: "keyboardBacklight.mode",
+                title: "Backlight",
+                footnote: Some(
+                    "Sync needs a computer with a backlit keyboard. The glow shows on the Space Gray and Midnight keyboards; on Silver, as on a real silver keyboard, it hardly shows.",
+                ),
+                kind: Choice(
+                    [
+                        (
+                            "Sync with this computer",
+                            0.0,
+                        ),
+                        (
+                            "Off",
+                            1.0,
+                        ),
+                        (
+                            "Custom",
+                            2.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "keyboardBacklight",
+                ),
+                name: "brightness",
+                storage_key: "keyboardBacklight.brightness",
+                title: "Brightness",
+                footnote: None,
+                kind: Slider(
+                    0.1..=1.0,
+                ),
+                default_value: Number(
+                    0.6,
+                ),
+                shown_when: None,
+                shown_when_equals: Some(
+                    (
+                        "mode",
+                        2.0,
+                    ),
+                ),
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "glow",
+                title: "The glow",
+                when: "With Sync it follows your computer’s keyboard; with Custom it stays at your level.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "nightEyes",
+        ),
+        title: "Night eyes",
+        summary: "After dark, only its eyes and the keys glow.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "nightEyes",
+                ),
+                name: "when",
+                storage_key: "nightEyes.when",
+                title: "When",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "After sunset",
+                            0.0,
+                        ),
+                        (
+                            "Always",
+                            1.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "nightEyes",
+                ),
+                name: "located",
+                storage_key: "nightEyes.located",
+                title: "Location",
+                footnote: Some(
+                    "Your location stays on this computer. Without it, Catav estimates sunset from your time zone.",
+                ),
+                kind: Location {
+                    latitude: SettingKey {
+                        module: ModuleID(
+                            "nightEyes",
+                        ),
+                        name: "latitude",
+                        default_value: 0.0,
+                    },
+                    longitude: SettingKey {
+                        module: ModuleID(
+                            "nightEyes",
+                        ),
+                        name: "longitude",
+                        default_value: 0.0,
+                    },
+                },
+                default_value: Bool(
+                    false,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "nightfall",
+                title: "Nightfall",
+                when: "Around sunset, where you are.",
+            },
+            PreviewRef {
+                id: "night",
+                title: "Night",
+                when: "After dark.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "christmas",
+        ),
+        title: "Christmas",
+        summary: "A Santa hat and gentle snow around Christmas.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "christmas",
+                ),
+                name: "when",
+                storage_key: "christmas.when",
+                title: "When",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "Around Christmas (Dec 20–26)",
+                            0.0,
+                        ),
+                        (
+                            "Holiday season (Dec 1 – Jan 15)",
+                            1.0,
+                        ),
+                        (
+                            "Always",
+                            2.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "christmas",
+                ),
+                name: "hat",
+                storage_key: "christmas.hat",
+                title: "Santa hat",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "christmas",
+                ),
+                name: "snow",
+                storage_key: "christmas.snow",
+                title: "Snow",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "hatAndSnow",
+                title: "Hat and snow",
+                when: "Around Christmas, or as you set in “When”.",
+            },
+            PreviewRef {
+                id: "shake",
+                title: "Snow shake",
+                when: "Snow settles on its ears while it sits still; then it shakes it off.",
+            },
+        ],
+    },
+    Section {
+        id: ModuleID(
+            "newYear",
+        ),
+        title: "New Year",
+        summary: "Garlands, a holiday scarf and fireworks at midnight.",
+        available: true,
+        on: true,
+        stored_on: None,
+        specs: [
+            SettingSpec {
+                module: ModuleID(
+                    "newYear",
+                ),
+                name: "when",
+                storage_key: "newYear.when",
+                title: "When",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "Around New Year (Dec 27 – Jan 7)",
+                            0.0,
+                        ),
+                        (
+                            "Holiday season (Dec 1 – Jan 15)",
+                            1.0,
+                        ),
+                        (
+                            "Always",
+                            2.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "newYear",
+                ),
+                name: "garlands",
+                storage_key: "newYear.garlands",
+                title: "Garlands",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "newYear",
+                ),
+                name: "colors",
+                storage_key: "newYear.colors",
+                title: "Garland colors",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "Classic multicolor",
+                            0.0,
+                        ),
+                        (
+                            "Warm white",
+                            1.0,
+                        ),
+                        (
+                            "Cool white",
+                            2.0,
+                        ),
+                        (
+                            "Red & green",
+                            3.0,
+                        ),
+                        (
+                            "Blue & silver",
+                            4.0,
+                        ),
+                        (
+                            "Gold",
+                            5.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: Some(
+                    "garlands",
+                ),
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "newYear",
+                ),
+                name: "lightMode",
+                storage_key: "newYear.lightMode",
+                title: "Light mode",
+                footnote: None,
+                kind: Choice(
+                    [
+                        (
+                            "Combination (cycles through all)",
+                            0.0,
+                        ),
+                        (
+                            "Steady",
+                            1.0,
+                        ),
+                        (
+                            "Twinkle",
+                            2.0,
+                        ),
+                        (
+                            "Slow fade",
+                            3.0,
+                        ),
+                        (
+                            "Chase",
+                            4.0,
+                        ),
+                        (
+                            "In waves",
+                            5.0,
+                        ),
+                        (
+                            "Alternating flash",
+                            6.0,
+                        ),
+                        (
+                            "Random sparkle",
+                            7.0,
+                        ),
+                    ],
+                ),
+                default_value: Number(
+                    0.0,
+                ),
+                shown_when: Some(
+                    "garlands",
+                ),
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "newYear",
+                ),
+                name: "scarf",
+                storage_key: "newYear.scarf",
+                title: "Holiday scarf",
+                footnote: None,
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+            SettingSpec {
+                module: ModuleID(
+                    "newYear",
+                ),
+                name: "fireworks",
+                storage_key: "newYear.fireworks",
+                title: "Fireworks",
+                footnote: Some(
+                    "Fireworks from 6 pm on New Year's Eve, the countdown on the number row and the midnight finale; every evening with Always.",
+                ),
+                kind: Toggle,
+                default_value: Bool(
+                    true,
+                ),
+                shown_when: None,
+                shown_when_equals: None,
+            },
+        ],
+        previews: [
+            PreviewRef {
+                id: "garland",
+                title: "Garland and scarf",
+                when: "Around New Year, or as you set in “When”.",
+            },
+            PreviewRef {
+                id: "fireworks",
+                title: "Fireworks",
+                when: "On the evening of December 31.",
+            },
+            PreviewRef {
+                id: "midnight",
+                title: "Midnight",
+                when: "The last seconds of the year: a countdown, then the finale.",
+            },
+        ],
+    },
+]

@@ -12,7 +12,9 @@
 //! These logs can't be recorded again once the answer tests are gone, so a mismatch is a
 //! regression to find, never a reason to re-record.
 
+use catav_core::behavior::module_settings::ModuleSettings;
 use catav_ffi::*;
+use catav_shell::app::Desktop;
 use flate2::read::DeflateDecoder;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -444,4 +446,47 @@ fn recorded_days_answer_as_recorded() {
     assert_eq!(n["catav_stats_to_json"], 4);
     assert_eq!(n["catav_stats_reset"], 1);
     assert_eq!(n["catav_stats_free"], 1);
+}
+
+/// `tests/fixtures/answers/<file>`'s path.
+fn fixture(file: &str) -> String {
+    format!(
+        "{}/tests/fixtures/answers/{file}",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
+/// Holds `now` to the text recorded in `file`; `CATAV_RECORD_ANSWERS=1` writes it instead.
+fn as_recorded(file: &str, now: &str) {
+    let path = fixture(file);
+    if std::env::var("CATAV_RECORD_ANSWERS").as_deref() == Ok("1") {
+        std::fs::write(&path, now).unwrap_or_else(|e| panic!("{file}: can't write {path}: {e}"));
+        return;
+    }
+    let recorded =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: can't read {path}: {e}"));
+    assert!(
+        recorded == now,
+        "{file} differs from what the core answers now. Recorded from the Mac's catalog and the \
+         desktop's form before the code moved; find what changed (CATAV_RECORD_ANSWERS=1 writes \
+         it again, only for a change meant to alter the answer)."
+    );
+}
+
+/// The Mac's catalog, byte for byte: `catalog_mac.json` is the string `catav_catalog_json()`
+/// returns, with no newline after it.
+#[test]
+fn the_catalog_is_as_recorded() {
+    let now = take(catav_catalog_json()).expect("a catalog");
+    as_recorded("catalog_mac.json", &now);
+}
+
+/// The desktop's Settings form (its sections with the shipping availability) as `{:#?}` prints it.
+#[test]
+fn the_desktop_form_is_as_recorded() {
+    let now = format!(
+        "{:#?}\n",
+        Desktop::new().sections(&ModuleSettings::default())
+    );
+    as_recorded("desktop_form.txt", &now);
 }
