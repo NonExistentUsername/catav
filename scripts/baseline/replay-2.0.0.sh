@@ -15,8 +15,9 @@
 # Environment:
 #   REPLAY_TREE   an existing tree to port into; no tag check and no worktree (the tests use it).
 #   REPLAY_CARGO  the cargo to run (default cargo).
-#   REPLAY_SKIP   space-separated test names given to the module traces as --skip <name>, for a
-#                 scenario that can't be expressed at the tag (list them in the merge notes).
+#   REPLAY_SKIP   space-separated EXACT test names (leaf_listening skips that test and no other),
+#                 given to the module traces as --exact --skip <name>, for a scenario that can't be
+#                 expressed at the tag. The success line lists what was skipped.
 # Exit codes: 0 all three guards pass; 1 one failed or ran no test; 2 bad arguments or no tag.
 # Leaves build/baseline-2.0.0-target (outside the worktree) so a rerun reuses the build. The
 # 2.0.0 recorder, when it lands, uses the same build/baseline-2.0.0, so the two never run at once.
@@ -92,9 +93,12 @@ add_dev_dependency "$TREE/rust/catav-ffi/Cargo.toml" flate2 'flate2 = "1"'
 add_dev_dependency "$TREE/rust/catav-snap/Cargo.toml" serde_json 'serde_json = { version = "1", features = ["float_roundtrip"] }'
 
 # run LABEL PACKAGE TEST [skip names]: sets COUNT; returns 1 when the run failed or ran no test.
+# The skip names are exact test names (--exact makes libtest match them whole, not as substrings).
 run() {
   local label=$1 package=$2 test=$3 out rc=0 skips=() n
   shift 3
+  COUNT=0
+  [ "$#" -eq 0 ] || skips=(--exact)
   for n in "$@"; do skips+=(--skip "$n"); done
   out=$(mktemp) || { echo "replay-2.0.0: the $label could not be captured"; return 1; }
   (
@@ -126,4 +130,6 @@ ANSWERS=$COUNT
 run "gallery" catav-snap gallery || failed=1
 GALLERY=$COUNT
 [ "$failed" -eq 0 ] || exit 1
-echo "replay-2.0.0: module traces $MODULES, answer logs $ANSWERS, gallery $GALLERY tests pass at v2.0.0"
+SKIPPED=
+[ -z "${REPLAY_SKIP:-}" ] || SKIPPED=" (skipped: $(echo $REPLAY_SKIP))"
+echo "replay-2.0.0: module traces $MODULES, answer logs $ANSWERS, gallery $GALLERY tests pass at v2.0.0$SKIPPED"

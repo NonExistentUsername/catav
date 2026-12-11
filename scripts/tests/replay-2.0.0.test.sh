@@ -117,8 +117,17 @@ test_replay_skips_the_named_tests() {
   export REPLAY_SKIP="toggle_sleep nudge_gap"
   run_replay
   [ "$rc" -eq 0 ]
-  grep -q -- 'golden_modules .* -- --skip toggle_sleep --skip nudge_gap rec=' "$w/cargo.log"
+  grep -q -- 'golden_modules .* -- --exact --skip toggle_sleep --skip nudge_gap rec=' "$w/cargo.log"
   [ "$(grep -c -- '--skip' "$w/cargo.log")" -eq 1 ]
+  echo "$out" | grep -q 'tests pass at v2.0.0 (skipped: toggle_sleep nudge_gap)'
+}
+
+test_replay_skips_exact_names_and_says_nothing_without_a_skip() {
+  local w rc out
+  run_replay
+  [ "$rc" -eq 0 ]
+  if grep -q -- '--exact' "$w/cargo.log"; then return 1; fi
+  if echo "$out" | grep -q 'skipped'; then return 1; fi
 }
 
 test_replay_fails_when_a_guard_prints_no_result() {
@@ -134,15 +143,21 @@ test_replay_fails_when_the_capture_cannot_be_made() {
   w=$(mktemp -d)
   SCRATCH=$w; trap 'rm -rf "${SCRATCH:-}"' EXIT
   make_tree "$w/tree"
+  # Both dev-dependencies are already there, so the port never needs a temporary file and the
+  # first mktemp is the capture's.
+  printf 'flate2 = "1"\n' >>"$w/tree/rust/catav-ffi/Cargo.toml"
+  printf 'serde_json = "1"\n' >>"$w/tree/rust/catav-snap/Cargo.toml"
   fake_cargo "$w"
   rc=0
   mkdir "$w/bin"
   printf '#!/bin/sh\nexit 1\n' >"$w/bin/mktemp"
   chmod +x "$w/bin/mktemp"
   out=$(PATH="$w/bin:$PATH" REPLAY_TREE="$w/tree" REPLAY_CARGO="$w/cargo" "$REPLAY" 2>&1) || rc=$?
-  [ "$rc" -ne 0 ]
-  ! echo "$out" | grep -q 'tests pass'
-  [ ! -e "$w/cargo.log" ] || ! grep -q 'rec=' "$w/cargo.log" || [ "$(echo "$out" | grep -c 'could not be captured\|cannot port')" -gt 0 ]
+  [ "$rc" -eq 1 ] || { echo "$out"; return 1; }
+  echo "$out" | grep -q 'the module traces could not be captured' || { echo "$out"; return 1; }
+  if echo "$out" | grep -q 'tests pass'; then return 1; fi
+  if echo "$out" | grep -q 'cannot port'; then return 1; fi
+  if [ -e "$w/cargo.log" ]; then return 1; fi
 }
 
 # make_repo DIR: a throwaway repository holding the script and the files it copies, with the tag
