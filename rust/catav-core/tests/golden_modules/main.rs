@@ -13,12 +13,13 @@
 //! `CATAV_RECORD_MODULE_TRACES=1 cargo test -p catav-core --test golden_modules [filter]`.
 //! `CATAV_MODULE_TRACES_OUT=<dir>` records somewhere else, so you can compare first.
 
+mod breaks;
 mod couplings;
 mod leaves;
 mod props;
 mod scenario;
 #[path = "../support/mod.rs"]
-mod support; // later tasks add: mod breaks; mod toggles; mod desktop;
+mod support; // later tasks add: mod toggles; mod desktop;
 
 use scenario::ModuleScenario;
 use std::path::{Path, PathBuf};
@@ -117,6 +118,9 @@ module_traces! {
     coupling_welcome_back_off => "welcomeBackOff" => couplings::welcome_back_off,
     coupling_routine_while_asleep => "routineWhileAsleep" => couplings::routine_while_asleep,
     coupling_new_year_wake_call_off => "newYearWakeCallOff" => couplings::new_year_wake_call_off,
+    nudge_gap => "breakGap" => breaks::break_gap,
+    nudge_while_petted_45 => "breakWhilePetted45" => breaks::break_while_petted_45,
+    nudge_while_petted_90 => "breakWhilePetted90" => breaks::break_while_petted_90,
 }
 
 #[cfg(test)]

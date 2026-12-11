@@ -122,6 +122,17 @@ pub fn amsterdam(seconds_into_day: f64) -> LocalTime {
     }
 }
 
+/// A tap of `code` at `from`, then every `step` seconds while the time is at most `to`.
+pub fn taps_every(code: KeyCode, chars: &str, from: f64, to: f64, step: f64) -> Vec<Timed> {
+    let mut out: Vec<Timed> = vec![];
+    let mut k = 0;
+    while from + (k as f64) * step <= to + 1e-9 {
+        out.extend(GoldenScenarios::tap(code, chars, from + (k as f64) * step));
+        k += 1;
+    }
+    out
+}
+
 pub struct ModuleScenario {
     pub catalog: Arc<BehaviorCatalog>,
     pub layout: PhysicalLayout,
