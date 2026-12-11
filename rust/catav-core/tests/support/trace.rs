@@ -168,6 +168,33 @@ pub fn line(t: f64, frame: &CatFrame) -> String {
     tok.join(" ")
 }
 
+/// The one tick loop: events sorted stably by time and applied once due, then a step per tick
+/// at `k / fps`, one `each` line per frame, joined by newlines.
+fn play(
+    cat: &mut Cat,
+    events: &[Timed],
+    fps: f64,
+    duration: f64,
+    each: impl Fn(f64, &CatFrame) -> String,
+) -> String {
+    // Ordered by time, then by index; stable by time gives that.
+    let mut events: Vec<&Timed> = events.iter().collect();
+    events.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut next = 0;
+    let mut lines: Vec<String> = vec![];
+    let mut k = 0u64;
+    while (k as f64) / fps <= duration + 1e-9 {
+        let t = (k as f64) / fps;
+        while next < events.len() && events[next].0 <= t + 1e-9 {
+            GoldenRunner::apply(&events[next].1, events[next].0, cat);
+            next += 1;
+        }
+        lines.push(each(t, &cat.step(1.0 / fps, t)));
+        k += 1;
+    }
+    lines.join("\n")
+}
+
 /// Plays a scenario and writes one canonical line per tick.
 pub fn trace(s: &GoldenScenario) -> String {
     let mut cat = Cat::new(
@@ -177,22 +204,7 @@ pub fn trace(s: &GoldenScenario) -> String {
         0.0,
         BehaviorCatalog::standard(),
     );
-    // Ordered by time, then by index; stable by time gives that.
-    let mut events: Vec<_> = s.events.iter().collect();
-    events.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut next = 0;
-    let mut lines: Vec<String> = vec![];
-    let mut k = 0u64;
-    while (k as f64) / s.fps <= s.duration + 1e-9 {
-        let t = (k as f64) / s.fps;
-        while next < events.len() && events[next].0 <= t + 1e-9 {
-            GoldenRunner::apply(&events[next].1, events[next].0, &mut cat);
-            next += 1;
-        }
-        lines.push(line(t, &cat.step(1.0 / s.fps, t)));
-        k += 1;
-    }
-    lines.join("\n")
+    play(&mut cat, &s.events, s.fps, s.duration, line)
 }
 
 /// One module-trace line: `line`, then ` | props` and each prop as ` <id>=<fill>/<variant>`
@@ -223,19 +235,5 @@ pub fn module_line(t: f64, frame: &CatFrame) -> String {
 /// `trace`'s loop with decision tracing on, one `module_line` per tick.
 pub fn module_trace(mut cat: Cat, events: &[Timed], fps: f64, duration: f64) -> String {
     cat.set_tracing(true);
-    let mut events: Vec<&Timed> = events.iter().collect();
-    events.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut next = 0;
-    let mut lines: Vec<String> = vec![];
-    let mut k = 0u64;
-    while (k as f64) / fps <= duration + 1e-9 {
-        let t = (k as f64) / fps;
-        while next < events.len() && events[next].0 <= t + 1e-9 {
-            GoldenRunner::apply(&events[next].1, events[next].0, &mut cat);
-            next += 1;
-        }
-        lines.push(module_line(t, &cat.step(1.0 / fps, t)));
-        k += 1;
-    }
-    lines.join("\n")
+    play(&mut cat, events, fps, duration, module_line)
 }

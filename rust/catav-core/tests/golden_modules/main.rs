@@ -56,6 +56,10 @@ fn record(name: &str, s: &ModuleScenario, now: &str, dir: &Path) {
     if s.trace() != now || s.trace() != now {
         panic!("{name}: not deterministic over 3 runs");
     }
+    assert!(
+        !(s.shows.is_empty() && s.lacks.is_empty()),
+        "{name} names nothing it must show or lack"
+    );
     assert_no_problems(name, s, now);
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join(format!("{name}.trace.zlib")), deflate(now)).unwrap();
@@ -228,4 +232,39 @@ fn the_recorder_writes_what_check_reads() {
     record("batteryFlat", &s, &now, &dir);
     let packed = std::fs::read(dir.join("batteryFlat.trace.zlib")).unwrap();
     assert_eq!(inflate("batteryFlat", &packed), now);
+}
+
+#[test]
+fn every_scenario_names_a_subject() {
+    for (name, build) in TABLE {
+        let s = build();
+        assert!(
+            !(s.shows.is_empty() && s.lacks.is_empty()),
+            "{name} names nothing it must show or lack"
+        );
+    }
+}
+
+#[test]
+fn the_recorder_refuses_a_scenario_that_misses_its_subject() {
+    use scenario::Subject;
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("module-traces-refused");
+    let _ = std::fs::remove_dir_all(&dir);
+    let s = ModuleScenario::new(1.0, 10.0).showing(vec![Subject::Mode(
+        catav_core::behavior::modes::mode::Mode::ASLEEP,
+    )]);
+    let now = s.trace();
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        record("misses", &s, &now, &dir)
+    }));
+    let message = refused.expect_err("the recorder wrote a scenario that misses its subject");
+    let message = message
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        message.contains("misses: never shows mode asleep"),
+        "{message}"
+    );
+    assert!(!dir.exists(), "a refused scenario left a file behind");
 }
