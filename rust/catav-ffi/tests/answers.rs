@@ -250,3 +250,9 @@ fn placement_answers_as_recorded() {
     let n = replay("placement.calls.zlib");
     assert_eq!(n["catav_placement"], 14_743);
 }
+
+#[test]
+fn full_screen_answers_as_recorded() {
+    let n = replay("full_screen.calls.zlib");
+    assert_eq!(n["catav_placement"], 244);
+}
