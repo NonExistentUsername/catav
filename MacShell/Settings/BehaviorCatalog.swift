@@ -83,8 +83,14 @@ public struct BehaviorCatalog: Sendable {
     /// catalog's order; it has no switch and no options, and the store needs no list).
     public var modules: [any BehaviorModule] { settingsOrder }
 
-    /// The cat as it ships. Empty if the core's catalog can't be read (the tests read it).
-    public static let standard = CoreQuery.catalog() ?? BehaviorCatalog(settingsOrder: [], statusTexts: [:], sleepDelay: 0)
+    /// The cat as it ships. If the core's catalog can't be read it is empty, which stops a Debug build (an assertion) and fails `CatalogDecodeTests`.
+    public static let standard: BehaviorCatalog = {
+        guard let catalog = CoreQuery.catalog() else {
+            assertionFailure("The core's catalog (catav_catalog_json) didn't decode")
+            return BehaviorCatalog(settingsOrder: [], statusTexts: [:], sleepDelay: 0)
+        }
+        return catalog
+    }()
 
     /// The feature with this id.
     func module(_ id: ModuleID) -> (any BehaviorModule)? { settingsOrder.first { $0.id == id } }
