@@ -12,6 +12,8 @@
 //! Recording (only on a known-good baseline), run in `rust/`:
 //! `CATAV_RECORD_MODULE_TRACES=1 cargo test -p catav-core --test golden_modules [filter]`.
 //! `CATAV_MODULE_TRACES_OUT=<dir>` records somewhere else, so you can compare first.
+//!
+//! `scripts/baseline/replay-2.0.0.sh` runs this target, with these fixtures, against the released 2.0.0.
 
 mod breaks;
 mod couplings;
