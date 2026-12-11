@@ -4,9 +4,11 @@ import Foundation
 import Synchronization
 
 /// A Debug build's record of the C calls `CoreQuery` and `RustStats` make: one JSON line per call,
-/// `{"args":[…],"call":"<C function>","result":…}`, appended to a file. Inert unless the
-/// environment variable `CATAV_CALL_LOG` names a folder; `CATAV_CALL_LOG_TEST` names the file in
-/// it (`calls` if unset). A key's characters are never written, only their kind.
+/// `{"args":[…],"call":"<C function>","result":…}`, appended to a file. Inert unless the process
+/// is the test runner and the environment variable `CATAV_CALL_LOG` names a folder;
+/// `CATAV_CALL_LOG_TEST` names the file in it (`calls` if unset). The app never logs, even a Debug
+/// build with the variable set: the calls include the code and time of every key it is sent.
+/// A key's characters are never written, only their kind.
 enum CallLog {
     enum Value: Encodable {
         case string(String?), int(Int64), double(Double), bool(Bool)
@@ -48,15 +50,22 @@ enum CallLog {
         }
     }
 
-    /// `<CATAV_CALL_LOG>/<CATAV_CALL_LOG_TEST, or "calls">.json`; nil unless CATAV_CALL_LOG is set and not empty.
-    static func logFile(in environment: [String: String]) -> URL? {
-        guard let folder = environment["CATAV_CALL_LOG"], !folder.isEmpty else { return nil }
+    /// `<CATAV_CALL_LOG>/<CATAV_CALL_LOG_TEST, or "calls">.json`; nil unless `inTestRunner` and
+    /// CATAV_CALL_LOG is set and not empty.
+    static func logFile(in environment: [String: String], inTestRunner: Bool) -> URL? {
+        guard inTestRunner, let folder = environment["CATAV_CALL_LOG"], !folder.isEmpty else { return nil }
         let name = environment["CATAV_CALL_LOG_TEST"].flatMap { $0.isEmpty ? nil : $0 } ?? "calls"
         return URL(fileURLWithPath: folder).appendingPathComponent("\(name).json")
     }
 
+    /// Whether this process is `xctest`, the runner that hosts MacShellTests. The test is on the
+    /// main executable's name: the app's executable is Catav, so no launch of the app, whatever its
+    /// environment or arguments, can satisfy it (an environment variable or a linked XCTest
+    /// framework could be present in an app; the executable can't be renamed by the person).
+    static let inTestRunner = Bundle.main.executableURL?.lastPathComponent == "xctest"
+
     /// This process's file, read once.
-    static let file: URL? = logFile(in: ProcessInfo.processInfo.environment)
+    static let file: URL? = logFile(in: ProcessInfo.processInfo.environment, inTestRunner: inTestRunner)
 
     /// "none", "control", "function" or "text": all a key's characters ever show of themselves.
     static func kind(of characters: String) -> String {

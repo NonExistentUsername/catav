@@ -9,9 +9,9 @@ import Testing
     }
 
     @Test func nothingIsRecordedUnlessTheVariableIsSet() {
-        #expect(CallLog.logFile(in: [:]) == nil)
-        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": ""]) == nil)
-        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG_TEST": "wpm"]) == nil)
+        #expect(CallLog.logFile(in: [:], inTestRunner: true) == nil)
+        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": ""], inTestRunner: true) == nil)
+        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG_TEST": "wpm"], inTestRunner: true) == nil)
         if ProcessInfo.processInfo.environment["CATAV_CALL_LOG"] == nil { #expect(CallLog.file == nil) }
         var built = false
         func args() -> [CallLog.Value] { built = true; return [] }
@@ -20,8 +20,17 @@ import Testing
     }
 
     @Test func theVariableNamesTheFile() {
-        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": "/tmp/x"]) == URL(fileURLWithPath: "/tmp/x/calls.json"))
-        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": "/tmp/x", "CATAV_CALL_LOG_TEST": "wpm"]) == URL(fileURLWithPath: "/tmp/x/wpm.json"))
+        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": "/tmp/x"], inTestRunner: true) == URL(fileURLWithPath: "/tmp/x/calls.json"))
+        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": "/tmp/x", "CATAV_CALL_LOG_TEST": "wpm"], inTestRunner: true) == URL(fileURLWithPath: "/tmp/x/wpm.json"))
+    }
+
+    @Test func theAppNeverLogsEvenWithTheVariableSet() {
+        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": "/tmp/x"], inTestRunner: false) == nil)
+        #expect(CallLog.logFile(in: ["CATAV_CALL_LOG": "/tmp/x", "CATAV_CALL_LOG_TEST": "wpm"], inTestRunner: false) == nil)
+    }
+
+    @Test func theTestRunnerIsRecognized() {
+        #expect(CallLog.inTestRunner)
     }
 
     @Test func aLineHoldsTheCallItsArgumentsAndItsResult() throws {
