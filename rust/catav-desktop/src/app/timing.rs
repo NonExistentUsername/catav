@@ -23,4 +23,9 @@ impl Timing {
         let n = f64::from(self.frames.max(1));
         self.parts.map(|d| d.as_secs_f64() * 1e6 / n)
     }
+
+    /// The raster's summed time since the last reset.
+    pub(super) fn raster(&self) -> Duration {
+        self.parts[2]
+    }
 }

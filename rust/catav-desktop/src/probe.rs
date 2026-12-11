@@ -9,6 +9,8 @@
 //! `cycles Y%`: the process's CPU cycles (`QueryProcessCycleTime`) over the time-stamp counter's
 //! ticks in the same wall time (`_rdtsc`), since `GetProcessTimes` is sampled at the 15.6 ms
 //! clock tick and can miss part of a 1 ms frame. So `ENERGY idle catav 2.10% cycles 3.40%`.
+//! The line right after it is `PROBE <preset> raster X%`: the time the raster took over the
+//! measured wall time, as % of one core (so the rest of the process is the ENERGY figure minus it).
 //!
 //! - `idle`, `asleep` (falls asleep after 3 s) and `idle-christmas` (Christmas forced on with
 //!   "Always"), each on December 28 at noon, as the Mac's;
@@ -264,6 +266,15 @@ pub fn energy_line(preset: Preset, cpu: f64, wall: f64, cycles: Option<f64>) -> 
         Some(share) => format!("{line} cycles {:.2}%", share * 100.0),
         None => line,
     }
+}
+
+/// The probe's raster line: `raster` seconds of drawing over `wall` seconds, as % of one core.
+pub fn raster_line(preset: Preset, raster: f64, wall: f64) -> String {
+    format!(
+        "PROBE {} raster {:.2}%",
+        preset.name(),
+        raster / wall * 100.0
+    )
 }
 
 /// The process's CPU cycles so far and the time-stamp counter now, to tell the cycles' share of

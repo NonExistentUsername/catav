@@ -7,7 +7,7 @@ use crate::keys::KeyboardAccess;
 use crate::png::Shot;
 use crate::present::Presenter;
 use crate::probe::{
-    CycleReading, PageTour, ProbeArgs, WARM_UP, cpu_time, cycles, energy_line, memory,
+    CycleReading, PageTour, ProbeArgs, WARM_UP, cpu_time, cycles, energy_line, memory, raster_line,
 };
 use crate::senses::Reading;
 use crate::ui::Surface;
@@ -192,6 +192,10 @@ impl Probe {
             .zip(cycles())
             .and_then(|(a, b)| a.share_until(&b));
         println!("{}", energy_line(self.args.preset, used, wall, share));
+        println!(
+            "{}",
+            raster_line(self.args.preset, timing.raster().as_secs_f64(), wall)
+        );
         let failures = presenter.failures();
         let last = match &failures.last {
             Some(why) => format!(" (last: {why})"),

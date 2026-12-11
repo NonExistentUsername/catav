@@ -8,7 +8,7 @@ use catav_core::modules::christmas::christmas_module::ChristmasModule;
 use catav_core::modules::new_year::new_year_module::NewYearModule;
 use catav_desktop::probe::{
     Command, CycleReading, MEASURE, PAGES, PageTour, Preset, ProbeArgs, TYPING_INTERVAL, USAGE,
-    WARM_UP, energy_line, parse_args, probe_day,
+    WARM_UP, energy_line, parse_args, probe_day, raster_line,
 };
 use catav_desktop::ui::Surface;
 use std::path::PathBuf;
@@ -200,6 +200,19 @@ fn presets_are_make_energys() {
     assert_eq!(
         (day.month, day.day, day.seconds_into_day),
         (12, 28, 43200.0)
+    );
+}
+
+/// `PROBE <preset> raster X%`: the raster's time over the measured wall time, % of one core.
+#[test]
+fn the_raster_line() {
+    assert_eq!(
+        raster_line(Preset::Idle, 0.3, 30.0),
+        "PROBE idle raster 1.00%"
+    );
+    assert_eq!(
+        raster_line(Preset::Typing, 1.2345, 30.0),
+        "PROBE typing raster 4.12%"
     );
 }
 
