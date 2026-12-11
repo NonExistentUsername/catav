@@ -109,3 +109,29 @@ test_cpu_measure_needs_a_program() {
   CPU_OS=linux "$SCRIPTS/cpu-measure.sh" >/dev/null 2>&1 || rc=$?
   [ "$rc" = 2 ]
 }
+
+test_cpu_measure_prints_the_host_first() {
+  fake_probe
+  RASTERS="1 1 1 1 1"
+  runs idle 1 1 1 1 1
+  CPU_HOST="Test CPU @ 3GHz" measure >"$W/out.txt"
+  [ "$(head -n 1 "$W/out.txt")" = "HOST Test CPU @ 3GHz" ]
+  rm -f "$W/idle.count"
+  CPU_HOST= PROCESSOR_IDENTIFIER= CPU_OS=windows measure >"$W/out.txt"
+  [ "$(head -n 1 "$W/out.txt")" = "HOST unknown" ]
+}
+
+test_cpu_measure_rejects_a_bad_run_count_or_no_presets() {
+  fake_probe
+  local rc runs
+  for runs in 0 -1 abc 2.5 007; do
+    rc=0
+    CPU_RUNS="$runs" measure >"$W/out.txt" 2>&1 || rc=$?
+    [ "$rc" = 2 ] || { echo "CPU_RUNS='$runs' exited $rc"; return 1; }
+    grep -q 'CPU_RUNS must be a positive integer' "$W/out.txt"
+  done
+  rc=0
+  CPU_OS=linux CPU_PRESETS=" " CPU_LEDGER="$W/ledger.tsv" "$SCRIPTS/cpu-measure.sh" "$W/catav-desktop" >"$W/out.txt" 2>&1 || rc=$?
+  [ "$rc" = 2 ]
+  grep -q 'CPU_PRESETS must name' "$W/out.txt"
+}

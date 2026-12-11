@@ -708,7 +708,7 @@ jobs:
         if: runner.os == 'Linux'
         with:
           name: catav-${{ steps.version.outputs.v }}-linux-x86_64.tar.gz
-          # The file as uploaded: without this the .zip (application/zip) is unpacked on download.
+          # The file as uploaded, as the Windows download below and the release workflow take theirs.
           skip-decompress: true
           path: ${{ runner.temp }}/pkg
 
@@ -745,7 +745,7 @@ jobs:
           {
             echo '### CPU on ${{ matrix.os }} (% of one core)'
             echo '```'
-            grep -E '^(LEDGER|CPU)[[:space:]]' "$RUNNER_TEMP/cpu.txt" || true
+            grep -E '^(HOST|LEDGER|CPU)[[:space:]]' "$RUNNER_TEMP/cpu.txt" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

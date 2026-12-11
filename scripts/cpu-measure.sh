@@ -9,7 +9,11 @@
 # process times count in 15.6 ms ticks), else X; both are % of one core. A run that fails, or
 # misses either line, fails the whole script.
 #
-# Prints, per run, `RUN <os> <preset> <i>: cpu <fig>% raster <R>%`; per preset, the medians
+# The raster share is wall-clock time around the raster call and the first figure is process CPU
+# time, so on a busy machine raster is an upper bound and "the rest" a lower bound.
+#
+# Prints first `HOST <cpu model>` (Linux: the first `model name` of /proc/cpuinfo; Windows:
+# $PROCESSOR_IDENTIFIER; else `HOST unknown`), then, per run, `RUN <os> <preset> <i>: cpu <fig>% raster <R>%`; per preset, the medians
 # (the middle value; the mean of the middle two for an even count) as
 #   LEDGER<TAB><date><TAB><rev><TAB><os><TAB><preset><TAB><median><TAB><raster>
 # and a verdict line
@@ -28,6 +32,7 @@
 #   CPU_MODE     report (default; exit 0) or gate (exit 1 when a median is over its target)
 #   CPU_OS       linux or windows (from uname -s: Linux, MINGW*/MSYS*/CYGWIN*)
 #   CPU_LEDGER   the ledger (scripts/baseline/cpu-ledger.tsv)
+#   CPU_HOST     the CPU model to print on the HOST line, instead of reading it from the machine
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PRESETS=${CPU_PRESETS:-idle asleep typing}
@@ -53,6 +58,26 @@ if [ -z "$OS" ]; then
       ;;
   esac
 fi
+
+case "$RUNS" in
+  '' | *[!0-9]* | 0 | 0[0-9]*)
+    echo "CPU_RUNS must be a positive integer, not '$RUNS'" >&2
+    exit 2
+    ;;
+esac
+if [ -z "$(printf '%s' "$PRESETS" | tr -d '[:space:]')" ]; then
+  echo "CPU_PRESETS must name at least one preset" >&2
+  exit 2
+fi
+
+HOST=${CPU_HOST:-}
+if [ -z "$HOST" ]; then
+  case "$OS" in
+    linux) HOST=$(awk -F': *' '/^model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || true) ;;
+    windows) HOST=${PROCESSOR_IDENTIFIER:-} ;;
+  esac
+fi
+echo "HOST ${HOST:-unknown}"
 
 DATE=$(date -u +%Y-%m-%d)
 REV=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
