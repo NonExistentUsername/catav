@@ -49,6 +49,8 @@ fn sleepy() -> BrainConfig {
     config
 }
 
+/// Popcorn off, a video and browser sound from 1 s: the cat is listening (from 25 s, why
+/// `MusicPlaying`), never watching the video, and no popcorn bucket shows.
 pub fn video_with_music_not_popcorn() -> ModuleScenario {
     ModuleScenario::new(35.0, 10.0)
         .with_config(switched(&BrainConfig::new(), ModuleID::POPCORN, false))
@@ -63,6 +65,8 @@ pub fn video_with_music_not_popcorn() -> ModuleScenario {
         ])
 }
 
+/// Music off, the same video and browser sound: the cat watches the video (4-40 s) with the popcorn
+/// bucket and bites, and never listens.
 pub fn video_with_popcorn_not_music() -> ModuleScenario {
     ModuleScenario::new(45.0, 5.0)
         .with_config(switched(&BrainConfig::new(), ModuleID::MUSIC, false))
@@ -75,6 +79,8 @@ pub fn video_with_popcorn_not_music() -> ModuleScenario {
         .lacking(vec![Subject::Mode(Mode::LISTENING)])
 }
 
+/// Headphones off, headphones on at 0.5 s, then a music app: the cat listens with its headphones
+/// (from 6 s), with no headphones prop and no put-on gesture.
 pub fn headphones_off_with_music() -> ModuleScenario {
     ModuleScenario::new(20.0, 10.0)
         .with_config(switched(&BrainConfig::new(), ModuleID::HEADPHONES, false))
@@ -89,6 +95,8 @@ pub fn headphones_off_with_music() -> ModuleScenario {
         ])
 }
 
+/// Asleep from 30 s, a three-hour Mac sleep ends at 40 s, a key at 45 s: the cat is welcomed back
+/// (the `welcomeBack` gesture at 45 s) and is not startled.
 pub fn welcome_back_on() -> ModuleScenario {
     ModuleScenario::new(50.0, 5.0)
         .with_config(sleepy())
@@ -100,6 +108,7 @@ pub fn welcome_back_on() -> ModuleScenario {
         .lacking(vec![Subject::Gesture(Gesture::startle())])
 }
 
+/// The same, with welcome back off: the key at 45 s startles the cat, with no welcome.
 pub fn welcome_back_off() -> ModuleScenario {
     ModuleScenario::new(50.0, 5.0)
         .with_config(switched(&sleepy(), ModuleID::WELCOME_BACK, false))
@@ -108,6 +117,9 @@ pub fn welcome_back_off() -> ModuleScenario {
         .lacking(vec![Subject::Gesture(Gesture::welcome_back())])
 }
 
+/// Routines made frequent (`RoutinesModule::OFTEN` 2), sleep after 30 s, 1600 s at 1 fps: a routine
+/// with its wash starts while the cat sleeps (1545 s) and wakes it gently, and the cat is asleep
+/// again at 1569 s.
 pub fn routine_while_asleep() -> ModuleScenario {
     let mut config = sleepy();
     config.modules.set(RoutinesModule::OFTEN, 2.0);
@@ -121,6 +133,9 @@ pub fn routine_while_asleep() -> ModuleScenario {
         ])
 }
 
+/// The clock reads 70 s before midnight on New Year's Eve, and a cat that sleeps after 30 s is woken
+/// for it (new year's eve from 40 s). New Year is switched off at 55 s: the cat is asleep again
+/// then, with the decorations gone.
 pub fn new_year_wake_call_off() -> ModuleScenario {
     let base = sleepy();
     ModuleScenario::new(75.0, 5.0)

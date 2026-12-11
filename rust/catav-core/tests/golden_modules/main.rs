@@ -4,7 +4,9 @@
 //! Each line is the golden traces' line for the tick, recorded with decision tracing on, then
 //! ` | props` and each prop the cat shows as ` <id>=<fill>/<variant>` (` -` when none), then
 //! ` why <condition>` for each mode change and ` redirect <activity>` for each request that woke
-//! the cat. They are byte-identical on macOS and within 1e-9 a token elsewhere.
+//! the cat. They are byte-identical on macOS. Elsewhere a token differs only by less than 1e-9 when
+//! it is a number on its own; a prop's token (`<id>=<fill>/<variant>`) is not one, so it is compared
+//! exactly everywhere.
 //!
 //! Each scenario names what its trace must show and what it must not. Recording refuses a
 //! scenario that misses one, or that doesn't trace the same three times in a row.
@@ -248,6 +250,24 @@ mod format {
     }
 
     #[test]
+    fn a_time_bounded_subject_is_found_only_between_its_times() {
+        let l = "45 watchingVideo - - | props -";
+        let mode = || Box::new(Subject::Mode(Mode::WATCHING_VIDEO));
+        assert!(Subject::Between(30.0, 60.0, mode()).found_in(l));
+        assert!(!Subject::Between(45.0, 60.0, mode()).found_in(l));
+        assert!(!Subject::Between(30.0, 45.0, mode()).found_in(l));
+        assert!(!Subject::Between(60.0, f64::INFINITY, mode()).found_in(l));
+        let other = Box::new(Subject::Mode(Mode::IDLE));
+        assert!(!Subject::Between(30.0, 60.0, other).found_in(l));
+        let any = Subject::Any(vec![
+            Subject::Mode(Mode::IDLE),
+            Subject::Mode(Mode::WATCHING_VIDEO),
+        ]);
+        assert!(any.found_in(l));
+        assert!(!Subject::Any(vec![Subject::Mode(Mode::IDLE)]).found_in(l));
+    }
+
+    #[test]
     fn problems_name_a_missing_subject_and_an_unwanted_one() {
         let s = ModuleScenario::new(1.0, 10.0)
             .showing(vec![Subject::Mode(Mode::ASLEEP)])
@@ -332,6 +352,31 @@ fn every_scenario_names_a_subject() {
             "{name} names nothing it must show or lack"
         );
     }
+}
+
+#[test]
+fn every_toggle_scene_proves_its_switch_or_declares_why_not() {
+    use scenario::Subject;
+    let timed = |list: &[Subject]| list.iter().any(|s| matches!(s, Subject::Between(..)));
+    let mut declared = vec![];
+    for (name, build) in TABLE {
+        let s = build();
+        if !s.exceptions.is_empty() {
+            assert!(s.exceptions.iter().all(|r| !r.is_empty()), "{name}");
+            declared.push(*name);
+        }
+        if name.ends_with("Toggled") {
+            assert!(
+                timed(&s.lacks),
+                "{name} does not say what is gone while it is off"
+            );
+            assert!(
+                timed(&s.shows) || !s.exceptions.is_empty(),
+                "{name} does not say what comes back, or why nothing does"
+            );
+        }
+    }
+    assert_eq!(declared, ["breakRemindersToggled"]);
 }
 
 #[test]

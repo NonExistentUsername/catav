@@ -15,6 +15,7 @@ use catav_core::modules::music::music_fact::{AudioActivity, AudioActivityChanged
 use catav_core::modules::popcorn::video_playing_changed::VideoPlayingChanged;
 use catav_core::modules::routines::routines_module::RoutinesModule;
 
+/// A battery at 7% and not charging: the cat goes `batteryFlat` (why `BatteryNearlyEmpty`).
 pub fn battery_flat() -> ModuleScenario {
     ModuleScenario::new(10.0, 10.0)
         .with_events(vec![(

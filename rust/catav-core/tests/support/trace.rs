@@ -1,4 +1,8 @@
 //! `GoldenRunner`'s `num`, `trace` and `line`, and `GoldenFormat`: the canonical trace text.
+//!
+//! `play` is the one tick loop. `trace` plays a golden scenario with it, and `module_trace` plays a
+//! cat for the module traces, writing each tick with `module_line`: the golden line, then the
+//! props, and the decisions' `why` and `redirect`.
 
 use super::events::{GoldenRunner, Timed};
 use super::scenarios::GoldenScenario;

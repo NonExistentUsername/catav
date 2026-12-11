@@ -27,6 +27,10 @@ pub enum Subject {
     Prop(PropID),
     Why(&'static str),
     Redirect(Activity),
+    /// Any one of these.
+    Any(Vec<Subject>),
+    /// The subject, on lines whose time is after `from` and before `to` (both exclusive).
+    Between(f64, f64, Box<Subject>),
 }
 
 impl Subject {
@@ -49,6 +53,11 @@ impl Subject {
             }
             Subject::Why(c) => follows("why", c),
             Subject::Redirect(a) => follows("redirect", &a.to_string()),
+            Subject::Any(all) => all.iter().any(|s| s.found_in(line)),
+            Subject::Between(from, to, s) => {
+                let t: f64 = tokens[0].parse().unwrap_or(f64::NAN);
+                *from < t && t < *to && s.found_in(line)
+            }
         }
     }
 }
@@ -62,6 +71,11 @@ impl fmt::Display for Subject {
             Subject::Prop(id) => write!(f, "prop {id}"),
             Subject::Why(c) => write!(f, "why {c}"),
             Subject::Redirect(a) => write!(f, "redirect {a}"),
+            Subject::Any(all) => {
+                let names: Vec<String> = all.iter().map(|s| s.to_string()).collect();
+                write!(f, "any of ({})", names.join(", "))
+            }
+            Subject::Between(from, to, s) => write!(f, "{s} between {from} s and {to} s"),
         }
     }
 }
@@ -144,6 +158,8 @@ pub struct ModuleScenario {
     pub shows: Vec<Subject>,
     /// What the trace must not show.
     pub lacks: Vec<Subject>,
+    /// What the scene is expected to show but does not today, each with its reason.
+    pub exceptions: Vec<&'static str>,
 }
 
 impl ModuleScenario {
@@ -157,6 +173,7 @@ impl ModuleScenario {
             events: vec![],
             shows: vec![],
             lacks: vec![],
+            exceptions: vec![],
         }
     }
 
@@ -171,12 +188,18 @@ impl ModuleScenario {
     }
 
     pub fn showing(mut self, shows: Vec<Subject>) -> ModuleScenario {
-        self.shows = shows;
+        self.shows.extend(shows);
         self
     }
 
     pub fn lacking(mut self, lacks: Vec<Subject>) -> ModuleScenario {
-        self.lacks = lacks;
+        self.lacks.extend(lacks);
+        self
+    }
+
+    /// Declares that the scene does not show something it would be expected to, and why.
+    pub fn excepting(mut self, reason: &'static str) -> ModuleScenario {
+        self.exceptions.push(reason);
         self
     }
 

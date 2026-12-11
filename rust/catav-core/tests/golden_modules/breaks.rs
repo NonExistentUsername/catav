@@ -4,9 +4,14 @@
 //! - `breakGap`: a pause of exactly 120 s between two keys ends the session, so the next key
 //!   starts a new one and the nudge comes one "every" after that key, not after the first.
 //! - `breakWhilePetted45` and `breakWhilePetted90`: the nudge falls due while the cat is petted
-//!   and is skipped today, because petting outranks it. The 45 s petting ends within a minute
-//!   of the last key, so the nudge's window is still open when the petting stops; the 90 s one
-//!   ends after it.
+//!   and is skipped today, because petting outranks it, and it does not show afterwards either.
+//!   The 45 s petting ends 46 s after the last key, before a 60 s pause counts as a break; the
+//!   90 s one ends 91 s after it, after the pause counts. These two traces cannot show that the
+//!   nudge fell due, because it is invisible today by design: `breakGap` and
+//!   `breakRemindersToggled` (`toggles.rs`) show that the nudge machinery works.
+//!
+//! The moments step is expected to move `breakWhilePetted45` and `breakRemindersToggled`, and to
+//! leave `breakWhilePetted90` as it is.
 
 use super::scenario::{ModuleScenario, Subject, taps_every};
 use super::support::events::GoldenScenarios;
@@ -34,6 +39,8 @@ pub fn break_gap() -> ModuleScenario {
         ])
 }
 
+/// A key every half second until 20 s, a reminder every 25 s, the petting from 20 s to
+/// `petting_ends`, and the trace to `duration`. The cat is petted and never shows the nudge.
 fn while_petted(petting_ends: f64, duration: f64) -> ModuleScenario {
     let mut events = taps_every(KeyCode::A, "a", 0.5, 20.0, 0.5);
     events.extend(GoldenScenarios::strokes(20.0, petting_ends));
