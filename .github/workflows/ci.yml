@@ -6,7 +6,8 @@
 # first-run window, the tarball, the .deb and the .rpm, each installed and probed in clean Ubuntu
 # 22.04, Debian 12, Fedora and Arch images, the AUR package built there) and on Windows (a probe run
 # and its loop wake-up gate, the .msi installed, upgraded and uninstalled, the .zip), the size
-# budgets, cargo-deny on Linux, and a non-gating render-cost bench on Linux and Windows.
+# budgets, cargo-deny on Linux, a non-gating render-cost bench on Linux and Windows, and the app's CPU measured on both from the
+# packages (report-only).
 name: CI
 
 # When it runs: inside the Release workflow (workflow_call), for a version tag and for a rehearsal
@@ -659,3 +660,95 @@ jobs:
             grep -E '^BENCH .*µs/frame' bench.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The app's CPU, measured on the packages this run built: the probe's idle, asleep and typing
+  # presets, 30 s each after its warm-up, five runs apiece, the median of each (scripts/cpu-measure.sh),
+  # on a Linux runner under Xvfb and on a Windows one. The binaries come out of the linux job's
+  # tarball and the windows job's .zip, so it is what a release ships that is measured. Report-only
+  # while CPU_MODE says report: the medians, the share the raster takes and each preset's verdict
+  # against its target (3 % of one core idle, 1.5 % asleep, 10 % typing) are in the job's summary
+  # and in the cpu-<os> artifact. Flipping CPU_MODE to gate makes a median over its target fail the
+  # job. The packages are unpacked outside the checkout, which keeps the ledger's rev clean.
+  cpu:
+    name: cpu (${{ matrix.os }})
+    needs: [linux, windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CPU_MODE: report
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --no-tags origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xauth libxkbcommon0 libxkbcommon-x11-0 libx11-6 libx11-xcb1 libxcursor1 libxrandr2 libxi6
+
+      - name: Version
+        id: version
+        run: echo "v=$(scripts/check-version.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        if: runner.os == 'Linux'
+        with:
+          name: catav-${{ steps.version.outputs.v }}-linux-x86_64.tar.gz
+          path: ${{ runner.temp }}/pkg
+
+      - uses: actions/download-artifact@v8
+        if: runner.os == 'Windows'
+        with:
+          name: Catav-${{ steps.version.outputs.v }}-windows-x86_64.zip
+          path: ${{ runner.temp }}/pkg
+
+      - name: Unpack
+        run: |
+          cd "$RUNNER_TEMP/pkg"
+          if [ "$RUNNER_OS" = Linux ]; then
+            tar -xzf "catav-${{ steps.version.outputs.v }}-linux-x86_64.tar.gz"
+          else
+            PY=python3; python3 -c '' 2>/dev/null || PY=python
+            "$PY" -I -m zipfile -e "Catav-${{ steps.version.outputs.v }}-windows-x86_64.zip" .
+          fi
+          ls -l catav-desktop
+
+      - name: Measure
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" scripts/cpu-measure.sh "$RUNNER_TEMP/pkg/catav-desktop/catav-desktop" | tee "$RUNNER_TEMP/cpu.txt"
+          else
+            scripts/cpu-measure.sh "$RUNNER_TEMP/pkg/catav-desktop/catav-desktop.exe" | tee "$RUNNER_TEMP/cpu.txt"
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### CPU on ${{ matrix.os }} (% of one core)'
+            echo '```'
+            grep -E '^(LEDGER|CPU)[[:space:]]' "$RUNNER_TEMP/cpu.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cpu-${{ matrix.os }}
+          path: ${{ runner.temp }}/cpu.txt
+          retention-days: 30
+          if-no-files-found: warn
