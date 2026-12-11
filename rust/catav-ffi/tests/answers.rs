@@ -262,3 +262,9 @@ fn keyboards_answer_as_recorded() {
     let n = replay("keyboard.calls.zlib");
     assert_eq!(n["catav_keyboard_json"], 3);
 }
+
+#[test]
+fn us_labels_answer_as_recorded() {
+    let n = replay("us_labels.calls.zlib");
+    assert_eq!(n["catav_keyboard_json"], 1);
+}
