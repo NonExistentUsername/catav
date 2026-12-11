@@ -31,6 +31,16 @@ CARGO=${REPLAY_CARGO:-cargo}
 # Homebrew's rustup is keg-only (cargo isn't on PATH); a cargo already on PATH wins.
 command -v "$CARGO" >/dev/null 2>&1 || PATH="$PATH:$(brew --prefix rustup 2>/dev/null)/bin"
 
+# REPLAY_TREE is resolved before the cd (a relative one means relative to where it was run). A tree
+# that is the repository or one of its ancestors is refused: the port replaces folders in it.
+TREE=
+if [ -n "${REPLAY_TREE:-}" ]; then
+  TREE=$(cd "$REPLAY_TREE" 2>/dev/null && pwd -P) || { echo "replay-2.0.0.sh: REPLAY_TREE is not a folder" >&2; exit 2; }
+  ROOT_P=$(cd "$ROOT" && pwd -P)
+  case "$ROOT_P/" in
+    "$TREE"/*) echo "replay-2.0.0.sh: REPLAY_TREE is the repository or holds it; the port would replace its folders" >&2; exit 2 ;;
+  esac
+fi
 cd "$ROOT" || exit 1
 WT=$ROOT/build/baseline-2.0.0
 TARGET=$ROOT/build/baseline-2.0.0-target
@@ -43,20 +53,19 @@ remove_worktree() {
   fi
 }
 
-if [ -n "${REPLAY_TREE:-}" ]; then
-  TREE=$REPLAY_TREE
-else
+if [ -z "$TREE" ]; then
   git rev-parse --verify --quiet 'v2.0.0^{commit}' >/dev/null || { echo "replay-2.0.0.sh: the tag v2.0.0 is missing (git fetch --tags)" >&2; exit 2; }
   mkdir -p "$ROOT/build"
   remove_worktree
   trap remove_worktree EXIT
-  git worktree add --detach "$WT" v2.0.0 >/dev/null 2>&1 || { echo "replay-2.0.0.sh: cannot check out v2.0.0" >&2; exit 1; }
+  git worktree add --detach "$WT" v2.0.0 >/dev/null || { echo "replay-2.0.0.sh: cannot check out v2.0.0" >&2; exit 1; }
   TREE=$WT
 fi
 
 # Port: copy the guards in, replacing what is there.
-copy_dir() { rm -rf "$TREE/$1"; mkdir -p "$(dirname "$TREE/$1")"; cp -R "$ROOT/$1" "$TREE/$1"; }
-copy_file() { mkdir -p "$(dirname "$TREE/$1")"; cp "$ROOT/$1" "$TREE/$1"; }
+port_failed() { echo "replay-2.0.0.sh: cannot port $1" >&2; exit 1; }
+copy_dir() { { rm -rf "$TREE/$1" && mkdir -p "$(dirname "$TREE/$1")" && cp -R "$ROOT/$1" "$TREE/$1"; } || port_failed "$1"; }
+copy_file() { { mkdir -p "$(dirname "$TREE/$1")" && cp "$ROOT/$1" "$TREE/$1"; } || port_failed "$1"; }
 copy_dir rust/catav-core/tests/golden_modules
 copy_dir rust/catav-core/tests/support
 copy_dir rust/catav-core/tests/fixtures/golden-modules
@@ -71,11 +80,12 @@ add_dev_dependency() {
   local manifest=$1 name=$2 line=$3 tmp
   grep -q "^$name =" "$manifest" && return 0
   if grep -q '^\[dev-dependencies\]' "$manifest"; then
-    tmp=$(mktemp)
-    awk -v line="$line" '{ print } /^\[dev-dependencies\]/ && !done { print line; done = 1 }' "$manifest" >"$tmp" && cat "$tmp" >"$manifest"
+    tmp=$(mktemp) || port_failed "$manifest"
+    awk -v line="$line" '{ print } /^\[dev-dependencies\]/ && !done { print line; done = 1 }' "$manifest" >"$tmp" \
+      && cat "$tmp" >"$manifest" || { rm -f "$tmp"; port_failed "$manifest"; }
     rm -f "$tmp"
   else
-    printf '\n[dev-dependencies]\n%s\n' "$line" >>"$manifest"
+    printf '\n[dev-dependencies]\n%s\n' "$line" >>"$manifest" || port_failed "$manifest"
   fi
 }
 add_dev_dependency "$TREE/rust/catav-ffi/Cargo.toml" flate2 'flate2 = "1"'
@@ -86,7 +96,7 @@ run() {
   local label=$1 package=$2 test=$3 out rc=0 skips=() n
   shift 3
   for n in "$@"; do skips+=(--skip "$n"); done
-  out=$(mktemp)
+  out=$(mktemp) || { echo "replay-2.0.0: the $label could not be captured"; return 1; }
   (
     cd "$TREE/rust" || exit 1
     env -u CATAV_RECORD_MODULE_TRACES -u CATAV_MODULE_TRACES_OUT -u CATAV_RECORD_ANSWERS \
@@ -100,7 +110,7 @@ run() {
     echo "replay-2.0.0: the $label failed at v2.0.0"
     return 1
   fi
-  if [ "$COUNT" -eq 0 ]; then
+  if ! [ "${COUNT:-0}" -gt 0 ] 2>/dev/null; then
     echo "replay-2.0.0: the $label ran no test"
     return 1
   fi
