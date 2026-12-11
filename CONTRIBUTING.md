@@ -45,6 +45,13 @@ sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input
 
 The desktop crate's portable parts also build and test on the Mac; the program itself runs only on Windows and Linux.
 
+From the Mac the desktop crate also type-checks for both systems. Run `rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-msvc` inside `rust/` once, and `brew install llvm` for `llvm-rc`, which the Windows build script needs on `PATH` (put it there for that one command only). Then, in `rust/`:
+
+```sh
+cargo check --locked -p catav-desktop --target x86_64-unknown-linux-gnu
+PATH="$(brew --prefix llvm)/bin:$PATH" cargo check --locked -p catav-desktop --target x86_64-pc-windows-msvc
+```
+
 ## Tests
 
 ### `make test` on the Mac
