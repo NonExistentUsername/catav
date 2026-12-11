@@ -244,3 +244,9 @@ fn an_unknown_call_fails_the_replay() {
 fn an_empty_log_fails_the_replay() {
     replay_calls("empty", &[]);
 }
+
+#[test]
+fn placement_answers_as_recorded() {
+    let n = replay("placement.calls.zlib");
+    assert_eq!(n["catav_placement"], 14_743);
+}
