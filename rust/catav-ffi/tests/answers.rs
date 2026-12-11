@@ -256,3 +256,9 @@ fn full_screen_answers_as_recorded() {
     let n = replay("full_screen.calls.zlib");
     assert_eq!(n["catav_placement"], 244);
 }
+
+#[test]
+fn keyboards_answer_as_recorded() {
+    let n = replay("keyboard.calls.zlib");
+    assert_eq!(n["catav_keyboard_json"], 3);
+}
