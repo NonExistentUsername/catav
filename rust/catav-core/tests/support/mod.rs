@@ -2,6 +2,7 @@
 //! Test code shared by several test files.
 
 pub mod events;
+pub mod golden_files;
 pub mod scenarios;
 pub mod test_cat;
 pub mod trace;

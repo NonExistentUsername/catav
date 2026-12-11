@@ -7,13 +7,10 @@
 
 mod support;
 
-use flate2::Compression;
-use flate2::read::DeflateDecoder;
-use flate2::write::DeflateEncoder;
 use std::collections::BTreeSet;
-use std::io::{Read, Write};
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
+use support::golden_files::{assert_same_trace, deflate, inflate};
 use support::scenarios::GoldenScenario;
 use support::trace::{num, trace};
 
@@ -59,38 +56,16 @@ fn every_fixture_has_a_scenario() {
     assert_eq!(stems, names);
 }
 
-/// The comparison rule: tokens are equal, or both parse as numbers within 1e-9.
-fn same(a: &str, b: &str) -> bool {
-    if a == b {
-        return true;
-    }
-    match (a.parse::<f64>(), b.parse::<f64>()) {
-        (Ok(x), Ok(y)) => (x - y).abs() <= 1e-9,
-        _ => false,
-    }
-}
-
 fn fixtures_dir() -> std::path::PathBuf {
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/golden").into()
-}
-
-fn inflate(name: &str, packed: &[u8]) -> String {
-    let mut text = String::new();
-    DeflateDecoder::new(packed)
-        .read_to_string(&mut text)
-        .unwrap_or_else(|e| panic!("{name}: cannot inflate fixture ({e})"));
-    text
 }
 
 /// Writes `<name>.trace.zlib` (raw deflate, as the fixtures are) into `dir`.
 fn record(name: &str, dir: &std::path::Path) {
     std::fs::create_dir_all(dir).unwrap();
-    let mut enc = DeflateEncoder::new(Vec::new(), Compression::default());
-    enc.write_all(trace(&GoldenScenario::by_name(name)).as_bytes())
-        .unwrap();
     std::fs::write(
         dir.join(format!("{name}.trace.zlib")),
-        enc.finish().unwrap(),
+        deflate(&trace(&GoldenScenario::by_name(name))),
     )
     .unwrap();
 }
@@ -130,49 +105,41 @@ fn check(name: &str, path: &str) {
     let packed = std::fs::read(path).unwrap_or_else(|e| panic!("{name}: no fixture ({e})"));
     let recorded = inflate(name, &packed);
     let now = trace(&GoldenScenario::by_name(name));
-    if cfg!(target_os = "macos") && recorded == now {
-        return;
-    }
-    let a: Vec<&str> = recorded.split('\n').collect();
-    let b: Vec<&str> = now.split('\n').collect();
+    assert_same_trace(name, &recorded, &now);
+}
+
+#[test]
+fn identical_traces_pass() {
+    assert_same_trace("x", "0 idle 1\n1 idle 2", "0 idle 1\n1 idle 2");
+}
+
+#[test]
+#[should_panic(expected = "x tick 1 token 1: recorded idle, now typing")]
+fn a_different_token_fails() {
+    assert_same_trace("x", "0 idle 1\n1 idle 2", "0 idle 1\n1 typing 2");
+}
+
+#[test]
+#[should_panic(expected = "x: 2 recorded ticks, now 1")]
+fn a_missing_tick_fails() {
+    assert_same_trace("x", "0 idle 1\n1 idle 2", "0 idle 1");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+#[should_panic(
+    expected = "x tick 0 token 1: recorded 0.1, now 0.10000000000000001 (differs by less than 1e-9"
+)]
+fn a_sub_1e9_difference_fails_on_macos() {
+    assert_same_trace("x", "0 0.1", "0 0.10000000000000001");
+}
+
+#[test]
+fn deflate_and_inflate_round_trip() {
     assert_eq!(
-        a.len(),
-        b.len(),
-        "{name}: {} recorded ticks, now {}",
-        a.len(),
-        b.len()
+        inflate("x", &deflate("0 idle\n1 typing")),
+        "0 idle\n1 typing"
     );
-    for (n, (ra, rb)) in a.iter().zip(&b).enumerate() {
-        if ra == rb {
-            continue;
-        }
-        let ta: Vec<&str> = ra.split(' ').collect();
-        let tb: Vec<&str> = rb.split(' ').collect();
-        let i = ta
-            .iter()
-            .zip(&tb)
-            .position(|(x, y)| !same(x, y))
-            .unwrap_or(ta.len().min(tb.len()));
-        let exact = cfg!(target_os = "macos");
-        if !exact && i == ta.len().min(tb.len()) && ta.len() == tb.len() {
-            continue; // only sub-1e-9 differences
-        }
-        if i == ta.len().min(tb.len()) && ta.len() == tb.len() {
-            // Every token is within 1e-9, so find the first one that differs at all.
-            let j = ta.iter().zip(&tb).position(|(x, y)| x != y).unwrap_or(0);
-            panic!(
-                "{name} tick {n} token {j}: recorded {}, now {} (differs by less than 1e-9; \
-                 byte-identical output is required on macOS)",
-                ta[j], tb[j]
-            );
-        }
-        let tok = |t: &[&str]| t.get(i).map_or("∅".to_string(), |s| s.to_string());
-        panic!(
-            "{name} tick {n} token {i}: recorded {}, now {}",
-            tok(&ta),
-            tok(&tb)
-        );
-    }
 }
 
 macro_rules! golden {
