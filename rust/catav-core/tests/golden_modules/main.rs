@@ -13,11 +13,12 @@
 //! `CATAV_RECORD_MODULE_TRACES=1 cargo test -p catav-core --test golden_modules [filter]`.
 //! `CATAV_MODULE_TRACES_OUT=<dir>` records somewhere else, so you can compare first.
 
+mod couplings;
 mod leaves;
 mod props;
 mod scenario;
 #[path = "../support/mod.rs"]
-mod support; // later tasks add: mod couplings; mod breaks; mod toggles; mod desktop;
+mod support; // later tasks add: mod breaks; mod toggles; mod desktop;
 
 use scenario::ModuleScenario;
 use std::path::{Path, PathBuf};
@@ -109,6 +110,13 @@ module_traces! {
     prop_copy_chip => "copyChip" => props::copy_chip,
     prop_caps_lock_light => "capsLockLight" => props::caps_lock_light,
     prop_routine_props => "routineProps" => props::routine_props,
+    coupling_video_with_music_not_popcorn => "videoWithMusicNotPopcorn" => couplings::video_with_music_not_popcorn,
+    coupling_video_with_popcorn_not_music => "videoWithPopcornNotMusic" => couplings::video_with_popcorn_not_music,
+    coupling_headphones_off_with_music => "headphonesOffWithMusic" => couplings::headphones_off_with_music,
+    coupling_welcome_back_on => "welcomeBackOn" => couplings::welcome_back_on,
+    coupling_welcome_back_off => "welcomeBackOff" => couplings::welcome_back_off,
+    coupling_routine_while_asleep => "routineWhileAsleep" => couplings::routine_while_asleep,
+    coupling_new_year_wake_call_off => "newYearWakeCallOff" => couplings::new_year_wake_call_off,
 }
 
 #[cfg(test)]
@@ -227,6 +235,24 @@ mod format {
             ]
         );
     }
+}
+
+#[test]
+fn switched_keeps_every_other_setting() {
+    use catav_core::behavior::cat_brain::BrainConfig;
+    use catav_core::behavior::module::ModuleID;
+    use catav_core::modules::routines::routines_module::RoutinesModule;
+    use scenario::switched;
+    let mut base = BrainConfig::new();
+    base.set_sleep_delay(30.0);
+    base.modules.set(RoutinesModule::OFTEN, 2.0);
+    let off = switched(&base, ModuleID::NEW_YEAR, false);
+    assert_eq!(off.sleep_delay(), 30.0);
+    assert_eq!(off.modules.get(RoutinesModule::OFTEN), 2.0);
+    assert!(!off.modules.is_on_id(ModuleID::NEW_YEAR, true));
+    let on = switched(&off, ModuleID::NEW_YEAR, true);
+    assert!(on.modules.is_on_id(ModuleID::NEW_YEAR, true));
+    assert_eq!(on.sleep_delay(), 30.0);
 }
 
 #[test]

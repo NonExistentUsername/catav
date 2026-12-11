@@ -7,6 +7,7 @@ use catav_core::behavior::behavior_catalog::BehaviorCatalog;
 use catav_core::behavior::cat_brain::BrainConfig;
 use catav_core::behavior::gesture::Gesture;
 use catav_core::behavior::modes::mode::Mode;
+use catav_core::behavior::module::ModuleID;
 use catav_core::behavior::props::PropID;
 use catav_core::behavior::senses::local_time::LocalTime;
 use catav_core::behavior::senses::stimulus::Stimulus;
@@ -200,4 +201,11 @@ impl ModuleScenario {
         }
         out
     }
+}
+
+/// `base` with `module` switched on or off and every other setting kept, as a whole config.
+pub fn switched(base: &BrainConfig, module: ModuleID, on: bool) -> BrainConfig {
+    let mut config = base.clone();
+    config.modules.set_on(module, on);
+    config
 }
