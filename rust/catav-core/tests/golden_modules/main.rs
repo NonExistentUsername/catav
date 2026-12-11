@@ -241,18 +241,37 @@ mod format {
 fn switched_keeps_every_other_setting() {
     use catav_core::behavior::cat_brain::BrainConfig;
     use catav_core::behavior::module::ModuleID;
+    use catav_core::input::key_event::ModifierSet;
     use catav_core::modules::routines::routines_module::RoutinesModule;
     use scenario::switched;
+    // Every field of the config holds a non-default value.
     let mut base = BrainConfig::new();
     base.set_sleep_delay(30.0);
     base.modules.set(RoutinesModule::OFTEN, 2.0);
+    base.modules.set_on(ModuleID::POPCORN, false);
+    base.mirroring_paused = true;
+    base.shortcut_modifier = ModifierSet::CONTROL;
+
     let off = switched(&base, ModuleID::NEW_YEAR, false);
     assert_eq!(off.sleep_delay(), 30.0);
     assert_eq!(off.modules.get(RoutinesModule::OFTEN), 2.0);
+    assert!(!off.modules.is_on_id(ModuleID::POPCORN, true));
+    assert!(off.mirroring_paused);
+    assert_eq!(off.shortcut_modifier, ModifierSet::CONTROL);
     assert!(!off.modules.is_on_id(ModuleID::NEW_YEAR, true));
+    // Only that switch changed: undoing it gives back the base.
+    let mut expected = base.clone();
+    expected.modules.set_on(ModuleID::NEW_YEAR, false);
+    assert_eq!(off, expected);
+    assert_ne!(off, base);
+
     let on = switched(&off, ModuleID::NEW_YEAR, true);
     assert!(on.modules.is_on_id(ModuleID::NEW_YEAR, true));
+    assert!(!on.modules.is_on_id(ModuleID::POPCORN, true));
+    assert!(on.mirroring_paused);
+    assert_eq!(on.shortcut_modifier, ModifierSet::CONTROL);
     assert_eq!(on.sleep_delay(), 30.0);
+    assert_eq!(on.modules.get(RoutinesModule::OFTEN), 2.0);
 }
 
 #[test]
