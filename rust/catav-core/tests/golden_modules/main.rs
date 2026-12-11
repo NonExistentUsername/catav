@@ -15,12 +15,13 @@
 
 mod breaks;
 mod couplings;
+mod desktop;
 mod leaves;
 mod props;
 mod scenario;
 #[path = "../support/mod.rs"]
 mod support;
-mod toggles; // later tasks add: mod desktop;
+mod toggles;
 
 use scenario::ModuleScenario;
 use std::path::{Path, PathBuf};
@@ -138,6 +139,7 @@ module_traces! {
     toggle_night_eyes_toggled => "nightEyesToggled" => toggles::night_eyes_toggled,
     toggle_christmas_toggled => "christmasToggled" => toggles::christmas_toggled,
     toggle_new_year_toggled => "newYearToggled" => toggles::new_year_toggled,
+    desktop_linux => "desktopLinux" => desktop::desktop_linux,
 }
 
 #[cfg(test)]
