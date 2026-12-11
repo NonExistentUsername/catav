@@ -433,3 +433,15 @@ fn a_call_on_a_book_that_isnt_live_fails_the_replay() {
     }];
     replay_calls("books", &log);
 }
+
+#[test]
+fn recorded_days_answer_as_recorded() {
+    let n = replay("days.calls.zlib");
+    assert_eq!(n["catav_stats_new"], 1);
+    assert_eq!(n["catav_stats_record_key"], 8001);
+    assert_eq!(n["catav_stats_record_wpm"], 263);
+    assert_eq!(n["catav_stats_report"], 518);
+    assert_eq!(n["catav_stats_to_json"], 4);
+    assert_eq!(n["catav_stats_reset"], 1);
+    assert_eq!(n["catav_stats_free"], 1);
+}
