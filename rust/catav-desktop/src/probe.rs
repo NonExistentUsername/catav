@@ -11,6 +11,9 @@
 //! clock tick and can miss part of a 1 ms frame. So `ENERGY idle catav 2.10% cycles 3.40%`.
 //! The line right after it is `PROBE <preset> raster X%`: the time the raster took over the
 //! measured wall time, as % of one core (so the rest of the process is the ENERGY figure minus it).
+//! The raster share is wall-clock time around `render_region` while ENERGY is process CPU time,
+//! so on a busy machine the raster share is an upper bound and the rest (ENERGY minus raster) a
+//! lower bound.
 //!
 //! - `idle`, `asleep` (falls asleep after 3 s) and `idle-christmas` (Christmas forced on with
 //!   "Always"), each on December 28 at noon, as the Mac's;
